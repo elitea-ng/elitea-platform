@@ -8,7 +8,6 @@ package main
 // CI-only: skipped without ELITEA_TEST_DATABASE_URL.
 
 import (
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -22,8 +21,8 @@ func TestAdminRoleDerivesOneSignalPerAccessChangedEvent(t *testing.T) {
 	keepAnAdministrator(t, pool, dsn)
 	id := adminRoleAccount(t, pool, "operator-signals@corp.example")
 
-	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(id, 10), "admin").expect(t, adminRoleExitOK, "granted admin")
-	runAdminRoleAgainst(t, dsn, "revoke", strconv.FormatInt(id, 10), "admin").expect(t, adminRoleExitOK, "revoked admin")
+	runAdminRoleAgainst(t, dsn, "grant", id.String(), "admin").expect(t, adminRoleExitOK, "granted admin")
+	runAdminRoleAgainst(t, dsn, "revoke", id.String(), "admin").expect(t, adminRoleExitOK, "revoked admin")
 
 	var accessChanged int
 	for _, e := range operatorEvents(t, pool) {
@@ -47,7 +46,7 @@ func TestAdminRoleWorksWithTheProducerMainInstalls(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	t.Cleanup(mustInstallSecuritySignals(t, func(string) (string, bool) { return "", false }, true).uninstall)
 	id := adminRoleAccount(t, pool, "operator-nokey@corp.example")
-	runAdminRoleAgainst(t, dsn, "grant", strconv.FormatInt(id, 10), "super_admin").expect(t, adminRoleExitOK, "granted super_admin")
+	runAdminRoleAgainst(t, dsn, "grant", id.String(), "super_admin").expect(t, adminRoleExitOK, "granted super_admin")
 	if got := signaltest.Signals(t, pool); len(got) != 0 {
 		t.Fatalf("signals without a deployment key: %+v", got)
 	}

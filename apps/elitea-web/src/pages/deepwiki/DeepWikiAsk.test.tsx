@@ -55,7 +55,7 @@ function serveWiki(conversations: readonly { id: string; name: string; key: stri
       HttpResponse.json({
         message_groups: [
           {
-            reply_to_id: 1,
+            reply_to_id: '00000001-0000-4000-8001-000000000000',
             message_items: [{ item_type: 'text_message', item_details: { content: `Answer in ${String(params['conversationId'])}` } }],
           },
           { message_items: [{ item_type: 'text_message', item_details: { content: 'A question' } }] },
@@ -232,7 +232,7 @@ describe('DeepWikiAsk', () => {
         }
         return HttpResponse.json({
           message_groups: [
-            { reply_to_id: 1, message_items: [{ item_type: 'text_message', item_details: { content: `Answer in ${id}` } }] },
+            { reply_to_id: '00000001-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', item_details: { content: `Answer in ${id}` } }] },
           ],
         });
       }),

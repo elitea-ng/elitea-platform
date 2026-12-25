@@ -223,19 +223,19 @@ func TestARefusalFloodNeverWaitsForTheSignalBuffer(t *testing.T) {
 // surface labels, the destination as host:port, no path, query or address.
 func TestTheDerivedSignalHoldsTheHostAndTheReasonOnly(t *testing.T) {
 	r := egress.Refusal{Surface: egress.SurfaceToolkitCheck, Verdict: addrcheck.VerdictForbidden, Host: "metadata.example", Port: "443", ProjectID: objectids.ProjectIDFromTestNumber(9)}
-	in, ok := securitysignal.EgressRefusalInput(r, 42, time.Now())
+	in, ok := securitysignal.EgressRefusalInput(r, objectids.UserIDFromTestNumber(42), time.Now())
 	if !ok {
 		t.Fatal("no signal")
 	}
 	if in.Type != "egress.host_refused" || in.Disposition != securitysignal.DispositionBlocked || in.ProjectID != objectids.ProjectIDFromTestNumber(9) ||
 		in.Provenance == nil || in.Provenance.URLHost != "metadata.example:443" || in.Provenance.Kind != securitysignal.ProvenanceKindEgress ||
-		strings.Join(in.Labels, ",") != "reason:address-not-public,surface:toolkit_check" || in.Actor.UserID != 42 {
+		strings.Join(in.Labels, ",") != "reason:address-not-public,surface:toolkit_check" || in.Actor.UserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("input = %+v", in)
 	}
-	if _, ok := securitysignal.EgressRefusalInput(egress.Refusal{Verdict: addrcheck.VerdictForbidden}, 0, time.Time{}); ok {
+	if _, ok := securitysignal.EgressRefusalInput(egress.Refusal{Verdict: addrcheck.VerdictForbidden}, objectids.UserID{}, time.Time{}); ok {
 		t.Fatal("a refusal without a surface derived a signal")
 	}
-	if _, ok := securitysignal.EgressRefusalInput(egress.Refusal{Surface: egress.SurfaceWebhook, Verdict: "nope"}, 0, time.Time{}); ok {
+	if _, ok := securitysignal.EgressRefusalInput(egress.Refusal{Surface: egress.SurfaceWebhook, Verdict: "nope"}, objectids.UserID{}, time.Time{}); ok {
 		t.Fatal("a verdict outside the table derived a signal")
 	}
 }

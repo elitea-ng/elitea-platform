@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestExportFormatResolvesTheOfferedFormats(t *testing.T) {
@@ -142,21 +144,21 @@ func TestParticipantNamesPrefersTheResolvedUserName(t *testing.T) {
 	names := participantNames([]Participant{
 		// A user participant: the resolved display name lives on `meta`,
 		// which is where the transcript's own author captions read it.
-		{ID: 1, EntityName: "user", Meta: map[string]any{"user_name": "Ada"}, EntityMeta: map[string]any{"id": 42}},
+		{ID: objectids.ParticipantIDFromTestNumber(1), EntityName: "user", Meta: map[string]any{"user_name": "Ada"}, EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000042"}},
 		// An agent participant names itself through `entity_meta`.
-		{ID: 2, EntityName: "application", EntityMeta: map[string]any{"name": "Reviewer"}},
+		{ID: objectids.ParticipantIDFromTestNumber(2), EntityName: "application", EntityMeta: map[string]any{"name": "Reviewer"}},
 		// Neither: the message falls back to its role label.
-		{ID: 3, EntityName: "application", EntityMeta: map[string]any{"id": 9}},
+		{ID: objectids.ParticipantIDFromTestNumber(3), EntityName: "application", EntityMeta: map[string]any{"id": 9}},
 		// Present but blank is the same as absent.
-		{ID: 4, EntityName: "user", Meta: map[string]any{"user_name": "   "}},
+		{ID: objectids.ParticipantIDFromTestNumber(4), EntityName: "user", Meta: map[string]any{"user_name": "   "}},
 	})
-	if names[1] != "Ada" || names[2] != "Reviewer" {
+	if names[objectids.ParticipantIDFromTestNumber(1)] != "Ada" || names[objectids.ParticipantIDFromTestNumber(2)] != "Reviewer" {
 		t.Errorf("participantNames resolved %v, want 1=Ada and 2=Reviewer", names)
 	}
-	if _, ok := names[3]; ok {
-		t.Errorf("participant 3 was named %q, want no name at all", names[3])
+	if _, ok := names[objectids.ParticipantIDFromTestNumber(3)]; ok {
+		t.Errorf("participant 3 was named %q, want no name at all", names[objectids.ParticipantIDFromTestNumber(3)])
 	}
-	if _, ok := names[4]; ok {
-		t.Errorf("a blank name was accepted as %q", names[4])
+	if _, ok := names[objectids.ParticipantIDFromTestNumber(4)]; ok {
+		t.Errorf("a blank name was accepted as %q", names[objectids.ParticipantIDFromTestNumber(4)])
 	}
 }

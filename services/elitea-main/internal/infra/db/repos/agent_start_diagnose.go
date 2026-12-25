@@ -27,7 +27,7 @@ const invalidToolkitNamesSQL = `ARRAY(
     WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::uuid)::text
        OR COALESCE(p.entity_meta ->> 'id', '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
        OR t.type = 'application'
-    ORDER BY p.id
+    ORDER BY p.seq
     LIMIT 3
 )::text[]
 `
@@ -74,7 +74,7 @@ target AS (
                 THEN (m.entity_settings ->> 'version_id')::uuid END AS version_id
     FROM conversation AS c
     JOIN chat_participant_mapping AS m
-      ON m.conversation_id = c.id AND m.participant_id = $3::integer
+      ON m.conversation_id = c.id AND m.participant_id = $3::uuid
     JOIN chat_participants AS p ON p.id = m.participant_id
 )
 SELECT CASE
@@ -85,7 +85,7 @@ SELECT CASE
             JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
             JOIN chat_participants AS p
               ON p.id = m.participant_id AND p.entity_name = 'user'
-             AND p.entity_meta ->> 'id' = $2::bigint::text
+             AND p.entity_meta ->> 'id' = $2::uuid::text
         ) THEN 'conversation_missing'
     WHEN NOT EXISTS (SELECT 1 FROM target)
         THEN 'agent_not_in_conversation'
@@ -161,11 +161,11 @@ SELECT CASE
               WHERE newer.conversation_id = pending.conversation_id
                 AND newer.reply_to_id IS NOT NULL
                 AND (newer.created_at > pending.created_at
-                     OR (newer.created_at = pending.created_at AND newer.id > pending.id))
+                     OR (newer.created_at = pending.created_at AND newer.seq > pending.seq))
           )
           AND NOT EXISTS (
               SELECT 1 FROM chat_message_group AS retried
-              WHERE retried.id = pending.reply_to_id AND retried.uuid = $6::uuid
+              WHERE retried.id = pending.reply_to_id AND retried.id = $6::uuid
           )
     ) THEN 'answer_in_progress'
     WHEN EXISTS (
@@ -180,7 +180,7 @@ SELECT CASE
               WHERE ctx.id = i.id
                 AND ctx.context_type = 'support_assistant_context'
                 AND jsonb_typeof(ctx.context_data) = 'object'
-                AND ctx.context_data ->> 'user_id' = $2::bigint::text
+                AND ctx.context_data ->> 'user_id' = $2::uuid::text
                 AND ctx.context_data ->> 'project_id' = ($4::uuid)::text
                 AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
           )
@@ -200,8 +200,8 @@ func currentApplicationTurnRefusal(
 	ctx context.Context,
 	tx sqlExecutor,
 	conversationUUID pgtype.UUID,
-	actorUserID int64,
-	targetParticipantID int32,
+	actorUserID objectids.UserID,
+	targetParticipantID objectids.ParticipantID,
 	projectID objectids.ProjectID,
 	catalogueProjectID objectids.ProjectID,
 	questionID pgtype.UUID,
@@ -233,14 +233,14 @@ SELECT CASE
             JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
             JOIN chat_participants AS p
               ON p.id = m.participant_id AND p.entity_name = 'user'
-             AND p.entity_meta ->> 'id' = $2::bigint::text
+             AND p.entity_meta ->> 'id' = $2::uuid::text
         ) THEN 'conversation_missing'
-    WHEN $3::integer <> 0 AND EXISTS (
+    WHEN $3::uuid <> '00000000-0000-0000-0000-000000000000'::uuid AND EXISTS (
         SELECT 1
         FROM conversation AS c
         JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
         JOIN chat_participants AS p
-          ON p.id = m.participant_id AND p.id = $3::integer AND p.entity_name = 'llm'
+          ON p.id = m.participant_id AND p.id = $3::uuid AND p.entity_name = 'llm'
     ) THEN 'model_participant'
     WHEN NOT EXISTS (
         SELECT 1
@@ -248,7 +248,7 @@ SELECT CASE
         JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
         JOIN chat_participants AS p
           ON p.id = m.participant_id AND p.entity_name = 'dummy'
-         AND ($3::integer = 0 OR p.id = $3::integer)
+         AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR p.id = $3::uuid)
     ) THEN 'dummy_participant_missing'
     WHEN EXISTS (
         SELECT 1
@@ -325,11 +325,11 @@ SELECT CASE
               WHERE newer.conversation_id = pending.conversation_id
                 AND newer.reply_to_id IS NOT NULL
                 AND (newer.created_at > pending.created_at
-                     OR (newer.created_at = pending.created_at AND newer.id > pending.id))
+                     OR (newer.created_at = pending.created_at AND newer.seq > pending.seq))
           )
           AND NOT EXISTS (
               SELECT 1 FROM chat_message_group AS retried
-              WHERE retried.id = pending.reply_to_id AND retried.uuid = $5::uuid
+              WHERE retried.id = pending.reply_to_id AND retried.id = $5::uuid
           )
     ) THEN 'answer_in_progress'
     WHEN EXISTS (
@@ -344,7 +344,7 @@ SELECT CASE
               WHERE ctx.id = i.id
                 AND ctx.context_type = 'support_assistant_context'
                 AND jsonb_typeof(ctx.context_data) = 'object'
-                AND ctx.context_data ->> 'user_id' = $2::bigint::text
+                AND ctx.context_data ->> 'user_id' = $2::uuid::text
                 AND ctx.context_data ->> 'project_id' = ($4::uuid)::text
                 AND ctx.context_data - 'user_id' - 'project_id' = '{}'::jsonb
           )
@@ -356,7 +356,7 @@ const diagnoseCurrentRegenerationSQL = `
 WITH response AS (
     SELECT g.id, g.conversation_id, g.reply_to_id, g.author_participant_id
     FROM chat_message_group AS g
-    WHERE g.uuid = $1::uuid
+    WHERE g.id = $1::uuid
 )
 SELECT CASE
     WHEN NOT EXISTS (SELECT 1 FROM response)
@@ -366,7 +366,7 @@ SELECT CASE
             JOIN chat_participant_mapping AS am ON am.conversation_id = r.conversation_id
             JOIN chat_participants AS ap
               ON ap.id = am.participant_id AND ap.entity_name = 'user'
-             AND ap.entity_meta ->> 'id' = $2::bigint::text
+             AND ap.entity_meta ->> 'id' = $2::uuid::text
         ) THEN 'response_missing'
     WHEN NOT EXISTS (
         SELECT 1
@@ -394,8 +394,8 @@ SELECT CASE
         JOIN chat_conversations AS c ON c.id = r.conversation_id
         JOIN chat_message_group AS q ON q.id = r.reply_to_id
         JOIN chat_participants AS qp ON qp.id = q.author_participant_id
-        WHERE c.author_id = $2::bigint
-           OR qp.entity_meta ->> 'id' = $2::bigint::text
+        WHERE c.author_id = $2::uuid
+           OR qp.entity_meta ->> 'id' = $2::uuid::text
     ) THEN 'regeneration_actor_mismatch'
     WHEN EXISTS (
         SELECT 1
@@ -427,8 +427,8 @@ func diagnoseAdhocNoRow(
 	ctx context.Context,
 	tx sqlExecutor,
 	conversationUUID pgtype.UUID,
-	actorUserID int64,
-	targetParticipantID int32,
+	actorUserID objectids.UserID,
+	targetParticipantID objectids.ParticipantID,
 	projectID objectids.ProjectID,
 	questionID pgtype.UUID,
 ) error {
@@ -448,7 +448,7 @@ func diagnoseRegenerationNoRow(
 	ctx context.Context,
 	tx sqlExecutor,
 	responseMessageID pgtype.UUID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	projectID objectids.ProjectID,
 ) error {
 	return runDiagnosisSavepoint(ctx, tx, func() (string, []string, error) {

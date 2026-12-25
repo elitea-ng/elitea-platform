@@ -41,7 +41,7 @@ func signalEscalationRefused(r *http.Request, refusal *Refusal) {
 		Permissions: signalPermissions(refusal.Permissions),
 	}
 	if user, ok := auth.UserFromContext(r.Context()); ok {
-		out.UserID, _ = user.OwningUserID()
+		out.UserGUID, _ = user.OwningUserID()
 	}
 	if rc := chi.RouteContext(r.Context()); rc != nil {
 		out.Route = rc.RoutePattern()

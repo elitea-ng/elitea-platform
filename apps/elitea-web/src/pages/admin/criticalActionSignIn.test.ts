@@ -11,7 +11,7 @@ const SET_ADMIN_ROLE: ReplayableRequest = {
   method: 'POST',
   url: '/admin/auth_users/administration',
   headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ action: 'set_admin_role', user_id: 7, role_names: ['admin'], reason_code: 'request', reason: 'ticket 1' }),
+  body: JSON.stringify({ action: 'set_admin_role', user_id: '00000007-0000-4000-8001-000000000000', role_names: ['admin'], reason_code: 'request', reason: 'ticket 1' }),
 };
 
 function refused(request: ReplayableRequest | undefined, method: string | null = 'oidc'): EliteaApiError {

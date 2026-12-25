@@ -59,7 +59,7 @@ func tsRecipients(t *testing.T, f *tsFixture) []tsRecipient {
 		// Fixed ids next to the fixture's people (2093010001...): each seed
 		// gets a fresh database from LedgerPoolForTest, so they never
 		// collide.
-		r.userID = 2093020001 + int64(i)
+		r.userID = objectids.UserIDFromTestNumber(uint64(2093020001 + i))
 		if _, err := f.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)`,
 			r.userID, r.email, "Tenant scope "+p.name); err != nil {
 			t.Fatalf("create %s: %v", p.name, err)
@@ -80,14 +80,14 @@ SELECT $1, id FROM public.auth_core__role WHERE name = 'security_auditor' AND mo
 	return out
 }
 
-func tsGrantProjectView(t *testing.T, pool *pgxpool.Pool, user, project int64) {
+func tsGrantProjectView(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, project int64) {
 	t.Helper()
 	ctx := context.Background()
 	guid := objectids.ProjectIDFromTestNumber(uint64(project))
 	dbtest.On(pool).CreateProject(t, guid, "tenant-scope-"+strconv.FormatInt(project, 10))
-	var role int64
+	var role objectids.RoleID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::uuid::text) RETURNING id`,
 		guid, user).Scan(&role); err != nil {
 		t.Fatalf("create the viewer role in %d: %v", project, err)
 	}
@@ -124,17 +124,17 @@ func (m *tsMailer) SendSignalDigest(context.Context, string, mailer.SignalDigest
 // tsAllProjects is a deliberately wrong recipient scope: every project.
 type tsAllProjects struct{}
 
-func (tsAllProjects) HoldsProjectView(context.Context, int64, objectids.ProjectID) (bool, error) {
+func (tsAllProjects) HoldsProjectView(context.Context, objectids.UserID, objectids.ProjectID) (bool, error) {
 	return true, nil
 }
 
 // tsDispatch creates the route to every recipient (every severity and
 // confidence, floor and derived types, bell and e-mail) and runs the
 // dispatcher until a pass has nothing left. It answers the route's id.
-func tsDispatch(t *testing.T, f *tsFixture, recipients []tsRecipient, views notify.ProjectViews, m notify.Mailer) int64 {
+func tsDispatch(t *testing.T, f *tsFixture, recipients []tsRecipient, views notify.ProjectViews, m notify.Mailer) objectids.ObjectID {
 	t.Helper()
 	ctx := context.Background()
-	var users []int64
+	var users []objectids.UserID
 	for _, r := range recipients {
 		users = append(users, r.userID)
 	}
@@ -163,7 +163,7 @@ func tsDispatch(t *testing.T, f *tsFixture, recipients []tsRecipient, views noti
 		}
 	}
 	t.Fatal("the dispatcher still had work after 20 passes")
-	return 0
+	return objectids.ObjectID{}
 }
 
 // tsBellAuth authenticates the bell read route: a bearer token names a
@@ -173,7 +173,7 @@ type tsBellAuth struct{ recipients []tsRecipient }
 func (a tsBellAuth) ValidateToken(_ context.Context, token string) (auth.User, error) {
 	for _, r := range a.recipients {
 		if token == r.bellToken() {
-			id := strconv.FormatInt(r.userID, 10)
+			id := r.userID.String()
 			return auth.User{ID: id, UserID: id, Email: r.email, AuthType: "token"}, nil
 		}
 	}
@@ -185,7 +185,7 @@ func (tsBellAuth) ValidatePrincipal(_ context.Context, user auth.User) (auth.Use
 }
 
 func (tsBellAuth) ResolvePermissions(_ context.Context, user auth.User, _, _ string) (auth.PermissionResolution, error) {
-	id, err := strconv.ParseInt(user.ID, 10, 64)
+	id, err := objectids.ParseUserID(user.ID)
 	if err != nil {
 		return auth.PermissionResolution{}, err
 	}
@@ -219,7 +219,7 @@ func signalIDsIn(doc any) []string {
 
 // routeDelivered are the signals the route matched, which every recipient
 // in scope gets: the central recipient's bell deliveries of the route.
-func routeDelivered(t *testing.T, pool *pgxpool.Pool, route, central int64) map[string]bool {
+func routeDelivered(t *testing.T, pool *pgxpool.Pool, route objectids.ObjectID, central objectids.UserID) map[string]bool {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT signal_event_id::text FROM elitea_runtime.security_signal_notification_deliveries
@@ -241,7 +241,7 @@ SELECT signal_event_id::text FROM elitea_runtime.security_signal_notification_de
 // checkNotifications reads each recipient's bell through the read route and
 // their e-mails from the mailer, and checks both like a read route's
 // answer, then that each recipient got every matched signal of its scope.
-func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, route int64, m *tsMailer) []string {
+func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, route objectids.ObjectID, m *tsMailer) []string {
 	t.Helper()
 	authn := tsBellAuth{recipients: recipients}
 	bell, err := notificationsapi.NewCurrentNotificationAPIRoute(mustNotificationStore(t, f.pool),
@@ -249,7 +249,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 	if err != nil {
 		t.Fatal(err)
 	}
-	var central int64
+	var central objectids.UserID
 	for _, r := range recipients {
 		if r.central {
 			central = r.userID
@@ -310,7 +310,7 @@ func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, ro
 			body, _ := json.Marshal(n)
 			out = append(out, checkPayload(what, r.tsPrincipal, forbidden, body)...)
 			if !r.sees(numberOfTestProject(n.ProjectID)) {
-				out = append(out, fmt.Sprintf("%s: names project %d, a partition the recipient does not see", what, n.ProjectID))
+				out = append(out, fmt.Sprintf("%s: names project %s, a partition the recipient does not see", what, n.ProjectID))
 			}
 			if p, ok := partitionOf(n.EventID); ok && !r.sees(p) {
 				out = append(out, fmt.Sprintf("%s: a signal of partition %d", what, p))

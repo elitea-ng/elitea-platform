@@ -16,8 +16,8 @@ import (
 // CurrentContextPolicySource reads product settings and immutable admitted inputs.
 // It does not read or write worker checkpoints.
 type CurrentContextPolicySource interface {
-	ContextStrategy(context.Context, objectids.ProjectID, int64, string) (contextsettings.Strategy, error)
-	ContinuationContextPolicy(context.Context, objectids.ProjectID, int64, string, string, string) (FrozenContextPolicy, error)
+	ContextStrategy(context.Context, objectids.ProjectID, objectids.UserID, string) (contextsettings.Strategy, error)
+	ContinuationContextPolicy(context.Context, objectids.ProjectID, objectids.UserID, string, string, string) (FrozenContextPolicy, error)
 }
 
 // CurrentContextPolicyWithUserSummarySource optionally returns the actor's
@@ -25,13 +25,13 @@ type CurrentContextPolicySource interface {
 // strategy so retired conversation summary models fall back to the user's
 // preference first without an extra repository round trip.
 type CurrentContextPolicyWithUserSummarySource interface {
-	ContextStrategyWithUserSummary(context.Context, objectids.ProjectID, int64, string) (contextsettings.Strategy, map[string]any, error)
+	ContextStrategyWithUserSummary(context.Context, objectids.ProjectID, objectids.UserID, string) (contextsettings.Strategy, map[string]any, error)
 }
 
 // CurrentSummaryDefaultSource optionally reads the actor's current
 // Settings -> Memory default_summarization model for continuation revalidation.
 type CurrentSummaryDefaultSource interface {
-	DefaultSummaryLLMSettings(context.Context, int64) (map[string]any, error)
+	DefaultSummaryLLMSettings(context.Context, objectids.UserID) (map[string]any, error)
 }
 
 // CurrentSummaryModelRevalidator re-checks a frozen summary snapshot against
@@ -66,10 +66,10 @@ func (service *CurrentApplicationStartService) freezeVersionWithContext(
 		)
 		if withSummary, ok := service.contextPolicy.(CurrentContextPolicyWithUserSummarySource); ok {
 			strategy, userDefaultSummary, err = withSummary.ContextStrategyWithUserSummary(
-				ctx, request.ProjectID, int64(request.ActorUserID), conversationID,
+				ctx, request.ProjectID, request.ActorUserID, conversationID,
 			)
 		} else {
-			strategy, err = service.contextPolicy.ContextStrategy(ctx, request.ProjectID, int64(request.ActorUserID), conversationID)
+			strategy, err = service.contextPolicy.ContextStrategy(ctx, request.ProjectID, request.ActorUserID, conversationID)
 		}
 		if err != nil {
 			return nil, nil, fmt.Errorf("resolve execution context policy: %w", err)
@@ -121,7 +121,7 @@ func restoreContinuationContext(policy *FrozenContextPolicy, input *runtimev1.Ag
 }
 
 func (service *CurrentApplicationStartService) revalidateContinuationSummaryModel(
-	ctx context.Context, projectID objectids.ProjectID, actorID int32, input *runtimev1.AgentExecutionInputV1,
+	ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, input *runtimev1.AgentExecutionInputV1,
 ) error {
 	if input == nil || input.SummaryModel == nil || service == nil || service.freezer == nil {
 		return nil
@@ -133,7 +133,7 @@ func (service *CurrentApplicationStartService) revalidateContinuationSummaryMode
 	var userDefault map[string]any
 	if source, hasDefaults := service.contextPolicy.(CurrentSummaryDefaultSource); hasDefaults {
 		var err error
-		userDefault, err = source.DefaultSummaryLLMSettings(ctx, int64(actorID))
+		userDefault, err = source.DefaultSummaryLLMSettings(ctx, actorID)
 		if err != nil {
 			return fmt.Errorf("read user default summary model: %w", err)
 		}

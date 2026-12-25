@@ -11,8 +11,8 @@ import type { TurnModel } from '@/shared/desktop/turnModel';
 import { agentModelsOf, keptModels, turnModelRecords, useAgentModelStore } from './agentModels';
 import type { ThreadAgent } from './useEnsureConversation';
 
-const CODER: ThreadAgent = { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false };
-const REVIEWER: ThreadAgent = { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: false };
+const CODER: ThreadAgent = { participantId: '00000011-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', name: 'Coder', versionId: '00000009-0000-4000-8001-000000000000', cloud: false };
+const REVIEWER: ThreadAgent = { participantId: '00000012-0000-4000-8001-000000000000', applicationId: '00000006-0000-4000-8001-000000000000', name: 'Reviewer', versionId: '00000010-0000-4000-8001-000000000000', cloud: false };
 const chosen = (name: string, extra: Partial<TurnModel> = {}): TurnModel => ({ name, chosen: true, pinned: false, ...extra });
 const own = (name: string): TurnModel => ({ name, chosen: false, pinned: false });
 
@@ -20,11 +20,11 @@ describe('keptModels', () => {
   it('keeps each agent’s latest choice, and an own model clears it', () => {
     const kept = keptModels(
       [
-        { participantId: 11, model: chosen('gpt-5', { reasoning_effort: 'none' }) },
-        { participantId: 12, model: chosen('mini') },
-        { participantId: 12, model: own('agent-model') },
-        { participantId: 99, model: chosen('stranger') },
-        { participantId: 11 },
+        { participantId: '00000011-0000-4000-8001-000000000000', model: chosen('gpt-5', { reasoning_effort: 'none' }) },
+        { participantId: '00000012-0000-4000-8001-000000000000', model: chosen('mini') },
+        { participantId: '00000012-0000-4000-8001-000000000000', model: own('agent-model') },
+        { participantId: '00000099-0000-4000-8001-000000000000', model: chosen('stranger') },
+        { participantId: '00000011-0000-4000-8001-000000000000' },
       ],
       [CODER, REVIEWER],
       '00000006-0000-4000-8001-000000000000',
@@ -39,10 +39,10 @@ describe('keptModels', () => {
   });
 
   it('takes the recorded turns not shown live, then this visit’s, oldest first', () => {
-    const view = (participantId: number, model: TurnModel) => ({ phase: null, items: [], approvals: [], agent: { name: '', participantId, executor: 'local' as const, position: 0, targets: 1 }, model });
+    const view = (participantId: string, model: TurnModel) => ({ phase: null, items: [], approvals: [], agent: { name: '', participantId, executor: 'local' as const, position: 0, targets: 1 }, model });
     const records = turnModelRecords(
-      { turnId: 't3', view: view(12, chosen('now')), earlier: [{ turnId: 't2', view: view(11, chosen('earlier')) }] },
-      [{ turnId: 't1', participantId: 11, model: chosen('old') }, { turnId: 't2', participantId: 11, model: chosen('stale copy') }],
+      { turnId: 't3', view: view('00000012-0000-4000-8001-000000000000', chosen('now')), earlier: [{ turnId: 't2', view: view('00000011-0000-4000-8001-000000000000', chosen('earlier')) }] },
+      [{ turnId: 't1', participantId: '00000011-0000-4000-8001-000000000000', model: chosen('old') }, { turnId: 't2', participantId: '00000011-0000-4000-8001-000000000000', model: chosen('stale copy') }],
     );
     expect(records.map((record) => record.model?.name)).toEqual(['old', 'earlier', 'now']);
   });

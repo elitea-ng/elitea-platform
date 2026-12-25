@@ -64,13 +64,13 @@ func writeFeedbackError(w http.ResponseWriter, err error) bool {
 	return true
 }
 
-func parseFeedbackIDs(w http.ResponseWriter, r *http.Request) (projectID objectids.ProjectID, listingID int64, ok bool) {
+func parseFeedbackIDs(w http.ResponseWriter, r *http.Request) (projectID objectids.ProjectID, listingID objectids.ListingID, ok bool) {
 	projectID = parseProjectID(chi.URLParam(r, "projectID"))
-	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	if !projectID.Valid() || err != nil || listingID <= 0 {
+	listingID, listingOK := objectids.Param[objectids.ListingID](chi.URLParam(r, "listingID"))
+	if !projectID.Valid() || !listingOK {
 		// An id that names nothing is an unknown one.
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "not found"})
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.ListingID{}, false
 	}
 	return projectID, listingID, true
 }
@@ -78,7 +78,7 @@ func parseFeedbackIDs(w http.ResponseWriter, r *http.Request) (projectID objecti
 // readableListing answers the listing the caller may read, with their role on
 // it. It writes the error response and answers false for a listing the caller
 // may not read.
-func (h *Handler) readableListing(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, listingID int64) (marketplace.Detail, bool) {
+func (h *Handler) readableListing(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, listingID objectids.ListingID) (marketplace.Detail, bool) {
 	ctx := r.Context()
 	h.ensureListings(ctx)
 	detail, err := marketplace.Get(ctx, h.pool, marketplace.GetParams{
@@ -202,7 +202,7 @@ func (h *Handler) MarketplaceFeedbackReview(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
@@ -227,12 +227,12 @@ func (h *Handler) MarketplaceFeedbackReview(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to save the review"})
 		return
 	}
-	audit.Annotate(ctx, audit.Annotation{Action: "marketplace.review.save", EntityType: "marketplace_feedback", EntityID: audit.ID(id)})
+	audit.Annotate(ctx, audit.Annotation{Action: "marketplace.review.save", EntityType: "marketplace_feedback", EntityGUID: audit.GUID(id)})
 	status := http.StatusOK
 	if created {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, map[string]any{"id": strconv.FormatInt(id, 10), "created": created})
+	writeJSON(w, status, map[string]any{"id": id.String(), "created": created})
 }
 
 type reportBody struct {
@@ -281,13 +281,13 @@ func (h *Handler) MarketplaceFeedbackReport(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": "only an agent manager publishes a workforce report", "code": "workforce_forbidden"})
 		return
 	}
-	proposalID, err := strconv.ParseInt(body.ProposalID, 10, 64)
-	if err != nil || proposalID <= 0 {
+	proposalID, ok := objectids.Param[objectids.ObjectID](body.ProposalID)
+	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "proposal_id must be the id of a feedback_report proposal", "code": "proposal_required"})
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
@@ -302,8 +302,8 @@ func (h *Handler) MarketplaceFeedbackReport(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to save the report"})
 		return
 	}
-	audit.Annotate(ctx, audit.Annotation{Action: "marketplace.workforce_report.save", EntityType: "marketplace_feedback", EntityID: audit.ID(id)})
-	writeJSON(w, http.StatusCreated, map[string]any{"id": strconv.FormatInt(id, 10)})
+	audit.Annotate(ctx, audit.Annotation{Action: "marketplace.workforce_report.save", EntityType: "marketplace_feedback", EntityGUID: audit.GUID(id)})
+	writeJSON(w, http.StatusCreated, map[string]any{"id": id.String()})
 }
 
 type feedbackActionBody struct {
@@ -326,18 +326,15 @@ func (h *Handler) MarketplaceFeedbackAction(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
-	feedbackID, err := strconv.ParseInt(chi.URLParam(r, "feedbackID"), 10, 64)
-	if err != nil || feedbackID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid feedback id"})
-		return
-	}
+	// Text that is not a GUID is the zero id, which no item has.
+	feedbackID, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "feedbackID"))
 	var body feedbackActionBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid request body"})
 		return
 	}
 	caller := callerUserID(ctx)
-	if caller <= 0 {
+	if !caller.Valid() {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "a signed-in person is required"})
 		return
 	}
@@ -379,8 +376,8 @@ func (h *Handler) MarketplaceFeedbackAction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	audit.Annotate(ctx, audit.Annotation{
-		Action: "marketplace.feedback." + body.Action, EntityType: "marketplace_feedback", EntityID: audit.ID(feedbackID),
+		Action: "marketplace.feedback." + body.Action, EntityType: "marketplace_feedback", EntityGUID: audit.GUID(feedbackID),
 	})
 	slog.InfoContext(ctx, "marketplace: feedback changed", "listing_id", listingID, "feedback_id", feedbackID, "action", body.Action, "by", caller)
-	writeJSON(w, http.StatusOK, map[string]any{"id": strconv.FormatInt(feedbackID, 10), "action": body.Action})
+	writeJSON(w, http.StatusOK, map[string]any{"id": feedbackID.String(), "action": body.Action})
 }

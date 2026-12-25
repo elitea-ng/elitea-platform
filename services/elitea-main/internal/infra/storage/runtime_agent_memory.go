@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -143,7 +142,7 @@ type AgentMemoryRun struct {
 	// saved agent reached from a root application (FU-353); recorded in the
 	// security audit event's reasons for provenance.
 	DelegatedFromApplicationID objectids.ApplicationID
-	ActorID                    int64
+	ActorID                    objectids.UserID
 	// ConversationUUID and MessageID are the provenance of a write: the
 	// conversation and the response message of the run.
 	ConversationUUID string
@@ -157,14 +156,14 @@ type AgentMemoryRun struct {
 	Tainted bool
 	// Present are the people in the conversation, by user id, with the
 	// name a recalled entry shows.
-	Present map[int64]string
+	Present map[objectids.UserID]string
 }
 
 // AgentMemoryWrite is one entry to store.
 type AgentMemoryWrite struct {
 	Kind          agentmemory.Kind
 	Content       string
-	SubjectUserID int64
+	SubjectUserID objectids.UserID
 	Status        agentmemory.Status
 }
 
@@ -175,11 +174,11 @@ var ErrAgentMemorySubjectOptedOut = errors.New("the person opted out of this age
 // AgentMemorySink is the tenant side (repos.AgentMemory).
 type AgentMemorySink interface {
 	ResolveAgentMemoryRun(ctx context.Context, projectID objectids.ProjectID, executionID string, generation uint64, target AgentMemoryTarget) (AgentMemoryRun, error)
-	InsertAgentMemory(ctx context.Context, run AgentMemoryRun, write AgentMemoryWrite) (int64, error)
+	InsertAgentMemory(ctx context.Context, run AgentMemoryRun, write AgentMemoryWrite) (objectids.ObjectID, error)
 	ActiveAgentMemory(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentmemory.Candidate, error)
 	// ForgetAgentMemory deletes one entry of the run's agent, unless it is
 	// about a person not in present. It answers false for no such entry.
-	ForgetAgentMemory(ctx context.Context, run AgentMemoryRun, entryID int64) (bool, error)
+	ForgetAgentMemory(ctx context.Context, run AgentMemoryRun, entryID objectids.ObjectID) (bool, error)
 }
 
 // RuntimeAgentMemoryService serves the three memory routes.
@@ -253,16 +252,16 @@ func (service *RuntimeAgentMemoryService) Remember(ctx context.Context, claim Co
 	if err != nil {
 		return RuntimeAgentMemoryRemembered{}, ErrContentRejected
 	}
-	var subject int64
+	var subject objectids.UserID
 	if request.AboutUser {
-		if _, present := run.Present[run.ActorID]; run.ActorID <= 0 || !present {
+		if _, present := run.Present[run.ActorID]; !run.ActorID.Valid() || !present {
 			return RuntimeAgentMemoryRemembered{}, ErrContentRejected
 		}
 		subject = run.ActorID
 	}
 	// The taint rule: what a personal read brought into this conversation
 	// may only go into an entry about that person.
-	if run.Tainted && subject == 0 {
+	if run.Tainted && subject.IsZero() {
 		return RuntimeAgentMemoryRemembered{}, ErrContentRejected
 	}
 	id, err := service.sink.InsertAgentMemory(ctx, run, AgentMemoryWrite{
@@ -280,7 +279,7 @@ func (service *RuntimeAgentMemoryService) Remember(ctx context.Context, claim Co
 	return RuntimeAgentMemoryRemembered{
 		SchemaVersion: RuntimeAgentMemoryRememberSchemaVersion,
 		ProjectID:     run.ProjectID,
-		EntryID:       strconv.FormatInt(id, 10),
+		EntryID:       id.String(),
 		Status:        string(status),
 	}, nil
 }
@@ -310,7 +309,7 @@ func (service *RuntimeAgentMemoryService) Recall(ctx context.Context, claim Cont
 	if request.Limit > 0 {
 		settings.MaxEntries = request.Limit
 	}
-	present := make(map[int64]bool, len(run.Present))
+	present := make(map[objectids.UserID]bool, len(run.Present))
 	for id := range run.Present {
 		present[id] = true
 	}
@@ -318,14 +317,14 @@ func (service *RuntimeAgentMemoryService) Recall(ctx context.Context, claim Cont
 	entries := make([]RuntimeAgentMemoryEntry, 0, len(selected))
 	for _, entry := range selected {
 		about := ""
-		if entry.SubjectUserID > 0 {
+		if entry.SubjectUserID.Valid() {
 			about = run.Present[entry.SubjectUserID]
 			if about == "" {
 				about = "a person in this conversation"
 			}
 		}
 		entries = append(entries, RuntimeAgentMemoryEntry{
-			EntryID: strconv.FormatInt(entry.ID, 10), Kind: string(entry.Kind),
+			EntryID: entry.ID.String(), Kind: string(entry.Kind),
 			Content: entry.Content, AboutUser: about, Pinned: entry.Pinned,
 		})
 	}
@@ -343,8 +342,8 @@ func (service *RuntimeAgentMemoryService) Forget(ctx context.Context, claim Cont
 	if err != nil {
 		return RuntimeAgentMemoryForgotten{}, err
 	}
-	entryID, err := strconv.ParseInt(request.EntryID, 10, 64)
-	if err != nil || entryID <= 0 {
+	entryID, ok := objectids.Param[objectids.ObjectID](request.EntryID)
+	if !ok {
 		return RuntimeAgentMemoryForgotten{}, ErrContentRejected
 	}
 	run, err := service.run(ctx, claim, target)

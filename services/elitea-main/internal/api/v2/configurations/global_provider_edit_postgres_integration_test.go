@@ -22,6 +22,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func adminProviderDo(
@@ -41,7 +43,7 @@ func adminProviderDo(
 
 // createAdminProvider publishes one provider through the admin surface and
 // returns its id.
-func createAdminProvider(t *testing.T, router chi.Router, body map[string]any) int {
+func createAdminProvider(t *testing.T, router chi.Router, body map[string]any) objectids.ConfigurationID {
 	t.Helper()
 	recorder := adminProviderDo(t, router, http.MethodPost, "/api/v2/admin/gateway/providers", body)
 	if recorder.Code != http.StatusCreated && recorder.Code != http.StatusOK {
@@ -51,14 +53,14 @@ func createAdminProvider(t *testing.T, router chi.Router, body map[string]any) i
 	if err := json.Unmarshal(recorder.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode the created provider: %v", err)
 	}
-	id, ok := created["id"].(float64)
+	id, ok := parseConfigurationID(created["id"])
 	if !ok {
 		t.Fatalf("the created provider carries no id: %s", recorder.Body.String())
 	}
-	return int(id)
+	return id
 }
 
-func storedProviderData(t *testing.T, pool *pgxpool.Pool, id int) map[string]any {
+func storedProviderData(t *testing.T, pool *pgxpool.Pool, id objectids.ConfigurationID) map[string]any {
 	t.Helper()
 	var raw []byte
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
@@ -100,7 +102,7 @@ func TestAnAdminProviderEditThatOmitsTheKeyKeepsTheSealedReference(t *testing.T)
 	before := sealedReference(t, storedProviderData(t, pool, id), "api_key")
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id), map[string]any{
+		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
 			"elitea_title": "autotest_platform_dial",
 			"type":         "ai_dial",
 			"data": map[string]any{
@@ -139,7 +141,7 @@ func TestAnAdminProviderEditWithANewKeyReplacesIt(t *testing.T) {
 	before := sealedReference(t, storedProviderData(t, pool, id), "api_key")
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id), map[string]any{
+		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
 			"type": "open_ai",
 			"data": map[string]any{"api_key": "sk-new", "api_base": "https://api.openai.com/v1"},
 		})
@@ -171,7 +173,7 @@ func TestAnAdminProviderSwitchToWorkloadIdentityStillClearsTheStoredKey(t *testi
 	sealedReference(t, storedProviderData(t, pool, id), "api_key")
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id), map[string]any{
+		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{
 				"api_base":  "https://dial.autotest.invalid",
@@ -218,7 +220,7 @@ func TestAnAdminProviderSwitchToWorkloadIdentityClearsAStoredKeyOfAnyForm(t *tes
 	}
 
 	typed := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id), map[string]any{
+		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{
 				"api_base": "https://dial.autotest.invalid", "auth_mode": "workload_identity",
@@ -230,7 +232,7 @@ func TestAnAdminProviderSwitchToWorkloadIdentityClearsAStoredKeyOfAnyForm(t *tes
 	}
 
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id), map[string]any{
+		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{"api_base": "https://dial.autotest.invalid", "auth_mode": "workload_identity"},
 		})
@@ -261,7 +263,7 @@ func TestAnAdminProviderSwitchBackToKeyDropsTheTokenAudience(t *testing.T) {
 		},
 	})
 	recorder := adminProviderDo(t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/admin/gateway/providers/%d", id), map[string]any{
+		fmt.Sprintf("/api/v2/admin/gateway/providers/%s", id), map[string]any{
 			"type": "ai_dial",
 			"data": map[string]any{
 				"api_base": "https://dial.autotest.invalid", "auth_mode": "key", "api_key": "dial-key",

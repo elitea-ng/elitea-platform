@@ -133,9 +133,8 @@
         "path:entry_id": {
           "required": true,
           "schema": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -914,8 +913,8 @@
         "path:pin_id": {
           "required": true,
           "schema": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -1129,8 +1128,8 @@
         "path:grant_id": {
           "required": true,
           "schema": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -1173,8 +1172,8 @@
                   "format": "date-time"
                 },
                 "approved_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "callee_application_id": {
                   "type": "string",
@@ -1189,8 +1188,8 @@
                   "format": "uuid"
                 },
                 "change_request_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "change_state": {
                   "type": "string"
@@ -1247,8 +1246,8 @@
                   "type": "boolean"
                 },
                 "id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "items": {
                   "type": "array",
@@ -1299,8 +1298,8 @@
                   "type": "string"
                 },
                 "proposed_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "requested_digest": {
                   "type": "string"
@@ -1331,8 +1330,8 @@
                   "format": "date-time"
                 },
                 "revoked_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "second_approver_required": {
                   "type": "boolean"
@@ -1341,8 +1340,8 @@
                   "type": "string"
                 },
                 "superseded_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "updated_at": {
                   "type": "string",
@@ -1715,7 +1714,8 @@
         "path:memory_id": {
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -1868,7 +1868,8 @@
         "path:message_id": {
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -2092,7 +2093,8 @@
         "path:participant_id": {
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -3151,7 +3153,8 @@
         "path:notification_id": {
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -3332,7 +3335,8 @@
               "ids": {
                 "type": "array",
                 "items": {
-                  "type": "integer"
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }
@@ -4509,7 +4513,8 @@
                       "type": "string"
                     },
                     "release_id": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "type": {
                       "type": "string"
@@ -6357,7 +6362,8 @@
                         "nullable": true
                       },
                       "config_id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "config_name": {
                         "type": "string"
@@ -6394,7 +6400,8 @@
                         "nullable": true
                       },
                       "id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "input_cost_per_1m_tokens": {
                         "type": "number",
@@ -6702,9 +6709,8 @@
         },
         "query:subject_user_id": {
           "schema": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 1
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -6745,8 +6751,8 @@
                     ],
                     "properties": {
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "name": {
                         "type": "string"
@@ -6849,16 +6855,16 @@
                               ]
                             },
                             "written_by_user_id": {
-                              "type": "integer",
-                              "format": "int64",
+                              "type": "string",
+                              "format": "uuid",
                               "nullable": true
                             }
                           }
                         }
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "kind": {
                         "type": "string",
@@ -6871,6 +6877,7 @@
                       },
                       "message_id": {
                         "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "pinned": {
@@ -6885,8 +6892,8 @@
                         ]
                       },
                       "subject_user_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "updated_at": {
@@ -6904,8 +6911,8 @@
                         ]
                       },
                       "written_by_user_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       }
                     }
@@ -7272,8 +7279,9 @@
                   "nullable": true
                 },
                 "business_owner_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "can_manage": {
                   "type": "boolean"
@@ -7328,8 +7336,8 @@
                   "nullable": true
                 },
                 "retired_by": {
-                  "type": "integer",
-                  "format": "int64",
+                  "type": "string",
+                  "format": "uuid",
                   "nullable": true
                 },
                 "risk_tier": {
@@ -7413,15 +7421,17 @@
                   }
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "suspension_source": {
                   "type": "string"
                 },
                 "technical_owner_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid",
+                  "nullable": true
                 },
                 "under_review": {
                   "type": "boolean"
@@ -7560,8 +7570,8 @@
                   "nullable": true
                 },
                 "workforce_proposal_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }
@@ -7696,8 +7706,8 @@
                         "nullable": true
                       },
                       "appeal_decided_by_user_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "appeal_note": {
@@ -7718,8 +7728,8 @@
                         "nullable": true
                       },
                       "appealed_by_user_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "application_id": {
@@ -7745,8 +7755,8 @@
                         "nullable": true
                       },
                       "decided_by_user_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "decision_note": {
@@ -7766,15 +7776,15 @@
                         "nullable": true
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "kind": {
                         "type": "string"
                       },
                       "listing_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "listing_version_id": {
@@ -7835,8 +7845,8 @@
                         "format": "uuid"
                       },
                       "proposed_by_user_id": {
-                        "type": "integer",
-                        "format": "int64",
+                        "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "proposer_application_id": {
@@ -8063,7 +8073,8 @@
                           "type": "string"
                         },
                         "id": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "name": {
                           "type": "string"
@@ -8071,7 +8082,8 @@
                       }
                     },
                     "author_id": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "avatar_pack": {
                       "type": "object",
@@ -8476,7 +8488,8 @@
                           }
                         },
                         "parent_author_id": {
-                          "type": "string"
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "parent_entity_id": {
                           "type": "string",
@@ -8762,7 +8775,8 @@
                         "properties": {
                           "data": {},
                           "id": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "name": {
                             "type": "string",
@@ -8780,14 +8794,16 @@
                         ],
                         "properties": {
                           "author_id": {
-                            "type": "string"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "config": {},
                           "entity_type": {
                             "type": "string"
                           },
                           "id": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "name": {
                             "type": "string"
@@ -8990,7 +9006,8 @@
                             }
                           },
                           "parent_author_id": {
-                            "type": "string"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "parent_entity_id": {
                             "type": "string",
@@ -9716,7 +9733,8 @@
         },
         "query:folder_id": {
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "query:include_nesting_tiers": {
@@ -9854,7 +9872,8 @@
                               "type": "string"
                             },
                             "id": {
-                              "type": "string"
+                              "type": "string",
+                              "format": "uuid"
                             },
                             "name": {
                               "type": "string"
@@ -9867,13 +9886,15 @@
                         "format": "date-time"
                       },
                       "created_by": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "description": {
                         "type": "string"
                       },
                       "folder_id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "has_interrupt": {
                         "type": "boolean"
@@ -10414,7 +10435,8 @@
                   "format": "date-time"
                 },
                 "created_by": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "description": {
                   "type": "string"
@@ -10514,9 +10536,8 @@
                             "format": "uuid"
                           },
                           "response_message_group_id": {
-                            "type": "integer",
-                            "format": "int64",
-                            "minimum": 1
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "response_message_id": {
                             "type": "string",
@@ -10541,6 +10562,7 @@
                 },
                 "folder_id": {
                   "type": "string",
+                  "format": "uuid",
                   "nullable": true
                 },
                 "forked_from": {
@@ -10574,7 +10596,8 @@
                       "format": "uuid"
                     },
                     "message_id": {
-                      "type": "integer"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "message_uuid": {
                       "type": "string",
@@ -10623,7 +10646,7 @@
                       "properties": {
                         "actor_id": {
                           "type": "string",
-                          "pattern": "^[1-9][0-9]*$"
+                          "format": "uuid"
                         },
                         "application_id": {
                           "type": "string",
@@ -10668,16 +10691,8 @@
                         "nullable": true,
                         "properties": {
                           "id": {
-                            "one_of": [
-                              {
-                                "type": "integer",
-                                "format": "int64"
-                              },
-                              {
-                                "type": "string",
-                                "format": "uuid"
-                              }
-                            ]
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "model_name": {
                             "type": "string"
@@ -10708,7 +10723,8 @@
                         "open": true
                       },
                       "id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "kind": {
                         "type": "string",
@@ -11250,7 +11266,8 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "metadata": {
                         "type": "object",
@@ -11539,6 +11556,7 @@
                       },
                       "message_id": {
                         "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "run_id": {
@@ -11763,15 +11781,15 @@
                         "type": "string"
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "kind": {
                         "type": "string"
                       },
                       "listing_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "listing_version_id": {
                         "type": "string",
@@ -11785,8 +11803,8 @@
                         "format": "date-time"
                       },
                       "pinned_by": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "skill_id": {
                         "type": "string",
@@ -12141,8 +12159,8 @@
                         ],
                         "properties": {
                           "id": {
-                            "type": "integer",
-                            "format": "int64"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "name": {
                             "type": "string"
@@ -12186,7 +12204,8 @@
                             "format": "uuid"
                           },
                           "message_id": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "message_uuid": {
                             "type": "string",
@@ -12267,16 +12286,8 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "one_of": [
-                          {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        ]
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "reason": {
                         "type": "string",
@@ -12484,8 +12495,8 @@
         "path:grant_id": {
           "required": true,
           "schema": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -12528,8 +12539,8 @@
                   "format": "date-time"
                 },
                 "approved_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "callee_application_id": {
                   "type": "string",
@@ -12544,8 +12555,8 @@
                   "format": "uuid"
                 },
                 "change_request_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "change_state": {
                   "type": "string"
@@ -12602,8 +12613,8 @@
                   "type": "boolean"
                 },
                 "id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "items": {
                   "type": "array",
@@ -12654,8 +12665,8 @@
                   "type": "string"
                 },
                 "proposed_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "requested_digest": {
                   "type": "string"
@@ -12686,8 +12697,8 @@
                   "format": "date-time"
                 },
                 "revoked_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "second_approver_required": {
                   "type": "boolean"
@@ -12696,8 +12707,8 @@
                   "type": "string"
                 },
                 "superseded_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "updated_at": {
                   "type": "string",
@@ -12939,8 +12950,8 @@
                         "format": "date-time"
                       },
                       "approved_by": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "callee_application_id": {
                         "type": "string",
@@ -12955,8 +12966,8 @@
                         "format": "uuid"
                       },
                       "change_request_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "change_state": {
                         "type": "string"
@@ -13013,8 +13024,8 @@
                         "type": "boolean"
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "items": {
                         "type": "array",
@@ -13065,8 +13076,8 @@
                         "type": "string"
                       },
                       "proposed_by": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "requested_digest": {
                         "type": "string"
@@ -13097,8 +13108,8 @@
                         "format": "date-time"
                       },
                       "revoked_by": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "second_approver_required": {
                         "type": "boolean"
@@ -13107,8 +13118,8 @@
                         "type": "string"
                       },
                       "superseded_by": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "updated_at": {
                         "type": "string",
@@ -13454,8 +13465,8 @@
                       "format": "date-time"
                     },
                     "approved_by": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "callee_application_id": {
                       "type": "string",
@@ -13470,8 +13481,8 @@
                       "format": "uuid"
                     },
                     "change_request_id": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "change_state": {
                       "type": "string"
@@ -13528,8 +13539,8 @@
                       "type": "boolean"
                     },
                     "id": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "items": {
                       "type": "array",
@@ -13580,8 +13591,8 @@
                       "type": "string"
                     },
                     "proposed_by": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "requested_digest": {
                       "type": "string"
@@ -13612,8 +13623,8 @@
                       "format": "date-time"
                     },
                     "revoked_by": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "second_approver_required": {
                       "type": "boolean"
@@ -13622,8 +13633,8 @@
                       "type": "string"
                     },
                     "superseded_by": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "updated_at": {
                       "type": "string",
@@ -14222,7 +14233,8 @@
         "path:listing_id": {
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -14340,7 +14352,8 @@
                         "type": "string"
                       },
                       "id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "kind": {
                         "type": "string"
@@ -14463,7 +14476,8 @@
                       "type": "string"
                     },
                     "id": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "kind": {
                       "type": "string"
@@ -14909,7 +14923,8 @@
         },
         "query:publisher_id": {
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "query:query": {
@@ -15200,7 +15215,8 @@
                         "nullable": true
                       },
                       "id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "is_liked": {
                         "type": "boolean"
@@ -15224,7 +15240,8 @@
                         ],
                         "properties": {
                           "id": {
-                            "type": "string"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "name": {
                             "type": "string"
@@ -15434,7 +15451,8 @@
                         "type": "boolean"
                       },
                       "id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "project_id": {
                         "type": "string",
@@ -15605,7 +15623,8 @@
         "path:message_id": {
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -15829,7 +15848,8 @@
         "path:step_id": {
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "query:execution_generation": {
@@ -15849,7 +15869,8 @@
         "query:message_group_id": {
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "query:response_message_id": {
@@ -15956,8 +15977,8 @@
                   "nullable": true
                 },
                 "id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "is_error": {
                   "type": "boolean"
@@ -15966,8 +15987,8 @@
                   "type": "string"
                 },
                 "message_group_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "model_name": {
                   "type": "string",
@@ -16231,7 +16252,8 @@
         },
         "query:message_group_id": {
           "schema": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "query:message_group_ids": {
@@ -16357,8 +16379,8 @@
                         "nullable": true
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "is_error": {
                         "type": "boolean"
@@ -16367,8 +16389,8 @@
                         "type": "string"
                       },
                       "message_group_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "model_name": {
                         "type": "string",
@@ -16640,7 +16662,8 @@
                       "addressed_to": {
                         "type": "array",
                         "items": {
-                          "type": "integer"
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "max_items": 64
                       },
@@ -16654,7 +16677,8 @@
                         ]
                       },
                       "author_participant_id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "cause": {
                         "type": "string",
@@ -16681,7 +16705,8 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "is_streaming": {
                         "type": "boolean"
@@ -16698,7 +16723,8 @@
                           ],
                           "properties": {
                             "id": {
-                              "type": "integer"
+                              "type": "string",
+                              "format": "uuid"
                             },
                             "item_details": {
                               "type": "object",
@@ -16729,7 +16755,8 @@
                                   "type": "string"
                                 },
                                 "id": {
-                                  "type": "integer"
+                                  "type": "string",
+                                  "format": "uuid"
                                 },
                                 "item_type": {
                                   "type": "string"
@@ -16818,8 +16845,8 @@
                                   "max_items": 3
                                 },
                                 "grant_id": {
-                                  "type": "integer",
-                                  "format": "int64"
+                                  "type": "string",
+                                  "format": "uuid"
                                 },
                                 "id": {
                                   "type": "string"
@@ -16974,8 +17001,8 @@
                           "mentioned_user_ids": {
                             "type": "array",
                             "items": {
-                              "type": "integer",
-                              "format": "int64"
+                              "type": "string",
+                              "format": "uuid"
                             }
                           },
                           "mentions_everyone": {
@@ -17214,13 +17241,15 @@
                         "open": true
                       },
                       "reply_to_id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "role": {
                         "type": "string"
                       },
                       "sent_to_id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "task_id": {
                         "type": "string"
@@ -17267,16 +17296,8 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "one_of": [
-                          {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        ]
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "reason": {
                         "type": "string",
@@ -17580,8 +17601,8 @@
                         "type": "string"
                       },
                       "user_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       }
                     }
                   }
@@ -18271,7 +18292,8 @@
                             }
                           },
                           "parent_author_id": {
-                            "type": "string"
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "parent_entity_id": {
                             "type": "string",
@@ -18461,7 +18483,8 @@
                           ],
                           "properties": {
                             "id": {
-                              "type": "integer"
+                              "type": "string",
+                              "format": "uuid"
                             },
                             "name": {
                               "type": "string"
@@ -19539,7 +19562,8 @@
                       "type": "string"
                     },
                     "release_id": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "type": {
                       "type": "string"
@@ -20962,8 +20986,8 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "is_text": {
                         "type": "boolean"
@@ -21188,8 +21212,8 @@
                         "format": "date-time"
                       },
                       "revoked_by": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "source": {
                         "type": "string"
@@ -21199,8 +21223,8 @@
                         "format": "date-time"
                       },
                       "trusted_by": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       }
                     }
                   }
@@ -22549,8 +22573,8 @@
                     ],
                     "properties": {
                       "author_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "content": {
                         "type": "string"
@@ -23060,7 +23084,8 @@
                     ],
                     "properties": {
                       "author_id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "created_at": {
                         "type": "string",
@@ -23480,7 +23505,8 @@
                   "type": "boolean"
                 },
                 "user_id": {
-                  "type": "integer",
+                  "type": "string",
+                  "format": "uuid",
                   "nullable": true
                 },
                 "warning_active": {
@@ -23648,7 +23674,8 @@
         "path:user_id": {
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -23735,7 +23762,8 @@
                   "type": "boolean"
                 },
                 "user_id": {
-                  "type": "integer"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "warning_active": {
                   "type": "boolean"
@@ -24594,6 +24622,7 @@
                       },
                       "response_message_id": {
                         "type": "string",
+                        "format": "uuid",
                         "nullable": true
                       },
                       "seq": {
@@ -26889,7 +26918,8 @@
                         "type": "string"
                       },
                       "id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "is_seen": {
                         "type": "boolean"
@@ -26905,8 +26935,8 @@
                             ],
                             "properties": {
                               "id": {
-                                "type": "integer",
-                                "format": "int64"
+                                "type": "string",
+                                "format": "uuid"
                               },
                               "name": {
                                 "type": "string"
@@ -26933,8 +26963,8 @@
                             ],
                             "properties": {
                               "id": {
-                                "type": "integer",
-                                "format": "int64"
+                                "type": "string",
+                                "format": "uuid"
                               },
                               "name": {
                                 "type": "string"
@@ -26961,7 +26991,8 @@
                         "nullable": true
                       },
                       "user_id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "uuid": {
                         "type": "string"
@@ -26985,16 +27016,8 @@
                         "format": "date-time"
                       },
                       "id": {
-                        "one_of": [
-                          {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        ]
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "reason": {
                         "type": "string",
@@ -27366,7 +27389,8 @@
                       ],
                       "properties": {
                         "id": {
-                          "type": "integer"
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "name": {
                           "type": "string"
@@ -27386,7 +27410,8 @@
                     "type": "string"
                   },
                   "owner_id": {
-                    "type": "integer"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "plugins": {
                     "type": "array",
@@ -27569,7 +27594,8 @@
                   "type": "string"
                 },
                 "id": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "name": {
                   "type": "string"
@@ -28192,10 +28218,12 @@
                   "format": "date-time"
                 },
                 "created_by": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "folder_id": {
                   "type": "string",
+                  "format": "uuid",
                   "nullable": true
                 },
                 "id": {
@@ -28516,8 +28544,8 @@
               ],
               "properties": {
                 "author_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "content": {
                   "type": "string"
@@ -31768,7 +31796,8 @@
                   "type": "string"
                 },
                 "response_message_id": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "task_id": {
                   "type": "string"
@@ -31831,7 +31860,8 @@
                       "type": "string"
                     },
                     "response_message_id": {
-                      "type": "string"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "task_id": {
                       "type": "string"
@@ -31921,8 +31951,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -32064,8 +32094,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -32153,8 +32183,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -32242,8 +32272,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -32331,8 +32361,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -32474,8 +32504,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -32536,7 +32566,8 @@
                 "format": "uuid"
               },
               "message_id": {
-                "type": "string"
+                "type": "string",
+                "format": "uuid"
               },
               "mode": {
                 "type": "string"
@@ -32592,8 +32623,8 @@
                   ],
                   "properties": {
                     "id": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "name": {
                       "type": "string"
@@ -32637,7 +32668,8 @@
                       "format": "uuid"
                     },
                     "message_id": {
-                      "type": "integer"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "message_uuid": {
                       "type": "string",
@@ -33247,9 +33279,8 @@
             "type": "object",
             "properties": {
               "listing_id": {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 1
+                "type": "string",
+                "format": "uuid"
               },
               "listing_version_id": {
                 "type": "string",
@@ -33286,15 +33317,15 @@
                   "type": "string"
                 },
                 "id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "kind": {
                   "type": "string"
                 },
                 "listing_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "listing_version_id": {
                   "type": "string",
@@ -33308,8 +33339,8 @@
                   "format": "date-time"
                 },
                 "pinned_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "skill_id": {
                   "type": "string",
@@ -33359,15 +33390,15 @@
                   "type": "string"
                 },
                 "id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "kind": {
                   "type": "string"
                 },
                 "listing_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "listing_version_id": {
                   "type": "string",
@@ -33381,8 +33412,8 @@
                   "format": "date-time"
                 },
                 "pinned_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "skill_id": {
                   "type": "string",
@@ -33673,16 +33704,8 @@
                       "nullable": true,
                       "properties": {
                         "id": {
-                          "one_of": [
-                            {
-                              "type": "integer",
-                              "format": "int64"
-                            },
-                            {
-                              "type": "string",
-                              "format": "uuid"
-                            }
-                          ]
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "model_name": {
                           "type": "string"
@@ -33713,7 +33736,8 @@
                       "open": true
                     },
                     "id": {
-                      "type": "integer"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "kind": {
                       "type": "string",
@@ -34012,13 +34036,15 @@
                   "format": "date-time"
                 },
                 "created_by": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "description": {
                   "type": "string"
                 },
                 "folder_id": {
                   "type": "string",
+                  "format": "uuid",
                   "nullable": true
                 },
                 "id": {
@@ -34055,16 +34081,8 @@
                         "nullable": true,
                         "properties": {
                           "id": {
-                            "one_of": [
-                              {
-                                "type": "integer",
-                                "format": "int64"
-                              },
-                              {
-                                "type": "string",
-                                "format": "uuid"
-                              }
-                            ]
+                            "type": "string",
+                            "format": "uuid"
                           },
                           "model_name": {
                             "type": "string"
@@ -34095,7 +34113,8 @@
                         "open": true
                       },
                       "id": {
-                        "type": "integer"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "kind": {
                         "type": "string",
@@ -34540,8 +34559,8 @@
         "path:grant_id": {
           "required": true,
           "schema": {
-            "type": "integer",
-            "format": "int64"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -34615,8 +34634,8 @@
                   "format": "date-time"
                 },
                 "approved_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "callee_application_id": {
                   "type": "string",
@@ -34631,8 +34650,8 @@
                   "format": "uuid"
                 },
                 "change_request_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "change_state": {
                   "type": "string"
@@ -34689,8 +34708,8 @@
                   "type": "boolean"
                 },
                 "id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "items": {
                   "type": "array",
@@ -34741,8 +34760,8 @@
                   "type": "string"
                 },
                 "proposed_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "requested_digest": {
                   "type": "string"
@@ -34773,8 +34792,8 @@
                   "format": "date-time"
                 },
                 "revoked_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "second_approver_required": {
                   "type": "boolean"
@@ -34783,8 +34802,8 @@
                   "type": "string"
                 },
                 "superseded_by": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "updated_at": {
                   "type": "string",
@@ -34911,8 +34930,8 @@
               ],
               "properties": {
                 "change_request_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "code": {
                   "type": "string"
@@ -35608,8 +35627,8 @@
                       "max_items": 3
                     },
                     "grant_id": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "id": {
                       "type": "string"
@@ -35810,8 +35829,8 @@
                       "max_items": 3
                     },
                     "grant_id": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "id": {
                       "type": "string"
@@ -36143,9 +36162,8 @@
               "addressed_to": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "max_items": 16
               },
@@ -36171,8 +36189,8 @@
                 }
               },
               "participant_id": {
-                "type": "integer",
-                "format": "int64"
+                "type": "string",
+                "format": "uuid"
               },
               "question_id": {
                 "type": "string",
@@ -36330,8 +36348,8 @@
                             "type": "string"
                           },
                           "participant_id": {
-                            "type": "integer",
-                            "format": "int64"
+                            "type": "string",
+                            "format": "uuid"
                           }
                         }
                       }
@@ -36347,8 +36365,8 @@
                     "targets": {
                       "type": "array",
                       "items": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       }
                     }
                   }
@@ -36389,8 +36407,8 @@
                             "type": "string"
                           },
                           "participant_id": {
-                            "type": "integer",
-                            "format": "int64"
+                            "type": "string",
+                            "format": "uuid"
                           }
                         }
                       }
@@ -36399,8 +36417,8 @@
                       "type": "string"
                     },
                     "from_participant_id": {
-                      "type": "integer",
-                      "format": "int64"
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "hand_id": {
                       "type": "string",
@@ -36428,7 +36446,8 @@
                     "memory_ids": {
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "type": "string",
+                        "format": "uuid"
                       }
                     },
                     "text": {
@@ -36437,8 +36456,8 @@
                   }
                 },
                 "participant_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "question_id": {
                   "type": "string",
@@ -36989,9 +37008,8 @@
                   ],
                   "properties": {
                     "participant_id": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "question": {
                       "type": "string",
@@ -37136,18 +37154,16 @@
                   "memories_deleted": {
                     "type": "array",
                     "items": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "max_items": 500
                   },
                   "memories_saved": {
                     "type": "array",
                     "items": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "max_items": 500
                   },
@@ -37702,14 +37718,12 @@
                   ],
                   "properties": {
                     "from": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
+                      "type": "string",
+                      "format": "uuid"
                     },
                     "to": {
-                      "type": "integer",
-                      "format": "int64",
-                      "minimum": 1
+                      "type": "string",
+                      "format": "uuid"
                     }
                   }
                 },
@@ -37721,9 +37735,8 @@
               "participant_ids": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "min_items": 1,
                 "max_items": 4
@@ -37762,8 +37775,8 @@
                         "type": "string"
                       },
                       "participant_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       }
                     }
                   }
@@ -39341,7 +39354,8 @@
                   "type": "boolean"
                 },
                 "id": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "project_id": {
                   "type": "string",
@@ -39514,7 +39528,8 @@
         "path:message_id": {
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -39799,9 +39814,8 @@
               "addressed_to": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
-                  "format": "int64",
-                  "minimum": 1
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "max_items": 16
               },
@@ -39825,8 +39839,8 @@
                 "open": true
               },
               "participant_id": {
-                "type": "integer",
-                "format": "int64"
+                "type": "string",
+                "format": "uuid"
               },
               "payload": {
                 "type": "object",
@@ -39889,9 +39903,8 @@
                 "format": "uuid"
               },
               "release_id": {
-                "type": "integer",
-                "format": "int64",
-                "minimum": 0
+                "type": "string",
+                "format": "uuid"
               },
               "unattended": {
                 "type": "object",
@@ -39964,8 +39977,8 @@
               "user_ids": {
                 "type": "array",
                 "items": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 }
               }
             }
@@ -39999,7 +40012,8 @@
                   "type": "string"
                 },
                 "response_message_id": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "task_id": {
                   "type": "string"
@@ -40124,8 +40138,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40240,8 +40254,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40329,8 +40343,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40418,8 +40432,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40507,8 +40521,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40596,8 +40610,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40685,8 +40699,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40828,8 +40842,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -40886,16 +40900,8 @@
                       "type": "object",
                       "properties": {
                         "id": {
-                          "one_of": [
-                            {
-                              "type": "integer",
-                              "format": "int64"
-                            },
-                            {
-                              "type": "string",
-                              "format": "uuid"
-                            }
-                          ]
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "model_name": {
                           "type": "string"
@@ -40945,16 +40951,8 @@
                     "type": "object",
                     "properties": {
                       "id": {
-                        "one_of": [
-                          {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        ]
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "model_name": {
                         "type": "string"
@@ -41012,16 +41010,8 @@
                     "nullable": true,
                     "properties": {
                       "id": {
-                        "one_of": [
-                          {
-                            "type": "integer",
-                            "format": "int64"
-                          },
-                          {
-                            "type": "string",
-                            "format": "uuid"
-                          }
-                        ]
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "model_name": {
                         "type": "string"
@@ -41052,7 +41042,8 @@
                     "open": true
                   },
                   "id": {
-                    "type": "integer"
+                    "type": "string",
+                    "format": "uuid"
                   },
                   "kind": {
                     "type": "string",
@@ -42307,8 +42298,8 @@
                 "format": "uuid"
               },
               "participant_id": {
-                "type": "integer",
-                "format": "int64"
+                "type": "string",
+                "format": "uuid"
               },
               "payload": {
                 "type": "object",
@@ -42399,7 +42390,8 @@
                   "type": "string"
                 },
                 "response_message_id": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "task_id": {
                   "type": "string"
@@ -42487,8 +42479,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -42630,8 +42622,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -42724,8 +42716,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -42813,8 +42805,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -42902,8 +42894,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -43045,8 +43037,8 @@
                   "type": "string"
                 },
                 "suspension_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "tool": {
                   "type": "string"
@@ -48291,8 +48283,8 @@
               ],
               "properties": {
                 "author_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "content": {
                   "type": "string"
@@ -48626,8 +48618,8 @@
                     ],
                     "properties": {
                       "author_id": {
-                        "type": "integer",
-                        "format": "int64"
+                        "type": "string",
+                        "format": "uuid"
                       },
                       "content": {
                         "type": "string"
@@ -54978,7 +54970,8 @@
             "type": "object",
             "properties": {
               "folder_id": {
-                "type": "integer",
+                "type": "string",
+                "format": "uuid",
                 "nullable": true
               },
               "instructions": {
@@ -55020,10 +55013,12 @@
                   "format": "date-time"
                 },
                 "created_by": {
-                  "type": "string"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "folder_id": {
                   "type": "string",
+                  "format": "uuid",
                   "nullable": true
                 },
                 "id": {
@@ -55466,7 +55461,8 @@
             "type": "object",
             "properties": {
               "message_id": {
-                "type": "string"
+                "type": "string",
+                "format": "uuid"
               }
             }
           }
@@ -55488,7 +55484,8 @@
                   "format": "uuid"
                 },
                 "last_read_message_id": {
-                  "type": "integer"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "read_at": {
                   "type": "string",
@@ -56991,7 +56988,8 @@
         "path:notification_id": {
           "required": true,
           "schema": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "path:project_id": {
@@ -57026,7 +57024,8 @@
                   "type": "string"
                 },
                 "id": {
-                  "type": "integer"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "is_seen": {
                   "type": "boolean"
@@ -57042,8 +57041,8 @@
                       ],
                       "properties": {
                         "id": {
-                          "type": "integer",
-                          "format": "int64"
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "name": {
                           "type": "string"
@@ -57070,8 +57069,8 @@
                       ],
                       "properties": {
                         "id": {
-                          "type": "integer",
-                          "format": "int64"
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "name": {
                           "type": "string"
@@ -57098,7 +57097,8 @@
                   "nullable": true
                 },
                 "user_id": {
-                  "type": "integer"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "uuid": {
                   "type": "string"
@@ -57278,7 +57278,8 @@
                   {
                     "type": "array",
                     "items": {
-                      "type": "integer"
+                      "type": "string",
+                      "format": "uuid"
                     }
                   },
                   {
@@ -57890,7 +57891,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -57902,10 +57904,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -58102,7 +58106,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -58114,10 +58119,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -58155,13 +58162,13 @@
             "handoff_to": {
               "type": "array",
               "items": {
-                "type": "integer",
-                "format": "int64"
+                "type": "string",
+                "format": "uuid"
               }
             },
             "peer_participant_id": {
-              "type": "integer",
-              "format": "int64"
+              "type": "string",
+              "format": "uuid"
             },
             "program": {
               "type": "string",
@@ -58184,7 +58191,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -58196,10 +58204,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "state": {
           "type": "string",
@@ -58234,7 +58244,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -58246,10 +58257,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -58361,7 +58374,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -58373,10 +58387,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -58554,7 +58570,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -58566,10 +58583,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -58747,7 +58766,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -58759,10 +58779,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -58816,7 +58838,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -58828,10 +58851,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -59009,7 +59034,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -59021,10 +59047,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -59202,7 +59230,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -59214,10 +59243,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -59288,8 +59319,8 @@
                   "max_items": 3
                 },
                 "grant_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "id": {
                   "type": "string"
@@ -59370,7 +59401,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -59382,10 +59414,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",
@@ -59456,8 +59490,8 @@
                   "max_items": 3
                 },
                 "grant_id": {
-                  "type": "integer",
-                  "format": "int64"
+                  "type": "string",
+                  "format": "uuid"
                 },
                 "id": {
                   "type": "string"
@@ -59674,7 +59708,8 @@
         "addressed_to": {
           "type": "array",
           "items": {
-            "type": "integer"
+            "type": "string",
+            "format": "uuid"
           }
         },
         "content": {
@@ -59686,10 +59721,12 @@
         },
         "message_id": {
           "type": "string",
+          "format": "uuid",
           "nullable": true
         },
         "participant_id": {
-          "type": "integer"
+          "type": "string",
+          "format": "uuid"
         },
         "response_metadata": {
           "type": "object",

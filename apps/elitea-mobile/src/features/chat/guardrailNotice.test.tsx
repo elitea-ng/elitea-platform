@@ -60,11 +60,11 @@ describe('the thread rows', () => {
 });
 
 describe('a stored failed answer (ADR-0058 E6.6)', () => {
-  const participants = [{ id: 2, entity_name: 'application', entity_meta: { id: 9 }, meta: { name: 'Research' } }];
+  const participants = [{ id: gid(2), entity_name: 'application', entity_meta: { id: gid(9) }, meta: { name: 'Research' } }];
   const answer = (meta: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     toChatMessages({
       participants,
-      message_groups: [{ id: 38, uuid: 'f', author_participant_id: 2, content: '', is_streaming: false, created_at: '2026-12-06 10:00:00', message_items: [], meta, ...extra }],
+      message_groups: [{ id: gid(38), uuid: 'f', author_participant_id: gid(2), content: '', is_streaming: false, created_at: '2026-12-06 10:00:00', message_items: [], meta, ...extra }],
     } as never)[0];
   const props = { onActions: jest.fn(), highlight: { people: [] as string[], agents: [] as string[] }, opening: null, onOpenFile: null, tools: [], onOpenTool: jest.fn() };
 

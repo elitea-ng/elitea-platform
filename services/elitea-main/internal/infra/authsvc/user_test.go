@@ -9,20 +9,21 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
 type currentUserQueriesStub struct {
-	get func(context.Context, int32) (sqlcgen.AuthCoreUser, error)
+	get func(context.Context, objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error)
 }
 
 func (s currentUserQueriesStub) GetCurrentActiveAuthUser(
 	ctx context.Context,
-	userID int32,
-) (sqlcgen.AuthCoreUser, error) {
+	userID objectids.UserID,
+) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
 	if s.get == nil {
-		return sqlcgen.AuthCoreUser{}, pgx.ErrNoRows
+		return sqlcgen.GetCurrentActiveAuthUserRow{}, pgx.ErrNoRows
 	}
 	return s.get(ctx, userID)
 }
@@ -30,12 +31,12 @@ func (s currentUserQueriesStub) GetCurrentActiveAuthUser(
 func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.T) {
 	lastLogin := time.Date(2026, time.July, 19, 12, 30, 0, 0, time.UTC)
 	resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
-		get: func(_ context.Context, userID int32) (sqlcgen.AuthCoreUser, error) {
-			if userID != 7 {
-				t.Fatalf("user ID = %d, want 7", userID)
+		get: func(_ context.Context, userID objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
+			if userID != objectids.UserIDFromTestNumber(7) {
+				t.Fatalf("user ID = %s, want 7", userID)
 			}
-			return sqlcgen.AuthCoreUser{
-				ID:        7,
+			return sqlcgen.GetCurrentActiveAuthUserRow{
+				ID:        objectids.UserIDFromTestNumber(7),
 				Email:     stringPointer("owner@example.test"),
 				Name:      nil,
 				LastLogin: pgtype.Timestamp{Time: lastLogin, Valid: true},
@@ -45,16 +46,16 @@ func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.
 	}}
 
 	got, err := resolver.Resolve(context.Background(), auth.User{
-		ID:       "42",
-		TokenID:  "42",
-		UserID:   "7",
+		ID:       objectids.TokenIDFromTestNumber(42).String(),
+		TokenID:  objectids.TokenIDFromTestNumber(42).String(),
+		UserID:   objectids.UserIDFromTestNumber(7).String(),
 		Email:    "untrusted@example.test",
 		AuthType: "token",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != 7 || got.Email == nil || *got.Email != "owner@example.test" || got.Name != nil {
+	if got.ID != objectids.UserIDFromTestNumber(7) || got.Email == nil || *got.Email != "owner@example.test" || got.Name != nil {
 		t.Fatalf("current user = %+v", got)
 	}
 	if got.LastLogin == nil || !got.LastLogin.Equal(lastLogin) {
@@ -64,14 +65,14 @@ func TestCurrentUserResolverUsesOwningUserAndPreservesNullableFields(t *testing.
 
 func TestCurrentUserResolverPreservesNullLastLogin(t *testing.T) {
 	resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
-		get: func(context.Context, int32) (sqlcgen.AuthCoreUser, error) {
-			return sqlcgen.AuthCoreUser{ID: 7}, nil
+		get: func(context.Context, objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
+			return sqlcgen.GetCurrentActiveAuthUserRow{ID: objectids.UserIDFromTestNumber(7)}, nil
 		},
 	}}
 
 	got, err := resolver.Resolve(
 		context.Background(),
-		auth.User{ID: "7", UserID: "7", AuthType: "session"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -84,15 +85,15 @@ func TestCurrentUserResolverPreservesNullLastLogin(t *testing.T) {
 func TestCurrentUserResolverRejectsIncompleteTokenIdentityBeforeLookup(t *testing.T) {
 	calls := 0
 	resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
-		get: func(context.Context, int32) (sqlcgen.AuthCoreUser, error) {
+		get: func(context.Context, objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
 			calls++
-			return sqlcgen.AuthCoreUser{}, nil
+			return sqlcgen.GetCurrentActiveAuthUserRow{}, nil
 		},
 	}}
 
 	_, err := resolver.Resolve(
 		context.Background(),
-		auth.User{ID: "42", TokenID: "42", AuthType: "token"},
+		auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(42).String(), AuthType: "token"},
 	)
 	if !errors.Is(err, ErrCurrentUserUnavailable) {
 		t.Fatalf("error = %v, want ErrCurrentUserUnavailable", err)
@@ -105,23 +106,23 @@ func TestCurrentUserResolverRejectsIncompleteTokenIdentityBeforeLookup(t *testin
 func TestCurrentUserResolverRejectsMissingSuspendedOrMismatchedRows(t *testing.T) {
 	for _, test := range []struct {
 		name string
-		row  sqlcgen.AuthCoreUser
+		row  sqlcgen.GetCurrentActiveAuthUserRow
 		err  error
 	}{
 		{name: "missing", err: pgx.ErrNoRows},
-		{name: "suspended", row: sqlcgen.AuthCoreUser{ID: 7, Suspended: true}},
-		{name: "mismatched row", row: sqlcgen.AuthCoreUser{ID: 8}},
+		{name: "suspended", row: sqlcgen.GetCurrentActiveAuthUserRow{ID: objectids.UserIDFromTestNumber(7), Suspended: true}},
+		{name: "mismatched row", row: sqlcgen.GetCurrentActiveAuthUserRow{ID: objectids.UserIDFromTestNumber(8)}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
-				get: func(context.Context, int32) (sqlcgen.AuthCoreUser, error) {
+				get: func(context.Context, objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
 					return test.row, test.err
 				},
 			}}
 
 			_, err := resolver.Resolve(
 				context.Background(),
-				auth.User{ID: "7", UserID: "7", AuthType: "session"},
+				auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"},
 			)
 			if !errors.Is(err, ErrCurrentUserUnavailable) {
 				t.Fatalf("error = %v, want ErrCurrentUserUnavailable", err)
@@ -133,31 +134,31 @@ func TestCurrentUserResolverRejectsMissingSuspendedOrMismatchedRows(t *testing.T
 func TestCurrentUserResolverWrapsDatabaseFailure(t *testing.T) {
 	databaseErr := errors.New("database unavailable")
 	resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
-		get: func(context.Context, int32) (sqlcgen.AuthCoreUser, error) {
-			return sqlcgen.AuthCoreUser{}, databaseErr
+		get: func(context.Context, objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
+			return sqlcgen.GetCurrentActiveAuthUserRow{}, databaseErr
 		},
 	}}
 
 	_, err := resolver.Resolve(
 		context.Background(),
-		auth.User{ID: "7", UserID: "7", AuthType: "session"},
+		auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), AuthType: "session"},
 	)
 	if !errors.Is(err, databaseErr) {
 		t.Fatalf("error = %v, want wrapped database error", err)
 	}
 }
 
-func TestCurrentUserResolverRejectsIDsOutsideBaselineDatabaseRange(t *testing.T) {
+func TestCurrentUserResolverRejectsANumber(t *testing.T) {
 	resolver := &CurrentUserResolver{queries: currentUserQueriesStub{
-		get: func(context.Context, int32) (sqlcgen.AuthCoreUser, error) {
+		get: func(context.Context, objectids.UserID) (sqlcgen.GetCurrentActiveAuthUserRow, error) {
 			t.Fatal("database lookup must not run")
-			return sqlcgen.AuthCoreUser{}, nil
+			return sqlcgen.GetCurrentActiveAuthUserRow{}, nil
 		},
 	}}
 
 	_, err := resolver.Resolve(
 		context.Background(),
-		auth.User{ID: "2147483648", UserID: "2147483648", AuthType: "session"},
+		auth.User{ID: "7", UserID: "7", AuthType: "session"},
 	)
 	if !errors.Is(err, ErrCurrentUserUnavailable) {
 		t.Fatalf("error = %v, want ErrCurrentUserUnavailable", err)

@@ -41,32 +41,32 @@ func TestCurrentIndexMetaDeleteRoutePostgresPermissionMatrix(t *testing.T) {
 	for _, test := range []struct {
 		name      string
 		userID    string
-		actorID   int64
+		actorID   objectids.UserID
 		want      int
 		wantCalls int
 	}{
 		{
 			name:      "project admin allowed",
-			userID:    "3",
-			actorID:   3,
+			userID:    "00000000-0000-0000-0000-000000000003",
+			actorID:   objectids.UserIDFromTestNumber(3),
 			want:      http.StatusOK,
 			wantCalls: 1,
 		},
 		{
 			name:      "project editor allowed",
-			userID:    "4",
-			actorID:   4,
+			userID:    "00000000-0000-0000-0000-000000000004",
+			actorID:   objectids.UserIDFromTestNumber(4),
 			want:      http.StatusOK,
 			wantCalls: 1,
 		},
 		{
 			name:   "project viewer denied before delete",
-			userID: "5",
+			userID: "00000000-0000-0000-0000-000000000005",
 			want:   http.StatusForbidden,
 		},
 		{
 			name:   "other project editor denied before delete",
-			userID: "8",
+			userID: "00000000-0000-0000-0000-000000000008",
 			want:   http.StatusForbidden,
 		},
 	} {

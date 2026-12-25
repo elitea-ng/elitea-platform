@@ -10,7 +10,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -134,7 +133,7 @@ func jsonOrNil(raw json.RawMessage) any {
 // insertDefinitionVersion writes one version of an installed or forked agent
 // from a snapshot definition.
 func insertDefinitionVersion(ctx context.Context, q relationQuerier, schema string, applicationID objectids.ApplicationID, name, status string,
-	authorID int64, version marketplace.VersionDefinition, metaJSON string, avatar any) (objectids.ApplicationVersionID, error) {
+	authorID objectids.UserID, version marketplace.VersionDefinition, metaJSON string, avatar any) (objectids.ApplicationVersionID, error) {
 	var id objectids.ApplicationVersionID
 	err := q.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.application_versions
@@ -155,7 +154,7 @@ RETURNING id`, schema),
 // installNested writes the agents a snapshot's agent uses as tools: each as an
 // embedded application and version, linked to its parent as a sub-agent
 // reference, as a publish embeds them.
-func installNested(ctx context.Context, q relationQuerier, schema string, ownerProject objectids.ProjectID, authorID int64,
+func installNested(ctx context.Context, q relationQuerier, schema string, ownerProject objectids.ProjectID, authorID objectids.UserID,
 	parentVersionID objectids.ApplicationVersionID, node marketplace.DefinitionNode) error {
 	for _, nested := range node.NestedAgents {
 		child := nested.Node
@@ -198,17 +197,17 @@ func failHire(status int, code, msg string) *hireFailure {
 // the workforce policy's auto_hire of a listing a workforce manager proposed.
 type hireInput struct {
 	ProjectIDText string
-	ListingID     int64
+	ListingID     objectids.ListingID
 	VersionID     objectids.ApplicationVersionID
 	Mode          string
 	Name          string
 	Bindings      []hireBindingBody
 	// ActorID is the person the hire is made for: the author of the new
 	// agent's versions.
-	ActorID int64
+	ActorID objectids.UserID
 	// ProposalID settles the open hire_listing proposal of a workforce manager
 	// in the same transaction (0: none).
-	ProposalID int64
+	ProposalID objectids.ObjectID
 	// Automatic: the hire is the policy's. It is refused (a person decides)
 	// when it would need an approval.
 	Automatic bool
@@ -237,16 +236,16 @@ func (h *Handler) MarketplaceHire(w http.ResponseWriter, r *http.Request) {
 		hireError(w, http.StatusBadRequest, "invalid_request", "The request body is not valid.")
 		return
 	}
-	listingID, listingErr := strconv.ParseInt(body.ListingID, 10, 64)
+	listingID, listingOK := objectids.Param[objectids.ListingID](body.ListingID)
 	versionID, versionOK := objectids.Param[objectids.ApplicationVersionID](body.VersionID)
-	if ownerErr != nil || !projectID.Valid() || listingErr != nil || !versionOK || listingID <= 0 {
+	if ownerErr != nil || !projectID.Valid() || !listingOK || !versionOK {
 		hireError(w, http.StatusBadRequest, "invalid_request", "listing_id, version_id and the project must be ids.")
 		return
 	}
-	var proposalID int64
+	var proposalID objectids.ObjectID
 	if body.ProposalID != "" {
-		parsed, err := strconv.ParseInt(body.ProposalID, 10, 64)
-		if err != nil || parsed <= 0 {
+		parsed, ok := objectids.Param[objectids.ObjectID](body.ProposalID)
+		if !ok {
 			hireError(w, http.StatusBadRequest, "invalid_request", "proposal_id must be a workforce proposal id.")
 			return
 		}
@@ -274,7 +273,7 @@ func (h *Handler) MarketplaceHire(w http.ResponseWriter, r *http.Request) {
 	h.ensureListings(ctx)
 	result, failure := h.performHire(ctx, nil, hireInput{
 		ProjectIDText: projectIDText, ListingID: listingID, VersionID: versionID, Mode: body.Mode, Name: body.Name,
-		Bindings: body.Bindings, ActorID: userID.Int64(), ProposalID: proposalID,
+		Bindings: body.Bindings, ActorID: userID.ID(), ProposalID: proposalID,
 	})
 	if failure != nil {
 		writeJSON(w, failure.status, failure.body)
@@ -383,7 +382,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 	// project-membership rule, and the same look for a hire of either kind.
 	mediaCtx := ctx
 	if in.Automatic {
-		mediaCtx = auth.ContextWithUser(ctx, auth.User{ID: strconv.FormatInt(in.ActorID, 10)})
+		mediaCtx = auth.ContextWithUser(ctx, auth.User{ID: in.ActorID.String()})
 	}
 	var packDoc any
 	if len(node.Version.AvatarPack) > 0 {
@@ -407,7 +406,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 		origin = marketplace.OriginForked
 	}
 	metaMap[marketplace.MetaOriginKind] = origin
-	metaMap[marketplace.MetaOriginListingID] = strconv.FormatInt(listingID, 10)
+	metaMap[marketplace.MetaOriginListingID] = listingID.String()
 	metaMap[marketplace.MetaOriginVersionID] = versionID.String()
 	metaMap[marketplace.MetaOriginDigest] = hex.EncodeToString(version.Digest[:])
 	metaMap[marketplace.MetaOriginVersionName] = version.Name
@@ -417,10 +416,10 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 		if version.EntityID.Valid() {
 			metaMap["parent_entity_id"] = version.EntityID.String()
 		} else {
-			metaMap["parent_entity_id"] = strconv.FormatInt(listingID, 10)
+			metaMap["parent_entity_id"] = listingID.String()
 		}
 		metaMap["parent_project_id"] = publicProjectIDOrDefault()
-		metaMap["parent_author_id"] = strconv.FormatInt(in.ActorID, 10)
+		metaMap["parent_author_id"] = in.ActorID.String()
 	}
 	metaJSON, err := json.Marshal(metaMap)
 	if err != nil {
@@ -458,7 +457,7 @@ VALUES ($1, $2, $3, $4, '{}'::jsonb, now() AT TIME ZONE 'UTC', now() AT TIME ZON
 		return nil, fail()
 	}
 	for _, tag := range node.Tags {
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.tags (name, data) VALUES ($1, '{}'::jsonb)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tag).Scan(&tagID); err != nil {
@@ -484,10 +483,10 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 		}
 		// The hire is the approval of the agent's internal edges (a hire that needs
 		// a person approves them in its change request instead).
-		if in.ActorID > 0 {
+		if in.ActorID.Valid() {
 			if err := h.reconcileComposition(ctx, tx, repos.CompositionApproval{
 				ProjectID: projectID, RootApplicationID: appID, Origin: delegationgrant.OriginMarketplaceHire,
-				ProposerID: in.ActorID, ApproverIDs: []int64{in.ActorID},
+				ProposerID: in.ActorID, ApproverIDs: []objectids.UserID{in.ActorID},
 			}); err != nil {
 				slog.ErrorContext(ctx, "marketplace hire: approve the internal edges failed", "schema", schema, "error", err)
 				return nil, fail()
@@ -524,13 +523,13 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 			slog.ErrorContext(ctx, "marketplace hire: record the change request failed", "error", err)
 			return nil, fail()
 		}
-		if change.ID > 0 {
-			result["change_request_id"] = strconv.FormatInt(change.ID, 10)
+		if change.ID.Valid() {
+			result["change_request_id"] = change.ID.String()
 		}
 	}
 	// A hire made from a workforce manager's proposal settles it in the same
 	// transaction: the person who hires is the one who approves it.
-	if in.ProposalID > 0 {
+	if in.ProposalID.Valid() {
 		if err := marketplace.SettleHireProposalTx(ctx, tx, projectID, in.ProposalID, listingID, objectids.ObjectID{}, in.ActorID, map[string]any{
 			"application_id": appID, "version_id": versionID, "mode": in.Mode, "automatic": in.Automatic,
 		}); err != nil {
@@ -545,7 +544,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 			slog.ErrorContext(ctx, "marketplace hire: settle the proposal failed", "error", err)
 			return nil, fail()
 		}
-		result["proposal_id"] = strconv.FormatInt(in.ProposalID, 10)
+		result["proposal_id"] = in.ProposalID.String()
 	}
 	if err := tx.Commit(ctx); err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: commit failed", "error", err)

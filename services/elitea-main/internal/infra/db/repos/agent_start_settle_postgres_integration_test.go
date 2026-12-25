@@ -74,7 +74,7 @@ func TestPostgresCurrentStartReResolvesWhenTheResponseSettlesUnderIt(t *testing.
 	}
 
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
 		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
@@ -141,7 +141,7 @@ func TestPostgresCurrentStartStillRefusesAResponseThatNeverSettles(t *testing.T)
 		t.Fatal(err)
 	}
 	resolveParams := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
 		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
@@ -208,10 +208,10 @@ WITH response_group AS (
                 'invoked_skills', '[]'::jsonb,
                 'resolved_hitl_interrupt_ids', jsonb_build_array('hitl_e1:answered')
             )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
@@ -223,7 +223,7 @@ FROM response_item`, responseID); err != nil {
 	}
 
 	if err := resolvePostgresCurrentApplicationTurn(t, pool, sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000031"),
 		ConversationID: objectids.ConversationID(conversationUUID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}); err != nil {
@@ -253,10 +253,10 @@ WITH response_group AS (
                 'is_error', FALSE,
                 'resolved_hitl_interrupt_ids', jsonb_build_array('hitl_e1:answered')
             )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
     RETURNING id
@@ -270,7 +270,7 @@ FROM response_item`, adhocResponse); err != nil {
 		_, resolveErr := sqlcgen.New(tx).ResolveCurrentAdhocTurn(
 			t.Context(),
 			sqlcgen.ResolveCurrentAdhocTurnParams{
-				ActorUserID: 11, TargetParticipantID: 23,
+				ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 				QuestionID:     mustCurrentPGUUID(t, "51000000-0000-4000-8000-000000000032"),
 				ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			},
@@ -362,7 +362,7 @@ func settlePostgresCurrentResponse(t *testing.T, pool *pgxpool.Pool, responseID 
 UPDATE p_00000000000000000000000000000001.chat_message_group
 SET is_streaming = FALSE,
     updated_at = clock_timestamp() AT TIME ZONE 'UTC'
-WHERE uuid = $1`, responseID); err != nil {
+WHERE id = $1`, responseID); err != nil {
 		t.Fatal(err)
 	}
 }

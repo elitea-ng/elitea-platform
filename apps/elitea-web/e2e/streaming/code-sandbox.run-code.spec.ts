@@ -133,7 +133,7 @@ async function prepareSandboxAgent(page: Page, name: string): Promise<PreparedAg
     { timeout: 45_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const created = (await (await conversationCreated).json()) as { id?: string | number };
+  const created = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(created.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });

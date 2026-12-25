@@ -25,6 +25,7 @@ import (
 func TestTheUnassignableSystemRoleIsAssignedToNobody(t *testing.T) {
 	pool := newLegacyPoolBefore0263(t)
 	applySharedCorpus(t, pool)
+	switchToGUIDs(t, pool)
 	if marker := seedRows(t, pool)[adminaccess.RoleSystem]; marker != string(adminaccess.MarkerUnassignable) {
 		t.Fatalf("premise: the system seed row is %q, want %q", marker, adminaccess.MarkerUnassignable)
 	}
@@ -41,8 +42,8 @@ func TestTheUnassignableSystemRoleIsAssignedToNobody(t *testing.T) {
 			SELECT account.id, role.id FROM public.auth_core__user account, public.auth_core__role role
 			WHERE account.email = '%s' AND role.mode = 'administration' AND role.name = '%s'`, email, role))
 	}
-	var target int
-	queryRow(t, pool, `SELECT id FROM public.auth_core__user WHERE email = 'r08a-target@autotest.local'`, &target)
+	var target string
+	queryRow(t, pool, `SELECT id::text FROM public.auth_core__user WHERE email = 'r08a-target@autotest.local'`, &target)
 
 	for email, role := range callers {
 		router := assignmentAPI(t, pool, email)
@@ -69,7 +70,7 @@ func TestTheUnassignableSystemRoleIsAssignedToNobody(t *testing.T) {
 		}
 	}
 	var held int
-	queryRow(t, pool, fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user_role WHERE user_id = %d`, target), &held)
+	queryRow(t, pool, fmt.Sprintf(`SELECT count(*) FROM public.auth_core__user_role WHERE user_id = '%s'`, target), &held)
 	if held != 0 {
 		t.Fatalf("the target holds %d roles after the refusals", held)
 	}
@@ -79,9 +80,9 @@ func TestTheUnassignableSystemRoleIsAssignedToNobody(t *testing.T) {
 // real legacyrbac resolver.
 func assignmentAPI(t *testing.T, pool *pgxpool.Pool, email string) http.Handler {
 	t.Helper()
-	var id int
-	queryRow(t, pool, fmt.Sprintf(`SELECT id FROM public.auth_core__user WHERE email = '%s'`, email), &id)
-	principal := auth.User{ID: fmt.Sprint(id), UserID: fmt.Sprint(id), CredentialKind: auth.CredentialKindSession}
+	var id string
+	queryRow(t, pool, fmt.Sprintf(`SELECT id::text FROM public.auth_core__user WHERE email = '%s'`, email), &id)
+	principal := auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(legacyrbac.NewPostgresResolver(pool)))
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {

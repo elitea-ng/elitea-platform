@@ -222,7 +222,7 @@ func seedOutsider(t *testing.T, pool *pgxpool.Pool, userID int) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
 VALUES ($1, $2, 'Outsider')
-ON CONFLICT (id) DO NOTHING`, userID, email); err != nil {
+ON CONFLICT (id) DO NOTHING`, seededID(pool, userID), email); err != nil {
 		t.Fatalf("seed the outsider: %v", err)
 	}
 }

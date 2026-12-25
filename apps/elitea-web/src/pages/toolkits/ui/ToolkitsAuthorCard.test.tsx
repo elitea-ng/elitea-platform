@@ -36,7 +36,7 @@ interface Viewer {
 }
 
 const AUTHOR = {
-  id: 7,
+  id: '00000007-0000-4000-8001-000000000000',
   name: 'Autotest Author',
   avatar: null,
   statistic: { total_toolkits: 3, public_toolkits: 1 },
@@ -86,7 +86,7 @@ function renderAuthorCard(viewer: Viewer | undefined, props: { projectId?: strin
 describe('ToolkitsAuthorCard', () => {
   it('renders nothing while the viewer is in someone else\'s project', async () => {
     const { container } = renderAuthorCard(
-      { id: '7', personal_project_id: '00000042-0000-4000-8001-000000000000' },
+      { id: '00000007-0000-4000-8001-000000000000', personal_project_id: '00000042-0000-4000-8001-000000000000' },
       { projectId: '00000001-0000-4000-8001-000000000000', isMCP: false },
     );
     await waitFor(() => expect(container).toBeInTheDocument());
@@ -95,7 +95,7 @@ describe('ToolkitsAuthorCard', () => {
 
   it('renders the card in the viewer\'s own personal project', async () => {
     const { container } = renderAuthorCard(
-      { id: '7', personal_project_id: '00000042-0000-4000-8001-000000000000' },
+      { id: '00000007-0000-4000-8001-000000000000', personal_project_id: '00000042-0000-4000-8001-000000000000' },
       { projectId: '00000042-0000-4000-8001-000000000000', isMCP: false },
     );
     // Either the loaded card or its loading skeleton — both are "the card
@@ -108,13 +108,13 @@ describe('ToolkitsAuthorCard', () => {
     // shouldShowAuthorCard's third branch: with nothing to compare, the card is
     // shown. A component that dropped it would hide the card for every viewer
     // whose session predates personal-project provisioning.
-    const { container } = renderAuthorCard({ id: '7' }, { projectId: '00000001-0000-4000-8001-000000000000', isMCP: false });
+    const { container } = renderAuthorCard({ id: '00000007-0000-4000-8001-000000000000' }, { projectId: '00000001-0000-4000-8001-000000000000', isMCP: false });
     await waitFor(() => expect(container.querySelector('[data-testid^="entity-rail-author"]')).not.toBeNull());
   });
 
   it('renders on the MCP screen too, under its own pathname', async () => {
     const { container } = renderAuthorCard(
-      { id: '7', personal_project_id: '00000042-0000-4000-8001-000000000000' },
+      { id: '00000007-0000-4000-8001-000000000000', personal_project_id: '00000042-0000-4000-8001-000000000000' },
       { projectId: '00000042-0000-4000-8001-000000000000', isMCP: true },
     );
     await waitFor(() => expect(container.querySelector('[data-testid^="entity-rail-author"]')).not.toBeNull());

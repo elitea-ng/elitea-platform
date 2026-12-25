@@ -12,7 +12,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::{ProjectId, ToolkitId, UserId};
 use elitea_vector_index::MemoryTarget;
 use elitea_vector_index::client::memory_namespace;
 use elitea_vector_index::memory::{
@@ -38,6 +38,10 @@ fn toolkit(n: u128) -> ToolkitId {
 
 fn project(n: u128) -> ProjectId {
     ProjectId::from_test_number(n)
+}
+
+fn user(n: u128) -> UserId {
+    UserId::from_test_number(n)
 }
 
 const DAY_MS: i64 = 86_400_000;
@@ -86,10 +90,10 @@ async fn connect() -> (VectorClient, FakeVector) {
         (TOKEN_B, project(2)),
     ])
     .with_users(&[
-        (TOKEN_A, 10),
-        (TOKEN_A2, 11),
-        (TOKEN_A_SHARED, 10),
-        (TOKEN_B, 10),
+        (TOKEN_A, user(10)),
+        (TOKEN_A2, user(11)),
+        (TOKEN_A_SHARED, user(10)),
+        (TOKEN_B, user(10)),
     ])
     .with_shared_conversation(TOKEN_A_SHARED);
     let (address, _server) = fake.clone().serve().await.expect("serve");

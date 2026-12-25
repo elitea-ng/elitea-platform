@@ -1,6 +1,8 @@
 package agentexecution
 
-import "strconv"
+import (
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 // The worker keys an agent's durable session by the frozen request's thread
 // id (with the actor and the project). A turn of a single-agent conversation,
@@ -16,15 +18,15 @@ import "strconv"
 
 // ParticipantSessionThreadID is the worker session thread of an agent
 // participant of a conversation with several agents.
-func ParticipantSessionThreadID(conversationUUID string, participantID int64) string {
-	return conversationUUID + ":" + strconv.FormatInt(participantID, 10)
+func ParticipantSessionThreadID(conversationUUID string, participantID objectids.ParticipantID) string {
+	return conversationUUID + ":" + participantID.String()
 }
 
 // SessionThreadID is the thread a turn of participantID freezes:
 // the participant's own when the conversation has several agents, else the
 // conversation's.
-func SessionThreadID(conversationUUID string, participantID int64, multiAgent bool) string {
-	if multiAgent && participantID > 0 {
+func SessionThreadID(conversationUUID string, participantID objectids.ParticipantID, multiAgent bool) string {
+	if multiAgent && participantID.Valid() {
 		return ParticipantSessionThreadID(conversationUUID, participantID)
 	}
 	return conversationUUID
@@ -41,7 +43,7 @@ func IsParticipantSessionThread(threadID, conversationUUID string) bool {
 // sessionThreadID is the thread a start freezes for participantID. The floor
 // plan is non-nil exactly when the conversation has several agents (planFloor),
 // so this is the one place a start decides per-participant threads.
-func (plan *floorPlan) sessionThreadID(conversationUUID string, participantID int64) string {
+func (plan *floorPlan) sessionThreadID(conversationUUID string, participantID objectids.ParticipantID) string {
 	return SessionThreadID(conversationUUID, participantID, plan != nil)
 }
 

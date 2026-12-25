@@ -19,7 +19,7 @@ const PIN = `/social/pin/prompt_lib/${gid(7)}/conversation/${gid(41)}`;
 describe('sendConversationAction', () => {
   it('renames with PUT and the name alone (contract 1.4)', async () => {
     const server = fakeServer();
-    server.on('PUT', CONV, { status: 200, body: { id: 41, name: 'Budget' } });
+    server.on('PUT', CONV, { status: 200, body: { id: gid(41), name: 'Budget' } });
     expect(await sendConversationAction(gid(7), gid(41), { kind: 'rename', name: '  Budget  ' }, server.client)).toEqual({ outcome: 'done' });
     expect(server.requests[0].method).toBe('PUT');
     expect(JSON.parse(server.requests[0].body!)).toEqual({ name: 'Budget' });

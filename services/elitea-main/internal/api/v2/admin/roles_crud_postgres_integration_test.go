@@ -71,7 +71,7 @@ func newRoleWriteEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, chi.Route
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	principal := &auth.User{ID: "1", UserID: "1"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 	return pool,
 		roleWriteRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal),
 		rolesRouter(admin.NewHandler(pool, admin.WithPermissionResolver(superAdminResolver())), nil, principal)
@@ -118,10 +118,10 @@ func projectsWithRole(t *testing.T, pool *pgxpool.Pool, name string) []objectids
 
 // seedMember creates a user and assigns it one project role, so the delete
 // guard has something real to count.
-func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID objectids.ProjectID, role string) int {
+func seedMember(t *testing.T, pool *pgxpool.Pool, email string, projectID objectids.ProjectID, role string) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
-	var userID int
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 		email).Scan(&userID); err != nil {
@@ -267,7 +267,7 @@ func TestANewCentralRoleReachesExistingProjectsThroughApplyToProjects(t *testing
 
 	// Every SHARED project, and not the personal one. `publicProjectID` is the
 	// sync's own exclusion (it is the matrix the central default one already
-	// is), and project 3 is `project_user_9`.
+	// is), and project 3 is `project_user_00000000-0000-0000-0000-000000000009`.
 	got := projectsWithRole(t, pool, newRole)
 	want := []objectids.ProjectID{sharedProjectID, supportProjectID, wildcardNameProjectID}
 	if !slices.Equal(got, want) {
@@ -611,7 +611,7 @@ func TestRoleWritesAreGatedPerPermissionAndNothingMoves(t *testing.T) {
 	pool := newRolesPool(t)
 	prepareRolesFixture(t, pool)
 	t.Setenv("AI_PROJECT_ID", fmt.Sprint(publicProjectID))
-	principal := &auth.User{ID: "1", UserID: "1"}
+	principal := &auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	// Give the caller the CREATE permission and nothing else, then try all
 	// three writes with the gate each route really carries.

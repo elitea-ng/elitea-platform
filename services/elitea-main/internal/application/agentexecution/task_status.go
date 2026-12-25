@@ -68,13 +68,13 @@ const (
 // caller can already see, and the actor whose ownership the store re-checks.
 type CurrentAgentTaskStatusRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (request CurrentAgentTaskStatusRequest) Validate() error {
 	if !request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || !validUUID(request.ResponseMessageID) {
+		!request.ActorUserID.Valid() || !validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentTaskStatus
 	}
 	return nil

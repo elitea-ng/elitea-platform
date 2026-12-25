@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import type { AppliedFix } from '../api/evaluationInsightsApi';
 import { evaluationErrorSentence } from '../lib/evaluationError';
@@ -52,12 +53,12 @@ function AppliedRow({
   return (
     <Box data-testid={`enhance-applied-${fix.kind}-${fix.id}`}>
       <Typography variant="bodyMedium" color={failed ? 'error' : 'text.primary'} role={failed ? 'alert' : undefined}>
-        {failed
+        <ShortIds text={failed
           ? t('features.agentEvaluation.enhance.fixFailed', '{{what}} was not saved: {{reason}}', {
               what: kindLabel(fix),
               reason: evaluationErrorSentence(fix.error),
             })
-          : t('features.agentEvaluation.enhance.fixSaved', '{{what}} saved.', { what: kindLabel(fix) })}
+          : t('features.agentEvaluation.enhance.fixSaved', '{{what}} saved.', { what: kindLabel(fix) })} />
       </Typography>
       {fix.version !== undefined && (
         <>

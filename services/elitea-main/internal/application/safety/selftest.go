@@ -8,6 +8,8 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // SelfTestRoutineID is the routine registry row of the scheduled self-test
@@ -38,7 +40,7 @@ const (
 
 // SelfTestResult is one pass, as the audit trail records it.
 type SelfTestResult struct {
-	SuspensionID int64
+	SuspensionID objectids.ObjectID
 	// Refused: admission refused the synthetic agent while it was suspended.
 	Refused bool
 	// Resumed: admission admitted it again after the resume.
@@ -163,7 +165,7 @@ func NewSelfTest(service *Service, gate *Gate, opts SelfTestOptions) (*SelfTest,
 
 var selfTestTarget = Target{Scope: ScopeAgent}
 
-var selfTestActor = Actor{UserID: 0, PlatformAdmin: true}
+var selfTestActor = Actor{UserID: objectids.UserID{}, PlatformAdmin: true}
 
 // Pass runs one self-test. It returns a routines outcome word.
 func (t *SelfTest) Pass(ctx context.Context) (string, error) {
@@ -215,7 +217,7 @@ func (t *SelfTest) run(ctx context.Context) (result SelfTestResult) {
 		result.Failure = SelfTestFailureNotRefused
 		return result
 	case refusal.SuspensionID != created.ID:
-		result.Err = fmt.Errorf("admission refused the synthetic agent for suspension %d, not %d", refusal.SuspensionID, created.ID)
+		result.Err = fmt.Errorf("admission refused the synthetic agent for suspension %s, not %s", refusal.SuspensionID, created.ID)
 		result.Failure = SelfTestFailureNotRefused
 		return result
 	case result.StopLatency > t.slo:

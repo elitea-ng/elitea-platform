@@ -738,8 +738,8 @@ func TestEvalRunListBeforeAndScoredOnly(t *testing.T) {
 	// Only the first run finished with a score; the second finished with none.
 	if _, err := fixture.pool.Exec(context.Background(), `
 		UPDATE p_00000000000000000000000000000001.eval_runs SET status = 'finished',
-		       headline_score = CASE WHEN id = $1::int THEN 80 END
-		 WHERE id IN ($1::int, $2::int)`, first.ID, second.ID); err != nil {
+		       headline_score = CASE WHEN id = $1::uuid THEN 80 END
+		 WHERE id IN ($1::uuid, $2::uuid)`, first.ID, second.ID); err != nil {
 		t.Fatal(err)
 	}
 	response := callEvalRoute(t, fixture.router, http.MethodGet,

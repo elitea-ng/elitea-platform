@@ -32,7 +32,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -658,7 +657,7 @@ func TestImportedSkillIsReadableThroughTheSkillsRoute(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithTimeout(
-		auth.ContextWithUser(context.Background(), auth.User{UserID: strconv.Itoa(importLinkPrincipal)}),
+		auth.ContextWithUser(context.Background(), auth.User{UserID: importLinkPrincipal.String()}),
 		10*time.Second,
 	)
 	defer cancel()
@@ -1354,7 +1353,7 @@ func forkSkillDo(t *testing.T, handler *eliteacore.Handler, body map[string]any)
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-			user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+			user := auth.User{ID: importLinkPrincipal.String()}
 			next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 		})
 	})
@@ -1675,7 +1674,7 @@ VALUES ('skill round trip agent', 'seeded', '00000000-0000-0000-0000-00000000000
 	seed.earlierVersionID = seedSkillRoundTripVersion(t, ctx, pool, seed.applicationID, "earlier", "2 minutes")
 	seed.latestVersionID = seedSkillRoundTripVersion(t, ctx, pool, seed.applicationID, "latest", "1 minute")
 
-	var tagID int
+	var tagID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ($1, '{}'::jsonb) RETURNING id`,
 		skillRoundTripTagName).Scan(&tagID); err != nil {
@@ -1689,7 +1688,7 @@ INSERT INTO p_00000000000000000000000000000001.tags (name, data) VALUES ($1, '{}
 	}, tagID)
 	seed.looseSkillID = seedRoundTripSkill(t, ctx, pool, skillRoundTripLooseName, map[string]string{
 		"base": skillRoundTripLooseBody,
-	}, 0)
+	}, objectids.ObjectID{})
 
 	seedSkillRoundTripAttachment(t, ctx, pool, seed.latestVersionID, seed.pinnedSkillID, skillRoundTripPinnedVName)
 	seedSkillRoundTripAttachment(t, ctx, pool, seed.earlierVersionID, seed.pinnedSkillID, "base")
@@ -1748,7 +1747,7 @@ SELECT $1, 'agent', $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000000000
 // tagID tags every version of it.
 func seedRoundTripSkill(
 	t *testing.T, ctx context.Context, pool *pgxpool.Pool,
-	name string, versions map[string]string, tagID int,
+	name string, versions map[string]string, tagID objectids.ObjectID,
 ) objectids.SkillID {
 	t.Helper()
 	var skillID objectids.SkillID
@@ -1766,7 +1765,7 @@ VALUES ($1, $2, $3, $4, 'published', now() AT TIME ZONE 'UTC') RETURNING id`,
 			skillID, versionName, versions[versionName], importLinkPrincipal).Scan(&versionID); err != nil {
 			t.Fatalf("seed version %q of skill %q: %v", versionName, name, err)
 		}
-		if tagID != 0 {
+		if tagID.Valid() {
 			if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ($1, $2)`,
 				versionID, tagID); err != nil {

@@ -1119,7 +1119,7 @@ func governanceSection() map[string]any {
 			{
 				"key":         "scope_user_ids",
 				"type":        "array",
-				"items":       map[string]any{"type": "integer"},
+				"items":       map[string]any{"type": "string", "format": "guid"},
 				"title":       "Throttled Users",
 				"description": "Rate limits only. User ids. Each user gets its own per-minute counter across the scoped projects, in addition to the project rate limit. Maximum 100.",
 				"path":        "scope.user_ids",

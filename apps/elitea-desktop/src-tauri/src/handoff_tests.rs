@@ -20,6 +20,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use elitea_local_tools::handoff::apply::{Mode, Outcome};
+use elitea_object_ids::MessageId;
 use elitea_workspace_store::digest::sha256_hex;
 use elitea_workspace_store::sync::Backoff;
 use serde_json::{Value, json};
@@ -438,7 +439,7 @@ fn handle(platform: &Mutex<Platform>, req: &Req) -> Res {
             200,
             &json!({"uuid": CONVERSATION, "message_groups": p.groups}),
         ),
-        ("GET", "/api/v2/social/author") => Res::json(200, &json!({"id": 7})),
+        ("GET", "/api/v2/social/author") => Res::json(200, &json!({"id": guid_text(7)})),
         _ => Res::json(404, &json!({"error": "not_found", "message": path})),
     }
 }
@@ -525,12 +526,11 @@ fn agent_platform(
         let p = platform.lock().unwrap();
         let c = convo.lock().unwrap();
         let mut groups: Vec<Value> = c.groups.iter().chain(p.groups.iter()).cloned().collect();
-        groups.sort_by_key(|g| g["id"].as_i64().unwrap_or(i64::MAX));
         let mut detail = json!({
             "id": guid_text(42), "uuid": CONVERSATION, "message_count": groups.len(),
             "participants": [
-                {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
+                {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                  "entity_settings": {"version_id": guid_text(9)}}
             ]
         });
@@ -763,12 +763,12 @@ fn cloud_turns_n(h: &Harness, n: usize) -> Vec<String> {
                 format!("Done: turn {turn}."),
             )
         };
-        let id = 10 * turn as i64;
+        let id = 10 * turn as u128;
         let epoch = p.epoch;
-        p.groups.push(json!({"id": id, "uuid": format!("q{turn}"), "meta": {},
+        p.groups.push(json!({"id": guid_text(id), "uuid": format!("q{turn}"), "meta": {},
             "created_at": format!("2026-10-15 10:{:02}:00.000000", 2 * index),
             "message_items": [{"item_type": "text_message", "item_details": {"content": question}}]}));
-        p.groups.push(json!({"id": id + 1, "uuid": format!("a{turn}"), "reply_to_id": id,
+        p.groups.push(json!({"id": guid_text(id + 1), "uuid": format!("a{turn}"), "reply_to_id": guid_text(id),
             "created_at": format!("2026-10-15 10:{:02}:00.000000", 2 * index + 1),
             "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch, "workspace_commit": commit},
             "message_items": [{"item_type": "text_message", "item_details": {"content": answer}}]}));
@@ -809,12 +809,12 @@ fn cloud_push_turn(h: &Harness, turn: usize) -> String {
         refs,
     ));
     p.objects.insert(written.sha256, written.bytes);
-    let id = 10 * turn as i64;
+    let id = 10 * turn as u128;
     let epoch = p.epoch;
-    p.groups.push(json!({"id": id, "uuid": format!("q{turn}"), "meta": {},
+    p.groups.push(json!({"id": guid_text(id), "uuid": format!("q{turn}"), "meta": {},
         "created_at": format!("2026-10-15 11:{:02}:00.000000", 2 * turn),
         "message_items": [{"item_type": "text_message", "item_details": {"content": format!("Turn {turn}, please")}}]}));
-    p.groups.push(json!({"id": id + 1, "uuid": format!("a{turn}"), "reply_to_id": id,
+    p.groups.push(json!({"id": guid_text(id + 1), "uuid": format!("a{turn}"), "reply_to_id": guid_text(id),
         "created_at": format!("2026-10-15 11:{:02}:00.000000", 2 * turn + 1),
         "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch, "workspace_commit": commit},
         "message_items": [{"item_type": "text_message", "item_details": {"content": format!("Done: turn {turn}.")}}]}));
@@ -857,12 +857,12 @@ async fn the_remaining_turns_are_taken_back_after_a_partial_take_back() {
     assert_eq!(status["rest_turns"], json!(2));
     let owner = Owner {
         origin: h.platform.lock().unwrap().origin.clone(),
-        user_id: 7,
+        user_id: guid(7),
     };
-    let key = crate::sessions::session_key(&owner.origin, 7, CONVERSATION);
+    let key = crate::sessions::session_key(&owner.origin, guid(7), CONVERSATION);
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        [20, 21, 30, 31]
+        [guid::<MessageId>(20), guid(21), guid(30), guid(31)]
     );
     // The person works on before taking back the rest.
     std::fs::write(h.folder.join("mine.txt"), "my own work\n").unwrap();
@@ -911,7 +911,7 @@ async fn the_remaining_turns_are_taken_back_after_a_partial_take_back() {
     assert_eq!(ids, ["cloud:a1", "cloud:a2", "cloud:a3"]);
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        Vec::<i64>::new()
+        Vec::<MessageId>::new()
     );
     let status = h.host.status(CONVERSATION, None).await.unwrap();
     assert_eq!(status["sent_from_here"], json!(false), "the record is gone");
@@ -1135,7 +1135,7 @@ async fn send_take_back_import_and_undo() {
     // The cloud turn is in the thread history, with its changed files.
     let owner = Owner {
         origin: h.platform.lock().unwrap().origin.clone(),
-        user_id: 7,
+        user_id: guid(7),
     };
     let turns = h
         .history
@@ -1356,7 +1356,7 @@ async fn a_retried_release_marks_the_session_for_reseeding() {
     let info = h
         .sessions
         .store()
-        .info(&origin, 7, CONVERSATION)
+        .info(&origin, guid(7), CONVERSATION)
         .await
         .unwrap()
         .unwrap();
@@ -1402,7 +1402,7 @@ fn a_version_1_history_opens_empty() {
     let store = HistoryStore::open(&app).unwrap();
     let owner = Owner {
         origin: "https://x".into(),
-        user_id: 7,
+        user_id: guid(7),
     };
     assert!(store.thread(&owner, "w", "c").unwrap().is_empty());
     drop(store);
@@ -1450,7 +1450,7 @@ async fn taking_back_up_to_turn_k_imports_only_those_turns() {
     assert_ne!(release["applied_sha"], json!(commits[1]));
     let owner = Owner {
         origin: h.platform.lock().unwrap().origin.clone(),
-        user_id: 7,
+        user_id: guid(7),
     };
     let turns = h
         .history
@@ -1463,10 +1463,10 @@ async fn taking_back_up_to_turn_k_imports_only_those_turns() {
         "the answer after change 1 (no commit) and turn 2 are not local history"
     );
     // And no later seed of the agent's session holds them.
-    let key = crate::sessions::session_key(&owner.origin, 7, CONVERSATION);
+    let key = crate::sessions::session_key(&owner.origin, guid(7), CONVERSATION);
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        [15, 16, 20, 21]
+        [guid::<MessageId>(15), guid(16), guid(20), guid(21)]
     );
 }
 
@@ -1476,9 +1476,9 @@ fn no_commit_turn_after_turn_one(h: &Harness) {
     let mut p = h.platform.lock().unwrap();
     let epoch = p.epoch;
     let at = p.groups.iter().position(|g| g["uuid"] == "a1").unwrap() + 1;
-    p.groups.insert(at, json!({"id": 15, "uuid": "qx", "meta": {}, "created_at": "2026-10-15 10:01:20.000000",
+    p.groups.insert(at, json!({"id": guid_text(15), "uuid": "qx", "meta": {}, "created_at": "2026-10-15 10:01:20.000000",
         "message_items": [{"item_type": "text_message", "item_details": {"content": "Just explain the plan"}}]}));
-    p.groups.insert(at + 1, json!({"id": 16, "uuid": "ax", "reply_to_id": 15, "created_at": "2026-10-15 10:01:40.000000",
+    p.groups.insert(at + 1, json!({"id": guid_text(16), "uuid": "ax", "reply_to_id": guid_text(15), "created_at": "2026-10-15 10:01:40.000000",
         "meta": {"executed_by": "cloud_executor", "workspace_epoch": epoch},
         "message_items": [{"item_type": "text_message", "item_details": {"content": "The plan, explained."}}]}));
 }
@@ -2126,10 +2126,10 @@ async fn a_refused_partial_release_lifts_the_seed_boundary() {
     assert_eq!(applied.release_refused.as_deref(), Some("handoff_erased"));
     assert_eq!(applied.turns_not_taken, 1);
     let origin = h.platform.lock().unwrap().origin.clone();
-    let key = crate::sessions::session_key(&origin, 7, CONVERSATION);
+    let key = crate::sessions::session_key(&origin, guid(7), CONVERSATION);
     assert_eq!(
         h.sessions.store().seed_skips(&key).await.unwrap(),
-        Vec::<i64>::new()
+        Vec::<MessageId>::new()
     );
     let status = h.host.status(CONVERSATION, None).await.unwrap();
     assert_eq!(status["state"], "LOCAL");
@@ -2360,9 +2360,9 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     {
         let mut p = h.platform.lock().unwrap();
         // The helper wrote cloud turn 1 (groups 10 and 11); add turn 2.
-        p.groups.push(json!({"id": 12, "uuid": "q2", "meta": {}, "created_at": "2026-10-15 10:02:00.000000",
+        p.groups.push(json!({"id": guid_text(12), "uuid": "q2", "meta": {}, "created_at": "2026-10-15 10:02:00.000000",
             "message_items": [{"item_type": "text_message", "item_details": {"content": "Now add a changelog"}}]}));
-        p.groups.push(json!({"id": 13, "uuid": "a2", "reply_to_id": 12, "created_at": "2026-10-15 10:03:00.000000",
+        p.groups.push(json!({"id": guid_text(13), "uuid": "a2", "reply_to_id": guid_text(12), "created_at": "2026-10-15 10:03:00.000000",
             "meta": {"executed_by": "cloud_executor", "workspace_epoch": 2},
             "message_items": [{"item_type": "text_message", "item_details": {"content": "Changelog added."}}]}));
         assert!(commit.len() > 8);
@@ -2370,9 +2370,9 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     {
         let mut c = convo.lock().unwrap();
         // Their tool calls, as the trace routes hold them.
-        c.steps.push(json!({"id": 901, "message_group_id": 11, "kind": "tool_call", "tool_name": "edit_file",
+        c.steps.push(json!({"id": guid_text(901), "message_group_id": guid_text(11), "kind": "tool_call", "tool_name": "edit_file",
             "tool_inputs": {"path": "README.md"}, "tool_output": "{\"edited\":true}", "is_error": false}));
-        c.steps.push(json!({"id": 902, "message_group_id": 13, "kind": "tool_call", "tool_name": "write_file",
+        c.steps.push(json!({"id": guid_text(902), "message_group_id": guid_text(13), "kind": "tool_call", "tool_name": "write_file",
             "tool_inputs": {"path": "CHANGELOG.md"}, "tool_output": "{\"written\":true}", "is_error": false}));
     }
     h.host.reclaim(CONVERSATION, false).await.unwrap();
@@ -2390,7 +2390,7 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     let info = h
         .sessions
         .store()
-        .info(&origin, 7, CONVERSATION)
+        .info(&origin, guid(7), CONVERSATION)
         .await
         .unwrap()
         .unwrap();
@@ -2434,7 +2434,11 @@ async fn a_take_back_makes_the_next_local_turn_see_the_cloud_turns() {
     let rows = h
         .sessions
         .store()
-        .rows(&crate::sessions::session_key(&origin, 7, CONVERSATION))
+        .rows(&crate::sessions::session_key(
+            &origin,
+            guid(7),
+            CONVERSATION,
+        ))
         .await
         .unwrap();
     assert!(

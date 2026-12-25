@@ -110,7 +110,7 @@ type approvalEntry struct {
 	Outcome           string
 	Action            string
 	// ActorUserID is the person who decided; 0 is Main (a system row).
-	ActorUserID   int64
+	ActorUserID   objectids.UserID
 	TriggerOrigin string
 	Call          approvalCall
 	Reason        string
@@ -205,7 +205,7 @@ func recordApproval(ctx context.Context, executor sqlExecutor, entry approvalEnt
 	}
 	actorKind := "user"
 	var actor any
-	if entry.ActorUserID > 0 {
+	if entry.ActorUserID.Valid() {
 		actor = entry.ActorUserID
 	} else {
 		actorKind = "system"
@@ -222,7 +222,7 @@ func recordApproval(ctx context.Context, executor sqlExecutor, entry approvalEnt
 	err = tx.QueryRow(ctx, `
 INSERT INTO elitea_runtime.approval_ledger (
     project_id, execution_id, response_message_id, conversation_uuid, interrupt_id, interrupt_key,
-    path, phase, outcome, action, actor_kind, actor_user_id, trigger_origin, guardrail_type,
+    path, phase, outcome, action, actor_kind, actor_user_guid, trigger_origin, guardrail_type,
     tool_name, toolkit_name, toolkit_type, argument_digest, reason, audit_event_id, grant_id)
 VALUES ($1, $2, NULLIF($3, ''), NULLIF($4, '')::uuid, $5, NULLIF($6, ''),
         $7, $8, $9, NULLIF($10, ''), $11, $12, $13, NULLIF($14, ''),
@@ -243,8 +243,8 @@ RETURNING id`,
 	}
 	principal := "system:elitea-main"
 	fidelity := securityaudit.FidelityNone
-	if entry.ActorUserID > 0 {
-		principal = auditUserRef(strconv.FormatInt(entry.ActorUserID, 10))
+	if entry.ActorUserID.Valid() {
+		principal = auditUserRef(entry.ActorUserID.String())
 		fidelity = securityaudit.FidelityAttributed
 	}
 	reasons := []string{"path:" + entry.Path, "origin:" + origin}
@@ -410,14 +410,14 @@ WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&or
 // without a decision: a Stop (cancelled), a regenerate or a new turn
 // (superseded), a run that ended. A pause that already has a decision is
 // left as it is. actorUserID 0 is Main.
-func closeApprovalPauses(ctx context.Context, tx sqlExecutor, responseMessageID, outcome string, actorUserID int64, reason string) error {
+func closeApprovalPauses(ctx context.Context, tx sqlExecutor, responseMessageID, outcome string, actorUserID objectids.UserID, reason string) error {
 	return closeApprovalPausesOn(ctx, tx, responseMessageID, "", outcome, actorUserID, reason)
 }
 
 // closeApprovalPausesOn is closeApprovalPauses for the pauses of one path
 // only ("" is every path). The card ledger closes its own cards and never a
 // root pause the response may also hold.
-func closeApprovalPausesOn(ctx context.Context, tx sqlExecutor, responseMessageID, path, outcome string, actorUserID int64, reason string) error {
+func closeApprovalPausesOn(ctx context.Context, tx sqlExecutor, responseMessageID, path, outcome string, actorUserID objectids.UserID, reason string) error {
 	if responseMessageID == "" || skipApprovalLedger(tx) {
 		return nil
 	}
@@ -558,7 +558,7 @@ func recordRootApprovalDecisions(
 			Call: approvalCallOf(pauses[decision.InterruptID]),
 		}
 		if system {
-			entry.Outcome, entry.ActorUserID, entry.Reason = ApprovalOutcomeUnattendedSkipped, 0, approvalSkippedReason
+			entry.Outcome, entry.ActorUserID, entry.Reason = ApprovalOutcomeUnattendedSkipped, objectids.UserID{}, approvalSkippedReason
 		}
 		inserted, err := recordApproval(ctx, tx, entry)
 		if err != nil {

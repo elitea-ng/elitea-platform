@@ -4,16 +4,13 @@ package migrate_test
 // admin_scopes, the `inherit` backfill and the `none` default.
 //
 // Each test builds a database from 001_initial.sql and the shared corpus
-// WITHOUT 0265 (and any file after it), writes the credential rows through the
-// production code of the release before (personal access tokens through the
-// sqlc query, native device sessions through the native authorization store),
-// and then upgrades with the production runner. Runs when
+// WITHOUT 0265 (and any file after it), writes the credential rows as the
+// release before wrote them, and then upgrades with the production runner. Runs when
 // ELITEA_TEST_DATABASE_URL is set; skips otherwise.
 //
-// The resolver does not read the columns until R1.2a (issue 2506). So
-// "resolves the same as before" is checked against today's resolver here;
-// once R1.2a merges, the same test is the proof that `inherit` keeps the
-// owner's set.
+// The databases here are of the time before the GUIDs (ADR-0068): their user and
+// token ids are numbers, so the rows are written and read with the SQL of the
+// release before and not with the server code, which knows only GUIDs.
 
 import (
 	"context"
@@ -23,7 +20,6 @@ import (
 	"io/fs"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,8 +29,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -191,10 +189,22 @@ func mustExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	}
 }
 
-// newUser inserts an account and assigns it the named administration roles.
+// newUser inserts an account of a database before the GUIDs, whose user ids are
+// numbers, and assigns it the named administration roles.
 func newUser(t *testing.T, pool *pgxpool.Pool, email string, adminRoles ...string) int32 {
 	t.Helper()
-	var id int32
+	return insertUser[int32](t, pool, email, adminRoles...)
+}
+
+// newConvertedUser is newUser on the converted catalog.
+func newConvertedUser(t *testing.T, pool *pgxpool.Pool, email string, adminRoles ...string) objectids.UserID {
+	t.Helper()
+	return insertUser[objectids.UserID](t, pool, email, adminRoles...)
+}
+
+func insertUser[ID int32 | objectids.UserID](t *testing.T, pool *pgxpool.Pool, email string, adminRoles ...string) ID {
+	t.Helper()
+	var id ID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email,
 	).Scan(&id); err != nil {
@@ -206,7 +216,7 @@ func newUser(t *testing.T, pool *pgxpool.Pool, email string, adminRoles ...strin
 	return id
 }
 
-func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID int32, role string) {
+func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID any, role string) {
 	t.Helper()
 	tag, err := pool.Exec(context.Background(), `
 		INSERT INTO public.auth_core__user_role (user_id, role_id)
@@ -214,21 +224,21 @@ func assignAdminRole(t *testing.T, pool *pgxpool.Pool, userID int32, role string
 		WHERE role.name = $2 AND role.mode = 'administration'
 		ON CONFLICT (user_id, role_id) DO NOTHING`, userID, role)
 	if err != nil || tag.RowsAffected() != 1 {
-		t.Fatalf("assign the administration role %s to %d: %v (rows %d)", role, userID, err, tag.RowsAffected())
+		t.Fatalf("assign the administration role %s to %v: %v (rows %d)", role, userID, err, tag.RowsAffected())
 	}
 }
 
 // createPAT is the personal access token insert site (auth_pat.sql,
 // CreatePATForActiveUser), as the token handler and the actor PAT call it.
-func createPAT(t *testing.T, pool *pgxpool.Pool, userID int32, name string) sqlcgen.CreatePATForActiveUserRow {
+func createPAT(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, name string) sqlcgen.CreatePATForActiveUserRow {
 	t.Helper()
 	row, err := sqlcgen.New(pool).CreatePATForActiveUser(context.Background(), sqlcgen.CreatePATForActiveUserParams{
-		Uuid:   uuid.NewString(),
+		ID:     pgtype.UUID{Bytes: uuid.New(), Valid: true},
 		UserID: userID,
 		Name:   &name,
 	})
 	if err != nil {
-		t.Fatalf("create a personal access token for %d: %v", userID, err)
+		t.Fatalf("create a personal access token for %s: %v", userID, err)
 	}
 	return row
 }
@@ -276,7 +286,7 @@ func createPreviousReleaseNativeSession(t *testing.T, pool *pgxpool.Pool, userID
 
 // createNativeSession runs the native authorization code flow (ADR-0025) and
 // returns the id of the device anchor row it wrote on auth_core__token.
-func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
+func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.TokenID {
 	t.Helper()
 	ctx := context.Background()
 	store := nativeauth.NewStore(pool, nativeauth.Config{})
@@ -302,7 +312,7 @@ func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
 	if err != nil {
 		t.Fatalf("read the native authorization: %v", err)
 	}
-	decision, err := store.Decide(ctx, authorization.ID, true, int64(userID))
+	decision, err := store.Decide(ctx, authorization.ID, true, userID)
 	if err != nil {
 		t.Fatalf("approve the native authorization: %v", err)
 	}
@@ -316,7 +326,7 @@ func createNativeSession(t *testing.T, pool *pgxpool.Pool, userID int32) int32 {
 	if err != nil {
 		t.Fatalf("exchange the native code: %v", err)
 	}
-	var anchor *int32
+	var anchor *objectids.TokenID
 	if err := pool.QueryRow(ctx,
 		`SELECT token_id FROM elitea_auth.native_sessions WHERE id::text = $1`, grant.DeviceID,
 	).Scan(&anchor); err != nil || anchor == nil {
@@ -330,55 +340,62 @@ type adminAccess struct {
 	scopes []string
 }
 
-func readAdminAccess(t *testing.T, pool *pgxpool.Pool, tokenID int32) adminAccess {
+func readAdminAccess(t *testing.T, pool *pgxpool.Pool, tokenID any) adminAccess {
 	t.Helper()
 	var got adminAccess
 	if err := pool.QueryRow(context.Background(),
 		`SELECT admin_access, admin_scopes FROM public.auth_core__token WHERE id = $1`, tokenID,
 	).Scan(&got.access, &got.scopes); err != nil {
-		t.Fatalf("read the administration access of token %d: %v", tokenID, err)
+		t.Fatalf("read the administration access of token %v: %v", tokenID, err)
 	}
 	return got
 }
 
-func assertNone(t *testing.T, pool *pgxpool.Pool, what string, tokenID int32) {
+func assertNone(t *testing.T, pool *pgxpool.Pool, what string, tokenID any) {
 	t.Helper()
 	got := readAdminAccess(t, pool, tokenID)
 	if got.access != "none" || len(got.scopes) != 0 {
-		t.Errorf("%s (token %d): admin_access %q, admin_scopes %v; want none and empty", what, tokenID, got.access, got.scopes)
+		t.Errorf("%s (token %v): admin_access %q, admin_scopes %v; want none and empty", what, tokenID, got.access, got.scopes)
 	}
 }
 
 // resolveAdministration is the resolver over a personal access token
 // principal (credential kind `token`, ADR-0059 R1.2a). It reads admin_access,
 // so it runs only after 0265.
-func resolveAdministration(t *testing.T, pool *pgxpool.Pool, tokenID, userID int32) []string {
+func resolveAdministration(t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID, userID objectids.UserID) []string {
 	t.Helper()
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(context.Background(), auth.User{
-		TokenID:        strconv.Itoa(int(tokenID)),
-		UserID:         strconv.Itoa(int(userID)),
+		TokenID:        tokenID.String(),
+		UserID:         userID.String(),
 		AuthType:       "token",
 		CredentialKind: auth.CredentialKindToken,
 	}, auth.PermissionModeAdministration, "")
 	if err != nil {
-		t.Fatalf("resolve the administration set of token %d: %v", tokenID, err)
+		t.Fatalf("resolve the administration set of token %s: %v", tokenID, err)
 	}
 	return resolution.Permissions
 }
 
 // resolvePreviousRelease is what the previous release resolved for a token:
 // its resolver ignored the credential, so a token resolved its owner's whole
-// administration set, the set a browser session of the owner resolves now.
+// administration set. The resolver of this release reads GUIDs, so the set is
+// read here from the rows of the release before.
 func resolvePreviousRelease(t *testing.T, pool *pgxpool.Pool, userID int32) []string {
 	t.Helper()
-	id := strconv.Itoa(int(userID))
-	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(context.Background(), auth.User{
-		ID: id, UserID: id, AuthType: "session", CredentialKind: auth.CredentialKindSession,
-	}, auth.PermissionModeAdministration, "")
+	rows, err := pool.Query(context.Background(), `
+		SELECT DISTINCT role_grant.permission
+		FROM public.auth_core__user_role AS assigned
+		JOIN public.auth_core__role AS role ON role.id = assigned.role_id AND role.mode = 'administration'
+		JOIN public.auth_core__role_permission AS role_grant ON role_grant.role_id = role.id
+		WHERE assigned.user_id = $1`, userID)
 	if err != nil {
-		t.Fatalf("resolve the administration set of user %d: %v", userID, err)
+		t.Fatalf("read the administration set of user %d: %v", userID, err)
 	}
-	return resolution.Permissions
+	permissions, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("read the administration set of user %d: %v", userID, err)
+	}
+	return permissions
 }
 
 /* ── the backfill ─────────────────────────────────────────────────────── */
@@ -425,22 +442,14 @@ func TestTokenAdminAccessBackfillKeepsWhatEveryTokenResolves(t *testing.T) {
 		if got.access != tok.want || len(got.scopes) != 0 {
 			t.Errorf("%s: admin_access %q, admin_scopes %v; want %q and empty", tok.what, got.access, got.scopes, tok.want)
 		}
-		// Shared 0396 ended `inherit` after this backfill: a row that still says
-		// it (this database stops before 0396) resolves nothing, so the
-		// backfill's token never carries its owner's set any more.
-		if after := resolveAdministration(t, pool, tok.id, tok.owner); len(after) != 0 {
-			t.Errorf("%s resolves %v; a token resolves no administration permission without scopes", tok.what, after)
-		}
 	}
 
 	// A token whose owner held no administration permission at migration
-	// time stays `none` when the owner is given `admin` later, and resolves
-	// nothing (R1.2a).
+	// time stays `none` when the owner is given `admin` later. What a row
+	// without scopes resolves is held on the converted catalog
+	// (inherit_sunset_upgrade_postgres_integration_test.go).
 	assignAdminRole(t, pool, plain, "admin")
 	assertNone(t, pool, "the plain user's token after the owner became admin", tokens[2].id)
-	if got := resolveAdministration(t, pool, tokens[2].id, plain); len(got) != 0 {
-		t.Errorf("the plain user's token resolves %v after the owner became admin, want nothing", got)
-	}
 }
 
 // A native device session and the project system token are not personal
@@ -478,7 +487,7 @@ func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	pool := dbtest.New(t).Pool
 	ctx := context.Background()
 
-	administrator := newUser(t, pool, "new-administrator@example.test", "admin")
+	administrator := newConvertedUser(t, pool, "new-administrator@example.test", "admin")
 
 	pat := createPAT(t, pool, administrator, "after-upgrade")
 	if pat.AdminAccess != "none" || len(pat.AdminScopes) != 0 {
@@ -494,7 +503,7 @@ func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	defer cancel()
 	result, err := provisioner.Provision(provisionCtx, projectprovisioning.Request{
 		Name:    "Token admin access",
-		OwnerID: 1,
+		OwnerID: objectids.UserIDFromTestNumber(1),
 		Plugins: []string{"configuration", "models"},
 		Limits:  projectprovisioning.DefaultLimits(),
 	})
@@ -511,11 +520,11 @@ func TestTokenAdminAccessNewRowsDefaultToNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("validate the system token of project %s: %v", result.ProjectID, err)
 	}
-	systemTokenID, err := strconv.Atoi(principal.TokenID)
+	systemTokenID, err := objectids.ParseTokenID(principal.TokenID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNone(t, pool, "the project system token minted after the upgrade", int32(systemTokenID))
+	assertNone(t, pool, "the project system token minted after the upgrade", systemTokenID)
 }
 
 /* ── re-run and guard ─────────────────────────────────────────────────── */
@@ -527,7 +536,7 @@ func TestTokenAdminAccessRerunDoesNotBackfill(t *testing.T) {
 	upgrade(t, pool)
 
 	administrator := newUser(t, pool, "rerun@example.test", "admin")
-	tokenID := createPAT(t, pool, administrator, "after-upgrade").ID
+	tokenID := createPreviousReleasePAT(t, pool, administrator, "after-upgrade")
 
 	notices := applyFileCollectingNotices(t, pool)
 	if !containsNotice(notices, "backfill skipped") {

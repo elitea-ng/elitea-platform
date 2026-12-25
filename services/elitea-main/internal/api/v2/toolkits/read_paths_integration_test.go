@@ -22,7 +22,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,12 +40,12 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 		VALUES ('read-paths-fixture', 'github', 'a description',
 			'{"repository":"acme/widgets","access_token":"ghp_supersecret"}'::jsonb,
-			'{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+			'{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolkitID); err != nil {
 		t.Fatalf("insert fixture toolkit: %v", err)
 	}
 	const indexName = "read-paths-collection"
-	var indexID int64
+	var indexID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.index_meta (toolkit_id, name, status, progress, meta, created_at)
 		VALUES ($1, $2, 'completed', 100, '{"task_id":"task-read"}'::jsonb, now() AT TIME ZONE 'UTC')
@@ -148,7 +147,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 		var otherID objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, meta, owner_id, author_id, created_at)
-			VALUES ('read-paths-empty', 'custom', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+			VALUES ('read-paths-empty', 'custom', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 			RETURNING id`).Scan(&otherID); err != nil {
 			t.Fatalf("insert second toolkit: %v", err)
 		}
@@ -163,7 +162,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 
 	t.Run("the single index read serves it by row id", func(t *testing.T) {
 		status, body := get("/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + id + "/" +
-			strconv.FormatInt(indexID, 10))
+			indexID.String())
 		if status != http.StatusOK {
 			t.Fatalf("status=%d: %#v", status, body)
 		}
@@ -173,7 +172,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 	})
 
 	t.Run("an unknown index is not found", func(t *testing.T) {
-		status, _ := get("/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + id + "/999999")
+		status, _ := get("/index_meta/prompt_lib/00000000-0000-0000-0000-000000000001/" + id + "/00000000-0000-0000-0000-000000999999")
 		if status != http.StatusNotFound {
 			t.Errorf("status=%d, want 404", status)
 		}

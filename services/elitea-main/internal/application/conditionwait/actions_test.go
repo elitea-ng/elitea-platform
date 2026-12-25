@@ -98,7 +98,7 @@ func newActionHarness(t *testing.T) *actionHarness {
 		suspend: &suspendAll{}, poller: &pollerState{running: true}}
 	spec := externalwait.Spec{Repository: "owner/name", PRNumber: 5}
 	actions := &actionStore{memoryStore: base.store, now: func() time.Time { return base.now }, claimable: true,
-		detail: WaitDetail{WaitID: "w1", ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(4), ActorUserID: 9, State: string(externalwait.StateWaiting),
+		detail: WaitDetail{WaitID: "w1", ProjectID: objectids.ProjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(4), ActorUserID: objectids.UserIDFromTestNumber(9), State: string(externalwait.StateWaiting),
 			Armed: true, ToolkitID: objectids.ToolkitIDFromTestNumber(7), Spec: spec, CreatedAt: base.now, WaitUntil: base.now.Add(3 * time.Hour),
 			Host: "api.github.com", SHA: shaA}}
 	actions.target = armedTarget(targetWait("w1", spec, base.now))
@@ -113,7 +113,7 @@ func newActionHarness(t *testing.T) *actionHarness {
 	return &actionHarness{harness: base, actions: actions}
 }
 
-var asker = Selector{ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: 9, ResponseMessageID: "22222222-2222-4222-8222-222222222222"}
+var asker = Selector{ProjectID: objectids.ProjectIDFromTestNumber(3), ActorUserID: objectids.UserIDFromTestNumber(9), ResponseMessageID: "22222222-2222-4222-8222-222222222222"}
 
 func TestCheckNowOnAFinishedCIResumesOnce(t *testing.T) {
 	h := newActionHarness(t)
@@ -122,7 +122,7 @@ func TestCheckNowOnAFinishedCIResumesOnce(t *testing.T) {
 	if err != nil || !result.Decided || len(h.store.decisions) != 1 || h.kicks.n != 1 {
 		t.Fatalf("check now = %+v %v decisions %d kicks %d", result, err, len(h.store.decisions), h.kicks.n)
 	}
-	if decision := h.store.decisions[0]; decision.ResumedBy != externalwait.ResumedByCondition || decision.PersonID != 0 ||
+	if decision := h.store.decisions[0]; decision.ResumedBy != externalwait.ResumedByCondition || !decision.PersonID.IsZero() ||
 		decision.Status != externalwait.StatusCompleted {
 		t.Fatalf("decision = %+v", decision)
 	}
@@ -234,7 +234,7 @@ func TestContinueNowResumesWithPendingChecksMarkedPending(t *testing.T) {
 		t.Fatalf("continue now = %+v %v decisions %d kicks %d", result, err, len(h.store.decisions), h.kicks.n)
 	}
 	decision := h.store.decisions[0]
-	if decision.ResumedBy != externalwait.ResumedByPerson || decision.PersonID != 9 ||
+	if decision.ResumedBy != externalwait.ResumedByPerson || decision.PersonID != objectids.UserIDFromTestNumber(9) ||
 		decision.Status != externalwait.StatusResumedEarly || decision.ResumedBy.Counted() {
 		t.Fatalf("decision = %+v", decision)
 	}
@@ -283,7 +283,7 @@ func TestADoubleClickOnContinueNowIsAReplay(t *testing.T) {
 	// Someone else's second click is not a replay of yours: the wait is no
 	// longer open for them.
 	other := asker
-	other.ActorUserID = 10
+	other.ActorUserID = objectids.UserIDFromTestNumber(10)
 	if _, err := h.service.ContinueNow(context.Background(), other, "w1"); !errors.Is(err, ErrWaitNotOpen) {
 		t.Fatalf("another person after the decision = %v", err)
 	}

@@ -25,7 +25,7 @@ func insertMCPSecretTestToolkit(t *testing.T, ctx context.Context, pool *pgxpool
 	t.Helper()
 	encoded, _ := json.Marshal(settings)
 	if _, err := pool.Exec(ctx, `INSERT INTO `+sealSchema1+`.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES ($1, $2, $3, '', $5, 1, '{}'::jsonb, $4::jsonb, now() AT TIME ZONE 'UTC')`,
+		VALUES ($1, $2, $3, '', $5, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, $4::jsonb, now() AT TIME ZONE 'UTC')`,
 		objectids.ToolkitIDFromTestNumber(uint64(id)), toolkitType, toolkitType, string(encoded), sealProject1); err != nil {
 		t.Fatal(err)
 	}

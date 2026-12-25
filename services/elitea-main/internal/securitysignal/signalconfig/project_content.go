@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -126,8 +127,8 @@ func ReadProjectContent(ctx context.Context, query platformconfig.QueryFunc, pro
 // still writes the event (reason no_change), and raises nothing. Turning it
 // on while the platform ceiling does not allow an excerpt is refused
 // (ErrExcerptUnavailable) and writes nothing.
-func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, authorID int64, enabled bool) (ProjectContent, error) {
-	if !projectID.Valid() || authorID <= 0 {
+func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, authorID objectids.UserID, enabled bool) (ProjectContent, error) {
+	if !projectID.Valid() || !authorID.Valid() {
 		return ProjectContent{}, ErrProjectContent
 	}
 	available, err := ExcerptAvailable(ctx, txQuery(tx))
@@ -153,7 +154,7 @@ func SetProjectExcerptTx(ctx context.Context, tx pgx.Tx, projectID objectids.Pro
 	return ProjectContent{ExcerptEnabled: enabled, ExcerptAvailable: available}, nil
 }
 
-func appendProjectContentEvent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, authorID int64, before, after bool) error {
+func appendProjectContentEvent(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, authorID objectids.UserID, before, after bool) error {
 	reasons := []string{"excerpt_enabled:" + strconv.FormatBool(after)}
 	if before == after {
 		reasons = append(reasons, "no_change")
@@ -169,7 +170,7 @@ func appendProjectContentEvent(ctx context.Context, tx pgx.Tx, projectID objecti
 		Action:       ActionSecuritySignalsExcerptSet,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      reasons,
-		PrincipalRef: "user:" + strconv.FormatInt(authorID, 10),
+		PrincipalRef: userref.Ref(authorID),
 		ResourceType: securitySignalsContentResource,
 		ResourceID:   projectID.String(),
 	}.InProject(uuid.UUID(projectID))

@@ -102,8 +102,8 @@ func TestGatewayProxy_UnauthenticatedReturns401(t *testing.T) {
 // principal name asks for is never admitted (issue #459).
 func TestGatewayProxy_AuthenticatedWithProjectContext(t *testing.T) {
 	systemUser := auth.User{
-		ID:       "100",
-		UserID:   "100",
+		ID:       "00000000-0000-0000-0000-000000000100",
+		UserID:   "00000000-0000-0000-0000-000000000100",
 		Name:     ":system:project:" + extProject(42).String() + ":",
 		AuthType: "token",
 	}
@@ -142,7 +142,7 @@ func TestGatewayProxy_AuthenticatedWithProjectContext(t *testing.T) {
 // TestLLMRoute_PersonalProjectFallback for the GatewayProxy mount.
 func TestGatewayProxy_PersonalProjectFallback(t *testing.T) {
 	regularUser := auth.User{
-		ID:       "55",
+		ID:       "00000000-0000-0000-0000-000000000055",
 		Name:     "alice@example.com",
 		AuthType: "token",
 	}
@@ -176,7 +176,7 @@ func TestGatewayProxy_SubpathsReachProxy(t *testing.T) {
 	// A regular user with a resolved personal project. The principal name is
 	// not a project source here (issue #459), so this test must not depend on
 	// one.
-	user := auth.User{ID: "1", UserID: "1", Name: "alice@example.com", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Name: "alice@example.com", AuthType: "token"}
 	validator := &stubTokenValidator{user: user}
 	proxy := &recordingHandler{}
 

@@ -65,7 +65,7 @@ func authedPipeline(t *testing.T, gateway http.Handler, provider string) http.Ha
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := middleware.ContextWithProject(r.Context(), middleware.ProjectContext{ProjectID: objectids.ProjectIDFromTestNumber(7)})
-		ctx = auth.ContextWithUser(ctx, auth.User{ID: "3", TokenID: "55"})
+		ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000003", TokenID: "00000000-0000-0000-0000-000000000055"})
 		proxy.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

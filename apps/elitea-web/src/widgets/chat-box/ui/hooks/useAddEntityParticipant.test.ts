@@ -105,7 +105,7 @@ function participantRow(id: string): Participant {
 
 interface RecordedSelection {
   readonly runtime: ParticipantSelectionRuntime;
-  readonly added: { projectId: string | number; conversationId: string; participants: readonly ParticipantInput[] }[];
+  readonly added: { projectId: string; conversationId: string; participants: readonly ParticipantInput[] }[];
   readonly detached: { id: string; conversationId: string }[];
   readonly announced: CreatedConversation[];
   readonly activated: unknown[];

@@ -30,9 +30,9 @@ func TestTheConversationSkillSettingIsOnUntilTurnedOff(t *testing.T) {
 	if resolved, err := f.repo.ResolveConversationSkills(f.ctx, objectids.ProjectIDFromTestNumber(1), f.uuid); err != nil || !resolved.CatalogueOff {
 		t.Fatalf("a turn of the conversation: %+v err=%v", resolved, err)
 	}
-	var updatedBy int64
-	if err := f.pool.QueryRow(context.Background(), `SELECT updated_by FROM p_00000000000000000000000000000001.conversation_skill_settings`).Scan(&updatedBy); err != nil || updatedBy != 7 {
-		t.Fatalf("updated_by = %d err=%v", updatedBy, err)
+	var updatedBy objectids.UserID
+	if err := f.pool.QueryRow(context.Background(), `SELECT updated_by FROM p_00000000000000000000000000000001.conversation_skill_settings`).Scan(&updatedBy); err != nil || updatedBy != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("updated_by = %s err=%v", updatedBy, err)
 	}
 	if _, err := f.repo.SetModelSkills(f.ctx, pinProject, f.conversation, true); err != nil {
 		t.Fatal(err)
@@ -65,18 +65,18 @@ func TestTheCatalogueListsWhatTheNamedPersonCanRead(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (91, 'skill');
 INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES (91, 91, 'skill', '00000000-0000-0000-0000-000000000952');
-INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, 55, 'no_access');`); err != nil {
+INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES (91, 91, '00000000-0000-0000-0000-000000000055', 'no_access');`); err != nil {
 		t.Fatalf("seed a folder: %v", err)
 	}
 	repo := NewProjectSkillsRepo(pool)
-	names := func(person int64) map[string]bool {
+	names := func(person objectids.UserID) map[string]bool {
 		t.Helper()
 		listed, err := repo.ListActorVisibleProjectSkills(ctx, objectids.ProjectIDFromTestNumber(1), person, 64)
 		if err != nil {
-			t.Fatalf("list for %d: %v", person, err)
+			t.Fatalf("list for %s: %v", person, err)
 		}
 		out := map[string]bool{}
 		for _, skill := range listed {
@@ -84,15 +84,15 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, fold
 		}
 		return out
 	}
-	owner := names(7)
+	owner := names(objectids.UserIDFromTestNumber(7))
 	if !owner["Open"] || !owner["Foldered"] || owner["PeopleOnly"] {
 		t.Fatalf("person 7 = %v", owner)
 	}
-	holder := names(55)
+	holder := names(objectids.UserIDFromTestNumber(55))
 	if !holder["Open"] || holder["Foldered"] || holder["PeopleOnly"] {
 		t.Fatalf("person 55 (no access to the folder) = %v", holder)
 	}
-	if none := names(0); len(none) != 0 {
+	if none := names(objectids.UserID{}); len(none) != 0 {
 		t.Fatalf("nobody = %v", none)
 	}
 }

@@ -99,7 +99,7 @@ func TestTheTrustedProxyCIDRsSwitchTheClientKeyedRules(t *testing.T) {
 func TestTheStoreSwitchReachesIngestAndThePosture(t *testing.T) {
 	nonFloor := securitysignal.Input{
 		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.ProjectIDFromTestNumber(7),
-		Actor: securitysignal.InputActor{Type: "user", UserID: 11, Role: "affected"},
+		Actor: securitysignal.InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "affected"},
 		Type:  "access.authz_denied", Disposition: securitysignal.DispositionRejected,
 	}
 	// Each install in its own subtest: its Cleanup uninstalls it before the

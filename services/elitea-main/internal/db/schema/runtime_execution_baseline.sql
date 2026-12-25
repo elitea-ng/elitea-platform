@@ -206,13 +206,13 @@ CREATE TABLE elitea_runtime.agent_execution_jobs (
     client_execution_generation text NOT NULL,
     sio_event text NOT NULL,
     -- shared/0154_agent_stop_question_author.sql
-    stop_question_author_id bigint,
+    stop_question_author_id uuid,
     -- shared/0218_agent_continuation_paused_writer.sql
     paused_execution_id text,
     paused_generation bigint,
     -- shared/0227_agent_execution_participant.sql
-    participant_id integer,
-    addressed_to integer[],
+    participant_id uuid,
+    addressed_to uuid[],
     PRIMARY KEY (execution_id, generation),
     FOREIGN KEY (execution_id, generation, capability_id, input_bundle_id)
         REFERENCES elitea_runtime.execution_jobs
@@ -343,7 +343,7 @@ CREATE TABLE elitea_runtime.configuration_lifecycle_outbox (
     configuration_uuid uuid NOT NULL,
     revision bigint NOT NULL,
     operation text NOT NULL,
-    actor_id integer NOT NULL,
+    actor_id uuid NOT NULL,
     sanitized_snapshot json NOT NULL,
     snapshot_digest bytea NOT NULL,
     state text NOT NULL,

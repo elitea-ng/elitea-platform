@@ -85,14 +85,14 @@ func seedWorkingAgentContext(t *testing.T, pool *pgxpool.Pool, applicationID obj
 		args []any
 	}{
 		{`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
-		  VALUES (gen_random_uuid(), $1, 'second', 'draft', 7, 'openai', 'Second version.', now() AT TIME ZONE 'UTC')`, []any{applicationID}},
-		{`INSERT INTO p_00000000000000000000000000000001.project_folders (id, entity_kind, name) VALUES (901, 'agent', 'Dogfooding')`, nil},
-		{`INSERT INTO p_00000000000000000000000000000001.project_folder_items (entity_kind, entity_id, folder_id) VALUES ('agent', $1, 901)`, []any{applicationID}},
-		{`INSERT INTO elitea_chat.agent_teams (id, project_id, name, created_by) VALUES ('00000000-0000-0000-0000-000000000901', '00000000-0000-0000-0000-000000000001', 'Dev team', 7)`, nil},
+		  VALUES (gen_random_uuid(), $1, 'second', 'draft', '00000000-0000-0000-0000-000000000007', 'openai', 'Second version.', now() AT TIME ZONE 'UTC')`, []any{applicationID}},
+		{`INSERT INTO p_00000000000000000000000000000001.project_folders (id, entity_kind, name) VALUES ('00000000-0000-0000-0000-000000000901', 'agent', 'Dogfooding')`, nil},
+		{`INSERT INTO p_00000000000000000000000000000001.project_folder_items (entity_kind, entity_id, folder_id) VALUES ('agent', $1, '00000000-0000-0000-0000-000000000901')`, []any{applicationID}},
+		{`INSERT INTO elitea_chat.agent_teams (id, project_id, name, created_by) VALUES ('00000000-0000-0000-0000-000000000901', '00000000-0000-0000-0000-000000000001', 'Dev team', '00000000-0000-0000-0000-000000000007')`, nil},
 		{`INSERT INTO elitea_chat.agent_team_members (team_id, position, application_id, agent_project_id, version_id, name)
 		  VALUES ('00000000-0000-0000-0000-000000000901', 1, $1, '00000000-0000-0000-0000-000000000001', $2, 'expanded-fixture')`, []any{applicationID, versionID}},
 		{`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-		  VALUES ('00000000-0000-0000-0000-000000000901', 'a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')`, nil},
+		  VALUES ('00000000-0000-0000-0000-000000000901', 'a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')`, nil},
 		{`INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 		  VALUES ($1, 'agent', '00000000-0000-0000-0000-000000000901', $2, now() AT TIME ZONE 'UTC')`, []any{versionID, applicationID}},
 	}

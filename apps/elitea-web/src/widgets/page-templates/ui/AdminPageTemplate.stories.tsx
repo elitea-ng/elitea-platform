@@ -30,9 +30,9 @@ interface User {
 }
 
 const USERS: readonly User[] = [
-  { id: '1', name: 'Aisha Rahman', email: 'aisha.rahman@example.com', roles: 'Administrator' },
-  { id: '2', name: 'Tomás Herrera', email: 'tomas.herrera@example.com', roles: 'Auditor' },
-  { id: '3', name: 'Mei Lin', email: 'mei.lin@example.com', roles: 'Viewer' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Aisha Rahman', email: 'aisha.rahman@example.com', roles: 'Administrator' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Tomás Herrera', email: 'tomas.herrera@example.com', roles: 'Auditor' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'Mei Lin', email: 'mei.lin@example.com', roles: 'Viewer' },
 ];
 
 const COLUMNS: readonly GridTableColumn<User>[] = [

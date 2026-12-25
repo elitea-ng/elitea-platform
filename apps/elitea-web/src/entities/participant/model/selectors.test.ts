@@ -166,7 +166,7 @@ describe('isParticipantStillActive', () => {
 describe('isParticipantStillActive — raw wire rows', () => {
   it('answers for an application row keyed `entity_name`', () => {
     const live = {
-      id: 41,
+      id: '00000041-0000-4000-8001-000000000000',
       entity_name: 'application',
       entity_meta: { id: '9', project_id: '00000001-0000-4000-8001-000000000000', name: 'autotest_m2ag' },
       entity_settings: { version_id: '00000012-0000-4000-8001-000000000000' },
@@ -181,7 +181,7 @@ describe('isParticipantStillActive — raw wire rows', () => {
   it('answers for an llm row keyed `entity_meta.model_name`', () => {
     expect(
       isParticipantStillActive({
-        id: 42,
+        id: '00000042-0000-4000-8001-000000000000',
         entity_name: 'llm',
         entity_meta: { model_name: 'gpt-4o', integration_uid: 'int-1', project_id: '00000001-0000-4000-8001-000000000000' },
       }),
@@ -189,14 +189,14 @@ describe('isParticipantStillActive — raw wire rows', () => {
   });
 
   it('is true for a dummy row', () => {
-    expect(isParticipantStillActive({ id: 43, entity_name: 'dummy' })).toBe(true);
+    expect(isParticipantStillActive({ id: '00000043-0000-4000-8001-000000000000', entity_name: 'dummy' })).toBe(true);
   });
 
   /** The `ListParticipants`-enriched user row M3 attaches: id only, name resolved into `meta.user_name`. */
   it('is false for an enriched user row — same answer as the camelCase shape', () => {
     expect(
       isParticipantStillActive({
-        id: 44,
+        id: '00000044-0000-4000-8001-000000000000',
         entity_name: 'user',
         entity_meta: { id: '3' },
         meta: { user_name: 'Bob Builder' },
@@ -207,7 +207,7 @@ describe('isParticipantStillActive — raw wire rows', () => {
   it('is false for a toolkit row', () => {
     expect(
       isParticipantStillActive({
-        id: 45,
+        id: '00000045-0000-4000-8001-000000000000',
         entity_name: 'toolkit',
         entity_meta: { id: '7', project_id: '00000001-0000-4000-8001-000000000000', name: 'Jira' },
         entity_settings: { toolkit_type: 'jira' },
@@ -223,7 +223,7 @@ describe('isParticipantStillActive — raw wire rows', () => {
    * falsy-but-not-false answer is what let the defect read as "correct".
    */
   it('returns a real `false`, never `undefined`, for an unknown or absent entity_name', () => {
-    expect(isParticipantStillActive({ id: 46, entity_name: 'attachments' })).toBe(false);
-    expect(isParticipantStillActive({ id: 47 })).toBe(false);
+    expect(isParticipantStillActive({ id: '00000046-0000-4000-8001-000000000000', entity_name: 'attachments' })).toBe(false);
+    expect(isParticipantStillActive({ id: '00000047-0000-4000-8001-000000000000' })).toBe(false);
   });
 });

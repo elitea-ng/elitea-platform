@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"slices"
 	"strings"
 
@@ -108,7 +107,7 @@ func (h *Handler) exportedToolkits(ctx context.Context, schema string, applicati
 type exportedVersionRow struct {
 	id            objectids.ApplicationVersionID
 	applicationID objectids.ApplicationID
-	authorID      int
+	authorID      objectids.UserID
 	name          string
 	status        string
 	agentType     string
@@ -187,7 +186,7 @@ func (h *Handler) exportedVersions(
 		entry := map[string]any{
 			"id": row.id.String(), "name": row.name, "status": row.status,
 			"application_id": row.applicationID.String(),
-			"author_id":      fmt.Sprintf("%d", row.authorID),
+			"author_id":      row.authorID.String(),
 			"agent_type":     row.agentType, "instructions": row.instructions,
 			"welcome_message": row.welcomeMsg, "llm_settings": llm,
 			"conversation_starters": starters, "meta": meta,
@@ -232,7 +231,7 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema string, applic
 		SELECT id, name, status, COALESCE(agent_type, 'openai'),
 			COALESCE(instructions, ''), COALESCE(welcome_message, ''),
 			COALESCE(llm_settings::text, '{}'), COALESCE(conversation_starters::text, '[]'),
-			COALESCE(meta::text, '{}'), application_id, COALESCE(author_id, 0),
+			COALESCE(meta::text, '{}'), application_id, COALESCE(author_id, '00000000-0000-0000-0000-000000000000'::uuid),
 			soul::text,
 			CASE WHEN jsonb_typeof(avatar_pack) = 'object' THEN avatar_pack::text END,
 			CASE WHEN jsonb_typeof(pipeline_settings) = 'object' AND pipeline_settings <> '{}'::jsonb THEN pipeline_settings::text END
@@ -616,7 +615,7 @@ func (h *Handler) exportedSkillVersions(
 		var (
 			versionID objectids.SkillVersionID
 			skillID   objectids.SkillID
-			authorID  int
+			authorID  objectids.UserID
 		)
 		var name, instructions, metaText string
 		var frozen bool
@@ -702,7 +701,7 @@ func (h *Handler) exportedSkillVersionTags(
 		FROM %s.skill_version_tag_association AS association
 		JOIN %s.tags AS tag ON tag.id = association.tag_id
 		WHERE association.version_id = ANY($1)
-		ORDER BY association.version_id, tag.id`, schema, schema), versionIDs)
+		ORDER BY association.version_id, tag.seq`, schema, schema), versionIDs)
 	if err != nil {
 		return nil, fmt.Errorf("query the tags of the attached skills of %q: %w", schema, err)
 	}
@@ -872,7 +871,7 @@ func (h *Handler) importVersionTags(
 			dataJSON = encoded
 		}
 
-		var tagID int
+		var tagID objectids.ObjectID
 		var storedData string
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
@@ -942,23 +941,18 @@ func importedTagFrom(raw any) (string, any) {
 func importPrincipalUserID(ctx context.Context) (ownership.UserID, bool) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, false
+		return ownership.UserID{}, false
 	}
 	ownerID, ok := user.OwningUserID()
-	// The author and owner columns are INTEGER, so an id above math.MaxInt32
-	// names no row this schema holds. On a 32-bit build, `int(ownerID)`
-	// truncates such an id into one that belongs to a different account. That
-	// is the same mis-attribution this function exists to stop. An id outside
-	// the range is refused, not truncated.
-	if !ok || ownerID <= 0 || ownerID > math.MaxInt32 {
-		return 0, false
+	if !ok || !ownerID.Valid() {
+		return ownership.UserID{}, false
 	}
 	// The type carries the meaning from here on: this is a USER id, and #533
-	// gave the two kinds of number their own types so that one cannot be passed
+	// gave the two kinds of id their own types so that one cannot be passed
 	// where the other belongs. See internal/domain/ownership.
 	authorID, err := ownership.NewUserID(ownerID)
 	if err != nil {
-		return 0, false
+		return ownership.UserID{}, false
 	}
 	return authorID, true
 }

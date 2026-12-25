@@ -151,7 +151,7 @@ export async function provisionLiveToolkit(
     `creating the ${provider.id} toolkit answered ${toolkit.status()}: ${(await toolkit.text()).slice(0, 300)}`,
   ).toBe(201);
   const toolkitBody = (await toolkit.json()) as {
-    id?: string | number;
+    id?: string;
     settings?: Record<string, { elitea_title?: string }>;
   };
   const toolkitId = String(toolkitBody.id ?? '');

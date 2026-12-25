@@ -67,7 +67,7 @@ func TestMCPDCRSecretRemainsInMainAcrossBothGrants(t *testing.T) {
 	require.NotContains(t, result, "client_secret")
 	require.NotContains(t, result, "registration_access_token")
 	require.Equal(t, objectids.ProjectIDFromTestNumber(7), store.binding.ProjectID)
-	require.Equal(t, int32(11), store.binding.ActorID)
+	require.Equal(t, objectids.UserIDFromTestNumber(11), store.binding.ActorID)
 	require.True(t, store.expires.IsZero())
 
 	for _, grant := range []string{"authorization_code", "refresh_token"} {
@@ -83,7 +83,7 @@ func TestMCPDCRSecretRemainsInMainAcrossBothGrants(t *testing.T) {
 }
 
 func TestMCPDCRReferencesRejectSubstitutionBeforeEgress(t *testing.T) {
-	store := &dcrClientsStub{binding: mcpoauth.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, ClientID: "client", TokenEndpoint: "https://issuer.example/token", Resource: "https://resource.example/mcp"}, secret: "fixture"}
+	store := &dcrClientsStub{binding: mcpoauth.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(11), ClientID: "client", TokenEndpoint: "https://issuer.example/token", Resource: "https://resource.example/mcp"}, secret: "fixture"}
 	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("rejected client reference reached token transport")
 		return nil, nil

@@ -9,7 +9,7 @@
 export const SECURITY_RESPONSES_EXAMPLE = {
   responses: [
     {
-      id: 41,
+      id: '00000000-0000-4000-8000-010000000041',
       kind: 'throttle_user',
       state: 'active',
       cause: 'rule',

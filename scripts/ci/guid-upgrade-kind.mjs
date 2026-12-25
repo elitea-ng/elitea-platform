@@ -29,6 +29,8 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { checkKindsAfter, reportSeed, seedOldRelease } from "./guid-upgrade-kinds.mjs";
+
 import {
   CASES,
   KIND_IMAGE_TAGS,
@@ -101,6 +103,9 @@ function sql(db, text) {
   if (r.code !== 0) throw new Error(`psql in ${db} ended with ${r.code}: ${redact(r.err).slice(-400)}`);
   return r.out.trim();
 }
+
+/** What the seed of every kind wrote in the old release (seedOldRelease); null until the leg has seeded. */
+let kindSeed = null;
 
 /** What the original database looks like, so that a return can be compared with it. */
 function signature() {
@@ -196,13 +201,18 @@ function livePod(component) {
 
 /* ── the API ───────────────────────────────────────────────────────────── */
 
+let minted = "";
+
+/** The token as it was given out before the upgrade. Its text holds the old number, and it must keep working. */
 function mintToken() {
+  if (minted) return minted;
   // Before 8.0.0 the kind stack seeds this token in the legacy format, with no secret hash. The hash that 8.0.0 seeds
   // makes it an elitea_pat_ token, which every release since migration 0369 accepts.
   sql("elitea", `UPDATE public.auth_core__token SET secret_hash = sha256('${PAT_SECRET}'::bytea) WHERE uuid = '${PAT_UUID}' AND secret_hash IS NULL`);
   const id = sql("elitea", `SELECT id FROM public.auth_core__token WHERE uuid = '${PAT_UUID}' AND secret_hash IS NOT NULL`);
   if (!id) throw new Error("the seeded token row is missing");
-  return `elitea_pat_${id}_${Buffer.from(PAT_SECRET).toString("base64url")}`;
+  minted = `elitea_pat_${id}_${Buffer.from(PAT_SECRET).toString("base64url")}`;
+  return minted;
 }
 
 async function withApi(fn) {
@@ -383,6 +393,9 @@ async function assertConverted(report, collector, label, before, { onlyLast = fa
   const down = Object.entries(d).filter(([, v]) => v.replicas === 0).map(([k]) => k);
   report.check(at("no Deployment of the release is left at zero replicas"), down.length === 0, down.join(", "));
 
+  // Every kind of object that the old release could hold: its rows, uuid ids, seq and the mapping table.
+  if (kindSeed) checkKindsAfter(sql, kindSeed, report, { label });
+
   const bucket = listBucket();
   const compact = guid.replace(/-/g, "");
   const named = bucket.split("\n").filter((l) => l.includes(guid) || (compact && l.includes(compact)));
@@ -548,6 +561,9 @@ async function leg(report, collector) {
   const up = stream("bash", [join(OLD_DIR, "deploy/kind/kind-stack.sh"), "up"], { cwd: OLD_DIR, env: { KIND_ENGINE: "docker", KIND_CLUSTER: CLUSTER } });
   if (up !== 0) throw new Error(`the old release's kind-stack.sh up ended with ${up}`);
   await seedGeneration();
+  // A row of every kind that this release can hold, in its first two project schemas (tolerant: what the release lacks is skipped and reported).
+  kindSeed = seedOldRelease(sql);
+  reportSeed(report, kindSeed, FROM);
 
   console.log("== this commit's images and chart");
   loadNewImages();

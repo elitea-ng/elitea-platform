@@ -44,7 +44,7 @@ var internalSkillToolDefinitions = []internalSkillToolDefinition{
 			"offset":     integerRangeProperty("Results to skip.", 0, 100000),
 			"ids":        stringProperty("Comma-separated skill IDs, at most 100."),
 			"tags":       stringProperty("Comma-separated tag IDs. Every requested tag must occur on a skill version."),
-			"author_id":  intProperty("Match an author of any skill version."),
+			"author_id":  guidProperty("Match an author of any skill version."),
 			"statuses":   stringProperty("Comma-separated version statuses. Unknown statuses are ignored."),
 			"page":       integerMinProperty("Page number.", 1),
 			"page_size":  integerRangeProperty("Maximum results per page.", 1, 100),

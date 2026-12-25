@@ -1,6 +1,13 @@
 package configurations
 
-import "strconv"
+import (
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+)
 
 func strVal(m map[string]any, key string) string {
 	if v, ok := m[key].(string); ok {
@@ -24,20 +31,12 @@ func firstStrVal(m map[string]any, keys ...string) string {
 	return ""
 }
 
-// configurationIDColumn picks the column a `{configID}` path segment matches.
-// POST returns both `id` and `uuid`; matching on `id` alone made every
-// detail/update/delete call carrying the uuid 404 (#131). The result is one of
-// two literals, never caller data, so it is safe to interpolate into SQL.
-//
-// The id column is a 32-bit integer. A numeric segment outside that range
-// matches the uuid text instead, which no row has, so the caller answers 404.
-// Binding it to the integer column made PostgreSQL fail the statement, and the
-// route answered 500.
-func configurationIDColumn(configID string) string {
-	if _, err := strconv.ParseInt(configID, 10, 32); err == nil {
-		return "id"
-	}
-	return "uuid::text"
+// configurationPathID reads the `{configID}` of the address. Text that is no
+// GUID (an old number, for one) gives the empty id, which no row has, so the
+// route answers as it does for a GUID that nobody has.
+func configurationPathID(r *http.Request) objectids.ConfigurationID {
+	id, _ := objectids.Param[objectids.ConfigurationID](chi.URLParam(r, "configID"))
+	return id
 }
 
 // configurationSectionFilter builds the `AND section = ANY($n)` clause for a

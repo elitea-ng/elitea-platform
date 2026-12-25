@@ -570,7 +570,7 @@ describe('useAIContentGenerationStreaming', () => {
       http.get(`${BASE}/configurations/available/`, () => HttpResponse.json([])),
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          items: [{ id: 1, name: 'sys', data: { key: 'llm_system_assistant', prompt: 'CUSTOM BASE PROMPT' } }],
+          items: [{ id: '00000001-0000-4000-8001-000000000000', name: 'sys', data: { key: 'llm_system_assistant', prompt: 'CUSTOM BASE PROMPT' } }],
           total: 1,
         }),
       ),

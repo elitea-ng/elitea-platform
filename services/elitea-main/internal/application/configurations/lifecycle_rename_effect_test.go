@@ -236,7 +236,7 @@ func currentConfigurationRenameTestEffect() CurrentConfigurationRenameEffect {
 		EventID:           "event-1",
 		Revision:          4,
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
-		ConfigurationUUID: "configuration-uuid",
+		ConfigurationUUID: "00000000-0000-0000-0000-000000000009",
 		Type:              "github",
 		BeforeTitle:       "before",
 		AfterTitle:        "after",

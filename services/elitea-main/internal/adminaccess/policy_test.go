@@ -190,16 +190,16 @@ func TestResolveCallerFailsClosed(t *testing.T) {
 	if _, refusal := ResolveCaller(request, nil); refusal == nil || refusal.Code != CodeCallerUnresolved {
 		t.Fatalf("no resolver: refusal = %+v", refusal)
 	}
-	resolver := stubResolver{resolution: auth.PermissionResolution{UserID: 7, Permissions: []string{SuperAdminPermission}}}
+	resolver := stubResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: []string{SuperAdminPermission}}}
 	if _, refusal := ResolveCaller(request, resolver); refusal == nil {
 		t.Fatal("no principal was not refused")
 	}
-	withUser := request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+	withUser := request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String()}))
 	if _, refusal := ResolveCaller(withUser, stubResolver{err: auth.ErrPermissionDenied}); refusal == nil {
 		t.Fatal("a failed read was not refused")
 	}
 	caller, refusal := ResolveCaller(withUser, resolver)
-	if refusal != nil || caller.UserID != 7 || !caller.SuperAdmin {
+	if refusal != nil || caller.UserID != objectids.UserIDFromTestNumber(7) || !caller.SuperAdmin {
 		t.Fatalf("caller = %+v refusal = %+v", caller, refusal)
 	}
 }

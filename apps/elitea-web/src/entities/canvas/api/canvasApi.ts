@@ -118,9 +118,9 @@ export interface CreateCanvasParams {
   readonly canvas_content?: string;
   readonly message_group_uuid?: string;
   /** The message group the split happens in — the row id, not the uuid. */
-  readonly message_group_id?: number;
+  readonly message_group_id?: string;
   /** The `text_message` item that is split. */
-  readonly message_item_id?: number;
+  readonly message_item_id?: string;
   readonly canvas_content_starts_at?: number;
   readonly canvas_content_ends_at?: number;
 }

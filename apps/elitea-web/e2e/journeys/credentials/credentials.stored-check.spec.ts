@@ -176,7 +176,7 @@ test('J19c: testing a SAVED credential sends no secret, and leaves the sealed ro
     createResponse.status(),
     'a credential carrying a secret must be STORED, not refused: a 503 here means the vault sealer is not composed',
   ).toBe(201);
-  const created = (await createResponse.json()) as { id?: string | number; data?: Record<string, unknown> };
+  const created = (await createResponse.json()) as { id?: string; data?: Record<string, unknown> };
   const configId = String(created.id ?? '');
   expect(configId).not.toBe('');
   createdConfigurationIds.push(configId);

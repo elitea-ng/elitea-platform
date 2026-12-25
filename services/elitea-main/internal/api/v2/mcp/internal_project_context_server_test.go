@@ -16,7 +16,7 @@ import (
 
 type recordingInternalProjectContextExecutor struct {
 	projectID objectids.ProjectID
-	actorID   int64
+	actorID   objectids.UserID
 	operation internalProjectContextOperation
 	arguments map[string]any
 	result    internalApplicationExecution
@@ -27,7 +27,7 @@ type recordingInternalProjectContextExecutor struct {
 func (executor *recordingInternalProjectContextExecutor) Execute(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalProjectContextOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
@@ -52,7 +52,7 @@ func internalProjectContextRouter(
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			principal := auth.User{ID: "41", UserID: "41"}
+			principal := auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}
 			ctx := auth.ContextWithUser(request.Context(), principal)
 			next.ServeHTTP(writer, request.WithContext(ctx))
 		})
@@ -131,7 +131,7 @@ func TestInternalProjectContextCallUsesExactPermissionActorAndEndpointProject(t 
 		result: internalApplicationExecution{status: http.StatusOK, body: []byte(`{"enabled":true}`)},
 	}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalProjectContextRouter(
 		t, internalProjectContextTool(internalGetProjectContext, permission), executor, permissions,
@@ -139,9 +139,9 @@ func TestInternalProjectContextCallUsesExactPermissionActorAndEndpointProject(t 
 	result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/project_context",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_project_context_test","arguments":{}}}`))
 
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) ||
 		executor.operation != internalGetProjectContext {
-		t.Fatalf("executor = calls:%d project:%s actor:%d operation:%q",
+		t.Fatalf("executor = calls:%d project:%s actor:%s operation:%q",
 			executor.calls, executor.projectID, executor.actorID, executor.operation)
 	}
 	if got := scalarArgument(executor.arguments["project_id"]); got != guidText(7) {
@@ -159,7 +159,7 @@ func TestInternalProjectContextCallRefusesForeignProjectBeforeAuthorization(t *t
 	const permission = "models.project_context.edit"
 	executor := &recordingInternalProjectContextExecutor{}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalProjectContextRouter(
 		t, internalProjectContextTool(internalUpdateProjectContext, permission), executor, permissions,
@@ -176,7 +176,7 @@ func TestInternalProjectContextInfrastructureFailureIsRedacted(t *testing.T) {
 	const permission = "models.project_context.edit"
 	executor := &recordingInternalProjectContextExecutor{err: errors.New("database password=do-not-leak")}
 	permissions := &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}},
 	}
 	router := internalProjectContextRouter(
 		t, internalProjectContextTool(internalDeleteProjectContext, permission), executor, permissions,

@@ -113,8 +113,8 @@ func (j *Job) Pass(ctx context.Context) error { return j.PassWith(ctx, Options{}
 // PassWith moves the points of every project to the GUID keys and ends with a
 // comparison: for each project and group it counts the old points and the moved
 // points, and they are equal. A group whose object no longer exists (a deleted
-// toolkit, agent or wiki, or a memory label that was changed) is not moved and is
-// counted as not resolved.
+// toolkit, agent or wiki, or a memory label that was changed) or whose owner is no
+// person that exists is not moved and is counted as not resolved.
 //
 // It can be stopped at any point and run again, also on another replica: a
 // project that is done is recorded in the state tables, and one that is not is
@@ -336,16 +336,30 @@ ON CONFLICT (project_id) DO UPDATE
 		if truncated {
 			return errors.New("the project has more groups of points than elitea-vector lists; it cannot be compared whole")
 		}
+		if project.Users, err = j.resolver.Users(ctx, groups); err != nil {
+			return err
+		}
 		pending := 0
 		unresolved = 0
 		for _, group := range groups {
-			target, ok := project.Target(group.GetSource(), group.GetNamespaceId())
+			// The key of a vector of the agent memory is the id of its entry, and the
+			// entries get GUIDs in the same upgrade. The conversion queues every active
+			// entry and the server embeds it again, so a copy would never be found.
+			if group.GetSource() == vectorv1.Source_SOURCE_AGENT_MEMORY {
+				continue
+			}
+			target, ok := project.Target(group.GetSource(), group.GetNamespaceId(), group.GetOwner())
 			if !ok {
 				unresolved += int64(group.GetPoints())
 				// The object of the group is gone, or a memory toolkit has another label
 				// now: the label is part of the namespace and cannot be read back from it.
-				j.logger.WarnContext(ctx, "vector guids: a group of points belongs to no object that exists; it is not moved",
-					"project_id", p.id, "source", group.GetSource().String(), "namespace_id", group.GetNamespaceId(), "points", group.GetPoints())
+				message := "vector guids: a group of points belongs to no object that exists; it is not moved"
+				if _, known := project.owner(group.GetOwner()); group.GetSource() == vectorv1.Source_SOURCE_MEMORY && !known {
+					message = "vector guids: the owner of a group of memories is no person that exists; it is not moved"
+				}
+				j.logger.WarnContext(ctx, message,
+					"project_id", p.id, "source", group.GetSource().String(), "namespace_id", group.GetNamespaceId(),
+					"owner", group.GetOwner(), "points", group.GetPoints())
 				continue
 			}
 			oldCount, doneCount, err := j.counts(ctx, project, group, target)
@@ -434,6 +448,7 @@ func request(p *Project, group *vectorv1.OldKeyGroup, target Target) *vectorv1.R
 		NewNamespaceId: target.Namespace,
 		ToolkitNumber:  target.ToolkitNumber,
 		ToolkitGuid:    target.ToolkitGUID,
+		UserGuid:       target.UserGUID,
 	}
 }
 

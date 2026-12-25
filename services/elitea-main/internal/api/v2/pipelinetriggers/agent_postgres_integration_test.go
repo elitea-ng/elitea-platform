@@ -23,7 +23,7 @@ import (
 
 // seedAgent writes one application and one ordinary AGENT version that
 // declares the given variables, and returns the version id.
-func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64, variables ...string) objectids.ApplicationVersionID {
+func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name string, owner objectids.UserID, variables ...string) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
 	var applicationID objectids.ApplicationID
@@ -72,7 +72,7 @@ func (h *harness) mintAgentTrigger(t *testing.T, name, modeBody string, variable
 
 // mappingSettings reads the agent participant's mapping for the dispatched
 // conversation — the row ResolveCurrentApplicationTurn reads.
-func (h *harness) mappingSettings(t *testing.T, conversationUUID string, participantID int64) map[string]any {
+func (h *harness) mappingSettings(t *testing.T, conversationUUID string, participantID objectids.ParticipantID) map[string]any {
 	t.Helper()
 	var raw string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
@@ -139,7 +139,7 @@ func TestAnAgentTriggerStartsAnAgentRunWithItsInputAndVariables(t *testing.T) {
 		t.Fatal("an agent run must keep the use case's refusal of an empty turn")
 	}
 	if request.ActorUserID != ownerUserID {
-		t.Fatalf("ActorUserID = %d, want the trigger's creator", request.ActorUserID)
+		t.Fatalf("ActorUserID = %s, want the trigger's creator", request.ActorUserID)
 	}
 
 	settings := h.mappingSettings(t, request.ConversationUUID, request.TargetParticipantID)

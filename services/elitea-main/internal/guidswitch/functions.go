@@ -49,11 +49,14 @@ const guidSchemaPattern = `'^p_[0-9a-f]{32}$'`
 // functionRewrites are the definitions that are known to expect digits. The key
 // is "<schema>.<name>"; "p_*" is every project schema.
 var functionRewrites = map[string][]rewrite{
-	"elitea_runtime.grant_gateway_role":   {{`'^p_[0-9]+$'`, guidSchemaPattern}},
+	"elitea_runtime.grant_gateway_role": {{`'^p_[0-9]+$'`, guidSchemaPattern}},
+	// The own uuid column of a notification goes: the id is that uuid.
+	"centry.notification_sync_deleted":    {{`OLD.uuid`, `OLD.id`}},
 	"elitea_runtime.grant_gateway_tenant": {{`'^p_[0-9]+$'`, guidSchemaPattern}},
 	"p_*.agent_memory_vector_journal": {
 		{`'^p_[1-9][0-9]{0,8}$'`, guidSchemaPattern},
 		{`v_project bigint;`, `v_project uuid;`},
+		{`v_entry bigint;`, `v_entry uuid;`},
 		{`v_agent bigint;`, `v_agent uuid;`},
 		{`substr(TG_TABLE_SCHEMA, 3)::bigint`, `substr(TG_TABLE_SCHEMA, 3)::uuid`},
 	},
@@ -66,15 +69,13 @@ var functionRewrites = map[string][]rewrite{
 	},
 	"p_*.chat_sync_conversation_changed": {{`OLD.uuid`, `OLD.id`}, {`NEW.uuid`, `NEW.id`}},
 	"p_*.chat_sync_mapping_changed":      {{`c.uuid`, `c.id`}},
-	// The number of a message group is not an id that moves: group_id keeps it. The
-	// tombstone names the group by its uuid, which the group keeps, in entity_id.
-	"p_*.chat_sync_group_changed": {{
-		`VALUES ('message_group', OLD.id, OLD.uuid, OLD.conversation_id, OLD.id)`,
-		`VALUES ('message_group', COALESCE(OLD.uuid, gen_random_uuid()), OLD.uuid, OLD.conversation_id, OLD.id)`,
-	}},
+	// The own uuid column of a message goes: the id is that uuid. The tombstone
+	// names the message by it.
+	"p_*.chat_sync_group_changed": {{`OLD.uuid`, `OLD.id`}},
 	// The id of a chat is a uuid: the function takes one. The function with the
 	// number stays until the new one exists, and goes after it.
 	"p_*.chat_sync_bump_conversation": {{`(target integer)`, `(target uuid)`}},
+	"p_*.chat_sync_bump_group":        {{`(target integer)`, `(target uuid)`}},
 }
 
 // retypedFunctions are the functions that the rewrite gives other parameter
@@ -83,6 +84,7 @@ var functionRewrites = map[string][]rewrite{
 // landed.
 var retypedFunctions = map[string]string{
 	"p_*.chat_sync_bump_conversation": "target integer",
+	"p_*.chat_sync_bump_group":        "target integer",
 }
 
 const deadLetterProject = `elitea_runtime.audit_export_dead_letter_project`

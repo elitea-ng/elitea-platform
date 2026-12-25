@@ -909,7 +909,7 @@ func (r *SkillsRepo) DeleteVersionFile(ctx context.Context, projectID, skillID, 
 	return nil
 }
 
-func (r *SkillsRepo) ImportSkillPackage(ctx context.Context, projectID string, authorID int64, pkg skills.SkillPackageImport) (skills.Skill, error) {
+func (r *SkillsRepo) ImportSkillPackage(ctx context.Context, projectID string, authorID objectids.UserID, pkg skills.SkillPackageImport) (skills.Skill, error) {
 	created, err := r.ImportPluginPackages(ctx, projectID, authorID, []skills.SkillPackageImport{pkg})
 	if err != nil {
 		return skills.Skill{}, err
@@ -917,7 +917,7 @@ func (r *SkillsRepo) ImportSkillPackage(ctx context.Context, projectID string, a
 	return created[0], nil
 }
 
-func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string, authorID int64, pkgs []skills.SkillPackageImport) ([]skills.Skill, error) {
+func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string, authorID objectids.UserID, pkgs []skills.SkillPackageImport) ([]skills.Skill, error) {
 	if len(pkgs) == 0 {
 		return nil, apierr.BadRequest("no skills to import")
 	}
@@ -929,7 +929,7 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 	if err != nil {
 		return nil, err
 	}
-	if authorID <= 0 {
+	if !authorID.Valid() {
 		return nil, apierr.Unauthorized("authenticated skill author is required")
 	}
 
@@ -987,7 +987,7 @@ func (r *SkillsRepo) ImportPluginPackages(ctx context.Context, projectID string,
 // version, tags and package files, and answers the new skill id. The name the
 // row stores is the one createSkillSQL answers (pkg.Name as written).
 func insertImportedSkillInTx(
-	ctx context.Context, tx pgx.Tx, s string, ownerID, pid objectids.ProjectID, authorID int64, pkg skills.SkillPackageImport,
+	ctx context.Context, tx pgx.Tx, s string, ownerID, pid objectids.ProjectID, authorID objectids.UserID, pkg skills.SkillPackageImport,
 ) (string, error) {
 	var skID string
 	var createdAt time.Time

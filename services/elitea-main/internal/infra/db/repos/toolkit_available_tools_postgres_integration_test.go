@@ -30,7 +30,7 @@ func TestPostgresToolkitDiscoveryAdmissionBindsScopeInputsAndReplay(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := discovery.SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: "tenant-postgres", ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "7"}, IdempotencyKey: "discovery-replay", Inputs: discovery.AuthoritativeInputs{ToolkitType: "github", ToolkitID: g7Toolkit(19), Settings: json.RawMessage(`{"selected_tools":["list_issues"]}`), RuntimeContext: json.RawMessage(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}}}`)}}
+	request := discovery.SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: "tenant-postgres", ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000007"}, IdempotencyKey: "discovery-replay", Inputs: discovery.AuthoritativeInputs{ToolkitType: "github", ToolkitID: g7Toolkit(19), Settings: json.RawMessage(`{"selected_tools":["list_issues"]}`), RuntimeContext: json.RawMessage(`{"toolkit_security":{"blocked_toolkits":[],"blocked_tools":{},"sensitive_tools":{}}}`)}}
 	admitted, err := admission.Submit(ctx, request)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +42,7 @@ func TestPostgresToolkitDiscoveryAdmissionBindsScopeInputsAndReplay(t *testing.T
 	var count int
 	var capability, actor string
 	err = pool.QueryRow(ctx, `SELECT j.capability_id,j.actor_id,(SELECT count(*) FROM elitea_runtime.input_bundle_entries e WHERE e.input_bundle_id=j.input_bundle_id) FROM elitea_runtime.execution_jobs j WHERE j.execution_id=$1`, admitted.Outcome.ExecutionID).Scan(&capability, &actor, &count)
-	if err != nil || capability != "toolkit.available_tools.v1" || actor != "7" || count != 2 {
+	if err != nil || capability != "toolkit.available_tools.v1" || actor != "00000000-0000-0000-0000-000000000007" || count != 2 {
 		t.Fatalf("durable binding mismatch: %v", err)
 	}
 	request.Inputs.ToolkitType = "openapi"

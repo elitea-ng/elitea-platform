@@ -132,7 +132,7 @@ async function runPipelineTurn(
   );
   await expect(page.getByTestId('chat-with-pipeline-button')).toBeEnabled({ timeout: 30_000 });
   await page.getByTestId('chat-with-pipeline-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+  const conversation = (await (await conversationCreated).json()) as { id?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId).not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 30_000 });

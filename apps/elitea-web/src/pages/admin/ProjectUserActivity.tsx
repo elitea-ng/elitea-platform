@@ -39,7 +39,7 @@ export interface ProjectUserActivityProps {
 }
 
 interface MemberSquare {
-  readonly id: number;
+  readonly id: string;
   readonly label: string;
   readonly email: string;
   readonly eventCount: number;
@@ -54,15 +54,15 @@ function buildSquares(
   members: readonly ProjectMemberRow[],
   activity: readonly ProjectUserActivityRow[],
 ): MemberSquare[] {
-  const counts = new Map<number, number>();
+  const counts = new Map<string, number>();
   for (const row of activity) counts.set(row.user_id, row.event_count);
   const busiest = Math.max(0, ...counts.values());
 
   return members.map((member) => {
-    const eventCount = counts.get(Number(member.id)) ?? 0;
+    const eventCount = counts.get(member.id) ?? 0;
     const share = busiest > 0 ? eventCount / busiest : 0;
     return {
-      id: Number(member.id),
+      id: member.id,
       label: member.name || member.email,
       email: member.email,
       eventCount,

@@ -42,10 +42,10 @@ func (noTiers) AgentRiskTier(context.Context, objectids.ProjectID, objectids.App
 	return "", nil
 }
 
-type principalOf int64
+type principalOf objectids.UserID
 
 func (p principalOf) RunPrincipal(context.Context, *runtimev1.WorkerCommandV1) (workerdelegation.Principal, error) {
-	return workerdelegation.Principal{UserID: int64(p)}, nil
+	return workerdelegation.Principal{UserID: objectids.UserID(p)}, nil
 }
 
 // admittedAt reads the escalation at a run's admission: the engine's
@@ -60,7 +60,7 @@ func (a admittedAt) AnyEscalated(ctx context.Context, execution string) (bool, e
 	return a.escalations.CoveredAt(ctx, a.at[execution])
 }
 
-func (a admittedAt) ApprovalEscalated(ctx context.Context, userID int64, execution string) (bool, error) {
+func (a admittedAt) ApprovalEscalated(ctx context.Context, userID objectids.UserID, execution string) (bool, error) {
 	return a.escalations.EscalatedAt(ctx, userID, a.at[execution])
 }
 
@@ -140,7 +140,7 @@ func TestEscalationAppliesToRunsAdmittedWhileActive(t *testing.T) {
 		t.Fatal(err)
 	}
 	other.WithEscalations(admittedAt{escalations: response.NewEscalations(f.pool),
-		at: map[string]time.Time{"run-during": during}}, principalOf(user+1000))
+		at: map[string]time.Time{"run-during": during}}, principalOf(objectids.UserIDFromTestNumber(987651)))
 	if p, err := other.WorkerApprovalPolicy(context.Background(), agentCommand("run-during")); err != nil || p != nil {
 		t.Fatalf("another person: %v, %v", p, err)
 	}
@@ -159,7 +159,7 @@ func TestEscalationReaderUsesTheRunsAdmission(t *testing.T) {
 	if err != nil || !got {
 		t.Fatalf("a run admitted now: %v, %v; want escalated", got, err)
 	}
-	if got, err := escalations.ApprovalEscalated(context.Background(), user+1, "exec-not-admitted-yet"); err != nil || got {
+	if got, err := escalations.ApprovalEscalated(context.Background(), objectids.UserIDFromTestNumber(987651), "exec-not-admitted-yet"); err != nil || got {
 		t.Fatalf("another person: %v, %v", got, err)
 	}
 	if got, err := escalations.EscalatedAt(context.Background(), user, f.clock.Now().Add(-time.Hour)); err != nil || got {

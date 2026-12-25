@@ -247,7 +247,7 @@ type Handler struct {
 	pipelineDrafts      PipelineDraftStore
 	builderAudit        audit.Recorder
 	builderSessions     builderSessionTracker
-	pipelineRunHook     func(context.Context, string, objectids.ProjectID, int64, Tool, string) map[string]any
+	pipelineRunHook     func(context.Context, string, objectids.ProjectID, objectids.UserID, Tool, string) map[string]any
 	pipelineAgentLookup func(ctx context.Context, projectID objectids.ProjectID, parentAppID objectids.ApplicationID, parentVerID objectids.ApplicationVersionID, alias string) (childAppID objectids.ApplicationID, childVerID objectids.ApplicationVersionID, alreadyLinked bool, err error)
 }
 

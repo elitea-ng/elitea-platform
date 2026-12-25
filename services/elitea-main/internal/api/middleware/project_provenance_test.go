@@ -34,7 +34,7 @@ import (
 
 // provenanceUser is the same principal in every case below, so the provenance
 // is the only variable.
-var provenanceUser = auth.User{ID: "42", UserID: "42", TokenID: "900", AuthType: "token"}
+var provenanceUser = auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), AuthType: "token"}
 
 // runProvenance drives the middleware over ctx and reports the result.
 func runProvenance(ctx context.Context) (*httptest.ResponseRecorder, ProjectContext, bool) {
@@ -112,7 +112,7 @@ func TestProject_AcceptsEveryTrustedProvenance(t *testing.T) {
 				t.Fatal("the request did not reach the proxy handler")
 			}
 			if seen.ProjectID != personalProject {
-				t.Errorf("billed project = %s, want %d", seen.ProjectID, personalProject)
+				t.Errorf("billed project = %s, want %s", seen.ProjectID, personalProject)
 			}
 		})
 	}

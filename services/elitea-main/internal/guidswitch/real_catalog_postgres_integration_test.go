@@ -75,6 +75,8 @@ func realDatabase(t *testing.T) *pgxpool.Pool {
 	for _, id := range []int64{1, 2} {
 		require.NoError(t, runner.ApplyTenantProject(ctx, strconv.FormatInt(id, 10)))
 	}
+	// The people that the rows of the tests name: a number without a person is emptied.
+	exec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two') ON CONFLICT (id) DO NOTHING`)
 	return pool
 }
 
@@ -139,6 +141,7 @@ INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VA
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type)
   VALUES (gen_random_uuid(), false, 1, 1, '{"webhook_id": "aaaaaaaa-0000-4000-8000-000000000001", "application_id": 2, "version_id": 2, "reason": "owner_access"}', 'inbound_webhook_suspended');
 -- The row ids of the vault, and the keys of the credential evidence.
+INSERT INTO public.auth_core__token (id, uuid, name) VALUES (15, gen_random_uuid()::text, 'pat15');
 INSERT INTO centry.secrets_key (id, data) VALUES ('project-1', '\x01'), ('project-2', '\x02'), ('admin', '\x03'), ('project-99', '\x04');
 INSERT INTO centry.secrets_data (id, data) VALUES ('project-1', '\x11'), ('project-2', '\x12'), ('admin', '\x13'), ('project-99', '\x14');
 INSERT INTO elitea_identity.credential_last_use (kind, credential_id, project_id, last_used_at) VALUES
@@ -224,14 +227,15 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	const cfg5, cfg3 = "c0000000-0000-4000-8000-000000000005", "c0000000-0000-4000-8000-000000000003"
 	// A kind that the row names: the number 2 of an application, the number 1 of a toolkit.
 	require.ElementsMatch(t, []string{app2p1, tool1p1, cfg5}, column(t, pool, q(`SELECT entity_id::text FROM $S.social_pins ORDER BY entity_id::text`)), "a pin of a configuration holds the uuid of the configuration; the pin of a missing agent is removed")
-	require.Equal(t, 2, scalar[int](t, pool, q(`SELECT count(*) FROM $S.configuration`)), "the configurations keep their numbers and uuids")
+	require.Equal(t, 2, scalar[int](t, pool, q(`SELECT count(*) FROM $S.configuration`)), "the configurations are all there")
+	require.Equal(t, []string{cfg3, cfg5}, column(t, pool, q(`SELECT id::text FROM $S.configuration ORDER BY seq`)), "the id is the GUID, and seq keeps the order of the numbers")
 	require.Equal(t, skill1p1, guid(q(`SELECT entity_id::text FROM $S.project_entity_pins`)))
 	require.Equal(t, 1, scalar[int](t, pool, q(`SELECT count(*) FROM $S.project_entity_pins`)))
-	// The participant of an agent has the GUID in its metadata; the user keeps its
-	// number. Agent 1 exists in both projects: the participant names project 2, so
+	// The participant of an agent has the GUID in its metadata; so has the user. Agent 1 exists in both projects: the participant names project 2, so
 	// it is the agent 1 of project 2, and not the agent 1 of the project of the chat.
 	require.JSONEq(t, fmt.Sprintf(`{"id": %q, "project_id": %q}`, app1p2, project2), guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'application'`)))
-	require.JSONEq(t, `{"id": 2}`, guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)))
+	require.JSONEq(t, fmt.Sprintf(`{"id": %q}`, guid(`SELECT id::text FROM public.auth_core__user WHERE seq = 2`)),
+		guid(q(`SELECT entity_meta::text FROM $S.chat_participants WHERE entity_name = 'user'`)), "the user of a participant has its GUID")
 
 	// The shared pins: a conversation is a chat.
 	require.ElementsMatch(t, []string{app2p1, chat1p1, cfg3}, column(t, pool, `SELECT entity_id::text FROM centry.social_pins ORDER BY entity_id::text`), "a pin of a configuration holds its uuid")
@@ -269,12 +273,14 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 	require.ElementsMatch(t, []string{"project-" + project1, "project-" + project2, "admin"}, column(t, pool, `SELECT id FROM centry.secrets_key`))
 	require.ElementsMatch(t, []string{"project-" + project1, "project-" + project2, "admin"}, column(t, pool, `SELECT id FROM centry.secrets_data`))
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM centry.secrets_data WHERE id = $1 AND data = '\x11'`, "project-"+project1))
-	require.ElementsMatch(t, []string{project1 + ":API_KEY", "15",
+	// The credential of a personal token is named by the GUID of the token.
+	token15 := guid(`SELECT id::text FROM public.auth_core__token WHERE seq = 15`)
+	require.ElementsMatch(t, []string{project1 + ":API_KEY", token15,
 		"0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1p1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e02",
 		"0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01/" + tool1p1 + "/9c2f3b44-1d52-4f3b-8d0e-6a8f2c5b7e03"},
 		column(t, pool, `SELECT credential_id FROM elitea_identity.credential_last_use`),
 		"a key of a project or a toolkit that is gone is removed; a grant key with no project in its row is read in the project of the grant")
-	require.ElementsMatch(t, []string{project2 + ":TOKEN", "15"}, column(t, pool, `SELECT credential_id FROM elitea_identity.credential_review_state`))
+	require.ElementsMatch(t, []string{project2 + ":TOKEN", token15}, column(t, pool, `SELECT credential_id FROM elitea_identity.credential_review_state`))
 
 	// A key of the ledger that names a project.
 	require.Positive(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_runtime.schema_migrations WHERE target_kind = 'tenant' AND target_id = $1`, project2))
@@ -340,9 +346,9 @@ VALUES (gen_random_uuid(), 1, '0b0d9d3e-5a53-4a52-9a43-0e7f6c1d8a01', 1, '9c2f3b
 }
 
 // column reads one text column of every row.
-func column(t *testing.T, pool *pgxpool.Pool, sql string) []string {
+func column(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) []string {
 	t.Helper()
-	rows, err := pool.Query(context.Background(), sql)
+	rows, err := pool.Query(context.Background(), sql, args...)
 	require.NoError(t, err)
 	values, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

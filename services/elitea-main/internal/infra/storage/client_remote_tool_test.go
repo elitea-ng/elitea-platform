@@ -24,10 +24,10 @@ func (stub clientPolicyStub) ResolveCurrentAgentGuardrails(context.Context) (gua
 const clientChildVersionDetails = `{
   "id": "00000000-0000-0000-0000-000000000004", "application_id": "00000000-0000-0000-0000-000000000003", "name": "Child", "status": "all", "agent_type": "agent",
   "instructions": "", "welcome_message": "", "llm_settings": {"model_name": "model"},
-  "meta": {}, "conversation_starters": [], "pipeline_settings": {}, "author_id": 11,
+  "meta": {}, "conversation_starters": [], "pipeline_settings": {}, "author_id": "00000000-0000-0000-0000-000000000011",
   "tools": [
     {"id": "00000000-0000-0000-0000-000000000009", "type": "jira", "name": "jr", "toolkit_name": "jr", "description": "Jira",
-     "author_id": 11, "settings": {"selected_tools": ["read_file"]},
+     "author_id": "00000000-0000-0000-0000-000000000011", "settings": {"selected_tools": ["read_file"]},
      "meta": {}, "created_at": "2026-01-01T00:00:00Z",
      "author": null, "agent_type": null, "online": null, "icon_meta": null,
      "variables": [], "is_pinned": false, "indexes_count": null}
@@ -61,7 +61,7 @@ func clientRemoteToolService(t *testing.T, policy guardrails.Policy) *ClientAppl
 
 func clientRemoteToolRequest(mutate func(*RemoteToolAuthorization)) RemoteToolAuthorization {
 	request := RemoteToolAuthorization{
-		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: objectids.UserIDFromTestNumber(11), TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolName: "read_file",
 		ToolkitRef: ClientToolkitRef(ClientVersionIdentity{ProjectID: objectids.ProjectIDFromTestNumber(90106), ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2)}, objectids.ToolkitIDFromTestNumber(7), "github"),
 	}
@@ -173,7 +173,7 @@ func selectionService(t *testing.T, policy guardrails.Policy, savedSelection str
 // the desktop's resolved document.
 func resolvedGithubSelection(t *testing.T, service *ClientApplicationVersionService) ([]any, any) {
 	t.Helper()
-	document, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), 11, objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
+	document, err := service.Resolve(t.Context(), objectids.ProjectIDFromTestNumber(90106), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(1), objectids.ApplicationVersionIDFromTestNumber(2))
 	require.NoError(t, err)
 	var details struct {
 		Tools []map[string]any `json:"tools"`

@@ -129,8 +129,8 @@ type currentAgentTerminalWriter interface {
 	LockCurrentAgentResponseForTerminal(
 		context.Context,
 		sqlcgen.LockCurrentAgentResponseForTerminalParams,
-	) (int32, error)
-	InsertCurrentAgentTextItem(context.Context, int64) (int32, error)
+	) (objectids.MessageID, error)
+	InsertCurrentAgentTextItem(context.Context, objectids.MessageID) (objectids.ObjectID, error)
 	InsertCurrentAgentTextContent(
 		context.Context,
 		sqlcgen.InsertCurrentAgentTextContentParams,
@@ -154,7 +154,7 @@ type currentAgentTerminalWriter interface {
 	) (int64, error)
 	GetCurrentAgentInvokedSkills(
 		context.Context,
-		int64,
+		objectids.MessageID,
 	) (string, error)
 	UpdateCurrentAgentAttachmentContent(
 		context.Context,
@@ -717,17 +717,17 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 	if err := consumeConditionCards(ctx, tx, expected.ExecutionID, int64(expected.Generation)); err != nil {
 		return err
 	}
-	existingSkills, err := writer.GetCurrentAgentInvokedSkills(ctx, int64(messageGroupID))
+	existingSkills, err := writer.GetCurrentAgentInvokedSkills(ctx, messageGroupID)
 	if err != nil {
 		return fmt.Errorf("load current agent invoked skills: %w", err)
 	}
 	if err := persistCurrentAgentAttachmentContents(
-		ctx, writer, int64(messageGroupID), terminal.AttachmentContents,
+		ctx, writer, messageGroupID, terminal.AttachmentContents,
 	); err != nil {
 		return err
 	}
 	if err := persistCurrentAgentOutputAttachments(
-		ctx, writer, int64(messageGroupID), terminal.OutputAttachments,
+		ctx, writer, messageGroupID, terminal.OutputAttachments,
 	); err != nil {
 		return err
 	}
@@ -736,10 +736,10 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 		if terminal.FullMessage != nil || terminal.HITLPause != nil || terminal.AuthorizationPause != nil {
 			return outputapp.ErrAgentExecutionResultMismatch
 		}
-		if err := persistCurrentAgentFanoutParked(ctx, tx, expected, int64(messageGroupID), existingSkills, terminal); err != nil {
+		if err := persistCurrentAgentFanoutParked(ctx, tx, expected, messageGroupID, existingSkills, terminal); err != nil {
 			return err
 		}
-		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
+		return markPipelineMessage(ctx, tx, messageGroupID, isPipeline)
 	}
 	if terminal.FullMessage != nil && terminal.HITLPause == nil && terminal.AuthorizationPause == nil {
 		message := terminal.FullMessage
@@ -771,20 +771,20 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			ctx,
 			sqlcgen.DeleteCurrentAgentProvisionalTextParams{
 				ReplacePipelineProvisional: message.ReplacePipelineProvisional,
-				MessageGroupID:             int64(messageGroupID),
+				MessageGroupID:             objectids.PG(messageGroupID),
 				ExecutionID:                expected.ExecutionID,
 				Generation:                 int64(expected.Generation),
 			},
 		); err != nil {
 			return fmt.Errorf("delete current agent provisional text: %w", err)
 		}
-		itemID, err := writer.InsertCurrentAgentTextItem(ctx, int64(messageGroupID))
+		itemID, err := writer.InsertCurrentAgentTextItem(ctx, messageGroupID)
 		if err != nil {
 			return fmt.Errorf("insert current agent text item: %w", err)
 		}
 		if err := writer.InsertCurrentAgentTextContent(
 			ctx,
-			sqlcgen.InsertCurrentAgentTextContentParams{ItemID: int64(itemID), Content: message.Content},
+			sqlcgen.InsertCurrentAgentTextContentParams{ItemID: objectids.PG(itemID), Content: message.Content},
 		); err != nil {
 			return fmt.Errorf("insert current agent text content: %w", err)
 		}
@@ -799,20 +799,20 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 				PipelineStaticTools: staticTools,
 				SkippedCapabilities: cloneJSONOrDefault(terminal.SkippedCapabilities, []byte("null")),
 				Grounding:           cloneJSONOrDefault(message.Grounding, []byte("null")),
-				MessageGroupID:      int64(messageGroupID),
+				MessageGroupID:      objectids.PG(messageGroupID),
 			},
 		)
 		if err != nil || rows != 1 {
 			return fmt.Errorf("finalize current agent response message group: %w", terminalWriteError(err))
 		}
-		if err := markStepLimitReached(ctx, tx, int64(messageGroupID), message.StepLimitReached); err != nil {
+		if err := markStepLimitReached(ctx, tx, messageGroupID, message.StepLimitReached); err != nil {
 			return err
 		}
-		if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+		if err := markPipelineMessage(ctx, tx, messageGroupID, isPipeline); err != nil {
 			return err
 		}
 		if staticApproval == rootPauseFailed {
-			return finalizeStaticApprovalFailure(ctx, tx, int64(messageGroupID))
+			return finalizeStaticApprovalFailure(ctx, tx, messageGroupID)
 		}
 		return nil
 	}
@@ -836,21 +836,21 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			return err
 		}
 		if approval == rootPauseFailed {
-			if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+			if err := markPipelineMessage(ctx, tx, messageGroupID, isPipeline); err != nil {
 				return err
 			}
-			return finalizeUnattendedApprovalFailure(ctx, tx, int64(messageGroupID), pause.ThreadID, skills,
+			return finalizeUnattendedApprovalFailure(ctx, tx, messageGroupID, pause.ThreadID, skills,
 				terminal.SkippedCapabilities)
 		}
 		rows, err := writer.FinalizeCurrentAgentMixedPause(ctx, sqlcgen.FinalizeCurrentAgentMixedPauseParams{
 			ThreadID: pause.ThreadID, HitlInterrupt: []byte(pause.Interrupt), HitlInterrupts: []byte(pause.Interrupts),
-			AuthorizationRequests: []byte(authorization.Requests), InvokedSkills: []byte(skills), MessageGroupID: int64(messageGroupID),
+			AuthorizationRequests: []byte(authorization.Requests), InvokedSkills: []byte(skills), MessageGroupID: objectids.PG(messageGroupID),
 			SkippedCapabilities: cloneJSONOrDefault(terminal.SkippedCapabilities, []byte("null")),
 		})
 		if err != nil || rows != 1 {
 			return fmt.Errorf("persist current agent mixed pause: %w", terminalWriteError(err))
 		}
-		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
+		return markPipelineMessage(ctx, tx, messageGroupID, isPipeline)
 	}
 	if terminal.HITLPause != nil && terminal.FullMessage == nil && terminal.AuthorizationPause == nil {
 		pause := terminal.HITLPause
@@ -872,10 +872,10 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 			}
 		}
 		if approval == rootPauseFailed {
-			if err := markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline); err != nil {
+			if err := markPipelineMessage(ctx, tx, messageGroupID, isPipeline); err != nil {
 				return err
 			}
-			return finalizeUnattendedApprovalFailure(ctx, tx, int64(messageGroupID), pause.ThreadID, invokedSkills,
+			return finalizeUnattendedApprovalFailure(ctx, tx, messageGroupID, pause.ThreadID, invokedSkills,
 				terminal.SkippedCapabilities)
 		}
 		rows, err := writer.FinalizeCurrentAgentHITLPause(
@@ -885,7 +885,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 				HitlInterrupt:       []byte(pause.Interrupt),
 				HitlInterrupts:      []byte(pause.Interrupts),
 				InvokedSkills:       []byte(invokedSkills),
-				MessageGroupID:      int64(messageGroupID),
+				MessageGroupID:      objectids.PG(messageGroupID),
 				SkippedCapabilities: cloneJSONOrDefault(terminal.SkippedCapabilities, []byte("null")),
 			},
 		)
@@ -899,7 +899,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 				return err
 			}
 		}
-		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
+		return markPipelineMessage(ctx, tx, messageGroupID, isPipeline)
 	}
 	if terminal.AuthorizationPause != nil && terminal.FullMessage == nil && terminal.HITLPause == nil {
 		pause := terminal.AuthorizationPause
@@ -913,14 +913,14 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 				ThreadID:              pause.ThreadID,
 				AuthorizationRequests: []byte(pause.Requests),
 				InvokedSkills:         []byte(invokedSkills),
-				MessageGroupID:        int64(messageGroupID),
+				MessageGroupID:        objectids.PG(messageGroupID),
 				SkippedCapabilities:   cloneJSONOrDefault(terminal.SkippedCapabilities, []byte("null")),
 			},
 		)
 		if err != nil || rows != 1 {
 			return fmt.Errorf("persist current agent authorization pause: %w", terminalWriteError(err))
 		}
-		return markPipelineMessage(ctx, tx, int64(messageGroupID), isPipeline)
+		return markPipelineMessage(ctx, tx, messageGroupID, isPipeline)
 	}
 	return outputapp.ErrAgentExecutionResultMismatch
 }
@@ -952,7 +952,7 @@ func persistCurrentAgentTerminal(ctx context.Context, tx sqlExecutor, expected o
 func persistCurrentAgentAttachmentContents(
 	ctx context.Context,
 	writer currentAgentTerminalWriter,
-	responseMessageGroupID int64,
+	responseMessageGroupID objectids.MessageID,
 	contents []outputapp.AgentExecutionAttachmentContent,
 ) error {
 	for _, entry := range contents {
@@ -968,7 +968,7 @@ func persistCurrentAgentAttachmentContents(
 			sqlcgen.UpdateCurrentAgentAttachmentContentParams{
 				Content:                []byte(entry.Content),
 				ItemID:                 itemID,
-				ResponseMessageGroupID: responseMessageGroupID,
+				ResponseMessageGroupID: objectids.PG(responseMessageGroupID),
 			},
 		); err != nil {
 			return fmt.Errorf("persist current agent attachment content: %w", err)
@@ -980,7 +980,7 @@ func persistCurrentAgentAttachmentContents(
 func persistCurrentAgentOutputAttachments(
 	ctx context.Context,
 	writer currentAgentTerminalWriter,
-	responseMessageGroupID int64,
+	responseMessageGroupID objectids.MessageID,
 	attachments []outputapp.AgentExecutionOutputAttachment,
 ) error {
 	for idx, entry := range attachments {
@@ -993,7 +993,7 @@ func persistCurrentAgentOutputAttachments(
 			sqlcgen.InsertCurrentAgentAttachmentItemParams{
 				ItemID:         itemID,
 				OrderIndex:     int32(idx + 1),
-				MessageGroupID: int32(responseMessageGroupID),
+				MessageGroupID: objectids.PG(responseMessageGroupID),
 				Name:           entry.Name,
 				Bucket:         entry.Bucket,
 				AttachmentType: entry.AttachmentType,
@@ -1022,7 +1022,7 @@ func isPipelineFromApplicationDetails(responseMetadata json.RawMessage) bool {
 		metadata.ApplicationDetails.VersionDetails.AgentType == "pipeline"
 }
 
-func markPipelineMessage(ctx context.Context, tx sqlExecutor, messageGroupID int64, isPipeline bool) error {
+func markPipelineMessage(ctx context.Context, tx sqlExecutor, messageGroupID objectids.MessageID, isPipeline bool) error {
 	if !isPipeline {
 		return nil
 	}

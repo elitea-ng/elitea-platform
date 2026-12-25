@@ -5,22 +5,23 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 func TestBrowserWriteOrigin(t *testing.T) {
 	session := func(r *http.Request) *http.Request {
 		return r.WithContext(auth.ContextWithAuthenticatedUser(r.Context(),
-			auth.User{ID: "1", UserID: "1"}, auth.AuthenticationSourceSession))
+			auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}, auth.AuthenticationSourceSession))
 	}
 	// The Form session cookie authenticates as a session (apimw.Auth).
 	formSession := func(r *http.Request) *http.Request {
 		return r.WithContext(auth.ContextWithAuthenticatedUser(r.Context(),
-			auth.User{ID: "1", UserID: "1", AuthType: "session"}, auth.AuthenticationSourceSession))
+			auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), AuthType: "session"}, auth.AuthenticationSourceSession))
 	}
 	bearer := func(r *http.Request) *http.Request {
 		return r.WithContext(auth.ContextWithAuthenticatedUser(r.Context(),
-			auth.User{ID: "1", UserID: "1"}, auth.AuthenticationSourceToken))
+			auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}, auth.AuthenticationSourceToken))
 	}
 
 	cases := []struct {

@@ -94,7 +94,7 @@ describe('readPipelineParticipantSnapshot', () => {
 });
 
 const TOOLKIT_PARTICIPANT: Participant = {
-  id: '9',
+  id: '00000009-0000-4000-8001-000000000000',
   entityName: 'toolkit',
   entityMeta: { id: guid(9), projectId: guid(2), name: 'My Toolkit' },
   meta: { id: guid(9), mcp: true, name: 'My Toolkit Meta' },
@@ -103,7 +103,7 @@ const TOOLKIT_PARTICIPANT: Participant = {
 describe('toToolkitParticipantSnapshot', () => {
   it('maps camelCase Participant fields to the snake_case toolkit shape, deriving isMCP from meta.mcp', () => {
     expect(toToolkitParticipantSnapshot(TOOLKIT_PARTICIPANT)).toEqual({
-      id: '9',
+      id: '00000009-0000-4000-8001-000000000000',
       isMCP: true,
       entity_meta: { id: guid(9), project_id: guid(2), name: 'My Toolkit' },
       meta: { id: guid(9), mcp: true, name: 'My Toolkit Meta' },
@@ -122,7 +122,7 @@ describe('readToolkitParticipantSnapshot', () => {
   });
 
   it('drops an id that is an old number instead of passing it on', () => {
-    const queued = { id: '9', entity_meta: { id: 9, project_id: '1', name: 'T' }, meta: { id: '3' } };
-    expect(readToolkitParticipantSnapshot(queued)).toEqual({ id: '9', entity_meta: { name: 'T' }, meta: {} });
+    const queued = { id: '00000009-0000-4000-8001-000000000000', entity_meta: { id: 9, project_id: '1', name: 'T' }, meta: { id: '3' } };
+    expect(readToolkitParticipantSnapshot(queued)).toEqual({ id: '00000009-0000-4000-8001-000000000000', entity_meta: { name: 'T' }, meta: {} });
   });
 });

@@ -41,9 +41,9 @@ func newAttachmentDeleteFixture(t *testing.T, repo conversations.Repository, key
 	t.Helper()
 	ops := &[]string{}
 	attStore := newFakeAttachmentStore()
-	attStore.seedBucket(objectids.ProjectIDFromTestNumber(1), storage.DefaultAttachmentBucket, 7)
+	attStore.seedBucket(objectids.ProjectIDFromTestNumber(1), storage.DefaultAttachmentBucket, objectids.V4FromTestNumber[objectids.BucketID](7))
 	for _, key := range keys {
-		attStore.seedObject(7, key)
+		attStore.seedObject(objectids.V4FromTestNumber[objectids.BucketID](7), key)
 	}
 	objStore := newDeleteFakeObjectStore(ops, keys...)
 	h := conversations.NewHandler(repo).

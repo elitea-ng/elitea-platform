@@ -137,7 +137,7 @@ func serviceFixture(t *testing.T) (*Service, *callJournalFixture, *privateConten
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := domain.Admission{Job: domain.Job{TenantID: "tenant", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: "original-runtime", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 11, MaxCalls: 32, MaxTotalBytes: 1048576}, ClaimID: "current-claim", Generation: 1, LeaseEpoch: 1, WorkloadIdentity: "spiffe://elitea/worker/one", FenceToken: []byte{1}}
+	a := domain.Admission{Job: domain.Job{TenantID: "tenant", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: "original-runtime", ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(11), MaxCalls: 32, MaxTotalBytes: 1048576}, ClaimID: "current-claim", Generation: 1, LeaseEpoch: 1, WorkloadIdentity: "spiffe://elitea/worker/one", FenceToken: []byte{1}}
 	return s, j, c, o, a
 }
 func callFrame(operation string) []byte {

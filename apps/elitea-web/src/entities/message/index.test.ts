@@ -15,6 +15,7 @@ const PUBLIC_SURFACE = [
   'buildAuthorizationActions',
   'canDeleteMessage',
   'convertTime',
+  'inItemOrder',
   'isMessageStreaming',
   'isUserMessageRow',
   'normaliseAssistantMessage',

@@ -47,8 +47,7 @@ export const EditorTestRun = zod
   .object({
     response_message_id: zod.uuid(),
     response_message_group_id: zod
-      .int()
-      .min(1)
+      .uuid()
       .optional()
       .describe(
         "Original response group for this execution and generation. Never substitute a newer response.",

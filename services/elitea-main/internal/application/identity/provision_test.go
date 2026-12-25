@@ -107,7 +107,7 @@ func TestProvisionDerivesCurrentBaselineCommand(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			repository := &repositoryStub{result: successfulResult(42)}
+			repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(42))}
 			service := mustProvisionService(t, repository, ProvisioningPolicy{
 				InitialGlobalAdmins: test.initialGlobalAdmins,
 			})
@@ -118,8 +118,8 @@ func TestProvisionDerivesCurrentBaselineCommand(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if result.UserID != 42 {
-				t.Fatalf("user ID = %d, want 42", result.UserID)
+			if result.UserID != objectids.UserIDFromTestNumber(42) {
+				t.Fatalf("user ID = %s, want 42", result.UserID)
 			}
 			if repository.calls != 1 {
 				t.Fatalf("repository calls = %d, want 1", repository.calls)
@@ -190,7 +190,7 @@ func TestProvisionDerivesCurrentBaselineProjectEnrollment(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			decision := deriveProjectEnrollment(test.email, test.policy)
 			if decision.ProjectID != test.policy.ProjectID || decision.Eligible != test.wantEligible {
-				t.Fatalf("decision = %+v, want project=%d eligible=%t", decision, test.policy.ProjectID, test.wantEligible)
+				t.Fatalf("decision = %+v, want project=%s eligible=%t", decision, test.policy.ProjectID, test.wantEligible)
 			}
 			if strings.Join(decision.AdditionalGlobalAdminRoles, "\x00") != strings.Join(test.wantAdminRoles, "\x00") {
 				t.Fatalf("admin roles = %q, want %q", decision.AdditionalGlobalAdminRoles, test.wantAdminRoles)
@@ -205,7 +205,7 @@ func TestProvisionInitialGlobalAdminMatchIsExactAndCaseSensitive(t *testing.T) {
 		{" ADMIN "},
 		{"other", "Admin"},
 	} {
-		repository := &repositoryStub{result: successfulResult(7)}
+		repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(7))}
 		service := mustProvisionService(t, repository, ProvisioningPolicy{
 			InitialGlobalAdmins: admins,
 		})
@@ -228,7 +228,7 @@ func TestProvisionInitialGlobalAdminMatchIsExactAndCaseSensitive(t *testing.T) {
 func TestProvisioningPolicyIsCopiedAtServiceConstruction(t *testing.T) {
 	initialAdmins := []string{"ADMIN"}
 	additionalRoles := []string{"public_admin"}
-	repository := &repositoryStub{result: successfulResult(7)}
+	repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(7))}
 	service := mustProvisionService(t, repository, ProvisioningPolicy{
 		InitialGlobalAdmins: initialAdmins,
 		ProjectEnrollment: ProjectEnrollmentPolicy{
@@ -285,7 +285,7 @@ func TestProvisionRejectsInvalidAssertionWithoutRepositoryCall(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			repository := &repositoryStub{result: successfulResult(1)}
+			repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(1))}
 			service := mustProvisionService(t, repository)
 			_, err := service.Provision(context.Background(), ProvisionRequest{Assertion: test.assertion})
 			if !errors.Is(err, ErrInvalidAssertion) {
@@ -324,7 +324,7 @@ func TestProvisionDoesNotCallRepositoryForCanceledContext(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			repository := &repositoryStub{result: successfulResult(1)}
+			repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(1))}
 			service := mustProvisionService(t, repository)
 			_, err := service.Provision(test.context(), ProvisionRequest{Assertion: validAssertion(nil)})
 			if !errors.Is(err, test.want) {
@@ -373,7 +373,7 @@ func TestProvisionRejectsSuspendedAndInvalidRepositoryResults(t *testing.T) {
 		{
 			name: "suspended",
 			result: ProvisionResult{
-				UserID:    42,
+				UserID:    objectids.UserIDFromTestNumber(42),
 				Suspended: true,
 			},
 			want: ErrIdentitySuspended,
@@ -403,7 +403,7 @@ func TestNewProvisionServiceRequiresRepository(t *testing.T) {
 	}
 }
 
-func successfulResult(userID int64) ProvisionResult {
+func successfulResult(userID objectids.UserID) ProvisionResult {
 	return ProvisionResult{UserID: userID}
 }
 
@@ -441,7 +441,7 @@ func validAssertion(mutate func(*VerifiedAssertion)) VerifiedAssertion {
 // that domain — is refused before the repository is called.
 func TestProvisionRefusesAnAssertionWithoutAUsableEmail(t *testing.T) {
 	for _, email := range []string{"", "localuser@centry.user", "LocalUser@CENTRY.USER"} {
-		repository := &repositoryStub{result: successfulResult(42)}
+		repository := &repositoryStub{result: successfulResult(objectids.UserIDFromTestNumber(42))}
 		service := mustProvisionService(t, repository, ProvisioningPolicy{})
 		_, err := service.Provision(context.Background(), ProvisionRequest{
 			Assertion: VerifiedAssertion{Provider: "form", ProviderReference: "LocalUser", Email: email},
@@ -458,10 +458,10 @@ func TestProvisionRefusesAnAssertionWithoutAUsableEmail(t *testing.T) {
 // A suspended account carries its id, so the refused sign-in names it as
 // the actor (#2357 review).
 func TestProvisionNamesTheSuspendedAccount(t *testing.T) {
-	repository := &repositoryStub{result: ProvisionResult{UserID: 42, Suspended: true}}
+	repository := &repositoryStub{result: ProvisionResult{UserID: objectids.UserIDFromTestNumber(42), Suspended: true}}
 	_, err := mustProvisionService(t, repository).Provision(context.Background(), ProvisionRequest{Assertion: validAssertion(nil)})
 	var suspended *SuspendedIdentityError
-	if !errors.As(err, &suspended) || suspended.UserID != 42 || err.Error() != ErrIdentitySuspended.Error() {
+	if !errors.As(err, &suspended) || suspended.UserID != objectids.UserIDFromTestNumber(42) || err.Error() != ErrIdentitySuspended.Error() {
 		t.Fatalf("error = %#v, want the suspended account 42", err)
 	}
 }

@@ -255,7 +255,7 @@ export function GuardrailNoticeRows({
  * A run of agent-to-agent messages (decision 7e) folded into one "Side conversation (n)" row; a
  * tap opens it into compact "A → B" rows, each with its text.
  */
-export function SideTalkRow({ messages, nameOf }: { messages: readonly ChatMessage[]; nameOf: (participantId: number) => string | null }) {
+export function SideTalkRow({ messages, nameOf }: { messages: readonly ChatMessage[]; nameOf: (participantId: ObjectId) => string | null }) {
   const { colors, radius } = useDesign();
   const [open, setOpen] = useState(false);
   return (

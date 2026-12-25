@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -26,7 +27,7 @@ const AppenderSource = "elitea-main/form-sign-in"
 
 // holdsAdministrationRole answers whether the person holds a role of the
 // administration mode at this moment.
-func holdsAdministrationRole(ctx context.Context, tx pgx.Tx, userID int64) (bool, error) {
+func holdsAdministrationRole(ctx context.Context, tx pgx.Tx, userID objectids.UserID) (bool, error) {
 	var holds bool
 	if err := tx.QueryRow(ctx, `
 SELECT EXISTS (
@@ -44,8 +45,8 @@ SELECT EXISTS (
 // Otherwise it writes nothing. An error means the caller rolls the sign-in
 // back: the sign-in does not happen without its evidence (decision 5, "Fail
 // closed on audit").
-func Record(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, userID, sessionRef int64) error {
-	if userID <= 0 {
+func Record(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, userID objectids.UserID, sessionRef int64) error {
+	if !userID.Valid() {
 		return nil
 	}
 	configured, err := adminaccess.IdentityProviderConfigured(ctx, tx)
@@ -71,14 +72,14 @@ func Record(ctx context.Context, tx pgx.Tx, appender securityaudit.Appender, use
 // Recorder is Record with a production appender, as the Form session
 // store's sign-in hook takes it. An appender that cannot be built fails
 // every sign-in it would record, never silently.
-func Recorder() func(ctx context.Context, tx pgx.Tx, userID, sessionRef int64) error {
+func Recorder() func(ctx context.Context, tx pgx.Tx, userID objectids.UserID, sessionRef int64) error {
 	var appender securityaudit.Appender
 	if postgres, err := securityaudit.NewPostgresAppender(AppenderSource); err == nil {
 		appender = postgres
 	} else {
 		appender = securityaudit.FailingAppender{Err: err}
 	}
-	return func(ctx context.Context, tx pgx.Tx, userID, sessionRef int64) error {
+	return func(ctx context.Context, tx pgx.Tx, userID objectids.UserID, sessionRef int64) error {
 		return Record(ctx, tx, appender, userID, sessionRef)
 	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/canvaspresence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -186,8 +187,8 @@ func audienceScoped(projectID, channel string) (scoped, project bool) {
 // answers whether userID is in it. A malformed frame, an empty audience or a
 // caller without an owning user id is never relayed. With allowProject, a
 // frame that names `audience_project: true` is relayed to every caller.
-func audienceFrame(payload []byte, userID int64, known bool, allowProject ...bool) ([]byte, bool) {
-	if !known || userID <= 0 {
+func audienceFrame(payload []byte, userID objectids.UserID, known bool, allowProject ...bool) ([]byte, bool) {
+	if !known || !userID.Valid() {
 		return nil, false
 	}
 	var fields map[string]json.RawMessage
@@ -201,7 +202,7 @@ func audienceFrame(payload []byte, userID int64, known bool, allowProject ...boo
 		}
 	}
 	if !projectWide {
-		var audience []int64
+		var audience []objectids.UserID
 		if raw, ok := fields["audience"]; !ok || json.Unmarshal(raw, &audience) != nil {
 			return nil, false
 		}
@@ -364,7 +365,7 @@ func (h *Handler) Stream(w http.ResponseWriter, r *http.Request) {
 	defer heartbeat.Stop()
 
 	// The caller, for the audience-scoped families.
-	var callerID int64
+	var callerID objectids.UserID
 	callerKnown := false
 	if caller, ok := auth.UserFromContext(ctx); ok {
 		callerID, callerKnown = caller.OwningUserID()

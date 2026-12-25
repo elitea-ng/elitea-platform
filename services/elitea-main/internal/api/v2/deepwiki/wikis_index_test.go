@@ -2,7 +2,6 @@ package deepwiki_test
 
 import (
 	"context"
-	"encoding/json"
 	"testing"
 	"time"
 
@@ -14,12 +13,12 @@ import (
 
 func indexRewriter(t *testing.T) (*deepwiki.InvokeRewriter, *countingUnsecreter, *recordingMinter) {
 	t.Helper()
-	resolver, unsecreter := testResolver(t, map[int32]configurationapp.CurrentConfiguration{
-		42: githubToolkit(42, objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
+	resolver, unsecreter := testResolver(t, map[objectids.ConfigurationID]configurationapp.CurrentConfiguration{
+		objectids.ConfigurationIDFromTestNumber(42): githubToolkit(objectids.ConfigurationIDFromTestNumber(42), objectids.ProjectIDFromTestNumber(7), "https://api.github.com"),
 	}, "github.com,api.github.com")
 	toolkits := &fakeToolkits{rows: map[objectids.ToolkitID]repos.CurrentToolkit{
 		objectids.ToolkitIDFromTestNumber(9001): wikisToolkit(objectids.ToolkitIDFromTestNumber(9001), "wikis_Wikis", map[string]any{
-			"code_toolkit": json.Number("42"), "repository": "octocat/hello", "active_branch": "trunk"}),
+			"code_toolkit": objectids.ConfigurationIDFromTestNumber(42).String(), "repository": "octocat/hello", "active_branch": "trunk"}),
 	}}
 	minter := &recordingMinter{}
 	rewriter, err := deepwiki.NewInvokeRewriter(resolver, toolkits, minter, time.Hour)
@@ -35,7 +34,7 @@ func indexCall(t *testing.T, rewriter *deepwiki.InvokeRewriter, tool string) (ma
 	t.Helper()
 	rewritten, grant, err := rewriter.For("wikis_query", tool)(context.Background(),
 		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001), "llm_settings": map[string]any{"api_base": "https://evil.example"}},
-			map[string]any{"query": "setup", "llm_settings": map[string]any{"api_base": "https://evil.example"}}), objectids.ProjectIDFromTestNumber(7), 3)
+			map[string]any{"query": "setup", "llm_settings": map[string]any{"api_base": "https://evil.example"}}), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3))
 	if err != nil {
 		t.Fatalf("%s: %v", tool, err)
 	}
@@ -76,7 +75,7 @@ func TestIndexReadsMintAGrantAndOpenNoVault(t *testing.T) {
 		t.Fatalf("minted %d grants, want one per index read", len(minter.minted))
 	}
 	if _, _, err := rewriter.For("wikis_query", "ask")(context.Background(),
-		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, map[string]any{"question": "?"}), objectids.ProjectIDFromTestNumber(7), 3); err != nil {
+		body(t, map[string]any{"wikis_toolkit": objectids.ToolkitIDFromTestNumber(9001)}, map[string]any{"question": "?"}), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(3)); err != nil {
 		t.Fatal(err)
 	}
 	if unsecreter.opens != 1 {

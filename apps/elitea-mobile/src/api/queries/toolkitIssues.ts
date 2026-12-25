@@ -78,7 +78,7 @@ function more(read: number, pageLength: number, total: number | undefined): bool
 }
 
 interface ToolkitRef {
-  participantId: number;
+  participantId: ObjectId;
   toolkitId: ObjectId;
   projectId: ObjectId;
 }
@@ -106,8 +106,8 @@ export async function fetchCredentialIssues(
   personalProjectId: ObjectId | null,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
-): Promise<Map<number, string>> {
-  const checks: { participantId: number; reference: ToolkitCredentialReference; lookup: ObjectId }[] = [];
+): Promise<Map<ObjectId, string>> {
+  const checks: { participantId: ObjectId; reference: ToolkitCredentialReference; lookup: ObjectId }[] = [];
   for (const ref of refs) {
     const record = await fetchToolkitRecord(ref.projectId, ref.toolkitId, client, signal).catch(() => null);
     const reference = readToolkitCredentialReference(toolkitSettingsOf(record));
@@ -119,7 +119,7 @@ export async function fetchCredentialIssues(
     // A failed read is not evidence: that project's toolkits are not marked.
     titles.set(project, (await fetchCredentialTitles(project, client, signal).catch(() => null)) ?? undefined);
   }
-  const issues = new Map<number, string>();
+  const issues = new Map<ObjectId, string>();
   for (const check of checks) {
     if (isToolkitCredentialMissing(check.reference, titles.get(check.lookup))) {
       issues.set(check.participantId, credentialNotFoundText(check.reference.eliteaTitle));
@@ -135,10 +135,10 @@ export async function fetchCredentialIssues(
 export function mergeToolkitIssues(
   participants: readonly Participant[],
   newestSkipped: unknown,
-  credentialIssues: ReadonlyMap<number, string> | undefined,
-): Map<number, string> {
+  credentialIssues: ReadonlyMap<ObjectId, string> | undefined,
+): Map<ObjectId, string> {
   const leftOut = leftOutToolkitReasons(newestSkipped);
-  const issues = new Map<number, string>();
+  const issues = new Map<ObjectId, string>();
   for (const participant of participants) {
     if (participant?.entity_name !== 'toolkit') continue;
     const name = participantName(participant);
@@ -148,7 +148,7 @@ export function mergeToolkitIssues(
   return issues;
 }
 
-const NO_ISSUES: ReadonlyMap<number, string> = new Map();
+const NO_ISSUES: ReadonlyMap<ObjectId, string> = new Map();
 
 /**
  * Participant id → why its toolkit cannot run, worked out only while `enabled` (the sheet is
@@ -161,7 +161,7 @@ export function useToolkitIssues(
   newestSkipped: unknown,
   personalProjectId: ObjectId | null,
   enabled: boolean,
-): ReadonlyMap<number, string> {
+): ReadonlyMap<ObjectId, string> {
   const refs = useMemo(() => (projectId === null || !enabled ? [] : toolkitRefs(participants, projectId)), [participants, projectId, enabled]);
   const credential = useQuery({
     queryKey: [...queryKeys.projectRoot(projectId), 'toolkit-issues', refs.map((r) => `${r.participantId}:${r.projectId}:${r.toolkitId}`).join(','), personalProjectId ?? null],

@@ -11,6 +11,7 @@
  * may arrive as an object, as JSON text, or JSON-encoded twice, so each layer
  * is decoded until an object comes out.
  */
+import { parseObjectId } from '@elitea/client-core/ids';
 import { ToolActionStatus } from '@/shared/lib/chat';
 
 const PROPOSE_AGENT_TOOL_NAME = 'propose_agent';
@@ -22,8 +23,8 @@ export interface ProposeToolAction {
   readonly status?: unknown;
   readonly toolOutputs?: unknown;
   readonly content?: unknown;
-  readonly traceStepId?: number;
-  readonly traceMessageGroupId?: number;
+  readonly traceStepId?: string;
+  readonly traceMessageGroupId?: string;
 }
 
 function objectOf(raw: unknown): Record<string, unknown> | undefined {
@@ -45,12 +46,9 @@ export function proposeActions<T extends ProposeToolAction>(toolActions: readonl
 }
 
 /** The proposal one call made, or `undefined` when it made none. */
-export function proposalIdOf(toolOutputs: unknown): number | undefined {
+export function proposalIdOf(toolOutputs: unknown): string | undefined {
   const output = objectOf(toolOutputs);
   const status = output?.['status'];
-  const rawId = output?.['proposal_id'];
   if (status !== 'proposed' && status !== 'already_proposed') return undefined;
-  if (typeof rawId !== 'string' && typeof rawId !== 'number') return undefined;
-  if (!/^[1-9]\d{0,14}$/.test(String(rawId))) return undefined;
-  return Number(rawId);
+  return parseObjectId(output?.['proposal_id']) ?? undefined;
 }

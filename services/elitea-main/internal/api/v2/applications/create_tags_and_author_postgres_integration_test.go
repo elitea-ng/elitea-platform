@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -78,8 +79,8 @@ func hasName(names []string, want string) bool {
 
 func TestHandlerPostgres_TagsSentAtCreationArePersisted(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		createBodyWithTags("autotest_created_with_tags"))
@@ -136,8 +137,8 @@ func TestHandlerPostgres_TagsSentAtCreationArePersisted(t *testing.T) {
 
 func TestHandlerPostgres_TheVersionReadCarriesTheAuthorObject(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 9, "nine@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "9", UserID: "9", Email: "nine@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(9), "nine@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009", Email: "nine@elitea.ai"})
 
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		j14CreateBody("autotest_author_on_read"))
@@ -157,7 +158,7 @@ func TestHandlerPostgres_TheVersionReadCarriesTheAuthorObject(t *testing.T) {
 	if !ok {
 		t.Fatalf("the version read carries no author object: %v", stored["author"])
 	}
-	if author["id"] != "9" {
+	if author["id"] != "00000000-0000-0000-0000-000000000009" {
 		t.Errorf("author.id = %v, want the principal that wrote the version", author["id"])
 	}
 	if author["email"] != "nine@elitea.ai" {

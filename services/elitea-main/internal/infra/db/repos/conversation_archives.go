@@ -42,7 +42,7 @@ func (r *ConversationsRepo) ArchiveConversation(ctx context.Context, projectID, 
 	return r.writeConversationArchive(ctx, projectID, conversationID, true, `
 	 written AS (
 	  INSERT INTO %[1]s.chat_conversation_archives (conversation_id, archived_by, archived_at)
-	  SELECT id, $%[2]d::bigint, (now() AT TIME ZONE 'UTC') FROM visible
+	  SELECT id, $%[2]d::uuid, (now() AT TIME ZONE 'UTC') FROM visible
 	  ON CONFLICT (conversation_id) DO NOTHING
 	  RETURNING 1)`)
 }

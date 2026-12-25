@@ -8,16 +8,17 @@ package personalproject_test
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 )
 
-func seedProjectRow(t *testing.T, pool *pgxpool.Pool, name string, ownerID int64) string {
+func seedProjectRow(t *testing.T, pool *pgxpool.Pool, name string, ownerID objectids.UserID) string {
 	t.Helper()
 	var id objectids.ProjectID
 	if err := pool.QueryRow(context.Background(),
@@ -41,18 +42,19 @@ func TestIsOwnPersonalProject(t *testing.T) {
 	// A row that carries the owner's personal NAME but another owner:
 	// legacy-era data and the free-text project name can both produce it.
 	squatted := seedProjectRow(t, pool, personalproject.Name(other)+"0", other)
-	renamed := seedProjectRow(t, pool, personalproject.Name(owner), other)
+	third := seedUser(t, pool, "third-6789@autotest.local", "Third")
+	renamed := seedProjectRow(t, pool, personalproject.Name(third), other)
 
 	for _, tc := range []struct {
 		name      string
 		projectID string
-		userID    int64
+		userID    objectids.UserID
 		want      bool
 	}{
 		{"own personal project", personal, owner, true},
 		{"someone else's personal project", personal, other, false},
 		{"own team project", team, owner, false},
-		{"personal name, other owner", renamed, owner, false},
+		{"personal name, other owner", renamed, third, false},
 		{"personal name, owner is not the name's user", renamed, other, false},
 		{"name of another user id", squatted, other, false},
 		{"unknown project", objectids.ProjectIDFromTestNumber(999999).String(), owner, false},
@@ -68,7 +70,7 @@ func TestIsOwnPersonalProject(t *testing.T) {
 				t.Fatalf("IsOwnPersonalProject: %v", err)
 			}
 			if got != tc.want {
-				t.Fatalf("IsOwnPersonalProject(%s, %d) = %v, want %v", tc.projectID, tc.userID, got, tc.want)
+				t.Fatalf("IsOwnPersonalProject(%s, %s) = %v, want %v", tc.projectID, tc.userID, got, tc.want)
 			}
 		})
 	}

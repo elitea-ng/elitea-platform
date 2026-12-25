@@ -30,6 +30,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
@@ -37,19 +38,19 @@ import (
 
 type fakeBinding struct {
 	group   scimdirectory.Group
-	members []int
+	members []objectids.UserID
 }
 
 type groupState struct {
-	bindings map[int64]*fakeBinding
+	bindings map[objectids.ScimGroupID]*fakeBinding
 	// The calls, in the order the handler made them.
 	adopted     []string
 	externalIDs []string
 	renamed     []string
-	added       [][]int
-	replaced    [][]int
-	removed     [][]int
-	deleted     []int64
+	added       [][]objectids.UserID
+	replaced    [][]objectids.UserID
+	removed     [][]objectids.UserID
+	deleted     []objectids.ScimGroupID
 	applied     [][]scimdirectory.GroupOperation
 	// order records the create path's two writes in the order they arrived, so
 	// a test can assert which one a failure would have left behind.
@@ -58,9 +59,9 @@ type groupState struct {
 }
 
 func newGroupState() *groupState {
-	return &groupState{bindings: map[int64]*fakeBinding{
-		7: {group: scimdirectory.Group{
-			ID: 7, DisplayName: "Platform Team", ProjectID: otherProject,
+	return &groupState{bindings: map[objectids.ScimGroupID]*fakeBinding{
+		objectids.ScimGroupIDFromTestNumber(7): {group: scimdirectory.Group{
+			ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: "Platform Team", ProjectID: otherProject,
 			ProjectName: "Platform", RoleName: "editor",
 			CreatedAt: time.Unix(1, 0), UpdatedAt: time.Unix(2, 0),
 		}},
@@ -90,7 +91,7 @@ func (d *recordingDirectory) ListGroups(
 	return groups, len(groups), nil
 }
 
-func (d *recordingDirectory) GetGroup(_ context.Context, id int64) (scimdirectory.Group, error) {
+func (d *recordingDirectory) GetGroup(_ context.Context, id objectids.ScimGroupID) (scimdirectory.Group, error) {
 	binding, ok := d.groups.bindings[id]
 	if !ok {
 		return scimdirectory.Group{}, scimdirectory.ErrNotFound
@@ -112,7 +113,7 @@ func (d *recordingDirectory) LookupGroup(
 	return scimdirectory.Group{}, scimdirectory.ErrNoBinding
 }
 
-func (d *recordingDirectory) AdoptGroup(_ context.Context, id int64, externalID, displayName string) error {
+func (d *recordingDirectory) AdoptGroup(_ context.Context, id objectids.ScimGroupID, externalID, displayName string) error {
 	binding, ok := d.groups.bindings[id]
 	if !ok {
 		return scimdirectory.ErrNotFound
@@ -129,7 +130,7 @@ func (d *recordingDirectory) AdoptGroup(_ context.Context, id int64, externalID,
 }
 
 func (d *recordingDirectory) RenameGroup(
-	_ context.Context, id int64, displayName string,
+	_ context.Context, id objectids.ScimGroupID, displayName string,
 ) (scimdirectory.Group, error) {
 	binding, ok := d.groups.bindings[id]
 	if !ok {
@@ -141,7 +142,7 @@ func (d *recordingDirectory) RenameGroup(
 }
 
 func (d *recordingDirectory) AddGroupMembers(
-	_ context.Context, id int64, members []int,
+	_ context.Context, id objectids.ScimGroupID, members []objectids.UserID,
 ) (scimdirectory.Group, error) {
 	binding, ok := d.groups.bindings[id]
 	if !ok {
@@ -153,7 +154,7 @@ func (d *recordingDirectory) AddGroupMembers(
 }
 
 func (d *recordingDirectory) ReplaceGroupMembers(
-	_ context.Context, id int64, members []int,
+	_ context.Context, id objectids.ScimGroupID, members []objectids.UserID,
 ) (scimdirectory.Group, error) {
 	binding, ok := d.groups.bindings[id]
 	if !ok {
@@ -166,7 +167,7 @@ func (d *recordingDirectory) ReplaceGroupMembers(
 }
 
 func (d *recordingDirectory) RemoveGroupMembers(
-	_ context.Context, id int64, members []int,
+	_ context.Context, id objectids.ScimGroupID, members []objectids.UserID,
 ) (scimdirectory.Group, error) {
 	binding, ok := d.groups.bindings[id]
 	if !ok {
@@ -181,7 +182,7 @@ func (d *recordingDirectory) RemoveGroupMembers(
 // still assert what reached the store, and a test can also assert that the
 // whole patch arrived as one call.
 func (d *recordingDirectory) ApplyGroupOperations(
-	ctx context.Context, id int64, operations []scimdirectory.GroupOperation,
+	ctx context.Context, id objectids.ScimGroupID, operations []scimdirectory.GroupOperation,
 ) (scimdirectory.Group, error) {
 	d.groups.applied = append(d.groups.applied, operations)
 	group, err := d.GetGroup(ctx, id)
@@ -210,7 +211,7 @@ func (d *recordingDirectory) ApplyGroupOperations(
 	return group, nil
 }
 
-func (d *recordingDirectory) DeleteGroup(_ context.Context, id int64) error {
+func (d *recordingDirectory) DeleteGroup(_ context.Context, id objectids.ScimGroupID) error {
 	if _, ok := d.groups.bindings[id]; !ok {
 		return scimdirectory.ErrNotFound
 	}
@@ -221,19 +222,19 @@ func (d *recordingDirectory) DeleteGroup(_ context.Context, id int64) error {
 
 // ResolveMember answers for the three identifiers the store matches on, plus
 // the two refusals.
-func (d *recordingDirectory) ResolveMember(_ context.Context, value string) (int, error) {
+func (d *recordingDirectory) ResolveMember(_ context.Context, value string) (objectids.UserID, error) {
 	switch value {
-	case "42", "alice@corp.com", "00u1abc":
-		return 42, nil
-	case "43":
-		return 43, nil
+	case "00000000-0000-0000-0000-000000000042", "alice@corp.com", "00u1abc":
+		return objectids.UserIDFromTestNumber(42), nil
+	case "00000000-0000-0000-0000-000000000043":
+		return objectids.UserIDFromTestNumber(43), nil
 	case "system_user_5@centry.user":
 		// The store returns a platform principal's id WITH the refusal.
-		return 77, &scimdirectory.ProtectedError{Reason: "the member is a platform principal"}
+		return objectids.UserIDFromTestNumber(77), &scimdirectory.ProtectedError{Reason: "the member is a platform principal"}
 	case "ambiguous":
-		return 0, scimdirectory.AmbiguousMemberError{Value: value}
+		return objectids.UserID{}, scimdirectory.AmbiguousMemberError{Value: value}
 	default:
-		return 0, scimdirectory.UnknownMemberError{Value: value}
+		return objectids.UserID{}, scimdirectory.UnknownMemberError{Value: value}
 	}
 }
 
@@ -242,7 +243,7 @@ func (d *recordingDirectory) ResolveMember(_ context.Context, value string) (int
 func TestAPushOfAnUnboundGroupIsRefusedAndProvisionsNothing(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Finance","members":[{"value":"42"}]}`)
+		`{"displayName":"Finance","members":[{"value":"00000000-0000-0000-0000-000000000042"}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	body := decodeBody(t, recorder)
@@ -261,16 +262,16 @@ func TestAPushOfAnUnboundGroupIsRefusedAndProvisionsNothing(t *testing.T) {
 func TestAPushOfABoundGroupBindsAndReplacesItsMembership(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"42"},{"value":"43"}]}`)
+		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"00000000-0000-0000-0000-000000000042"},{"value":"00000000-0000-0000-0000-000000000043"}]}`)
 
 	require.Equal(t, http.StatusCreated, recorder.Code)
-	require.Equal(t, "/api/v2/scim/v2/Groups/7", recorder.Header().Get("Location"))
+	require.Equal(t, "/api/v2/scim/v2/Groups/00000000-0000-0000-0000-000000000007", recorder.Header().Get("Location"))
 	require.Equal(t, []string{"grp-1"}, directory.groups.adopted)
 	// A create states the whole membership, so it replaces rather than adds.
-	require.Equal(t, [][]int{{42, 43}}, directory.groups.replaced)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42), objectids.UserIDFromTestNumber(43)}}, directory.groups.replaced)
 
 	body := decodeBody(t, recorder)
-	require.Equal(t, "7", body["id"])
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", body["id"])
 	grant, ok := body[schemaProjectGrant].(map[string]any)
 	require.True(t, ok, "the project grant extension is returned on every group")
 	require.Equal(t, otherProject.String(), grant["projectId"])
@@ -282,7 +283,7 @@ func TestAPushOfABoundGroupBindsAndReplacesItsMembership(t *testing.T) {
 func TestAnUnresolvableMemberRefusesTheWholePushRatherThanDroppingThem(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Platform Team","members":[{"value":"42"},{"value":"nobody@corp.com"}]}`)
+		`{"displayName":"Platform Team","members":[{"value":"00000000-0000-0000-0000-000000000042"},{"value":"nobody@corp.com"}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Contains(t, decodeBody(t, recorder)["detail"], `"nobody@corp.com"`)
@@ -314,51 +315,51 @@ func TestAMemberWithNoValueIsRefused(t *testing.T) {
 
 func TestTheBracketedMemberRemovalEntraSendsIsApplied(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
-		`{"Operations":[{"op":"remove","path":"members[value eq \"42\"]"}]}`)
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
+		`{"Operations":[{"op":"remove","path":"members[value eq \"00000000-0000-0000-0000-000000000042\"]"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	// The assertion is the STORE CALL. A 200 with no removal is exactly the
 	// defect: the provider records the leaver as removed and never resends it.
-	require.Equal(t, [][]int{{42}}, directory.groups.removed)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42)}}, directory.groups.removed)
 }
 
 func TestAMemberAddAndAMemberReplaceReachTheirOwnOperations(t *testing.T) {
 	directory := newRecordingDirectory()
 
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
-		`{"Operations":[{"op":"add","path":"members","value":[{"value":"42"}]}]}`)
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
+		`{"Operations":[{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"}]}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, [][]int{{42}}, directory.groups.added)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42)}}, directory.groups.added)
 	require.Empty(t, directory.groups.replaced, "an add must not replace the membership")
 
-	recorder = serve(t, directory, http.MethodPatch, "/Groups/7",
-		`{"Operations":[{"op":"replace","path":"members","value":[{"value":"43"}]}]}`)
+	recorder = serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
+		`{"Operations":[{"op":"replace","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000043"}]}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, [][]int{{43}}, directory.groups.replaced)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(43)}}, directory.groups.replaced)
 }
 
 func TestARemoveOfEveryMemberEmptiesTheGroup(t *testing.T) {
 	directory := newRecordingDirectory()
-	directory.groups.bindings[7].members = []int{42, 43}
+	directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members = []objectids.UserID{objectids.UserIDFromTestNumber(42), objectids.UserIDFromTestNumber(43)}
 
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"remove","path":"members"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, [][]int{nil}, directory.groups.replaced)
-	require.Empty(t, directory.groups.bindings[7].members)
+	require.Equal(t, [][]objectids.UserID{nil}, directory.groups.replaced)
+	require.Empty(t, directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members)
 }
 
 func TestADisplayNameChangeIsAppliedFromBothPatchShapes(t *testing.T) {
 	directory := newRecordingDirectory()
 
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"replace","path":"displayName","value":"Platform"}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
 
 	// The pathless shape, which is what several providers send.
-	recorder = serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder = serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"replace","value":{"displayName":"Core Platform"}}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Equal(t, []string{"Platform", "Core Platform"}, directory.groups.renamed)
@@ -366,7 +367,7 @@ func TestADisplayNameChangeIsAppliedFromBothPatchShapes(t *testing.T) {
 
 func TestAnUnsupportedPatchPathIsRefusedByNameAndAppliesNothing(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"replace","path":"description","value":"grp-2"}]}`)
 
 	require.Equal(t, http.StatusNotImplemented, recorder.Code)
@@ -379,21 +380,21 @@ func TestAnUnsupportedPatchPathIsRefusedByNameAndAppliesNothing(t *testing.T) {
 
 func TestAPatchIsUnderstoodWholeBeforeAnyOfItIsApplied(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7", `{"Operations":[
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
 		{"op":"replace","path":"displayName","value":"Renamed"},
-		{"op":"replace","path":"members[value eq \"42\"]","value":[]}
+		{"op":"replace","path":"members[value eq \"00000000-0000-0000-0000-000000000042\"]","value":[]}
 	]}`)
 
 	require.Equal(t, http.StatusNotImplemented, recorder.Code)
 	// The rename came FIRST and was still not applied. A client retries the
 	// whole PATCH, and a half-applied one is a state it never asked for.
 	require.Empty(t, directory.groups.renamed)
-	require.Equal(t, "Platform Team", directory.groups.bindings[7].group.DisplayName)
+	require.Equal(t, "Platform Team", directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].group.DisplayName)
 }
 
 func TestAPatchThatSaysNothingThisServiceStoresChangesNothing(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"replace","value":{"description":"the platform team"}}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -405,46 +406,46 @@ func TestAPatchThatSaysNothingThisServiceStoresChangesNothing(t *testing.T) {
 
 func TestAPutReplacesTheMembershipAndKeepsTheBinding(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPut, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPut, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"displayName":"Platform Team","members":[{"value":"alice@corp.com"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	// The address resolved to the account id, and the id is what the resource
 	// returns — a client matches on the value, never on the display.
-	require.Equal(t, [][]int{{42}}, directory.groups.replaced)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42)}}, directory.groups.replaced)
 	body := decodeBody(t, recorder)
 	members, ok := body["members"].([]any)
 	require.True(t, ok)
-	require.Equal(t, "42", members[0].(map[string]any)["value"])
+	require.Equal(t, "00000000-0000-0000-0000-000000000042", members[0].(map[string]any)["value"])
 }
 
 // A PUT renames and replaces the members in ONE store call, so a refused
 // membership leaves the name as it was too.
 func TestAPutRenamesAndReplacesInOneTransaction(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPut, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPut, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"displayName":"Platform Crew","members":[{"value":"alice@corp.com"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Len(t, directory.groups.applied, 1)
 	require.Equal(t, []scimdirectory.GroupOperation{
 		{Kind: scimdirectory.GroupRename, DisplayName: "Platform Crew"},
-		{Kind: scimdirectory.GroupReplaceMembers, Members: []int{42}},
+		{Kind: scimdirectory.GroupReplaceMembers, Members: []objectids.UserID{objectids.UserIDFromTestNumber(42)}},
 	}, directory.groups.applied[0])
 }
 
 func TestADeleteWithdrawsTheGroupAndSaysSoWithNoContent(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodDelete, "/Groups/7", "")
+	recorder := serve(t, directory, http.MethodDelete, "/Groups/00000000-0000-0000-0000-000000000007", "")
 
 	require.Equal(t, http.StatusNoContent, recorder.Code)
-	require.Equal(t, []int64{7}, directory.groups.deleted)
+	require.Equal(t, []objectids.ScimGroupID{objectids.ScimGroupIDFromTestNumber(7)}, directory.groups.deleted)
 }
 
 func TestAnUnknownGroupIsNotFound(t *testing.T) {
 	directory := newRecordingDirectory()
-	require.Equal(t, http.StatusNotFound, serve(t, directory, http.MethodGet, "/Groups/99", "").Code)
-	require.Equal(t, http.StatusNotFound, serve(t, directory, http.MethodDelete, "/Groups/99", "").Code)
+	require.Equal(t, http.StatusNotFound, serve(t, directory, http.MethodGet, "/Groups/00000000-0000-0000-0000-000000000099", "").Code)
+	require.Equal(t, http.StatusNotFound, serve(t, directory, http.MethodDelete, "/Groups/00000000-0000-0000-0000-000000000099", "").Code)
 }
 
 /* ── the filter, and the discovery documents ───────────────────────────── */
@@ -501,15 +502,15 @@ func TestTheDiscoveryDocumentsAdvertiseGroupsBecauseGroupsAreServed(t *testing.T
 // project behind a 200 nobody has a reason to look at.
 func TestARemoveWithAnEmptyMemberListRemovesNobody(t *testing.T) {
 	directory := newRecordingDirectory()
-	directory.groups.bindings[7].members = []int{42, 43}
+	directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members = []objectids.UserID{objectids.UserIDFromTestNumber(42), objectids.UserIDFromTestNumber(43)}
 
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"remove","path":"members","value":[]}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Empty(t, directory.groups.replaced, "an empty list must not empty the group")
 	require.Empty(t, directory.groups.removed)
-	require.Equal(t, []int{42, 43}, directory.groups.bindings[7].members)
+	require.Equal(t, []objectids.UserID{objectids.UserIDFromTestNumber(42), objectids.UserIDFromTestNumber(43)}, directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members)
 }
 
 // An OMITTED value still means the attribute-wide removal RFC 7644 §3.5.2.2
@@ -520,13 +521,13 @@ func TestARemoveWithNoMemberValueStillEmptiesTheGroup(t *testing.T) {
 		`{"Operations":[{"op":"remove","path":"members","value":null}]}`,
 	} {
 		directory := newRecordingDirectory()
-		directory.groups.bindings[7].members = []int{42, 43}
+		directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members = []objectids.UserID{objectids.UserIDFromTestNumber(42), objectids.UserIDFromTestNumber(43)}
 
-		recorder := serve(t, directory, http.MethodPatch, "/Groups/7", body)
+		recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", body)
 
 		require.Equal(t, http.StatusOK, recorder.Code, body)
-		require.Equal(t, [][]int{nil}, directory.groups.replaced, body)
-		require.Empty(t, directory.groups.bindings[7].members, body)
+		require.Equal(t, [][]objectids.UserID{nil}, directory.groups.replaced, body)
+		require.Empty(t, directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members, body)
 	}
 }
 
@@ -538,15 +539,15 @@ func TestARemoveWithNoMemberValueStillEmptiesTheGroup(t *testing.T) {
 // the same operation forever.
 func TestARemovalOfADeletedAccountIsSkippedRatherThanRefused(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7", `{"Operations":[
-		{"op":"add","path":"members","value":[{"value":"42"}]},
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
+		{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"}]},
 		{"op":"remove","path":"members[value eq \"nobody@corp.com\"]"}
 	]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	// The add still landed, and the unresolvable removal was dropped rather
 	// than taking the whole request down with it.
-	require.Equal(t, [][]int{{42}}, directory.groups.added)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42)}}, directory.groups.added)
 	require.Empty(t, directory.groups.removed)
 }
 
@@ -554,8 +555,8 @@ func TestARemovalOfADeletedAccountIsSkippedRatherThanRefused(t *testing.T) {
 // would report a membership this service only partly holds.
 func TestAnUnresolvableMemberInAnAddStillRefusesTheWholeRequest(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
-		`{"Operations":[{"op":"add","path":"members","value":[{"value":"42"},{"value":"nobody@corp.com"}]}]}`)
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
+		`{"Operations":[{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"},{"value":"nobody@corp.com"}]}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Empty(t, directory.groups.added)
@@ -566,7 +567,7 @@ func TestAnUnresolvableMemberInAnAddStillRefusesTheWholeRequest(t *testing.T) {
 // accounts the database returns first is not a state anybody asked for.
 func TestAnAmbiguousMemberValueIsRefusedOnARemovalAsWell(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"remove","path":"members","value":[{"value":"ambiguous"}]}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -581,18 +582,18 @@ func TestAnAmbiguousMemberValueIsRefusedOnARemovalAsWell(t *testing.T) {
 // group keeps somebody it was told to drop and nothing says so again.
 func TestOnePatchIsAppliedAsOneCallSoItCannotLandByHalves(t *testing.T) {
 	directory := newRecordingDirectory()
-	directory.groups.bindings[7].members = []int{43}
+	directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members = []objectids.UserID{objectids.UserIDFromTestNumber(43)}
 
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7", `{"Operations":[
-		{"op":"add","path":"members","value":[{"value":"42"}]},
-		{"op":"remove","path":"members[value eq \"43\"]"}
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
+		{"op":"add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000042"}]},
+		{"op":"remove","path":"members[value eq \"00000000-0000-0000-0000-000000000043\"]"}
 	]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Len(t, directory.groups.applied, 1, "one request, one store call")
 	require.Equal(t, []scimdirectory.GroupOperation{
-		{Kind: scimdirectory.GroupAddMembers, Members: []int{42}},
-		{Kind: scimdirectory.GroupRemoveMembers, Members: []int{43}},
+		{Kind: scimdirectory.GroupAddMembers, Members: []objectids.UserID{objectids.UserIDFromTestNumber(42)}},
+		{Kind: scimdirectory.GroupRemoveMembers, Members: []objectids.UserID{objectids.UserIDFromTestNumber(43)}},
 	}, directory.groups.applied[0])
 }
 
@@ -604,7 +605,7 @@ func TestOnePatchIsAppliedAsOneCallSoItCannotLandByHalves(t *testing.T) {
 func TestACreateAppliesTheMembershipBeforeItStampsTheIdentifier(t *testing.T) {
 	directory := newRecordingDirectory()
 	recorder := serve(t, directory, http.MethodPost, "/Groups",
-		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"42"}]}`)
+		`{"displayName":"Platform Team","externalId":"grp-1","members":[{"value":"00000000-0000-0000-0000-000000000042"}]}`)
 
 	require.Equal(t, http.StatusCreated, recorder.Code)
 	require.Equal(t, []string{"members", "adopt"}, directory.groups.order)
@@ -616,7 +617,7 @@ func TestACreateAppliesTheMembershipBeforeItStampsTheIdentifier(t *testing.T) {
 
 func TestGroupExternalIDReplaceIsApplied(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"Replace","path":"externalId","value":"grp-2"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -626,29 +627,29 @@ func TestGroupExternalIDReplaceIsApplied(t *testing.T) {
 
 func TestPathlessMembersAddAndReplaceAreReadWithTheirVerb(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
-		`{"Operations":[{"op":"Add","value":{"members":[{"value":"42"}],"externalId":"grp-3"}}]}`)
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
+		`{"Operations":[{"op":"Add","value":{"members":[{"value":"00000000-0000-0000-0000-000000000042"}],"externalId":"grp-3"}}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-	require.Equal(t, [][]int{{42}}, directory.groups.added)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(42)}}, directory.groups.added)
 	require.Equal(t, []string{"grp-3"}, directory.groups.externalIDs)
 
-	recorder = serve(t, directory, http.MethodPatch, "/Groups/7",
-		`{"Operations":[{"op":"Replace","value":{"members":[{"value":"43"}]}}]}`)
+	recorder = serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
+		`{"Operations":[{"op":"Replace","value":{"members":[{"value":"00000000-0000-0000-0000-000000000043"}]}}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, [][]int{{43}}, directory.groups.replaced)
+	require.Equal(t, [][]objectids.UserID{{objectids.UserIDFromTestNumber(43)}}, directory.groups.replaced)
 }
 
 // N3: a group push may not GRANT a bound project role to a platform principal
 // (system_user_<n>@centry.user, system@centry.user), but may remove one.
 func TestAGroupCannotGrantToAPlatformPrincipalButMayRemoveIt(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"Add","path":"members","value":[{"value":"system_user_5@centry.user"}]}]}`)
 	require.Equal(t, http.StatusForbidden, recorder.Code)
 	require.Equal(t, "mutability", decodeBody(t, recorder)["scimType"])
 	require.Empty(t, directory.groups.applied)
 
-	recorder = serve(t, directory, http.MethodPatch, "/Groups/7",
+	recorder = serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007",
 		`{"Operations":[{"op":"Remove","path":"members","value":[{"value":"system_user_5@centry.user"}]}]}`)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	require.Len(t, directory.groups.applied, 1)
@@ -658,8 +659,8 @@ func TestAGroupCannotGrantToAPlatformPrincipalButMayRemoveIt(t *testing.T) {
 // the externalId SET it. It is refused, like the users one, and applies nothing.
 func TestPathlessGroupRemoveIsRefusedAndAppliesNothing(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7", `{"Operations":[
-		{"op":"Add","path":"members","value":[{"value":"43"}]},
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
+		{"op":"Add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000043"}]},
 		{"op":"Remove","value":{"externalId":"grp-9","displayName":"Renamed"}}]}`)
 
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
@@ -670,9 +671,9 @@ func TestPathlessGroupRemoveIsRefusedAndAppliesNothing(t *testing.T) {
 
 func TestEntraMemberAddThenBracketedRemoveInOneRequest(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Groups/7", `{"Operations":[
-		{"op":"Add","path":"members","value":[{"value":"43"}]},
-		{"op":"Remove","path":"members[value eq \"42\"]"}]}`)
+	recorder := serve(t, directory, http.MethodPatch, "/Groups/00000000-0000-0000-0000-000000000007", `{"Operations":[
+		{"op":"Add","path":"members","value":[{"value":"00000000-0000-0000-0000-000000000043"}]},
+		{"op":"Remove","path":"members[value eq \"00000000-0000-0000-0000-000000000042\"]"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.Len(t, directory.groups.applied, 1, "one request, one store call")
@@ -681,20 +682,20 @@ func TestEntraMemberAddThenBracketedRemoveInOneRequest(t *testing.T) {
 
 func TestExcludedAttributesMembersIsHonouredOnGroups(t *testing.T) {
 	directory := newRecordingDirectory()
-	directory.groups.bindings[7].members = []int{42}
+	directory.groups.bindings[objectids.ScimGroupIDFromTestNumber(7)].members = []objectids.UserID{objectids.UserIDFromTestNumber(42)}
 
-	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Groups/7?excludedAttributes=members", ""))
+	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Groups/00000000-0000-0000-0000-000000000007?excludedAttributes=members", ""))
 	require.NotContains(t, body, "members")
 	require.Equal(t, "Platform Team", body["displayName"])
 
-	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Groups/7", ""))
+	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Groups/00000000-0000-0000-0000-000000000007", ""))
 	require.Contains(t, body, "members")
 
 	list := decodeBody(t, serve(t, directory, http.MethodGet, "/Groups?excludedAttributes=members", ""))
 	for _, resource := range list["Resources"].([]any) {
 		require.NotContains(t, resource.(map[string]any), "members")
 	}
-	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Groups/7?attributes=displayName", ""))
+	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Groups/00000000-0000-0000-0000-000000000007?attributes=displayName", ""))
 	require.Contains(t, body, "displayName")
 	require.NotContains(t, body, "members")
 }

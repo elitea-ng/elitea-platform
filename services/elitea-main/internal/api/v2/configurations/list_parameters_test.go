@@ -147,7 +147,7 @@ func TestSortByIsWhitelistedAndNeverReachesSQL(t *testing.T) {
 	if strings.Contains(clause, "DROP") {
 		t.Fatalf("ORDER BY = %q", clause)
 	}
-	if clause != "ORDER BY created_at DESC, id ASC" {
+	if clause != "ORDER BY created_at DESC, seq ASC" {
 		t.Fatalf("default ORDER BY = %q, want the stable created_at page", clause)
 	}
 	for _, column := range []string{"id", "elitea_title", "type", "section", "updated_at"} {
@@ -156,7 +156,7 @@ func TestSortByIsWhitelistedAndNeverReachesSQL(t *testing.T) {
 		}
 	}
 	// A nullable column keeps the NULLS LAST the reviewed query gives it.
-	if got := configurationOrderBy("label", "asc"); got != "ORDER BY label ASC NULLS LAST, id ASC" {
+	if got := configurationOrderBy("label", "asc"); got != "ORDER BY label ASC NULLS LAST, seq ASC" {
 		t.Fatalf("ORDER BY label asc = %q", got)
 	}
 }
@@ -225,7 +225,7 @@ func TestADuplicateTitleIsABadRequestWithItsField(t *testing.T) {
 	}
 
 	updated := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), updated, "7", "11", duplicate)
+	writeConfigurationUpdateFailure(t.Context(), updated, "7", objectids.ConfigurationIDFromTestNumber(11), duplicate)
 	if updated.Code != http.StatusBadRequest {
 		t.Fatalf("update status = %d, want %d. A rename onto a taken name reported a missing row.",
 			updated.Code, http.StatusBadRequest)
@@ -263,7 +263,7 @@ func TestAPrimaryKeyCollisionAnswersAServerFault(t *testing.T) {
 	}
 
 	updated := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), updated, "7", "11", collision)
+	writeConfigurationUpdateFailure(t.Context(), updated, "7", objectids.ConfigurationIDFromTestNumber(11), collision)
 	if updated.Code != http.StatusInternalServerError {
 		t.Fatalf("update status = %d, want %d", updated.Code, http.StatusInternalServerError)
 	}
@@ -272,13 +272,13 @@ func TestAPrimaryKeyCollisionAnswersAServerFault(t *testing.T) {
 // Only an absent row is a 404 on update. A database failure is a 500.
 func TestUpdateSeparatesAnAbsentRowFromAFailure(t *testing.T) {
 	absent := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), absent, "7", "11", pgx.ErrNoRows)
+	writeConfigurationUpdateFailure(t.Context(), absent, "7", objectids.ConfigurationIDFromTestNumber(11), pgx.ErrNoRows)
 	if absent.Code != http.StatusNotFound {
 		t.Fatalf("absent row status = %d, want %d", absent.Code, http.StatusNotFound)
 	}
 
 	broken := httptest.NewRecorder()
-	writeConfigurationUpdateFailure(t.Context(), broken, "7", "11", errors.New("connection reset by peer"))
+	writeConfigurationUpdateFailure(t.Context(), broken, "7", objectids.ConfigurationIDFromTestNumber(11), errors.New("connection reset by peer"))
 	if broken.Code != http.StatusInternalServerError {
 		t.Fatalf("failure status = %d, want %d. A failed update reported a missing row.",
 			broken.Code, http.StatusInternalServerError)

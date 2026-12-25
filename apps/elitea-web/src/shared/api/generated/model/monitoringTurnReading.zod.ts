@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const MonitoringTurnReading = zod
   .object({
-    id: zod.int(),
-    run_id: zod.int(),
+    id: zod.uuid(),
+    run_id: zod.uuid(),
     rationale: zod
       .string()
       .describe("The masked reading, at most 1000 characters."),

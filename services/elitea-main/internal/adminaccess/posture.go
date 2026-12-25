@@ -28,10 +28,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -77,7 +78,7 @@ const posturePrefix = "admin.access.posture."
 
 // PosturePerson is a person a finding names.
 type PosturePerson struct {
-	ID    int64
+	ID    objectids.UserID
 	Name  string
 	Email string
 }
@@ -461,11 +462,12 @@ ORDER BY 1`, ModeAdministration, legacy))
 // readPeople reads the unsuspended holders of the administration role name.
 func readPeople(ctx context.Context, db Querier, role string) ([]PosturePerson, error) {
 	rows, err := db.Query(ctx, `
-SELECT DISTINCT account.id, COALESCE(account.name, ''), COALESCE(account.email, '')
+SELECT account.id, COALESCE(account.name, ''), COALESCE(account.email, '')
 FROM public.auth_core__user_role AS assignment
 JOIN public.auth_core__role AS role ON role.id = assignment.role_id AND role.mode = $1 AND role.name = $2
 JOIN public.auth_core__user AS account ON account.id = assignment.user_id AND account.suspended IS NOT TRUE
-ORDER BY account.id`, ModeAdministration, role)
+GROUP BY account.id
+ORDER BY account.seq`, ModeAdministration, role)
 	if err != nil {
 		return nil, err
 	}

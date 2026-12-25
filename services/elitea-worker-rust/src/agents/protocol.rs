@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use elitea_object_ids::ApplicationId;
+use elitea_object_ids::{ApplicationId, ParticipantId};
 use prost::Message;
 use serde_json::{Map, Value};
 
@@ -235,23 +235,35 @@ mod recalled_memory_tests {
         }
     }
 
-    /// #1826: each recalled entry is a positive decimal id, named once,
+    /// #1826: each recalled entry is named by its GUID, once,
     /// with the content of one stored entry.
     #[test]
     fn recalled_memory_is_checked() {
         assert_eq!(recalled_memory(&[]).expect("none"), Vec::new());
-        let parsed = recalled_memory(&[entry("7", "a"), entry("42", "b")]).expect("two");
+        let parsed = recalled_memory(&[
+            entry("00000000-0000-0000-0000-000000000007", "a"),
+            entry("00000000-0000-0000-0000-000000000042", "b"),
+        ])
+        .expect("two");
         assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[1].entry_id, "42");
+        assert_eq!(parsed[1].entry_id, "00000000-0000-0000-0000-000000000042");
         assert_eq!(parsed[1].content, "b");
         for bad in [
             vec![entry("", "a")],
-            vec![entry("07", "a")],
+            vec![entry("77", "a")],
             vec![entry("m-1", "a")],
-            vec![entry("7", "")],
-            vec![entry("7", &"x".repeat(2049))],
-            vec![entry("7", "a"), entry("7", "b")],
-            (1..=51).map(|id| entry(&id.to_string(), "a")).collect(),
+            vec![entry("00000000-0000-0000-0000-000000000007", "")],
+            vec![entry(
+                "00000000-0000-0000-0000-000000000007",
+                &"x".repeat(2049),
+            )],
+            vec![
+                entry("00000000-0000-0000-0000-000000000007", "a"),
+                entry("00000000-0000-0000-0000-000000000007", "b"),
+            ],
+            (1..=51)
+                .map(|id| entry(&format!("00000000-0000-0000-0000-{id:012}"), "a"))
+                .collect(),
         ] {
             assert!(recalled_memory(&bad).is_err(), "{bad:?}");
         }
@@ -425,10 +437,11 @@ mod agent_floor_tests {
     use super::agent_floor;
     use crate::agents::request::{AgentFloorPeer, FloorCause};
     use crate::protocol::elitea::runtime::v1::{AgentFloorPeerV1, AgentFloorV1};
+    use elitea_object_ids::ParticipantId;
 
-    fn peer(id: i64) -> AgentFloorPeerV1 {
+    fn peer(id: u128) -> AgentFloorPeerV1 {
         AgentFloorPeerV1 {
-            participant_id: id,
+            participant_id: ParticipantId::from_test_number(id).to_string(),
             name: format!("agent-{id}"),
             role: "reviewer".to_owned(),
         }
@@ -450,7 +463,7 @@ mod agent_floor_tests {
         assert_eq!(
             decoded.peers[0],
             AgentFloorPeer {
-                participant_id: 7,
+                participant_id: ParticipantId::from_test_number(7),
                 name: "agent-7".to_owned(),
                 role: "reviewer".to_owned(),
             }
@@ -486,7 +499,9 @@ mod agent_floor_tests {
         assert!(agent_floor(&floor("human_message", (1..=17).map(peer).collect())).is_err());
         assert!(agent_floor(&floor("human_message", (1..=16).map(peer).collect())).is_ok());
         assert!(agent_floor(&floor("human_message", vec![peer(0)])).is_err());
-        assert!(agent_floor(&floor("human_message", vec![peer(-3)])).is_err());
+        let mut number = peer(3);
+        number.participant_id = "3".to_owned();
+        assert!(agent_floor(&floor("human_message", vec![number])).is_err());
         assert!(agent_floor(&floor("human_message", vec![peer(4), peer(4)])).is_err());
         let mut long_name = peer(2);
         long_name.name = "n".repeat(257);
@@ -841,8 +856,8 @@ const MAX_FLOOR_PEERS: usize = 16;
 const MAX_FLOOR_PEER_TEXT: usize = 256;
 
 /// ADR-0050 decision 11 (#1611): the floor Main hands this invocation. A
-/// cause this worker does not know, too many peers, a non-positive or
-/// repeated participant, or an oversized name or role is refused.
+/// cause this worker does not know, too many peers, a participant id that
+/// is not a GUID, a repeated participant, or an oversized name or role is refused.
 fn agent_floor(
     floor: &crate::protocol::elitea::runtime::v1::AgentFloorV1,
 ) -> Result<super::request::AgentFloor, AgentProtocolError> {
@@ -865,18 +880,24 @@ fn agent_floor(
     let mut seen = HashSet::with_capacity(floor.peers.len());
     let mut peers = Vec::with_capacity(floor.peers.len());
     for peer in &floor.peers {
-        if peer.participant_id <= 0 || !seen.insert(peer.participant_id) {
+        let participant_id = peer
+            .participant_id
+            .parse::<ParticipantId>()
+            .ok()
+            .filter(|id| id.is_valid())
+            .filter(|id| seen.insert(*id));
+        let Some(participant_id) = participant_id else {
             return Err(AgentProtocolError::InvalidInput(
-                "the agent floor peers must be distinct positive participants",
+                "the agent floor peers must be distinct participants",
             ));
-        }
+        };
         if peer.name.len() > MAX_FLOOR_PEER_TEXT || peer.role.len() > MAX_FLOOR_PEER_TEXT {
             return Err(AgentProtocolError::InvalidInput(
                 "the agent floor peer name or role is too long",
             ));
         }
         peers.push(AgentFloorPeer {
-            participant_id: peer.participant_id,
+            participant_id,
             name: peer.name.clone(),
             role: peer.role.clone(),
         });
@@ -952,8 +973,8 @@ const MAX_RECALLED_MEMORY: usize = super::agent_memory_tools::MAX_RECALL_ENTRIES
 /// The longest stored entry (`agentmemory.MaxContentBytes`).
 const MAX_RECALLED_MEMORY_BYTES: usize = super::agent_memory_tools::MAX_CONTENT_BYTES;
 
-/// #1826: the entries Main recalled into the instructions. Each id is a
-/// positive decimal number of at most 19 digits, named once; each content
+/// #1826: the entries Main recalled into the instructions. Each id is the
+/// GUID of an entry, named once; each content
 /// is at most one stored entry long.
 fn recalled_memory(
     entries: &[crate::protocol::elitea::runtime::v1::RecalledMemoryEntryV1],
@@ -968,11 +989,7 @@ fn recalled_memory(
         .iter()
         .map(|entry| {
             let id = entry.entry_id.as_str();
-            let numeric = !id.is_empty()
-                && id.len() <= 19
-                && !id.starts_with('0')
-                && id.bytes().all(|byte| byte.is_ascii_digit());
-            if !numeric
+            if !elitea_agent_runtime::subagents::memory_ref::valid_entry_id(id)
                 || entry.content.is_empty()
                 || entry.content.len() > MAX_RECALLED_MEMORY_BYTES
                 || !seen.insert(id)

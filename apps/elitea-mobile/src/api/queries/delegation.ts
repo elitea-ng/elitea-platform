@@ -31,14 +31,14 @@ export interface DelegationItem {
 }
 
 export interface DelegationGrantView {
-  id: number;
+  id: ObjectId;
   calleeApplicationId: ObjectId;
   edgeKind: string;
   /** pending, approved, stale, superseded or revoked. */
   state: string;
   governed: boolean;
   legacy: boolean;
-  changeRequestId: number | null;
+  changeRequestId: ObjectId | null;
   items: DelegationItem[];
   /** What the callee held when proposed and the approver left out. */
   omitted: DelegationItem[];
@@ -75,16 +75,15 @@ export const DELEGATION_COPY = {
   forbidden: 'You may not review delegations of this agent.',
 } as const;
 
-const Id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const Item = z.looseObject({ kind: z.string().max(32), name: z.string().max(500), toolkit: z.string().max(500).nullish() });
 const Grant = z.looseObject({
-  id: Id,
+  id: objectIdSchema,
   callee_application_id: objectIdSchema,
   edge_kind: z.string().max(32).catch(''),
   state: z.string().max(32),
   governed: z.boolean().catch(false),
   legacy: z.boolean().catch(false),
-  change_request_id: Id.nullish().catch(null),
+  change_request_id: objectIdSchema.nullish().catch(null),
   items: z.array(z.unknown()).nullish(),
   omitted: z.array(z.unknown()).nullish(),
   drift: z.looseObject({ added: z.array(z.unknown()).nullish() }).nullish().catch(null),
@@ -224,7 +223,7 @@ export async function fetchDelegationGrants(
 export async function approveDelegationGrant(
   projectId: ObjectId,
   applicationId: ObjectId,
-  grantId: number,
+  grantId: ObjectId,
   items?: readonly DelegationItem[],
   client: ApiClient = sessionApiClient(),
 ): Promise<DelegationGrantView> {
@@ -246,7 +245,7 @@ export async function approveDelegationGrant(
 export async function revokeDelegationGrant(
   projectId: ObjectId,
   applicationId: ObjectId,
-  grantId: number,
+  grantId: ObjectId,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
   try {

@@ -19,7 +19,7 @@ func TestArtifactGrantRepositoryCreatesAndRoundTripsFields(t *testing.T) {
 	expiresAt := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	queries := &artifactTransferGrantQueriesStub{
 		createRow: sqlcgen.CreateArtifactTransferGrantRow{
-			ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: 42, Key: "grant-1",
+			ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: objectids.V4FromTestNumber[objectids.BucketID](42), Key: "grant-1",
 			Method: "PUT", ContentType: "image/png", MaxBytes: 1024,
 			DigestAlg: &digestAlg, Digest: digest,
 			ExpiresAt: pgtype.Timestamptz{Time: expiresAt, Valid: true},
@@ -31,14 +31,14 @@ func TestArtifactGrantRepositoryCreatesAndRoundTripsFields(t *testing.T) {
 	}
 
 	row, err := repository.CreateTransferGrant(context.Background(), NewTransferGrantInput{
-		ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: 42, Key: "grant-1",
+		ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: objectids.V4FromTestNumber[objectids.BucketID](42), Key: "grant-1",
 		Method: "PUT", ContentType: "image/png", MaxBytes: 1024,
 		DigestAlg: &digestAlg, Digest: digest, ExpiresAt: expiresAt,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ID != "grant-1" || row.ProjectID != objectids.ProjectIDFromTestNumber(7) || row.BucketID != 42 || row.Method != "PUT" ||
+	if row.ID != "grant-1" || row.ProjectID != objectids.ProjectIDFromTestNumber(7) || row.BucketID != objectids.V4FromTestNumber[objectids.BucketID](42) || row.Method != "PUT" ||
 		row.ContentType != "image/png" || row.MaxBytes != 1024 || *row.DigestAlg != "sha256" ||
 		string(row.Digest) != string(digest) || !row.ExpiresAt.Equal(expiresAt) || row.ConsumedAt != nil {
 		t.Fatalf("row = %+v", row)
@@ -89,7 +89,7 @@ func TestArtifactGrantRepositoryGetByIDIsNotScopedByProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	if row.ProjectID != objectids.ProjectIDFromTestNumber(7) {
-		t.Fatalf("row.ProjectID = %d, want 7 — the caller, not the query, is responsible for comparing this against the request's own projectID", row.ProjectID)
+		t.Fatalf("row.ProjectID = %s, want 7 — the caller, not the query, is responsible for comparing this against the request's own projectID", row.ProjectID)
 	}
 	if queries.getByIDArg != "grant-1" {
 		t.Fatalf("get-by-id arg = %q, want grant-1", queries.getByIDArg)
@@ -225,7 +225,7 @@ func TestArtifactGrantRepositoryClaimsExpiredGrants(t *testing.T) {
 	olderThan := time.Date(2026, 8, 5, 12, 0, 0, 0, time.UTC)
 	queries := &artifactTransferGrantQueriesStub{
 		claimRows: []sqlcgen.ClaimExpiredArtifactTransferGrantsRow{{
-			ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: 42, Key: "grant-1",
+			ID: "grant-1", ProjectID: objectids.ProjectIDFromTestNumber(7), BucketID: objectids.V4FromTestNumber[objectids.BucketID](42), Key: "grant-1",
 			Method: "PUT", UploadID: &uploadID,
 			ExpiresAt: pgtype.Timestamptz{Time: olderThan, Valid: true},
 		}},

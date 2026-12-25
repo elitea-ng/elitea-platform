@@ -99,34 +99,34 @@ type filterView struct {
 // sinkView is what a read returns (v2.yaml ProjectAuditExportSink). It has
 // no field that can hold a secret.
 type sinkView struct {
-	ID             string         `json:"id"`
-	Name           string         `json:"name"`
-	Type           string         `json:"type"`
-	Enabled        bool           `json:"enabled"`
-	Target         string         `json:"target"`
-	Format         string         `json:"format"`
-	Framing        string         `json:"framing"`
-	MaxBatchBytes  *int           `json:"max_batch_bytes"`
-	AuthMode       string         `json:"auth_mode"`
-	Options        map[string]any `json:"options"`
-	IdentityMode   string         `json:"identity_mode"`
-	Filter         filterView     `json:"filter"`
-	ContentLevel   string         `json:"content_level"`
-	Secrets        []secretStatus `json:"secrets"`
-	SecretsSet     []string       `json:"secrets_set"`
-	Delivery       string         `json:"delivery"`
-	Health         string         `json:"health"`
-	PausedReason   *string        `json:"paused_reason"`
-	PausedSince    *time.Time     `json:"paused_since"`
-	LastErrorClass *string        `json:"last_error_class"`
-	LastErrorAt    *time.Time     `json:"last_error_at"`
-	LastSuccessAt  *time.Time     `json:"last_success_at"`
-	DeadLetters    int64          `json:"dead_letters"`
-	Version        int64          `json:"version"`
-	CreatedBy      *int64         `json:"created_by"`
-	UpdatedBy      *int64         `json:"updated_by"`
-	CreatedAt      time.Time      `json:"created_at"`
-	UpdatedAt      time.Time      `json:"updated_at"`
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Type           string            `json:"type"`
+	Enabled        bool              `json:"enabled"`
+	Target         string            `json:"target"`
+	Format         string            `json:"format"`
+	Framing        string            `json:"framing"`
+	MaxBatchBytes  *int              `json:"max_batch_bytes"`
+	AuthMode       string            `json:"auth_mode"`
+	Options        map[string]any    `json:"options"`
+	IdentityMode   string            `json:"identity_mode"`
+	Filter         filterView        `json:"filter"`
+	ContentLevel   string            `json:"content_level"`
+	Secrets        []secretStatus    `json:"secrets"`
+	SecretsSet     []string          `json:"secrets_set"`
+	Delivery       string            `json:"delivery"`
+	Health         string            `json:"health"`
+	PausedReason   *string           `json:"paused_reason"`
+	PausedSince    *time.Time        `json:"paused_since"`
+	LastErrorClass *string           `json:"last_error_class"`
+	LastErrorAt    *time.Time        `json:"last_error_at"`
+	LastSuccessAt  *time.Time        `json:"last_success_at"`
+	DeadLetters    int64             `json:"dead_letters"`
+	Version        int64             `json:"version"`
+	CreatedBy      *objectids.UserID `json:"created_by"`
+	UpdatedBy      *objectids.UserID `json:"updated_by"`
+	CreatedAt      time.Time         `json:"created_at"`
+	UpdatedAt      time.Time         `json:"updated_at"`
 }
 
 func toView(s auditexport.AdminSink) sinkView {
@@ -410,7 +410,7 @@ func (h *Handler) project(w http.ResponseWriter, r *http.Request) (objectids.Pro
 
 func actor(r *http.Request) auditexport.SinkActor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 {
+		if id, resolved := principal.OwningUserID(); resolved {
 			return auditexport.SinkActor{UserID: id}
 		}
 	}

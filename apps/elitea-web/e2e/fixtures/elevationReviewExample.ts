@@ -14,12 +14,12 @@ export const ELEVATION_REVIEW_EXAMPLE = {
     ticket: 'INC-4711',
     duration_minutes: 60,
     person: {
-      id: 12,
+      id: '00000000-0000-4000-8000-001000000012',
       name: 'Rui Responder',
       email: 'rui@example.com',
     },
     approver: {
-      id: 11,
+      id: '00000000-0000-4000-8000-001000000011',
       name: 'Ada Admin',
       email: 'ada@example.com',
     },
@@ -36,7 +36,7 @@ export const ELEVATION_REVIEW_EXAMPLE = {
   },
   reviewers: [
     {
-      id: 14,
+      id: '00000000-0000-4000-8000-001000000014',
       name: 'Sam Auditor',
       email: 'sam@example.com',
     },
@@ -50,20 +50,20 @@ export const ELEVATION_REVIEW_EXAMPLE = {
       {
         id: 90211,
         at: '2026-11-25T10:12:00Z',
-        user_id: 12,
+        user_id: '00000000-0000-4000-8000-001000000012',
         action: 'gateway.provider.update',
         method: 'PUT',
         route: '/api/v2/admin/gateway/providers/administration/{providerID}',
         status: 200,
         entity_type: 'provider',
-        entity_id: '7',
+        entity_id: '00000000-0000-4000-8000-010000000007',
         entity_name: 'primary',
         flagged: true,
       },
       {
         id: 90207,
         at: '2026-11-25T10:08:00Z',
-        user_id: 12,
+        user_id: '00000000-0000-4000-8000-001000000012',
         action: 'platform.setting.update',
         method: 'PUT',
         route: '/api/v2/admin/plugin_config_values/administration/{plugin}',
@@ -81,12 +81,12 @@ export const ELEVATION_REVIEW_EXAMPLE = {
       id: '0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c',
       kind: 'role',
       person: {
-        id: 15,
+        id: '00000000-0000-4000-8000-001000000015',
         name: 'Pat Partner',
         email: 'pat@example.com',
       },
       granted_by: {
-        id: 12,
+        id: '00000000-0000-4000-8000-001000000012',
         name: 'Rui Responder',
         email: 'rui@example.com',
       },

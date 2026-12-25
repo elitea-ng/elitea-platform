@@ -9,7 +9,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -159,7 +158,7 @@ type Admission struct {
 	// ReleaseID is the agent release the run executes (ADR-0040 decision
 	// 2); zero for any other run. The admission writes it to
 	// agent_execution_jobs.release_id.
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	// BindingVersionID is the version whose agent binding the admission
 	// binds when it differs from the run's version: the release's own
 	// version row for a release run (release.go). Zero binds the run's
@@ -211,7 +210,7 @@ func (a Admission) ApplicationID() objectids.ApplicationID {
 // compaction, which inherit the participant of the run they continue in the
 // admission transaction. A turn with a participant here is that agent's new
 // turn: it cancels the agent's armed idle check.
-func (a Admission) ParticipantID() int64 {
+func (a Admission) ParticipantID() objectids.ParticipantID {
 	switch {
 	case a.CurrentTurn != nil:
 		return a.CurrentTurn.TargetParticipantID
@@ -222,7 +221,7 @@ func (a Admission) ParticipantID() int64 {
 	case a.CurrentContinueTurn != nil:
 		return a.CurrentContinueTurn.TargetParticipantID
 	}
-	return 0
+	return objectids.ParticipantID{}
 }
 
 type AtomicAdmissionStore interface {
@@ -518,7 +517,7 @@ func validateAgentTurns(request SubmitRequest, generation string) error {
 			turn.ResponseMessageID != request.ClientMessageID || turn.ConversationUUID != request.ClientStreamID ||
 			turn.ExecutionGeneration != generation || request.SIOEvent != "chat_continue_predict" ||
 			turn.ProjectID.String() != request.Identity.ResourceProjectID ||
-			strconv.FormatInt(turn.ActorUserID, 10) != request.Identity.ActorID {
+			turn.ActorUserID.String() != request.Identity.ActorID {
 			return ErrInvalidAgentAdmission
 		}
 	}
@@ -532,7 +531,7 @@ func validateAgentTurns(request SubmitRequest, generation string) error {
 			turn.ResponseMessageID != request.ClientMessageID || turn.ConversationUUID != request.ClientStreamID ||
 			turn.ExecutionGeneration != generation || request.SIOEvent != "chat_continue_predict" ||
 			turn.ProjectID.String() != request.Identity.ResourceProjectID ||
-			strconv.FormatInt(turn.ActorUserID, 10) != request.Identity.ActorID ||
+			turn.ActorUserID.String() != request.Identity.ActorID ||
 			turn.ApplicationID.Valid() != (request.CapabilityID == executiondomain.AgentApplicationCapability) {
 			return ErrInvalidAgentAdmission
 		}
@@ -610,13 +609,13 @@ func (s *AdmissionService) WithNestedMemoryToolkits(tools NestedApplicationTools
 // HiddenMemoryToolkits answers which of toolkitIDs project folder access hides
 // from userID (repos.WorkerEgressSources.HiddenToolkits).
 type HiddenMemoryToolkits interface {
-	HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error)
+	HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error)
 }
 
 // HiddenNestedApplications answers which of applicationIDs project folder
 // access hides from userID (repos.WorkerEgressSources.HiddenApplications).
 type HiddenNestedApplications interface {
-	HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID int64, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error)
+	HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error)
 }
 
 // WithHiddenMemoryToolkits strips memory toolkits hidden from the acting user
@@ -807,7 +806,7 @@ func (s *AdmissionService) runToolkitSet(ctx context.Context, request SubmitRequ
 
 // hiddenNestedAppsForLevel returns the folder-hidden application ids in level
 // for the acting user (FU-353-07). Fails closed on lookup error or malformed
-// non-numeric actor ids.
+// actor ids.
 func (s *AdmissionService) hiddenNestedAppsForLevel(ctx context.Context, project objectids.ProjectID, request SubmitRequest, level []childRef) (map[objectids.ApplicationID]bool, error) {
 	if s.hiddenApps == nil || len(level) == 0 {
 		return nil, nil
@@ -837,7 +836,7 @@ func (s *AdmissionService) hiddenNestedAppsForLevel(ctx context.Context, project
 
 // filterHiddenMemoryToolkits removes any memory toolkit hidden from the acting
 // user by project folder access rules. Fails closed on read errors or malformed
-// non-numeric actor ids.
+// actor ids.
 func (s *AdmissionService) filterHiddenMemoryToolkits(ctx context.Context, request SubmitRequest, ids []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
 	if s.hiddenToolkits == nil || len(ids) == 0 {
 		return ids, nil
@@ -873,21 +872,13 @@ func (s *AdmissionService) filterHiddenMemoryToolkits(ctx context.Context, reque
 	return out, nil
 }
 
-func parseStrictAdmissionActorID(raw string) (int64, bool, error) {
+func parseStrictAdmissionActorID(raw string) (objectids.UserID, bool, error) {
 	if raw == "" {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
-	if raw[0] < '1' || raw[0] > '9' || len(raw) > 19 {
-		return 0, false, errors.New("malformed actor id")
-	}
-	for i := 1; i < len(raw); i++ {
-		if raw[i] < '0' || raw[i] > '9' {
-			return 0, false, errors.New("malformed actor id")
-		}
-	}
-	parsed, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || parsed <= 0 {
-		return 0, false, errors.New("malformed actor id")
+	parsed, err := objectids.ParseUserID(raw)
+	if err != nil || !parsed.Valid() {
+		return objectids.UserID{}, false, errors.New("malformed actor id")
 	}
 	return parsed, true, nil
 }

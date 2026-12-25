@@ -23,15 +23,15 @@ var (
 func scheduleTarget(cron, input string) runmandate.Target {
 	return runmandate.Target{
 		Origin: runmandate.OriginPipelineSchedule, TenantProjectID: tenant,
-		ResourceID: "3", ApplicationVersionID: version11, Cron: cron, Input: &input,
+		ResourceID: "00000000-0000-0000-0000-000000000003", ApplicationVersionID: version11, Cron: cron, Input: &input,
 	}
 }
 
 func fixture() *runmandatetest.Store {
 	store := runmandatetest.New()
 	store.PutBinding("binding-1", tenant, version11)
-	store.PutMandate("auto", tenant, mandate.KindAutonomous, "binding-1", 0)
-	store.PutMandate("background", tenant, mandate.KindDelegatedBackground, "binding-1", 42)
+	store.PutMandate("auto", tenant, mandate.KindAutonomous, "binding-1", objectids.UserID{})
+	store.PutMandate("background", tenant, mandate.KindDelegatedBackground, "binding-1", objectids.UserIDFromTestNumber(42))
 	return store
 }
 
@@ -41,11 +41,11 @@ func TestAdmitNamesTheMandateAndItsSubject(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Admit: %v", err)
 	}
-	if authority.MandateID != "background" || authority.MandateEpoch != 2 || authority.SubjectUserID != 42 {
+	if authority.MandateID != "background" || authority.MandateEpoch != 2 || authority.SubjectUserID != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("authority = %+v", authority)
 	}
 	authority, err = service.Admit(context.Background(), "auto", scheduleTarget("0 * * * *", "x"))
-	if err != nil || authority.SubjectUserID != 0 || authority.MandateID != "auto" {
+	if err != nil || !authority.SubjectUserID.IsZero() || authority.MandateID != "auto" {
 		t.Fatalf("autonomous authority = %+v, %v", authority, err)
 	}
 }
@@ -91,7 +91,7 @@ func TestAdmitRefusals(t *testing.T) {
 			s.Kinds = []string{"delegated_background"}
 		}},
 		{name: "another version", id: "auto", code: runmandate.CodeMandateBindingMismatch,
-			target: runmandate.Target{Origin: runmandate.OriginPipelineSchedule, TenantProjectID: tenant, ResourceID: "3", ApplicationVersionID: version12}},
+			target: runmandate.Target{Origin: runmandate.OriginPipelineSchedule, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000003", ApplicationVersionID: version12}},
 		{name: "out of scope", id: "auto", code: runmandate.CodeMandateScopeMismatch, change: func(s *runmandatetest.Store) {
 			s.Update("auto", func(m *mandate.Mandate) { m.ResourceScopes = []string{runmandate.CronScope("30 2 * * *")} })
 		}},
@@ -134,11 +134,11 @@ func TestCheckAttach(t *testing.T) {
 	if _, err := service.CheckAttach(context.Background(), "auto", target); !errors.Is(err, runmandate.ErrMandateNotUsable) {
 		t.Fatalf("revoked attach = %v", err)
 	}
-	store.PutMandate("interactive", tenant, mandate.Kind("interactive_delegation"), "binding-1", 42)
+	store.PutMandate("interactive", tenant, mandate.Kind("interactive_delegation"), "binding-1", objectids.UserIDFromTestNumber(42))
 	if _, err := service.CheckAttach(context.Background(), "interactive", target); !errors.Is(err, runmandate.ErrKindNotAllowed) {
 		t.Fatalf("interactive attach = %v", err)
 	}
-	store.PutMandate("foreign", othertenant, mandate.KindAutonomous, "binding-1", 0)
+	store.PutMandate("foreign", othertenant, mandate.KindAutonomous, "binding-1", objectids.UserID{})
 	if _, err := service.CheckAttach(context.Background(), "foreign", target); !errors.Is(err, runmandate.ErrTenantMismatch) {
 		t.Fatalf("foreign attach = %v", err)
 	}
@@ -176,10 +176,10 @@ func TestCoversCronAndInputScopes(t *testing.T) {
 // at attach and at fire.
 func TestScopedMandateFailsClosedOnAMissingDimension(t *testing.T) {
 	trigger := runmandate.Target{
-		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: tenant, ResourceID: "5", ApplicationVersionID: version11,
+		Origin: runmandate.OriginPipelineTrigger, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000005", ApplicationVersionID: version11,
 	}
 	index := runmandate.Target{
-		Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "12:docs",
+		Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000012:docs",
 		Crons: []string{"0 * * * *", "30 2 * * *"},
 	}
 	cases := []struct {
@@ -195,7 +195,7 @@ func TestScopedMandateFailsClosedOnAMissingDimension(t *testing.T) {
 		{"index with one cron out of scope", []string{runmandate.CronScope("0 * * * *")}, index, runmandate.ErrScopeMismatch},
 		{"index with every cron in scope", []string{runmandate.CronScope("0 * * * *"), runmandate.CronScope("30 2 * * *")}, index, nil},
 		{"cron-scoped index with no schedule", []string{runmandate.CronScope("0 * * * *")},
-			runmandate.Target{Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "12:docs"}, runmandate.ErrScopeMismatch},
+			runmandate.Target{Origin: runmandate.OriginIndexSchedule, TenantProjectID: tenant, ResourceID: "00000000-0000-0000-0000-000000000012:docs"}, runmandate.ErrScopeMismatch},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

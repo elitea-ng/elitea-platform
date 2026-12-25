@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -50,7 +49,7 @@ func TestPublishRecordsAReleaseAndUnpublishWithdrawsIt(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &published); err != nil || published.ReleaseID == "" {
 		t.Fatalf("publish response %s (%v): no release id", recorder.Body, err)
 	}
-	releaseID, _ := strconv.ParseInt(published.ReleaseID, 10, 64)
+	releaseID := mustObject[objectids.ReleaseID](t, published.ReleaseID)
 	versionID, _ := objectids.ParseApplicationVersionID(published.PublicVersionID)
 
 	releases, err := store.ListReleases(context.Background(), objectids.ProjectIDFromTestNumber(1), fixture.appID)
@@ -65,14 +64,14 @@ func TestPublishRecordsAReleaseAndUnpublishWithdrawsIt(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodPost,
 		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID), strings.NewReader(`{}`))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "1", UserID: "1"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 	unpublished := httptest.NewRecorder()
 	router.ServeHTTP(unpublished, request)
 	if unpublished.Code != http.StatusOK {
 		t.Fatalf("unpublish status = %d, body = %s", unpublished.Code, unpublished.Body.String())
 	}
 	releases, err = store.ListReleases(context.Background(), objectids.ProjectIDFromTestNumber(1), fixture.appID)
-	if err != nil || len(releases) != 1 || releases[0].State != "withdrawn" || releases[0].IsHead || releases[0].WithdrawnBy != 1 {
+	if err != nil || len(releases) != 1 || releases[0].State != "withdrawn" || releases[0].IsHead || releases[0].WithdrawnBy != objectids.UserIDFromTestNumber(1) {
 		t.Fatalf("after the unpublish %+v (%v)", releases, err)
 	}
 }
@@ -84,14 +83,14 @@ type failingReleaseRecorder struct {
 	failRecord, failWithdraw bool
 }
 
-func (f *failingReleaseRecorder) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID int64) (int64, error) {
+func (f *failingReleaseRecorder) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (objectids.ReleaseID, error) {
 	if f.failRecord {
-		return 0, errors.New("injected: record the release")
+		return objectids.ReleaseID{}, errors.New("injected: record the release")
 	}
 	return f.AgentReleases.RecordPublishedTx(ctx, tx, projectID, applicationID, versionID, sourceVersionID, name, actorID)
 }
 
-func (f *failingReleaseRecorder) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID int64) error {
+func (f *failingReleaseRecorder) WithdrawVersionsTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, versionIDs []objectids.ApplicationVersionID, actorID objectids.UserID) error {
 	if f.failWithdraw {
 		return errors.New("injected: withdraw the releases")
 	}
@@ -102,7 +101,7 @@ func releaseTestUnpublishDo(t *testing.T, router chi.Router, versionID objectids
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost,
 		fmt.Sprintf("/elitea_core/unpublish/prompt_lib/00000000-0000-0000-0000-000000000001/%s", versionID), strings.NewReader(`{}`))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "1", UserID: "1"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

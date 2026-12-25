@@ -305,7 +305,7 @@ describe('Settings › Project Context', () => {
       id: null, content: '', enabled: true, activation_description: null, updated_at: null,
     };
     const savedContext: ProjectContextResponse = {
-      id: 7, content: savedContent, enabled: true, activation_description: null, updated_at: '2026-10-06T09:00:00Z',
+      id: '00000007-0000-4000-8001-000000000000', content: savedContent, enabled: true, activation_description: null, updated_at: '2026-10-06T09:00:00Z',
     };
     const bodies: unknown[] = [];
     let getCalls = 0;

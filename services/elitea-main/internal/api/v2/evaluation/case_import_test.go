@@ -163,7 +163,7 @@ func postFile(t *testing.T, router http.Handler, filename string, content []byte
 	}
 	_, _ = part.Write(content)
 	_ = form.Close()
-	request := httptest.NewRequest(http.MethodPost, "/import/00000000-0000-0000-0000-000000000001/5", &body)
+	request := httptest.NewRequest(http.MethodPost, "/import/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", &body)
 	request.Header.Set("Content-Type", form.FormDataContentType())
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -192,7 +192,7 @@ func TestImportRouteStoresTheFileOrNothing(t *testing.T) {
 			t.Fatalf("a file of %d bytes answered %d, want 413: %s", size, response.Code, response.Body)
 		}
 	}
-	if response := do(t, sourceRouter(repo), http.MethodPost, "/import/00000000-0000-0000-0000-000000000001/5", `{}`); response.Code != http.StatusBadRequest {
+	if response := do(t, sourceRouter(repo), http.MethodPost, "/import/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", `{}`); response.Code != http.StatusBadRequest {
 		t.Fatalf("a JSON body answered %d", response.Code)
 	}
 	if repo.calls != 0 {
@@ -213,10 +213,10 @@ func TestCaseTurnRoutesTakeOnlyBoundedInput(t *testing.T) {
 		t.Errorf("an empty page has no rows array: %s", response.Body)
 	}
 	const id = "0f8fad5b-d9cb-469f-a165-70867728950e"
-	if response := do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/5", `{"message_id":"`+id+`"}`); response.Code != http.StatusCreated || repo.messageID != id || repo.confirmed {
+	if response := do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", `{"message_id":"`+id+`"}`); response.Code != http.StatusCreated || repo.messageID != id || repo.confirmed {
 		t.Fatalf("promote answered %d for %q, confirmed %v", response.Code, repo.messageID, repo.confirmed)
 	}
-	if do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/5", `{"message_id":"`+id+`","confirm_private_copy":true}`); !repo.confirmed {
+	if do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", `{"message_id":"`+id+`","confirm_private_copy":true}`); !repo.confirmed {
 		t.Fatal("the confirmation did not reach the store")
 	}
 
@@ -239,7 +239,7 @@ func TestCaseTurnRoutesTakeOnlyBoundedInput(t *testing.T) {
 	}
 	// Text from the client is refused, not ignored.
 	for _, body := range []string{`{}`, `{"message_id":"7"}`, `{"message_id":"` + id + `","input":"mine"}`} {
-		if response := do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/5", body); response.Code != http.StatusBadRequest {
+		if response := do(t, router, http.MethodPost, "/promote/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000005", body); response.Code != http.StatusBadRequest {
 			t.Errorf("POST %s answered %d, want 400", body, response.Code)
 		}
 	}

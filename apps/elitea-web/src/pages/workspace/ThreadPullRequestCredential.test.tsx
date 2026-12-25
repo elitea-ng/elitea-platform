@@ -27,7 +27,7 @@ describe('ThreadPullRequestCredential', () => {
         HttpResponse.json({ state: 'CLOUD_IDLE', epoch: 3, pull_request_credential: { type: 'gitlab', elitea_title: 'team-gitlab', private: false } }),
       ),
       http.get(`${BASE}/configurations/configurations/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ items: [], total: 0, offset: 0, limit: 200 })),
-      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Alice', personal_project_id: '00000042-0000-4000-8001-000000000000' })),
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Alice', personal_project_id: '00000042-0000-4000-8001-000000000000' })),
       http.put(`${BASE}/elitea_core/workspace_handoff_pull_request_credential/prompt_lib/00000042-0000-4000-8001-000000000000/${UUID}`, () => HttpResponse.json({ error: 'pull_requests_disabled' }, { status: 403 })),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

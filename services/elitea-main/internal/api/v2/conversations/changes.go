@@ -106,15 +106,15 @@ func archivedFilter(s, mode string) string {
 }
 
 // scanConversationRow reads one conversationSelectSQL row into the wire map.
-// With withSync it also returns the row's sync position and uuid.
-func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesync.Position, *string, error) {
+// With withSync it also returns the row's sync position.
+func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesync.Position, error) {
 	var id objectids.ConversationID
 	var name string
 	var createdAt, updatedAt time.Time
 	var metaBytes []byte
 	var msgCount int
 	var pinned bool
-	var archivedBy *int64
+	var archivedBy *objectids.UserID
 	var archivedAt *time.Time
 	var conversationUUID, source string
 	var syncAt time.Time
@@ -123,7 +123,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 		dest = append(dest, &syncAt)
 	}
 	if err := rows.Scan(dest...); err != nil {
-		return nil, changesync.Position{}, nil, err
+		return nil, changesync.Position{}, err
 	}
 
 	var meta map[string]any
@@ -158,11 +158,7 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 		row["archived_by"] = map[string]any{"id": *archivedBy, "name": ""}
 		row["archived_at"] = archivedAt.UTC().Format(time.RFC3339Nano)
 	}
-	var tombstoneUUID *string // a tombstone's uuid; absent when the row has none
-	if conversationUUID != "" {
-		tombstoneUUID = &conversationUUID
-	}
-	return row, changesync.Position{At: syncAt, Chat: id}, tombstoneUUID, nil
+	return row, changesync.Position{At: syncAt, Chat: id}, nil
 }
 
 // annotateArchivers fills `archived_by.name` with the archiver's display
@@ -171,10 +167,10 @@ func scanConversationRow(rows pgx.Rows, withSync bool) (map[string]any, changesy
 // leaves the empty name the schema allows (the participants read in
 // repos.ConversationsRepo does the same).
 func annotateArchivers(ctx context.Context, pool *pgxpool.Pool, rows []map[string]any) {
-	ids := []int64{}
+	ids := []objectids.UserID{}
 	for _, row := range rows {
 		if by, ok := row["archived_by"].(map[string]any); ok {
-			ids = append(ids, by["id"].(int64))
+			ids = append(ids, by["id"].(objectids.UserID))
 		}
 	}
 	if len(ids) == 0 {
@@ -184,14 +180,14 @@ func annotateArchivers(ctx context.Context, pool *pgxpool.Pool, rows []map[strin
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('auth_core__user')::text`).Scan(&table); err != nil || table == nil {
 		return
 	}
-	result, err := pool.Query(ctx, `SELECT id::bigint, COALESCE(name, '') FROM auth_core__user WHERE id::bigint = ANY($1)`, ids)
+	result, err := pool.Query(ctx, `SELECT id, COALESCE(name, '') FROM auth_core__user WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return
 	}
 	defer result.Close()
-	names := map[int64]string{}
+	names := map[objectids.UserID]string{}
 	for result.Next() {
-		var id int64
+		var id objectids.UserID
 		var name string
 		if result.Scan(&id, &name) == nil {
 			names[id] = name
@@ -202,7 +198,7 @@ func annotateArchivers(ctx context.Context, pool *pgxpool.Pool, rows []map[strin
 	}
 	for _, row := range rows {
 		if by, ok := row["archived_by"].(map[string]any); ok {
-			by["name"] = names[by["id"].(int64)]
+			by["name"] = names[by["id"].(objectids.UserID)]
 		}
 	}
 }
@@ -236,7 +232,7 @@ type conversationChangesQuery struct {
 	args           []any
 	admin          bool
 	// actorID is the caller, the reader of the rows' `unread`.
-	actorID int64
+	actorID objectids.UserID
 	raw     string
 }
 
@@ -383,16 +379,14 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 		return ConversationChanges{}, fmt.Errorf("conversations: list changes: %w", err)
 	}
 	positions := []changesync.Position{}
-	uuids := []*string{}
 	for rows.Next() {
-		row, position, conversationUUID, err := scanConversationRow(rows, true)
+		row, position, err := scanConversationRow(rows, true)
 		if err != nil {
 			rows.Close()
 			return ConversationChanges{}, fmt.Errorf("conversations: scan change: %w", err)
 		}
 		page.Rows = append(page.Rows, row)
 		positions = append(positions, position)
-		uuids = append(uuids, conversationUUID)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -400,7 +394,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 	}
 	rowsTruncated := len(page.Rows) > limit
 	if rowsTruncated {
-		page.Rows, positions, uuids = page.Rows[:limit], positions[:limit], uuids[:limit]
+		page.Rows, positions = page.Rows[:limit], positions[:limit]
 	}
 	// The pre-1.10 shape (conversationChangesQuery.archivedStated): an
 	// archived row leaves the client's list as an `access_lost` tombstone,
@@ -420,7 +414,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 				at = archivedAt
 			}
 			archivedTombs = append(archivedTombs, changesync.Tombstone{
-				Chat: positions[i].Chat, UUID: uuids[i], Reason: changesync.ReasonAccessLost, DeletedAt: changesync.FormatTime(at),
+				Chat: positions[i].Chat, Reason: changesync.ReasonAccessLost, DeletedAt: changesync.FormatTime(at),
 			})
 		}
 		page.Rows = kept

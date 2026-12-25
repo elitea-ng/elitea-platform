@@ -36,6 +36,7 @@ import { checkA11y } from '../../fixtures/axe';
 import { API_REASON_HEADERS, confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -118,7 +119,7 @@ async function serverUsers(page: Page): Promise<ListedUser[]> {
  * before the journey asserts that baseline on screen.
  */
 async function restoreSuspendFixture(page: Page, email: string): Promise<void> {
-  const row = ((await serverUsers(page)) as (ListedUser & { id: number })[]).find(
+  const row = ((await serverUsers(page)) as (ListedUser & { id: string })[]).find(
     (r) => r.email === email,
   );
   expect(row, `the seed must carry ${email}`).toBeTruthy();
@@ -294,9 +295,9 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
     `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0&search=${SEEDED_MEMBER}`,
   );
   expect(listing.status(), 'the listing must answer before the drawer can be checked').toBe(200);
-  const listed = (await listing.json()) as { rows?: { id: number; email: string }[] };
+  const listed = (await listing.json()) as { rows?: { id: string; email: string }[] };
   const expectedId = listed.rows?.find((entry) => entry.email === SEEDED_MEMBER)?.id;
-  expect(expectedId, `${SEEDED_MEMBER} must be a seeded row`).toBeGreaterThan(0);
+  expect(expectedId, `${SEEDED_MEMBER} must be a seeded row`).toBeTruthy();
 
   await page.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
   const row = page.getByRole('row').filter({ hasText: SEEDED_MEMBER });
@@ -329,7 +330,7 @@ adminTest('J34: the activity drawer reads the audit trail scoped to one user', a
   // to a different account whose id merely starts with these digits.
   const userId = new URL(traceResponse.url()).searchParams.get('user_id');
   expect(userId, 'the listing must be scoped to the clicked user').toBe(String(expectedId));
-  await expect(page.getByText(`(ID: ${userId})`)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(`(ID: ${String(userId).slice(0, 8)}…)`)).toBeVisible({ timeout: 15_000 });
 
   // The seeded member is an ordinary user, whose drawer is usually empty: it
   // records administrative and security actions, not chats or model calls. The
@@ -434,8 +435,8 @@ const BULK_INVITEE_B = 'e2e-bulkinvite-b@autotest.local';
 
 /** One pair of the bulk-invite report. */
 interface BulkPair {
-  readonly user_id: number;
-  readonly project_id: number;
+  readonly user_id: string;
+  readonly project_id: string;
   readonly status: string;
   readonly outcome: string;
 }
@@ -450,36 +451,36 @@ interface BulkReport {
 }
 
 /** The project the journey acts on, resolved by NAME rather than by page. */
-async function bulkProjectId(page: Page, name: string): Promise<number> {
+async function bulkProjectId(page: Page, name: string): Promise<string> {
   const listing = await page.request.get(
     `${BASE_URL}/api/v2/admin/projects/administration?search=${name}&limit=20&offset=0`,
   );
   expect(listing.status(), await listing.text()).toBe(200);
-  const rows = ((await listing.json()) as { rows: { id: number; name: string }[] }).rows;
+  const rows = ((await listing.json()) as { rows: { id: string; name: string }[] }).rows;
   const project = rows.find((row) => row.name === name);
   expect(project, `the seed must carry the project ${name}`).toBeTruthy();
-  return project?.id ?? 0;
+  return project?.id ?? '';
 }
 
 /** The account ids the batch names, resolved by address. */
-async function bulkUserIds(page: Page): Promise<number[]> {
-  const ids: number[] = [];
+async function bulkUserIds(page: Page): Promise<string[]> {
+  const ids: string[] = [];
   for (const email of [BULK_INVITEE_A, BULK_INVITEE_B]) {
     const listing = await page.request.get(
       `${BASE_URL}/api/v2/admin/auth_users/administration?limit=20&offset=0&search=${email}`,
     );
     expect(listing.status(), await listing.text()).toBe(200);
-    const row = ((await listing.json()) as { rows: { id: number; email: string }[] }).rows.find(
+    const row = ((await listing.json()) as { rows: { id: string; email: string }[] }).rows.find(
       (entry) => entry.email === email,
     );
     expect(row, `the seed must carry ${email}`).toBeTruthy();
-    ids.push(row?.id ?? 0);
+    ids.push(row?.id ?? '');
   }
   return ids;
 }
 
 /** The project's member addresses, read from the SERVER. */
-async function projectMemberEmails(page: Page, projectId: number): Promise<string[]> {
+async function projectMemberEmails(page: Page, projectId: string): Promise<string[]> {
   const members = await page.request.get(
     `${BASE_URL}/api/v2/admin/users/administration/${projectId}`,
   );
@@ -508,7 +509,7 @@ async function dismissOptionList(page: Page): Promise<void> {
 
 async function postBulkInvite(
   page: Page,
-  payload: { users: number[]; projects: number[]; role: string },
+  payload: { users: string[]; projects: string[]; role: string },
 ): Promise<BulkReport> {
   const response = await page.request.post(
     `${BASE_URL}/api/v2/admin/invites_bulk/administration`,
@@ -594,7 +595,7 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
   // sure the first one landed actually does, and the legacy write REPLACED the
   // role set — so a second run there could quietly demote somebody.
   const second = await postBulkInvite(page, {
-    users: [userA ?? 0, userB ?? 0],
+    users: [userA ?? '', userB ?? ''],
     projects: [projectId],
     role: 'editor',
   });
@@ -608,14 +609,14 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
 
 adminTest('J39b: a bulk invite refuses a personal project and an unknown account, and writes neither', async ({ page }) => {
   const [userA] = await bulkUserIds(page);
-  // `project_user_90001`, seeded for admin.projects.spec.ts's personal tab. A
+  // The personal project of the seeded user, seeded for admin.projects.spec.ts's personal tab. A
   // personal project is one account's own space; the legacy "add every user"
   // form would have written the whole platform into it.
-  const personalProjectId = await bulkProjectId(page, 'project_user_90001');
-  const unknownUserId = 90999901;
+  const personalProjectId = await bulkProjectId(page, `project_user_${testGuid(90001)}`);
+  const unknownUserId = testGuid(90999901);
 
   const report = await postBulkInvite(page, {
-    users: [userA ?? 0, unknownUserId],
+    users: [userA ?? '', unknownUserId],
     projects: [personalProjectId],
     role: 'editor',
   });

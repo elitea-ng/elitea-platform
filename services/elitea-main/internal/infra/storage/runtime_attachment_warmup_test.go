@@ -30,7 +30,7 @@ func TestWarmAttachmentExtractionFilesTheResultTheFirstTurnReads(t *testing.T) {
 	t.Parallel()
 	key := attachmentTestConversation + "/warm.pdf"
 	cache := &fakeExtractionCache{
-		version:    AttachmentObjectVersion{ObjectID: 3, ByteLength: 4, UpdatedAt: 5, MediaType: "application/pdf"},
+		version:    AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](3), ByteLength: 4, UpdatedAt: 5, MediaType: "application/pdf"},
 		serveSaved: true,
 	}
 	var extractions atomic.Int32
@@ -75,7 +75,7 @@ func TestWarmAttachmentExtractionIsSkippedWithoutASidecarOrPastItsBound(t *testi
 	uncached.WarmAttachmentExtraction(objectids.ProjectIDFromTestNumber(4242), "chat-attachments", key)
 
 	// Every warm-up slot taken: the next one is skipped, not queued.
-	cache := &fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: 3, ByteLength: 4, UpdatedAt: 5}}
+	cache := &fakeExtractionCache{version: AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](3), ByteLength: 4, UpdatedAt: 5}}
 	full, err := NewRuntimeAttachmentObjectService(
 		attachmentTestAuthorizer(t, 4242, attachmentTestConversation), source, extractor, cache)
 	require.NoError(t, err)

@@ -44,7 +44,7 @@ import type { ProjectId } from '@elitea/client-core/ids';
 
 /** The playback mode message shape — each entry is either a chat message or a boundary marker (`isStart`/`isEnd`). */
 export interface PlaybackChatMessage {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly role?: string;
   readonly name?: string;
   readonly content?: string;
@@ -335,7 +335,7 @@ export const PlaybackChatBox = forwardRef<PlaybackChatBoxHandle, PlaybackChatBox
       currentIndex >= messagesCountNum + lastUserIndex || currentIndex >= chatHistoryRef.current.length - 1;
 
     // Extract message attachments for the toolbar
-    const rawItems = (message?.message_items ?? []) as Array<{ item_type?: string; item_details?: { name?: string; id?: string | number } }>;
+    const rawItems = (message?.message_items ?? []) as Array<{ item_type?: string; item_details?: { name?: string; id?: string } }>;
     const items = rawItems
       .filter((item) => item.item_type === 'attachment_message')
       .map((item) => ({

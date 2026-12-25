@@ -25,12 +25,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -359,7 +360,7 @@ type Querier interface {
 
 // ResourcePerson is the person an admission decides on.
 type ResourcePerson struct {
-	UserID int64
+	UserID objectids.UserID
 	Email  string
 	At     time.Time
 }

@@ -22,6 +22,7 @@ import { t } from '@/shared/i18n';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
 import { StatusChip } from '@/shared/ui/status-chip';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import {
   GOVERNANCE_LIST_LIMIT,
@@ -190,7 +191,7 @@ export function GovernanceLines({ lines }: { readonly lines: readonly string[] }
             variant={index === 0 ? 'bodyMedium' : 'bodySmall'}
             sx={{ overflowWrap: 'anywhere', color: index === 0 ? 'role.text' : 'role.textMuted' }}
           >
-            {line}
+            <ShortIds text={line} />
           </Typography>
         ))}
     </Box>

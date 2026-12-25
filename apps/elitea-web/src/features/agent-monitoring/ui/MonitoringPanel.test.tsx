@@ -29,10 +29,10 @@ function agent(overrides: Partial<MonitoringAgent> = {}): MonitoringAgent {
     status: 'passed',
     score: 84.4,
     trend: [
-      { run_id: 1, mode: 'history', score: 80, finished_at: '2026-12-01T10:00:00Z' },
-      { run_id: 2, mode: 'history', score: 84.4, finished_at: '2026-12-02T10:00:00Z' },
+      { run_id: '00000001-0000-4000-8001-000000000000', mode: 'history', score: 80, finished_at: '2026-12-01T10:00:00Z' },
+      { run_id: '00000002-0000-4000-8001-000000000000', mode: 'history', score: 84.4, finished_at: '2026-12-02T10:00:00Z' },
     ],
-    last_run_id: 2,
+    last_run_id: '00000002-0000-4000-8001-000000000000',
     last_run_mode: 'history',
     last_run_at: '2026-12-02T10:00:00Z',
     judged_turns: 12,
@@ -153,35 +153,35 @@ describe('MonitoringPanel', () => {
     server.use(
       http.get(`${ROOT}/agents/:applicationId/runs/:runId`, () =>
         HttpResponse.json({
-          id: 2, mode: 'history', trigger: 'scheduled', status: 'finished', outcome: 'passed', headline: 84.4, judged_turns: 2, sampled_turns: 2,
+          id: '00000002-0000-4000-8001-000000000000', mode: 'history', trigger: 'scheduled', status: 'finished', outcome: 'passed', headline: 84.4, judged_turns: 2, sampled_turns: 2,
           finished_at: '2026-12-02T10:00:00Z', created_at: '2026-12-02T09:59:00Z',
           turns: [
-            { id: 31, label: 'User 1', status: 'ok', score: 84.4, dimension_scores: {}, has_text: true },
-            { id: 32, label: 'User 2', status: 'error', score: null, dimension_scores: {}, has_text: false },
+            { id: '00000031-0000-4000-8001-000000000000', label: 'User 1', status: 'ok', score: 84.4, dimension_scores: {}, has_text: true },
+            { id: '00000032-0000-4000-8001-000000000000', label: 'User 2', status: 'error', score: null, dimension_scores: {}, has_text: false },
           ],
         }),
       ),
       http.get(`${ROOT}/agents/:applicationId/runs/:runId/turns/:turnId`, () => {
         reads += 1;
-        return HttpResponse.json({ id: 31, run_id: 2, rationale: 'On topic.' });
+        return HttpResponse.json({ id: '00000031-0000-4000-8001-000000000000', run_id: '00000002-0000-4000-8001-000000000000', rationale: 'On topic.' });
       }),
     );
     const open = async (): Promise<void> => {
       await userEvent.click(await screen.findByTestId('agent-monitoring-menu-00000041-0000-4000-8001-000000000000'));
       await userEvent.click(await screen.findByTestId('agent-monitoring-open-run-00000041-0000-4000-8001-000000000000'));
-      expect(await screen.findByTestId('agent-monitoring-turn-31')).toHaveTextContent('84 of 100');
+      expect(await screen.findByTestId('agent-monitoring-turn-00000031-0000-4000-8001-000000000000')).toHaveTextContent('84 of 100');
     };
     const editor = renderWithQueryAndTheme(<MonitoringPanel projectId={'00000007-0000-4000-8001-000000000000'} />);
     await open();
-    expect(screen.queryByTestId('agent-monitoring-read-turn-31')).toBeNull();
+    expect(screen.queryByTestId('agent-monitoring-read-turn-00000031-0000-4000-8001-000000000000')).toBeNull();
     editor.unmount();
 
     renderWithQueryAndTheme(<MonitoringPanel projectId={'00000007-0000-4000-8001-000000000000'} canReadTurns />);
     await open();
-    expect(screen.queryByTestId('agent-monitoring-read-turn-32')).toBeNull();
+    expect(screen.queryByTestId('agent-monitoring-read-turn-00000032-0000-4000-8001-000000000000')).toBeNull();
     // Each opening is audited, so nothing is read before the button.
     expect(reads).toBe(0);
-    await userEvent.click(screen.getByTestId('agent-monitoring-read-turn-31'));
+    await userEvent.click(screen.getByTestId('agent-monitoring-read-turn-00000031-0000-4000-8001-000000000000'));
     expect(await screen.findByTestId('agent-monitoring-reading')).toHaveTextContent('On topic.');
     expect(reads).toBe(1);
   });

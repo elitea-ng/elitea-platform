@@ -51,7 +51,7 @@ INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_
                                       outputs_digest, outputs_size, outputs_original_size, outputs_truncated, outputs_filtered,
                                       outputs_media_type, outputs_object_key,
                                       content_expired_at, content_expired_policy, prev_hash, hash)
-VALUES ($1, $2, $3, 1, $11, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
+VALUES ($1, $2, $3, 1, $11, 'tool_call', 'user:00000000-0000-0000-0000-000000000007', clock_timestamp(), clock_timestamp(),
         $4, $5, $5, $6, $7, 'text/plain', $8, $9, $10,
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
 		run, seq, step, digest[:], len(s.content), s.truncated, s.filtered, key, expiredAt, policy, testProject(3)); err != nil {

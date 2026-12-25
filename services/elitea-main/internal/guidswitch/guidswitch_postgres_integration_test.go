@@ -474,6 +474,10 @@ func TestTheSecondReadingOfAPathSeesWhatIsLeft(t *testing.T) {
 		{"$[*].id", `[{"id": "00000000-0000-4000-8000-000000000001"}, {"id": 4}]`, true},
 		{"$.ids", `{"ids": ["00000000-0000-4000-8000-000000000001", 5]}`, true},
 		{"$.ids", `{"ids": ["00000000-0000-4000-8000-000000000001"]}`, false},
+		{"$.m.*.s.*.by", `{"m": {"a": {"s": {"-1": {"by": 3}}}, "b": null}}`, true},
+		{"$.m.*.s.*.by", `{"m": {"a": {"s": {"7": {"by": null}}}, "b": 4}}`, false},
+		{"$.m.*.s.~", `{"m": {"a": {"s": {"-1": {}, "7": {}}}}}`, true},
+		{"$.m.*.s.~", `{"m": {"a": {"s": {"-1": {}, "00000000-0000-4000-8000-000000000001": {}}}, "b": {"s": 5}}}`, false},
 	} {
 		path, err := guidswitch.ParsePath(tc.path)
 		require.NoError(t, err)
@@ -629,8 +633,8 @@ func killAndContinue(t *testing.T, killAt string) {
 	require.NoError(t, guidswitch.Run(ctx, pool, []byte(list), resume))
 }
 
-// A key that names no object cannot be set empty in a NOT NULL column: the run
-// says so, and does not fail on an UPDATE.
+// A key that names no object is set empty in a NOT NULL column: the key keeps
+// its prefix and holds the empty GUID (a person or object that is gone).
 func TestAKeyWithoutAnObjectInANotNullColumnIsNamed(t *testing.T) {
 	pool, _ := newEmptyDatabase(t)
 	exec(t, pool, `CREATE SCHEMA centry;
@@ -647,6 +651,6 @@ INSERT INTO public.keyed (k) VALUES ('gone:9');`)
 		"shared public.keyed.k": func(string, guidswitch.Resolver) (string, error) { return "", guidswitch.ErrNoObject },
 	}}
 	err := guidswitch.Run(context.Background(), pool, []byte(small), o)
-	require.ErrorIs(t, err, guidswitch.ErrNumberLeft)
-	require.Contains(t, err.Error(), "NOT NULL")
+	require.NoError(t, err)
+	require.Equal(t, "gone:"+guidswitch.NilGUID, scalar[string](t, pool, `SELECT k FROM public.keyed`))
 }

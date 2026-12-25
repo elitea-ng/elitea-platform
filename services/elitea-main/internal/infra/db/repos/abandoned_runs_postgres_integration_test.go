@@ -61,7 +61,7 @@ func (h *terminalHarness) runRecord() string {
 SELECT (SELECT state || '/' || desired_state || '/' || COALESCE(settled_at::text, '') FROM elitea_runtime.execution_jobs WHERE execution_id = $1),
        COALESCE((SELECT string_agg(claim_id || ':' || COALESCE(released_at::text, '') || ':' || COALESCE(release_reason, ''), ',' ORDER BY claim_id)
                  FROM elitea_runtime.execution_claims WHERE execution_id = $1), ''),
-       COALESCE((SELECT is_streaming::text || meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2::uuid), 'gone'),
+       COALESCE((SELECT is_streaming::text || meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $2::uuid), 'gone'),
        (SELECT count(*)::text FROM elitea_runtime.execution_replay_events WHERE execution_id = $1),
        (SELECT count(*)::text FROM elitea_runtime.execution_settlements WHERE execution_id = $1)`),
 		h.execution, h.response).Scan(&job, &claims, &answer, &replay, &settlements); err != nil {
@@ -75,7 +75,7 @@ func (h *terminalHarness) answerState() (streaming bool, isError bool, code, tex
 	h.t.Helper()
 	if err := h.pool.QueryRow(h.t.Context(), h.sql(`
 SELECT is_streaming, COALESCE((meta->>'is_error')::boolean, false), COALESCE(meta->>'error_code', ''), COALESCE(meta->>'error', '')
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&streaming, &isError, &code, &text); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), h.response).Scan(&streaming, &isError, &code, &text); err != nil {
 		h.t.Fatal(err)
 	}
 	return streaming, isError, code, text
@@ -273,7 +273,7 @@ func TestAbandonedRunsAreSettledOnceAcrossReplicas(t *testing.T) {
 		h.exec(`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $2, client_execution_generation = $3
 WHERE execution_id = $1`, execution, h.conversation, generation)
 		h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET task_id = $2, meta = COALESCE(meta, '{}'::jsonb) ||
-jsonb_build_object('execution_generation', $3::text) WHERE uuid = $1::uuid`), response, execution, generation)
+jsonb_build_object('execution_generation', $3::text) WHERE id = $1::uuid`), response, execution, generation)
 		h.bindLiveClaim(response)
 		executions = append(executions, execution)
 	}
@@ -471,11 +471,11 @@ WHERE execution_id = $1`, h.execution)
 			h.exec(`UPDATE elitea_runtime.execution_jobs SET admitted_at = admitted_at - interval '5 hours' WHERE execution_id = $1`, h.execution)
 			h.exec(`INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id,
     running_execution_id, has_upstream)
-VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, gen_random_uuid(), 'CLOUD_RUNNING', 1, 7, $2, false)`, h.conversation, h.execution)
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, gen_random_uuid(), 'CLOUD_RUNNING', 1, '00000000-0000-0000-0000-000000000007', $2, false)`, h.conversation, h.execution)
 			h.exec(`INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at)
-VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '00000000-0000-0000-0000-000000000001', '7', '91', 'ai.elitea.desktop', $1::uuid, gen_random_uuid(),
-        gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, h.conversation)
+VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000091', 'ai.elitea.desktop', $1::uuid, gen_random_uuid(),
+        gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 0, clock_timestamp() + interval '1 hour')`, h.conversation)
 		},
 		release: func(h *terminalHarness) { h.ageRun(abandonedHour) },
 	},
@@ -578,10 +578,10 @@ WHERE execution_id = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' AND committed_at IS NULL
 func TestAbandonedRunDoesNotRewriteAnAnswerThatNoLongerStreams(t *testing.T) {
 	h := newTerminalHarness(t)
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE,
-meta = meta || '{"hitl_interrupt":{"type":"hitl"}}'::jsonb WHERE uuid = $1::uuid`), h.response)
+meta = meta || '{"hitl_interrupt":{"type":"hitl"}}'::jsonb WHERE id = $1::uuid`), h.response)
 	_, _, _, _ = h.answerState()
 	answer := ""
-	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&answer); err != nil {
+	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), h.response).Scan(&answer); err != nil {
 		t.Fatal(err)
 	}
 	h.ageRun(abandonedHour)
@@ -589,7 +589,7 @@ meta = meta || '{"hitl_interrupt":{"type":"hitl"}}'::jsonb WHERE uuid = $1::uuid
 		t.Fatalf("settled = %+v", settled)
 	}
 	var after string
-	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), h.response).Scan(&after); err != nil {
+	if err := h.pool.QueryRow(t.Context(), tq(`SELECT meta::text FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), h.response).Scan(&after); err != nil {
 		t.Fatal(err)
 	}
 	if after != answer {

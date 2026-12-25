@@ -54,7 +54,7 @@ function serve(mayBind: boolean, bindings: unknown[] = []): void {
       HttpResponse.json({ bindings, total: bindings.length, limit: 100, offset: 0 }),
     ),
     http.get("*/admin/projects/administration", () =>
-      HttpResponse.json({ rows: [{ id: 12, name: "Platform" }], total: 1 }),
+      HttpResponse.json({ rows: [{ id: '00000012-0000-4000-8001-000000000000', name: "Platform" }], total: 1 }),
     ),
     http.post("*/admin/scim_group_bindings/administration", async ({ request }) => {
       writes.push({ method: "POST", url: request.url, body: await request.json() });

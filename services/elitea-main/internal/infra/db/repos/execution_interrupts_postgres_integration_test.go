@@ -34,13 +34,17 @@ const interruptContractFixtures = "../../../../../../libs/jsonschema/runtime/v1/
 // Principals. 7 owns the conversation; 8 asked the question; 9 is a project
 // member outside the conversation; 10 is a member of project 2 only; 11 is a
 // suspended participant.
-const (
-	interruptOwner     = int64(7)
-	interruptAsker     = int64(8)
-	interruptOutsider  = int64(9)
-	interruptForeigner = int64(10)
-	interruptSuspended = int64(11)
-)
+const ()
+
+var interruptForeigner = objectids.UserIDFromTestNumber(10)
+
+var interruptSuspended = objectids.UserIDFromTestNumber(11)
+
+var interruptAsker = objectids.UserIDFromTestNumber(8)
+
+var interruptOwner = objectids.UserIDFromTestNumber(7)
+
+var interruptOutsider = objectids.UserIDFromTestNumber(9)
 
 type interruptHarness struct {
 	t *testing.T
@@ -104,45 +108,45 @@ func (h *interruptHarness) seedPrincipals() {
 	seedAuthCoreTables(h.t, h.pool)
 	h.exec(`
 CREATE TABLE IF NOT EXISTS public.auth_core__role (
-    id serial PRIMARY KEY, name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(64) NOT NULL, mode varchar(64) NOT NULL, UNIQUE (name, mode));
 CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (
-    id serial PRIMARY KEY, role_id integer NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
+    id serial PRIMARY KEY, role_id uuid NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE,
     permission varchar(64), UNIQUE (role_id, permission));
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
-    id serial PRIMARY KEY, project_id integer NOT NULL,
-    role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
+    id serial PRIMARY KEY, project_id uuid NOT NULL,
+    role_id uuid REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE,
     permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
 	dbtest.On(h.pool).CreateProject(h.t, objectids.ProjectIDFromTestNumber(2), "second")
 	h.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
- (7, 'owner@example.com', 'Owner', false), (8, 'asker@example.com', 'Asker', false),
- (9, 'outsider@example.com', 'Outsider', false), (10, 'foreigner@example.com', 'Foreigner', false),
- (11, 'suspended@example.com', 'Suspended', true)
+ ('00000000-0000-0000-0000-000000000007', 'owner@example.com', 'Owner', false), ('00000000-0000-0000-0000-000000000008', 'asker@example.com', 'Asker', false),
+ ('00000000-0000-0000-0000-000000000009', 'outsider@example.com', 'Outsider', false), ('00000000-0000-0000-0000-000000000010', 'foreigner@example.com', 'Foreigner', false),
+ ('00000000-0000-0000-0000-000000000011', 'suspended@example.com', 'Suspended', true)
  ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`)
-	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9101, '00000000-0000-0000-0000-000000000001', 'm2_chat'), (9102, '00000000-0000-0000-0000-000000000002', 'm2_chat')`)
+	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000000001', 'm2_chat'), ('00000000-0000-0000-0000-000000009102', '00000000-0000-0000-0000-000000000002', 'm2_chat')`)
 	h.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 SELECT role.project_id, role.id, permission.name
 FROM public.auth_core__project_role role
 CROSS JOIN (VALUES ('models.chat.messages.create'), ('models.applications.task.get')) AS permission(name)
-WHERE role.id IN (9101, 9102)`)
+WHERE role.id IN ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009102')`)
 	h.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
- ('00000000-0000-0000-0000-000000000001', 7, 9101), ('00000000-0000-0000-0000-000000000001', 8, 9101), ('00000000-0000-0000-0000-000000000001', 9, 9101), ('00000000-0000-0000-0000-000000000001', 11, 9101), ('00000000-0000-0000-0000-000000000002', 10, 9102), ('00000000-0000-0000-0000-000000000002', 7, 9102)`)
+ ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000009102'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000009102')`)
 	// Project 2 has a tenant schema with no conversations, so a project-1
 	// response cannot be reached through it.
 }
 
 func (h *interruptHarness) seedConversation() objectids.ConversationID {
 	h.t.Helper()
-	conversationID := dbtest.On(h.pool).SeedChat(h.t, h.project, dbtest.ChatSeed{Name: "interrupts", Source: "agent", AuthorID: 7})
-	for _, user := range []int64{interruptOwner, interruptAsker, interruptSuspended} {
+	conversationID := dbtest.On(h.pool).SeedChat(h.t, h.project, dbtest.ChatSeed{Name: "interrupts", Source: "agent", AuthorID: objectids.UserIDFromTestNumber(7)})
+	for _, user := range []objectids.UserID{interruptOwner, interruptAsker, interruptSuspended} {
 		h.exec(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-  VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::bigint)) RETURNING id)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+  VALUES (gen_random_uuid(), 'user', jsonb_build_object('id', $2::uuid)) RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, user)
 	}
 	h.exec(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $2::text)) RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1, id, now() AT TIME ZONE 'UTC' FROM participant`, conversationID, objectids.ApplicationIDFromTestNumber(1).String())
 	return conversationID
@@ -157,18 +161,18 @@ func (h *interruptHarness) newResponse() string {
 WITH asker AS (
   SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
   JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
-  WHERE participant.entity_name = 'user' AND participant.entity_meta->>'id' = '8'
+  WHERE participant.entity_name = 'user' AND participant.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008'
 ), agent AS (
   SELECT participant.id FROM p_00000000000000000000000000000001.chat_participants participant
   JOIN p_00000000000000000000000000000001.chat_participant_mapping mapping ON mapping.participant_id = participant.id AND mapping.conversation_id = $1
   WHERE participant.entity_name = 'application'
 ), question AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+  INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
   SELECT gen_random_uuid(), asker.id, $1, now() AT TIME ZONE 'UTC' FROM asker RETURNING id
 )
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), agent.id, $1, question.id, true, now() AT TIME ZONE 'UTC' FROM agent, question
-RETURNING uuid::text`), h.conversationID).Scan(&responseID); err != nil {
+RETURNING id::text`), h.conversationID).Scan(&responseID); err != nil {
 		h.t.Fatal(err)
 	}
 	h.responses = append(h.responses, responseID)
@@ -206,7 +210,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, '8', 'user:8', 'agent.execute.application.v1',
+) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000008', 'user:00000000-0000-0000-0000-000000000008', 'agent.execute.application.v1',
     '1', $3, decode(repeat('ef', 32), 'hex'), 'execution-interrupts', $4, 'RUNNING', 'RUNNING', clock_timestamp())`,
 		executionID, "command-"+executionID, "bundle-"+executionID, "idempotency-"+executionID)
 }
@@ -313,7 +317,7 @@ func decisionBody(t *testing.T, requestSeed, action, value string, credentialRef
 	return decision, canonical
 }
 
-func (h *interruptHarness) decide(actor int64, responseID, key, requestSeed, action, value string) (domain.DecideResult, error) {
+func (h *interruptHarness) decide(actor objectids.UserID, responseID, key, requestSeed, action, value string) (domain.DecideResult, error) {
 	_, canonical := decisionBody(h.t, requestSeed, action, value, "")
 	return h.repo.Decide(h.t.Context(), domain.DecideInput{
 		Selector:     domain.Selector{ProjectID: h.project, ActorUserID: actor, ResponseMessageID: responseID},
@@ -531,7 +535,7 @@ func TestDecideAppliesOnceAndReplays(t *testing.T) {
 			t.Errorf("%s: %v, want ErrAlreadyResolved", name, err)
 		}
 	}
-	if got := h.audit(response, key); strings.Join(got, ",") != "RAISED:1:claim=claim-raise,DECIDED:2:7" {
+	if got := h.audit(response, key); strings.Join(got, ",") != "RAISED:1:claim=claim-raise,DECIDED:2:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("audit = %v", got)
 	}
 	if h.decisionRevision(response) != 1 {
@@ -683,7 +687,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 			t.Errorf("%s list: %v, want ErrNotAllowed", name, err)
 		}
 	}
-	selector := func(project objectids.ProjectID, actor int64) domain.Selector {
+	selector := func(project objectids.ProjectID, actor objectids.UserID) domain.Selector {
 		return domain.Selector{ProjectID: project, ActorUserID: actor, ResponseMessageID: response}
 	}
 	refused("outsider (member, not a participant)", selector(auditedProject, interruptOutsider))
@@ -694,10 +698,10 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 
 	// The question's author loses their participant mapping: refused.
 	h.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping mapping USING p_00000000000040008000000000000001.chat_participants participant
-WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
+WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008'`)
 	refused("removed member", selector(auditedProject, interruptAsker))
 	// The owner loses the project grant: refused, though still the owner.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 7`)
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000007'`)
 	refused("revoked role", selector(auditedProject, interruptOwner))
 	if got := h.row(response, key); got.state != "PENDING" || got.revision != 1 {
 		t.Fatalf("row changed by a refused caller: %+v", got)
@@ -745,7 +749,7 @@ func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
 		by    domain.Closer
 		who   string
 	}{
-		{domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner}, "7"},
+		{domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner}, interruptOwner.String()},
 		{domain.StateSuperseded, domain.Closer{ClaimID: "claim-drain"}, "claim=claim-drain"},
 	} {
 		response := h.newResponse()
@@ -783,7 +787,7 @@ func TestCancelAndSupersedeCloseEveryOpenCard(t *testing.T) {
 		}
 	}
 	err := h.repo.projects.WithinProjectTx(t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
-		_, err := h.repo.CancelAllForResponse(t.Context(), tx, h.responses[0], domain.Closer{ActorUserID: 7, ClaimID: "both"})
+		_, err := h.repo.CancelAllForResponse(t.Context(), tx, h.responses[0], domain.Closer{ActorUserID: objectids.UserIDFromTestNumber(7), ClaimID: "both"})
 		return err
 	})
 	if !errors.Is(err, domain.ErrInvalidClose) {
@@ -1011,7 +1015,7 @@ FROM elitea_runtime.execution_claims c WHERE c.claim_id = $1`,
 		}
 	}
 	// The original actor losing the decision permission stops delivery.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	if _, err := h.repo.FetchDecided(t.Context(), fence); !errors.Is(err, domain.ErrStaleFence) {
 		t.Errorf("revoked actor fetch: %v", err)
 	}
@@ -1056,11 +1060,11 @@ func TestInterruptStateChecksRejectIncoherentRows(t *testing.T) {
 		"consumed without claim":     `UPDATE elitea_runtime.execution_interrupts SET state = 'CONSUMED', revision = 3 WHERE interrupt_key = $1`,
 		"cancelled without closed":   `UPDATE elitea_runtime.execution_interrupts SET state = 'CANCELLED', revision = 2 WHERE interrupt_key = $1`,
 		"unknown state":              `UPDATE elitea_runtime.execution_interrupts SET state = 'APPLIED' WHERE interrupt_key = $1`,
-		"oversized decision":         `UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = repeat('a', 64), decided_by = 7, decided_at = now(), decision_json = convert_to(repeat('x', 8193), 'UTF8') WHERE interrupt_key = $1`,
+		"oversized decision":         `UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = repeat('a', 64), decided_by = '00000000-0000-0000-0000-000000000007', decided_at = now(), decision_json = convert_to(repeat('x', 8193), 'UTF8') WHERE interrupt_key = $1`,
 		"non-ascii interrupt id":     `UPDATE elitea_runtime.execution_interrupts SET interrupt_id = 'é' WHERE interrupt_key = $1`,
 		"unknown action":             `UPDATE elitea_runtime.execution_interrupts SET available_actions = ARRAY['allow'] WHERE interrupt_key = $1`,
 		"audit decided without user": `INSERT INTO elitea_runtime.execution_interrupt_audit (root_response_id, interrupt_key, transition, revision, claim_id) SELECT root_response_id, interrupt_key, 'DECIDED', 2, 'c' FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`,
-		"audit with actor and claim": `INSERT INTO elitea_runtime.execution_interrupt_audit (root_response_id, interrupt_key, transition, revision, actor_id, claim_id) SELECT root_response_id, interrupt_key, 'CANCELLED', 2, 7, 'c' FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`,
+		"audit with actor and claim": `INSERT INTO elitea_runtime.execution_interrupt_audit (root_response_id, interrupt_key, transition, revision, actor_id, claim_id) SELECT root_response_id, interrupt_key, 'CANCELLED', 2, '00000000-0000-0000-0000-000000000007', 'c' FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`,
 	} {
 		if _, err := h.pool.Exec(t.Context(), statement, key); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -1249,9 +1253,9 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 	}
 	defer func() { _ = winner.Rollback(context.Background()) }()
 	for _, statement := range []string{
-		`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
+		`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`,
 		`UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = $3,
- decision_json = $4, decided_by = 7, decided_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_key = $2`,
+ decision_json = $4, decided_by = '00000000-0000-0000-0000-000000000007', decided_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_key = $2`,
 		`UPDATE elitea_runtime.execution_interrupt_responses SET decision_revision = decision_revision + 1 WHERE root_response_id = $1::uuid`,
 	} {
 		args := []any{response}
@@ -1304,7 +1308,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -1314,7 +1318,7 @@ func TestDecideRechecksMembershipAfterTheLockWait(t *testing.T) {
 	}()
 	h.waitForLockWaiters(1)
 	h.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping mapping USING p_00000000000040008000000000000001.chat_participants participant
-WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
+WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '00000000-0000-0000-0000-000000000008'`)
 	if err := holder.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -1498,7 +1502,7 @@ func TestDecideByOutsiderNeverWaitsForTheResponseLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(context.Background()) }()
-	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+	if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, response); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)

@@ -21,10 +21,10 @@ import (
 )
 
 type tokenRepositoryStub struct {
-	listFunc   func(context.Context, int64) ([]tokenRecord, error)
-	getFunc    func(context.Context, int64, string) (tokenRecord, error)
+	listFunc   func(context.Context, objectids.UserID) ([]tokenRecord, error)
+	getFunc    func(context.Context, objectids.UserID, objectids.TokenID) (tokenRecord, error)
 	createFunc func(context.Context, tokenCreateInput) (tokenRecord, error)
-	deleteFunc func(context.Context, int64, string) error
+	deleteFunc func(context.Context, objectids.UserID, objectids.TokenID) error
 	setFunc    func(context.Context, tokenAdminAccessUpdate) (tokenRecord, error)
 }
 
@@ -32,11 +32,11 @@ func (s tokenRepositoryStub) SetAdminAccess(ctx context.Context, update tokenAdm
 	return s.setFunc(ctx, update)
 }
 
-func (s tokenRepositoryStub) List(ctx context.Context, userID int64) ([]tokenRecord, error) {
+func (s tokenRepositoryStub) List(ctx context.Context, userID objectids.UserID) ([]tokenRecord, error) {
 	return s.listFunc(ctx, userID)
 }
 
-func (s tokenRepositoryStub) GetOwned(ctx context.Context, userID int64, tokenUUID string) (tokenRecord, error) {
+func (s tokenRepositoryStub) GetOwned(ctx context.Context, userID objectids.UserID, tokenUUID objectids.TokenID) (tokenRecord, error) {
 	return s.getFunc(ctx, userID, tokenUUID)
 }
 
@@ -47,12 +47,12 @@ func (s tokenRepositoryStub) Create(ctx context.Context, input tokenCreateInput)
 	record, err := s.createFunc(ctx, input)
 	if err == nil && input.V2 && !record.Hashed {
 		record.Hashed = true
-		record.Bearer = authsvc.PATv2Display(record.ID) + "stub-secret"
+		record.Bearer = authsvc.PATv2Display(11) + "stub-secret"
 	}
 	return record, err
 }
 
-func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID int64, tokenUUID string) error {
+func (s tokenRepositoryStub) DeleteOwned(ctx context.Context, userID objectids.UserID, tokenUUID objectids.TokenID) error {
 	return s.deleteFunc(ctx, userID, tokenUUID)
 }
 
@@ -62,7 +62,7 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var gotOwnerID int64
+	var gotOwnerID objectids.UserID
 	var gotName *string
 	var gotExpires *time.Time
 	var gotProjectID *objectids.ProjectID
@@ -72,7 +72,7 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 				gotOwnerID, gotName, gotExpires = input.OwnerID, input.Name, input.Expires
 				gotProjectID = input.ProjectID
 				return tokenRecord{
-					ID:      11,
+					ID:      objectids.TokenIDFromTestNumber(11),
 					UUID:    stringAddress(tokenUUID),
 					Expires: input.Expires,
 					UserID:  input.OwnerID,
@@ -94,8 +94,8 @@ func TestTokenCreatePersistsCurrentBaselineContractForOwningUser(t *testing.T) {
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Fatalf("Cache-Control = %q, want no-store", got)
 	}
-	if gotOwnerID != 7 {
-		t.Fatalf("persisted owner = %d, want 7, the browser session's user", gotOwnerID)
+	if gotOwnerID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("persisted owner = %s, want 7, the browser session's user", gotOwnerID)
 	}
 	if gotName == nil || *gotName != "ci-token" || gotExpires == nil {
 		t.Fatalf("persisted token name=%v expires=%v", gotName, gotExpires)
@@ -186,7 +186,7 @@ func TestTokenCreateDistinguishesMissingAndExplicitNullName(t *testing.T) {
 					if input.Name != nil || input.Expires != nil {
 						t.Fatalf("name = %v, expires = %v; want explicit nulls", input.Name, input.Expires)
 					}
-					return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
+					return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
 				},
 			},
 		}
@@ -216,7 +216,7 @@ func TestTokenCreateBindsRequestedProject(t *testing.T) {
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				gotProjectID = input.ProjectID
 				return tokenRecord{
-					ID:        11,
+					ID:        objectids.TokenIDFromTestNumber(11),
 					UUID:      stringAddress(tokenUUID),
 					UserID:    input.OwnerID,
 					Name:      input.Name,
@@ -261,7 +261,7 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 				tokens: tokenRepositoryStub{
 					createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 						seen, gotProjectID = true, input.ProjectID
-						return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
+						return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: input.OwnerID}, nil
 					},
 				},
 			}
@@ -271,7 +271,7 @@ func TestTokenCreateTreatsAbsentAndNullProjectAsUnbound(t *testing.T) {
 				t.Fatalf("status = %d, create called = %v, body = %s", rec.Code, seen, rec.Body.String())
 			}
 			if gotProjectID != nil {
-				t.Fatalf("repository project = %d, want unbound", *gotProjectID)
+				t.Fatalf("repository project = %s, want unbound", *gotProjectID)
 			}
 			var response map[string]json.RawMessage
 			if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
@@ -370,14 +370,14 @@ func TestTokenReadsReportProjectBinding(t *testing.T) {
 	bound := objectids.ProjectIDFromTestNumber(42)
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
-			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
+			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
 				return []tokenRecord{
-					{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)},
-					{ID: 12, UUID: stringAddress(tokenUUID), UserID: ownerID},
+					{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)},
+					{ID: objectids.TokenIDFromTestNumber(12), UUID: stringAddress(tokenUUID), UserID: ownerID},
 				}, nil
 			},
-			getFunc: func(_ context.Context, ownerID int64, _ string) (tokenRecord, error) {
-				return tokenRecord{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
+			getFunc: func(_ context.Context, ownerID objectids.UserID, _ objectids.TokenID) (tokenRecord, error) {
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, ProjectID: new(bound)}, nil
 			},
 		},
 	}
@@ -430,12 +430,12 @@ func TestTokenRoutesExposeNoBindingUpdatePath(t *testing.T) {
 
 func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 	const tokenUUID = "8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"
-	var gotOwnerID int64
+	var gotOwnerID objectids.UserID
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
-			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
+			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
 				gotOwnerID = ownerID
-				return []tokenRecord{{ID: 11, UUID: stringAddress(tokenUUID), UserID: ownerID, Name: stringAddress("ci-token")}}, nil
+				return []tokenRecord{{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(tokenUUID), UserID: ownerID, Name: stringAddress("ci-token")}}, nil
 			},
 		},
 	}
@@ -447,8 +447,8 @@ func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if gotOwnerID != 7 {
-		t.Fatalf("listed owner = %d, want 7", gotOwnerID)
+	if gotOwnerID != objectids.UserIDFromTestNumber(7) {
+		t.Fatalf("listed owner = %s, want 7", gotOwnerID)
 	}
 	var response []Token
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
@@ -462,8 +462,8 @@ func TestTokenListMasksReconstructedTokensAndScopesByOwner(t *testing.T) {
 func TestTokenListPreservesNullableCurrentBaselineMetadata(t *testing.T) {
 	handler := &Handler{
 		tokens: tokenRepositoryStub{
-			listFunc: func(_ context.Context, ownerID int64) ([]tokenRecord, error) {
-				return []tokenRecord{{ID: 11, UserID: ownerID}}, nil
+			listFunc: func(_ context.Context, ownerID objectids.UserID) ([]tokenRecord, error) {
+				return []tokenRecord{{ID: objectids.TokenIDFromTestNumber(11), UserID: ownerID}}, nil
 			},
 		},
 	}
@@ -497,9 +497,9 @@ func TestTokenDeletePreservesNotFoundAndOwnershipFailures(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &Handler{
 				tokens: tokenRepositoryStub{
-					deleteFunc: func(_ context.Context, ownerID int64, gotUUID string) error {
-						if ownerID != 7 || gotUUID != tokenUUID {
-							t.Fatalf("delete owner=%d uuid=%q", ownerID, gotUUID)
+					deleteFunc: func(_ context.Context, ownerID objectids.UserID, gotID objectids.TokenID) error {
+						if ownerID != objectids.UserIDFromTestNumber(7) || gotID.String() != tokenUUID {
+							t.Fatalf("delete owner=%s id=%s", ownerID, gotID)
 						}
 						return test.err
 					},
@@ -529,9 +529,9 @@ func TestTokenServiceFailsClosedWithoutDatabase(t *testing.T) {
 func authenticatedTokenRequest(method, target, body string) *http.Request {
 	req := httptest.NewRequest(method, target, bytes.NewBufferString(body))
 	principal := identity.User{
-		ID:       "42",
-		TokenID:  "42",
-		UserID:   "7",
+		ID:       "00000000-0000-0000-0000-000000000042",
+		TokenID:  "00000000-0000-0000-0000-000000000042",
+		UserID:   "00000000-0000-0000-0000-000000000007",
 		AuthType: "token",
 	}
 	return req.WithContext(identity.ContextWithUser(req.Context(), principal))
@@ -541,7 +541,7 @@ func authenticatedTokenRequest(method, target, body string) *http.Request {
 // session, the credential that may mint a personal access token (issue 2559).
 func browserSessionTokenRequest(target, body string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, target, bytes.NewBufferString(body))
-	principal := identity.User{ID: "7", UserID: "7", BrowserSessionRef: 3}
+	principal := identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", BrowserSessionRef: 3}
 	return req.WithContext(identity.ContextWithAuthenticatedUser(
 		req.Context(), principal, identity.AuthenticationSourceSession))
 }
@@ -572,7 +572,7 @@ func (s scopeResolver) ResolvePermissions(_ context.Context, _ identity.User, mo
 	if s.err != nil {
 		return identity.PermissionResolution{}, s.err
 	}
-	resolution := identity.PermissionResolution{UserID: 7, Permissions: s.set}
+	resolution := identity.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: s.set}
 	if s.elevated {
 		resolution.ElevationID = "0b9f7e8a-3c2d-4e1f-9a8b-7c6d5e4f3a2b"
 	}
@@ -595,7 +595,7 @@ type scopeCaller struct {
 func browserScopeCaller(kind identity.CredentialKind, provider string, signedInAgo time.Duration) scopeCaller {
 	return scopeCaller{
 		user: identity.User{
-			ID: "7", UserID: "7", AuthType: "session", CredentialKind: kind, BrowserSessionRef: 3,
+			ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session", CredentialKind: kind, BrowserSessionRef: 3,
 			BrowserSessionProvider: provider, BrowserSessionAuthenticationProven: true,
 			BrowserSessionAuthenticatedAt: scopeClock.Add(-signedInAgo),
 		},
@@ -608,17 +608,17 @@ var (
 	staleSession = browserScopeCaller(identity.CredentialKindSession, "saml", time.Hour)
 	sealedCaller = browserScopeCaller(identity.CredentialKindSealed, "sealed", time.Minute)
 	noneToken    = scopeCaller{
-		user: identity.User{ID: "7", UserID: "7", TokenID: "42", AuthType: "token",
+		user: identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000042", AuthType: "token",
 			CredentialKind: identity.CredentialKindToken},
 		source: identity.AuthenticationSourceToken, bearer: "eyJhbGciOiJIUzUxMiJ9.e30.sig",
 	}
 	nativeSession = scopeCaller{
-		user: identity.User{ID: "7", UserID: "7", TokenID: "44", AuthType: "token",
+		user: identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000044", AuthType: "token",
 			CredentialKind: identity.CredentialKindNative, NativeClientID: "elitea-desktop"},
 		source: identity.AuthenticationSourceToken, bearer: "elnat_abc",
 	}
 	runToken = scopeCaller{
-		user: identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token",
+		user: identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000043", AuthType: "token",
 			CredentialKind: identity.CredentialKindRun},
 		source: identity.AuthenticationSourceToken, bearer: "elrun_abc",
 	}
@@ -645,13 +645,13 @@ func scopeHandler(resolver identity.PermissionResolver, out *scopeOutcome) *Hand
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				copied := input
 				out.created = &copied
-				return tokenRecord{ID: 11, UUID: stringAddress(scopeTokenUUID), UserID: input.OwnerID,
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(scopeTokenUUID), UserID: input.OwnerID,
 					Name: input.Name, Admin: input.Admin}, nil
 			},
 			setFunc: func(_ context.Context, update tokenAdminAccessUpdate) (tokenRecord, error) {
 				copied := update
 				out.set = &copied
-				return tokenRecord{ID: 11, UUID: stringAddress(update.UUID), UserID: update.OwnerID, Admin: update.Admin}, nil
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress(update.TokenID.String()), UserID: update.OwnerID, Admin: update.Admin}, nil
 			},
 		},
 	}
@@ -890,7 +890,7 @@ func TestTokenSetAdminScopesReplacesUnderTheSameRules(t *testing.T) {
 	if got.status != http.StatusOK || got.set == nil {
 		t.Fatalf("status %d: %s", got.status, got.body)
 	}
-	if got.set.OwnerID != 7 || got.set.UUID != scopeTokenUUID || got.set.OnChange == nil ||
+	if got.set.OwnerID != objectids.UserIDFromTestNumber(7) || got.set.TokenID.String() != scopeTokenUUID || got.set.OnChange == nil ||
 		strings.Join(got.set.Admin.Scopes, ",") != "access.roles.view,admin.auth.users" {
 		t.Fatalf("update %+v, want the sorted, de-duplicated scopes of user 7's token with its event hook", got.set)
 	}
@@ -980,7 +980,7 @@ func TestTokenCreateRefusesTheReservedAccount(t *testing.T) {
 			}},
 		}
 		req := httptest.NewRequest(http.MethodPost, "/token/", bytes.NewBufferString(`{"name":"x"}`))
-		principal := identity.User{ID: "7", UserID: "7", Email: email, BrowserSessionRef: 3}
+		principal := identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: email, BrowserSessionRef: 3}
 		req = req.WithContext(identity.ContextWithAuthenticatedUser(
 			req.Context(), principal, identity.AuthenticationSourceSession))
 		rec := httptest.NewRecorder()

@@ -15,14 +15,14 @@ func TestDeriveUserRestrictedSignal(t *testing.T) {
 	t.Parallel()
 	cause := "6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
 	at := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
-	start := UserRestriction{ResponseID: 41, Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "rule",
-		UserID: 9, ProjectID: objectids.ProjectIDFromTestNumber(7), CauseEventID: cause, At: at}
+	start := UserRestriction{ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](41), Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "rule",
+		UserID: objectids.UserIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(7), CauseEventID: cause, At: at}
 	in, ok := DeriveUserRestrictedSignal(start)
 	if !ok || in.Type != TypeUserRestricted || in.Disposition != DispositionThrottled || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(7)) ||
-		in.Actor != (InputActor{Type: "user", UserID: 9, Role: "subject"}) || !in.Time.Equal(at) {
+		in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(9), Role: "subject"}) || !in.Time.Equal(at) {
 		t.Fatalf("start = %+v", in)
 	}
-	for _, l := range []string{"kind:throttle_user", "cause:rule", "response:41", "phase:started", "related_event:" + cause} {
+	for _, l := range []string{"kind:throttle_user", "cause:rule", "response:" + objectids.V4FromTestNumber[objectids.ObjectID](41).String(), "phase:started", "related_event:" + cause} {
 		if !slices.Contains(in.Labels, l) {
 			t.Errorf("start labels %v lack %q", in.Labels, l)
 		}
@@ -50,14 +50,14 @@ func TestDeriveUserRestrictedSignal(t *testing.T) {
 		t.Fatalf("end severity = %s, %v", sev, err)
 	}
 	for name, c := range map[string]UserRestriction{
-		"no response":      {Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "rule", UserID: 9},
-		"no person":        {ResponseID: 1, Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "rule"},
-		"free cause":       {ResponseID: 1, Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "because", UserID: 9},
-		"free end":         {ResponseID: 1, Phase: RestrictionEnded, Kind: RestrictionThrottleUser, Cause: "rule", EndedBy: "x", UserID: 9},
-		"erasure end":      {ResponseID: 1, Phase: RestrictionEnded, Kind: RestrictionThrottleUser, Cause: "rule", EndedBy: "erasure", UserID: 9},
-		"unknown kind":     {ResponseID: 1, Phase: RestrictionStarted, Kind: "block", Cause: "rule", UserID: 9},
-		"unknown phase":    {ResponseID: 1, Phase: "paused", Kind: RestrictionThrottleUser, Cause: "rule", UserID: 9},
-		"unknown end kind": {ResponseID: 1, Phase: RestrictionEnded, Kind: "block", Cause: "rule", EndedBy: "expiry", UserID: 9},
+		"no response":      {Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "rule", UserID: objectids.UserIDFromTestNumber(9)},
+		"no person":        {ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](1), Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "rule"},
+		"free cause":       {ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](1), Phase: RestrictionStarted, Kind: RestrictionThrottleUser, Cause: "because", UserID: objectids.UserIDFromTestNumber(9)},
+		"free end":         {ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](1), Phase: RestrictionEnded, Kind: RestrictionThrottleUser, Cause: "rule", EndedBy: "x", UserID: objectids.UserIDFromTestNumber(9)},
+		"erasure end":      {ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](1), Phase: RestrictionEnded, Kind: RestrictionThrottleUser, Cause: "rule", EndedBy: "erasure", UserID: objectids.UserIDFromTestNumber(9)},
+		"unknown kind":     {ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](1), Phase: RestrictionStarted, Kind: "block", Cause: "rule", UserID: objectids.UserIDFromTestNumber(9)},
+		"unknown phase":    {ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](1), Phase: "paused", Kind: RestrictionThrottleUser, Cause: "rule", UserID: objectids.UserIDFromTestNumber(9)},
+		"unknown end kind": {ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](1), Phase: RestrictionEnded, Kind: "block", Cause: "rule", EndedBy: "expiry", UserID: objectids.UserIDFromTestNumber(9)},
 	} {
 		if _, ok := DeriveUserRestrictedSignal(c); ok {
 			t.Errorf("%s derived a signal", name)

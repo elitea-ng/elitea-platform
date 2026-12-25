@@ -55,6 +55,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -140,14 +141,14 @@ const MaxIdentityReasonLength = 500
 
 // IdentityActor is the person who changes a sink.
 type IdentityActor struct {
-	UserID int64
+	UserID objectids.UserID
 }
 
-func (a IdentityActor) principal() string { return fmt.Sprintf("user:%d", a.UserID) }
+func (a IdentityActor) principal() string { return userref.Ref(a.UserID) }
 
 // PermissionChecker answers whether a user holds a central permission.
 type PermissionChecker interface {
-	HasPermission(ctx context.Context, userID int64, permission string) (bool, error)
+	HasPermission(ctx context.Context, userID objectids.UserID, permission string) (bool, error)
 }
 
 // SinkRecord is a sink record's identity, as the service reads it.
@@ -263,7 +264,7 @@ func (s *IdentityService) SetIdentityMode(ctx context.Context, sinkID, mode stri
 	if !slices.Contains(IdentityModes(), mode) {
 		return SinkRecord{}, ErrInvalidIdentityMode
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return SinkRecord{}, ErrNoActor
 	}
 	reason = strings.TrimSpace(reason)
@@ -380,7 +381,7 @@ func (s *IdentityService) RotatePseudonymKey(ctx context.Context, sinkID string,
 	if err := s.complete(); err != nil {
 		return SinkRecord{}, err
 	}
-	if actor.UserID <= 0 {
+	if !actor.UserID.Valid() {
 		return SinkRecord{}, ErrNoActor
 	}
 	reason = strings.TrimSpace(reason)
@@ -492,7 +493,7 @@ func (s *IdentityService) recordAdminAudit(ctx context.Context, actor IdentityAc
 	}
 	status := int32(200)
 	s.AdminAudit.Record(ctx, audit.Event{
-		Timestamp: time.Now().UTC(), UserID: audit.ID(actor.UserID), EventType: audit.EventTypeAPI,
+		Timestamp: time.Now().UTC(), UserGUID: audit.UserGUID(actor.UserID), EventType: audit.EventTypeAPI,
 		Action: action, StatusCode: &status, EntityType: sinkResourceType, EntityName: record.Name,
 	})
 }

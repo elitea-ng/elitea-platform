@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 )
@@ -14,7 +15,7 @@ import (
 // under the role-writes lock: the roles given and taken. replace, when not
 // nil, is the whole requested set of a set_admin_role (rolegrants.Replace).
 type centralAssignment struct {
-	userID  int
+	userID  objectids.UserID
 	mode    string
 	given   []string
 	taken   []string
@@ -40,27 +41,27 @@ func assignCentralRoles(
 ) ([]string, error) {
 	if caller.Elevated && change.mode == adminaccess.ModeAdministration {
 		for _, role := range change.taken {
-			if _, err := rolegrants.Revoke(ctx, tx, int64(change.userID), change.mode, role, origin); err != nil {
+			if _, err := rolegrants.Revoke(ctx, tx, change.userID, change.mode, role, origin); err != nil {
 				return nil, err
 			}
 		}
 		if len(change.given) == 0 {
 			return nil, nil
 		}
-		return adminaccess.GiveProvisionalRoles(ctx, tx, caller, int64(change.userID), change.mode,
+		return adminaccess.GiveProvisionalRoles(ctx, tx, caller, change.userID, change.mode,
 			change.given, time.Now())
 	}
 	if change.replace != nil {
-		_, err := rolegrants.Replace(ctx, tx, int64(change.userID), change.mode, change.replace, origin)
+		_, err := rolegrants.Replace(ctx, tx, change.userID, change.mode, change.replace, origin)
 		return nil, err
 	}
 	for _, role := range change.given {
-		if _, err := rolegrants.Grant(ctx, tx, int64(change.userID), change.mode, role, origin); err != nil {
+		if _, err := rolegrants.Grant(ctx, tx, change.userID, change.mode, role, origin); err != nil {
 			return nil, err
 		}
 	}
 	for _, role := range change.taken {
-		if _, err := rolegrants.Revoke(ctx, tx, int64(change.userID), change.mode, role, origin); err != nil {
+		if _, err := rolegrants.Revoke(ctx, tx, change.userID, change.mode, role, origin); err != nil {
 			return nil, err
 		}
 	}

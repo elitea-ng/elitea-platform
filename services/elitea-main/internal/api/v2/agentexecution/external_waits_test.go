@@ -56,9 +56,9 @@ func externalWaitRoute(t *testing.T, waits *fakeWaits, permissions ...string) ht
 	}
 	resolver := currentStartPermissionResolverFunc(func(_ context.Context, _ auth.User, mode, project string) (auth.PermissionResolution, error) {
 		if mode != auth.PermissionModeDefault || project != "00000000-0000-0000-0000-000000000007" {
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{}}, nil
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: append([]string{}, permissions...)}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: append([]string{}, permissions...)}, nil
 	})
 	handler, err := NewCurrentExternalWaitRoute(waits, config, resolver)
 	if err != nil {
@@ -69,7 +69,7 @@ func externalWaitRoute(t *testing.T, waits *fakeWaits, permissions ...string) ht
 
 func callWaits(handler http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, request)
@@ -174,7 +174,7 @@ func TestTheWaitListNamesTheCardAndTheChecks(t *testing.T) {
 	if second.Checks != nil || second.LastCheckedAt != nil || second.AgentPath == nil || strings.Contains(response.Body.String(), `"agent_path":null`) {
 		t.Fatalf("second = %+v in %s", second, response.Body.String())
 	}
-	if waits.selector.ActorUserID != 11 || waits.selector.ProjectID != objectids.ProjectIDFromTestNumber(7) || waits.selector.ResponseMessageID != waitResponse {
+	if waits.selector.ActorUserID != (objectids.UserIDFromTestNumber(11)) || waits.selector.ProjectID != objectids.ProjectIDFromTestNumber(7) || waits.selector.ResponseMessageID != waitResponse {
 		t.Fatalf("selector = %+v", waits.selector)
 	}
 }

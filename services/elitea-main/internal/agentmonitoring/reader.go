@@ -41,7 +41,7 @@ type Request struct {
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	// RunID seeds the sampler: the same run id gives the same sample.
-	RunID int64
+	RunID objectids.ObjectID
 	// Now is the time of the read; the look-back window ends here.
 	Now time.Time
 	// Caps are the caps the project runs under (Tighten of the platform's).
@@ -64,7 +64,7 @@ type Turn struct {
 	// no answer text.
 	Error              bool
 	AnsweringVersionID objectids.ApplicationVersionID
-	AnsweringReleaseID int64
+	AnsweringReleaseID objectids.ReleaseID
 	// Digest is the sha256 of the masked question and answer.
 	Digest [sha256.Size]byte
 }
@@ -110,7 +110,7 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 	if err := req.Caps.Validate(); err != nil {
 		return Sample{}, err
 	}
-	if !req.ApplicationID.Valid() || !req.VersionID.Valid() || req.RunID <= 0 || req.Now.IsZero() {
+	if !req.ApplicationID.Valid() || !req.VersionID.Valid() || !req.RunID.Valid() || req.Now.IsZero() {
 		return Sample{}, errors.New("agent monitoring: the request names no agent, version, run or time")
 	}
 
@@ -136,7 +136,7 @@ func (r *Reader) Read(ctx context.Context, consent Consent, req Request) (Sample
 		return Sample{}, fmt.Errorf("agent monitoring: read the turn texts: %w", err)
 	}
 
-	labels := map[int64]string{}
+	labels := map[objectids.UserID]string{}
 	for _, c := range picked {
 		if _, ok := labels[c.userKey]; ok {
 			continue
@@ -205,12 +205,12 @@ type TurnRef struct{ QuestionUUID, ResponseUUID string }
 // same item filter and bound as textsSQL. A group that is still streaming, or
 // has no text item, or no longer exists, is not returned.
 const currentTextsSQL = `
-SELECT g.uuid::text, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.id), $2::int)
+SELECT g.id::text, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), $2::int)
 FROM chat_message_group AS g
 JOIN chat_message_items AS i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 JOIN chat_messages_text AS t ON t.id = i.id
-WHERE g.uuid = ANY($1::uuid[]) AND NOT g.is_streaming
-GROUP BY g.uuid`
+WHERE g.id = ANY($1::uuid[]) AND NOT g.is_streaming
+GROUP BY g.id`
 
 // CurrentDigests returns, keyed by response group uuid, the digest of the
 // masked question and answer as they are stored NOW, with the very masking and
@@ -284,7 +284,7 @@ func maskText(text string) (string, bool) {
 // PostgreSQL one below; the tests use a fake.
 type source interface {
 	candidates(ctx context.Context, q candidateQuery) ([]candidate, bool, error)
-	texts(ctx context.Context, picked []candidate) (map[int64]rawTurn, int, error)
+	texts(ctx context.Context, picked []candidate) (map[objectids.MessageID]rawTurn, int, error)
 }
 
 type candidateQuery struct {
@@ -304,8 +304,8 @@ type pgSource struct{ q Querier }
 // no recorded version never matches. The text is not read here, only that a
 // text item exists.
 const candidatesSQL = `
-SELECT conv.id, conv.id::text, q.id, q.uuid::text, r.id, r.uuid::text, r.created_at,
-       CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9]{1,18}$' THEN (asker.entity_meta ->> 'id')::bigint ELSE 0 END,
+SELECT conv.id, conv.id::text, q.id, q.id::text, r.id, r.id::text, r.seq, r.created_at,
+       CASE WHEN asker.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (asker.entity_meta ->> 'id')::uuid ELSE '00000000-0000-0000-0000-000000000000'::uuid END,
        r.answering_version_id, r.answering_release_id,
        COALESCE(r.meta ->> 'is_error', 'false') = 'true' AS is_error
 FROM chat_message_group AS r
@@ -330,7 +330,7 @@ WHERE r.answering_version_id = $2::uuid
   AND (COALESCE(r.meta ->> 'is_error', 'false') = 'true'
        OR EXISTS (SELECT 1 FROM chat_message_items AS ri JOIN chat_messages_text AS rt ON rt.id = ri.id
                   WHERE ri.message_group_id = r.id AND ri.item_type = 'text_message'))
-ORDER BY r.created_at DESC, r.id DESC
+ORDER BY r.created_at DESC, r.seq DESC
 LIMIT 5001`
 
 func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]candidate, bool, error) {
@@ -342,10 +342,10 @@ func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]cand
 	var out []candidate
 	for rows.Next() {
 		var c candidate
-		var release *int64
+		var release *objectids.ReleaseID
 		var version *objectids.ApplicationVersionID
 		if err := rows.Scan(&c.conversationID, &c.conversationUUID, &c.questionGroupID, &c.questionUUID,
-			&c.responseGroupID, &c.responseUUID, &c.createdAt, &c.userKey, &version, &release, &c.isError); err != nil {
+			&c.responseGroupID, &c.responseUUID, &c.responseSeq, &c.createdAt, &c.userKey, &version, &release, &c.isError); err != nil {
 			return nil, false, err
 		}
 		if version == nil || !version.Valid() {
@@ -373,19 +373,19 @@ func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]cand
 // character more than the masker's bound, so a very long text costs bounded
 // memory and is dropped as oversize.
 const textsSQL = `
-SELECT g.id, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.id), $2::int)
+SELECT g.id, left(string_agg(t.content, E'\n' ORDER BY i.order_index, i.seq), $2::int)
 FROM chat_message_group AS g
 JOIN chat_message_items AS i ON i.message_group_id = g.id AND i.item_type = 'text_message'
 JOIN chat_messages_text AS t ON t.id = i.id
-WHERE g.id = ANY($1::bigint[])
+WHERE g.id = ANY($1::uuid[])
 GROUP BY g.id`
 
-func (s *pgSource) texts(ctx context.Context, picked []candidate) (map[int64]rawTurn, int, error) {
-	out := make(map[int64]rawTurn, len(picked))
+func (s *pgSource) texts(ctx context.Context, picked []candidate) (map[objectids.MessageID]rawTurn, int, error) {
+	out := make(map[objectids.MessageID]rawTurn, len(picked))
 	if len(picked) == 0 {
 		return out, 0, nil
 	}
-	ids := make([]int64, 0, 2*len(picked))
+	ids := make([]objectids.MessageID, 0, 2*len(picked))
 	for _, c := range picked {
 		ids = append(ids, c.questionGroupID)
 		if !c.isError {
@@ -397,9 +397,9 @@ func (s *pgSource) texts(ctx context.Context, picked []candidate) (map[int64]raw
 		return nil, 0, err
 	}
 	defer rows.Close()
-	byGroup := map[int64]string{}
+	byGroup := map[objectids.MessageID]string{}
 	for rows.Next() {
-		var id int64
+		var id objectids.MessageID
 		var text string
 		if err := rows.Scan(&id, &text); err != nil {
 			return nil, len(byGroup), err

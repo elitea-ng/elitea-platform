@@ -34,8 +34,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -46,6 +44,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -53,18 +52,18 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type auditSpanRow struct {
-	ID         int64    `json:"id"`
-	Timestamp  *string  `json:"timestamp"`
-	UserID     *int64   `json:"user_id"`
-	UserEmail  *string  `json:"user_email"`
-	ProjectID  *string  `json:"project_id"`
-	EventType  string   `json:"event_type"`
-	Action     string   `json:"action"`
-	StatusCode *int32   `json:"status_code"`
-	DurationMS *float64 `json:"duration_ms"`
-	IsError    bool     `json:"is_error"`
-	TraceID    *string  `json:"trace_id"`
-	ToolName   *string  `json:"tool_name"`
+	ID         int64             `json:"id"`
+	Timestamp  *string           `json:"timestamp"`
+	UserID     *objectids.UserID `json:"user_id"`
+	UserEmail  *string           `json:"user_email"`
+	ProjectID  *string           `json:"project_id"`
+	EventType  string            `json:"event_type"`
+	Action     string            `json:"action"`
+	StatusCode *int32            `json:"status_code"`
+	DurationMS *float64          `json:"duration_ms"`
+	IsError    bool              `json:"is_error"`
+	TraceID    *string           `json:"trace_id"`
+	ToolName   *string           `json:"tool_name"`
 }
 
 type auditSpanListing struct {
@@ -75,17 +74,17 @@ type auditSpanListing struct {
 }
 
 type auditTraceRow struct {
-	TraceID       string   `json:"trace_id"`
-	StartTime     *string  `json:"start_time"`
-	DurationMS    *float64 `json:"duration_ms"`
-	SpanCount     int64    `json:"span_count"`
-	ErrorCount    int64    `json:"error_count"`
-	HasError      bool     `json:"has_error"`
-	UserID        *int64   `json:"user_id"`
-	UserEmail     *string  `json:"user_email"`
-	EventTypes    []string `json:"event_types"`
-	RootAction    *string  `json:"root_action"`
-	RootEventType *string  `json:"root_event_type"`
+	TraceID       string            `json:"trace_id"`
+	StartTime     *string           `json:"start_time"`
+	DurationMS    *float64          `json:"duration_ms"`
+	SpanCount     int64             `json:"span_count"`
+	ErrorCount    int64             `json:"error_count"`
+	HasError      bool              `json:"has_error"`
+	UserID        *objectids.UserID `json:"user_id"`
+	UserEmail     *string           `json:"user_email"`
+	EventTypes    []string          `json:"event_types"`
+	RootAction    *string           `json:"root_action"`
+	RootEventType *string           `json:"root_event_type"`
 }
 
 type auditTraceListing struct {
@@ -198,9 +197,9 @@ type seedSpan struct {
 // seedAccount is the id of the account with this email, created on first use.
 // The reads resolve a row's email from the account its user id names
 // (ADR-0058 E11.1a), so a seeded row's email is its account's.
-func seedAccount(t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func seedAccount(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1)
 ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
@@ -215,7 +214,7 @@ func seedAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 	ctx := context.Background()
 	for _, span := range spans {
 		// A row with no email names user 7, who has no account.
-		userID := int64(7)
+		userID := objectids.UserIDFromTestNumber(7)
 		if span.userEmail != "" {
 			userID = seedAccount(t, pool, span.userEmail)
 		}
@@ -228,7 +227,7 @@ func seedAuditEvents(t *testing.T, pool *pgxpool.Pool, spans []seedSpan) {
 		}
 		_, err := pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-  (timestamp, user_id, user_email, project_guid, event_type, action, http_method,
+  (timestamp, user_guid, user_email, project_guid, event_type, action, http_method,
    status_code, duration_ms, is_error, tool_name, trace_id, span_id, parent_span_id)
 VALUES ($1, $13, $2, $3, $4, $5, 'GET', $6, $7, $8, $9, $10, $11, $12)`,
 			baseInstant.Add(span.offset), span.userEmail, auditProject(span.projectID), span.eventType,
@@ -342,7 +341,7 @@ func TestAuditTrailFiltersAreAppliedByTheServer(t *testing.T) {
 		{"comma-separated event_type set", "event_type=api,tool", []string{"invoke", "list_agents"}},
 		{"errors only", "is_error=true", []string{"invoke"}},
 		{"project", "project_id=" + projectOf(2).String(), []string{"invoke"}},
-		{"user", fmt.Sprintf("user_id=%d", seedAccount(t, pool, "bo@autotest.local")), []string{"invoke"}},
+		{"user", fmt.Sprintf("user_id=%s", seedAccount(t, pool, "bo@autotest.local")), []string{"invoke"}},
 		// No writer fills tool_name, and the search box does not name it
 		// (ADR-0058 E10.4a), so the search does not match it.
 		{"search does not match the tool name", "search=github_sea", nil},
@@ -1005,8 +1004,8 @@ func TestAuditReadsDefaultToThirtyDaysAndStateTheWindow(t *testing.T) {
 		at     time.Time
 	}{{"recent", now.Add(-24 * time.Hour)}, {"old", now.Add(-40 * 24 * time.Hour)}} {
 		if _, err := pool.Exec(context.Background(), `
-INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, is_error)
-VALUES ($1, 7, $3, 'api', $2, false)`, row.at, row.action, projectOf(8801)); err != nil {
+INSERT INTO centry.audit_events (timestamp, user_guid, project_guid, event_type, action, is_error)
+VALUES ($1, '00000000-0000-0000-0000-000000000007', $3, 'api', $2, false)`, row.at, row.action, projectOf(8801)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -1134,13 +1133,6 @@ func explainIndexes(t *testing.T, pool *pgxpool.Pool, query recordedQuery) []str
 func TestTheActivityReadsUseTheCompositeIndexes(t *testing.T) {
 	pool := newAuditPool(t)
 	ctx := context.Background()
-	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", "0345_audit_events_erasure_and_indexes.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply 0345: %v", err)
-	}
 	// 200 000 rows over a year: 50 projects, 500 people. The rows are written with
 	// the triggers off (the chain and the clock probe would hash and check each
 	// one): the test reads plans, not the chain.
@@ -1152,9 +1144,9 @@ func TestTheActivityReadsUseTheCompositeIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := seed.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, project_guid, event_type, action, is_error, duration_ms)
+INSERT INTO centry.audit_events (timestamp, user_guid, project_guid, event_type, action, is_error, duration_ms)
 SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
-       1 + g % 500, ('00000000-0000-0000-0000-' || lpad((1 + g % 50)::text, 12, '0'))::uuid, 'api', 'seeded', false, 3
+       ('00000000-0000-0000-0000-' || lpad((1 + g % 500)::text, 12, '0'))::uuid, ('00000000-0000-0000-0000-' || lpad((1 + g % 50)::text, 12, '0'))::uuid, 'api', 'seeded', false, 3
   FROM generate_series(1, 200000) AS g`); err != nil {
 		t.Fatal(err)
 	}
@@ -1182,7 +1174,7 @@ SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
 	}{
 		{"/elitea_core/project_user_activity/administration?project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
 		{"/elitea_core/audit/administration?limit=50&project_id=" + projectOf(7).String(), "audit_events_project_guid_ix"},
-		{"/elitea_core/audit/administration?limit=50&user_id=42", "ix_audit_events_user_ts"},
+		{"/elitea_core/audit/administration?limit=50&user_id=00000000-0000-0000-0000-000000000042", "audit_events_user_guid_ix"},
 	} {
 		if recorder := auditGet(t, router, read.path); recorder.Code != http.StatusOK {
 			t.Fatalf("%s: status %d", read.path, recorder.Code)
@@ -1207,31 +1199,24 @@ SELECT now() - (g % 365) * interval '1 day' - (g % 86400) * interval '1 second',
 func TestAuditReadsReturnNoEmailOfADeletedUser(t *testing.T) {
 	pool := newAuditPool(t)
 	ctx := context.Background()
-	migration, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "migrations", "shared", "0345_audit_events_erasure_and_indexes.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, string(migration)); err != nil {
-		t.Fatalf("apply 0345: %v", err)
-	}
 	const email = "gone@autotest.local"
 	gone := seedAccount(t, pool, email)
 	keeper := seedAccount(t, pool, "keeper@autotest.local")
 	now := time.Now().UTC()
 	for i, row := range []struct {
-		userID     int64
+		userID     objectids.UserID
 		userEmail  string
 		entityType string
-		entityID   any
+		entityID   *objectids.UserID
 		entityName string
 	}{
 		{gone, email, "", nil, ""},
-		{gone, email, "project", int64(8801), "project 8801"},
-		{keeper, "keeper@autotest.local", "user", gone, email},
+		{gone, email, "project", nil, "project 8801"},
+		{keeper, "keeper@autotest.local", "user", &gone, email},
 	} {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, project_guid, event_type, action, is_error,
-                                 entity_type, entity_id, entity_name, trace_id)
+INSERT INTO centry.audit_events (timestamp, user_guid, user_email, project_guid, event_type, action, is_error,
+                                 entity_type, entity_guid, entity_name, trace_id)
 VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000008801', 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''), $7)`,
 			now.Add(-time.Duration(i)*time.Minute), row.userID, row.userEmail, row.entityType, row.entityID,
 			row.entityName, fmt.Sprintf("%032d", i+1)); err != nil {
@@ -1242,7 +1227,7 @@ VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000008801', 'api', 'act', false,
 	router.Get("/elitea_core/project_user_activity/{mode}", eliteacore.NewHandler(pool).ProjectUserActivity)
 	paths := []string{
 		"/elitea_core/audit/administration?limit=50",
-		fmt.Sprintf("/elitea_core/audit/administration?limit=50&user_id=%d", gone),
+		fmt.Sprintf("/elitea_core/audit/administration?limit=50&user_id=%s", gone),
 		"/elitea_core/audit_traces/administration?limit=50",
 		"/elitea_core/project_user_activity/administration?project_id=" + projectOf(8801).String(),
 	}
@@ -1389,8 +1374,8 @@ func TestAuditTrailTotalIsCapped(t *testing.T) {
 	pool := newAuditPool(t)
 	router := auditRouter(eliteacore.NewHandler(pool))
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO centry.audit_events (timestamp, user_id, event_type, action, http_method, status_code, duration_ms, is_error)
-SELECT $1::timestamptz + n * interval '1 millisecond', 7, 'api', 'capped_' || n, 'GET', 200, 1, false
+INSERT INTO centry.audit_events (timestamp, user_guid, event_type, action, http_method, status_code, duration_ms, is_error)
+SELECT $1::timestamptz + n * interval '1 millisecond', '00000000-0000-0000-0000-000000000007', 'api', 'capped_' || n, 'GET', 200, 1, false
   FROM generate_series(1, 10005) AS n`, baseInstant); err != nil {
 		t.Fatal(err)
 	}

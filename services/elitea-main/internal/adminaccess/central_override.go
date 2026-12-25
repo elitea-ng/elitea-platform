@@ -17,10 +17,11 @@ package adminaccess
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -33,7 +34,7 @@ func MarkCentralOverride(ctx context.Context) {
 }
 
 // IsProjectMember reports whether the user holds any role in the project.
-func IsProjectMember(ctx context.Context, q Querier, userID int64, projectID objectids.ProjectID) (bool, error) {
+func IsProjectMember(ctx context.Context, q Querier, userID objectids.UserID, projectID objectids.ProjectID) (bool, error) {
 	var member bool
 	err := q.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role

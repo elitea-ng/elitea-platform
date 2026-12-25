@@ -26,7 +26,7 @@ import (
 // authorization have their own tests, so here they admit everything.
 type remoteGateTurns struct{}
 
-func (remoteGateTurns) Live(_ context.Context, _ objectids.ProjectID, _ int64, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
+func (remoteGateTurns) Live(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ localturn.Credential, executionID string) (localturn.LiveTurn, error) {
 	return localturn.LiveTurn{ExecutionID: executionID, ApplicationID: objectids.ApplicationIDFromTestNumber(11), VersionID: objectids.ApplicationVersionIDFromTestNumber(12)}, nil
 }
 
@@ -56,7 +56,7 @@ func (remoteGateAudit) Record(context.Context, audit.Event) {}
 // per-project rows, so the central fallback decides — reaches the use case
 // through shared/0156's grant; a project the caller is not a member of does
 // not; a session-shaped principal is refused before the use case.
-const remoteToolkitViewerID = 15603
+var remoteToolkitViewerID = objectids.UserIDFromTestNumber(15603)
 
 type remoteToolkitTokenValidator struct{ tokenID, authType string }
 
@@ -82,14 +82,14 @@ func TestAViewerReachesTheRemoteToolkitCallOnACleanDatabase(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), credentialJourneyDeadline)
 	defer cancel()
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO public.auth_core__user (id, email, name) VALUES (%[1]d, 'remote-viewer@test.local', 'Remote viewer')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('%[1]s', 'remote-viewer@test.local', 'Remote viewer')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT '00000000-0000-0000-0000-000000000001'::uuid, %[1]d, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'viewer'
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, '%[1]s', id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'viewer'
 ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 'remote-viewer-pat', %[1]d, 'desktop');`, remoteToolkitViewerID)); err != nil {
+INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ('%[1]s', 'remote-viewer-pat', '%[1]s', 'desktop');`, remoteToolkitViewerID)); err != nil {
 		t.Fatalf("seed the viewer: %v", err)
 	}
 	var overrides int
@@ -145,7 +145,7 @@ func (remoteGatePlatformAuthorizer) AuthorizeRemoteTool(_ context.Context, reque
 	return storage.RemoteToolGrant{ToolkitType: "mcp_elitea_internal_applications", ToolkitName: "Elitea Applications", PlatformMCP: true}, nil
 }
 
-const remoteToolkitEditorID = 15604
+var remoteToolkitEditorID = objectids.UserIDFromTestNumber(15604)
 
 // freshReplays claims every key: each call below has its own Idempotency-Key,
 // and the replay store's semantics have their own tests against a real
@@ -171,16 +171,16 @@ func TestAPlatformMCPToolRunsAsTheCallerOnACleanDatabase(t *testing.T) {
 	pool := newCredentialJourneyPool(t)
 	ctx, cancel := context.WithTimeout(context.Background(), credentialJourneyDeadline)
 	defer cancel()
-	for id, role := range map[int]string{remoteToolkitViewerID: "viewer", remoteToolkitEditorID: "editor"} {
+	for id, role := range map[objectids.UserID]string{remoteToolkitViewerID: "viewer", remoteToolkitEditorID: "editor"} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO public.auth_core__user (id, email, name) VALUES (%[1]d, 'platform-%[2]s@test.local', 'Platform %[2]s')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('%[1]s', 'platform-%[2]s@test.local', 'Platform %[2]s')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', '%[2]s')
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT '00000000-0000-0000-0000-000000000001'::uuid, %[1]d, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = '%[2]s'
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, '%[1]s', id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = '%[2]s'
 ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]d, 'platform-%[2]s-pat', %[1]d, 'desktop')
+INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ('%[1]s', 'platform-%[2]s-pat', '%[1]s', 'desktop')
 ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 			t.Fatalf("seed the %s: %v", role, err)
 		}
@@ -189,7 +189,7 @@ ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 	permissions := legacyrbac.NewPostgresResolver(pool)
 	bridge := desktopopsapi.NewPlatformToolBridge()
 	bridge.Bind(platformToolAdapter{handler: v2mcp.NewHandler(pool, nil, nil, permissions)})
-	serve := func(userID int, tool, arguments string) map[string]any {
+	serve := func(userID objectids.UserID, tool, arguments string) map[string]any {
 		t.Helper()
 		route, err := desktopopsapi.NewRemoteToolkitRoute(desktopopsapi.RemoteToolkitDependencies{
 			Worker: "rust", Authorizer: remoteGatePlatformAuthorizer{}, Turns: remoteGateTurns{}, Audit: remoteGateAudit{},
@@ -205,11 +205,11 @@ ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 			strings.NewReader(`{"execution_id":"0123456789abcdef0123456789abcdef","application_id":"00000000-0000-0000-0000-000000000011","version_id":"00000000-0000-0000-0000-000000000012",`+
 				`"toolkit_ref":"tkr1_00112233445566778899aabbccddeeff","tool_name":"`+tool+`","arguments":`+arguments+`}`))
 		request.Header.Set("Content-Type", "application/json")
-		request.Header.Set("Idempotency-Key", fmt.Sprintf("platform-%d-%s", userID, tool))
+		request.Header.Set("Idempotency-Key", fmt.Sprintf("platform-%s-%s", userID, tool))
 		recorder := httptest.NewRecorder()
 		route.ServeHTTP(recorder, testAuthHeader(request))
 		if recorder.Code != http.StatusOK {
-			t.Fatalf("%s as %d answered %d: %s", tool, userID, recorder.Code, recorder.Body)
+			t.Fatalf("%s as %s answered %d: %s", tool, userID, recorder.Code, recorder.Body)
 		}
 		var body map[string]any
 		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
@@ -239,7 +239,7 @@ ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 	}
 }
 
-type platformTokenValidator struct{ userID int }
+type platformTokenValidator struct{ userID objectids.UserID }
 
 func (v platformTokenValidator) ValidateToken(_ context.Context, token string) (auth.User, error) {
 	if token != testAuthToken {

@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
@@ -56,14 +55,14 @@ type ProposeDismissalRun struct {
 	ExecutionID        string
 	ConversationUUID   string
 	ApplicationID      objectids.ApplicationID
-	ActorID            int64
+	ActorID            objectids.UserID
 	IsWorkforceManager bool
 }
 
 // DismissalOutcome is what the store answers.
 type DismissalOutcome struct {
 	Status     string
-	ProposalID int64
+	ProposalID objectids.ObjectID
 	Message    string
 }
 
@@ -116,7 +115,7 @@ func (service *RuntimeProposeDismissalService) Propose(ctx context.Context, clai
 	}
 	if run.ProjectID != authorization.ResourceProjectID ||
 		(authorization.ConversationID != "" && run.ConversationUUID != authorization.ConversationID) ||
-		strconv.FormatInt(run.ActorID, 10) != authorization.ActorID {
+		run.ActorID.String() != authorization.ActorID {
 		return RuntimeProposeDismissalResult{}, ErrContentUnauthorized
 	}
 	if !run.ApplicationID.Valid() || !run.IsWorkforceManager {
@@ -138,8 +137,8 @@ func (service *RuntimeProposeDismissalService) Propose(ctx context.Context, clai
 		message = "No proposal was made."
 	}
 	result := dismissalResult(outcome.Status, message)
-	if outcome.ProposalID > 0 {
-		result.ProposalID = strconv.FormatInt(outcome.ProposalID, 10)
+	if outcome.ProposalID.Valid() {
+		result.ProposalID = outcome.ProposalID.String()
 	}
 	return result, nil
 }

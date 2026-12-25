@@ -1,10 +1,11 @@
 package mcp
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -14,14 +15,14 @@ import (
 func applicationsToolRouter(t *testing.T, permissions []string, executor internalApplicationExecutor) chi.Router {
 	t.Helper()
 	handler := NewHandler(nil, nil, nil, &recordingInternalPermissionResolver{
-		resolution: auth.PermissionResolution{UserID: 41, Permissions: permissions},
+		resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: permissions},
 	})
 	handler.source = postgresToolSource{handler: handler}
 	handler.internalApplications = executor
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})
+			ctx := auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})

@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -38,7 +39,7 @@ func exportCSV(t *testing.T, router chi.Router, query string) (*httptest.Respons
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, exportPath+"?format=csv&"+query, nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: "4", UserID: "4", Email: "auditor@autotest.local"}))
+		auth.User{ID: objectids.UserIDFromTestNumber(4).String(), UserID: objectids.UserIDFromTestNumber(4).String(), Email: "auditor@autotest.local"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -157,9 +158,9 @@ func TestTheAgentFilterKeepsTheRowsAnAgentMade(t *testing.T) {
 	at := baseInstant.Add(2 * time.Minute)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.audit_events
-  (timestamp, user_id, event_type, action, status_code, is_error, trace_id, span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply)
-VALUES ($1, 7, 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccccccc', 'c1', 'mcp', '=Claude Code', 'plan_set_budget', 'plan-1', 'approval-1', 'console'),
-       ($1, 7, 'api', 'by the assistant', 200, false, 'dddddddddddddddddddddddddddddddd', 'd1', 'assistant', NULL, 'discard_plan', 'plan-2', NULL, NULL)`, at); err != nil {
+  (timestamp, user_guid, event_type, action, status_code, is_error, trace_id, span_id, via, mcp_client, tool, plan_id, approval_id, critical_apply)
+VALUES ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the client', 200, false, 'cccccccccccccccccccccccccccccccc', 'c1', 'mcp', '=Claude Code', 'plan_set_budget', 'plan-1', 'approval-1', 'console'),
+       ($1, '00000000-0000-0000-0000-000000000007', 'api', 'by the assistant', 200, false, 'dddddddddddddddddddddddddddddddd', 'd1', 'assistant', NULL, 'discard_plan', 'plan-2', NULL, NULL)`, at); err != nil {
 		t.Fatal(err)
 	}
 	router := exportRouter(eliteacore.NewHandler(pool))

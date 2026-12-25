@@ -116,12 +116,12 @@ type Recipients struct {
 	Roles []string
 	// UserIDs are user ids, for RecipientUsers. The only user ids a route
 	// holds.
-	UserIDs []int64
+	UserIDs []objectids.UserID
 }
 
 // Route is one notification route.
 type Route struct {
-	ID            int64
+	ID            objectids.ObjectID
 	Name          string
 	Enabled       bool
 	MinSeverity   securitysignal.Severity
@@ -214,7 +214,7 @@ func (rc Recipients) validate(bad func(string) error) error {
 			return bad("recipients")
 		}
 		for _, id := range rc.UserIDs {
-			if id <= 0 {
+			if !id.Valid() {
 				return bad("recipients")
 			}
 		}

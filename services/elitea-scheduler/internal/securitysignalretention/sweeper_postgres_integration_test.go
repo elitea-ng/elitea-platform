@@ -51,7 +51,33 @@ var databaseSequence atomic.Uint64
 // its pool configuration and a pool.
 func newLedgerDB(t *testing.T) (*pgxpool.Config, *pgxpool.Pool) {
 	t.Helper()
-	return newLedgerDBWith(t, migrationFiles)
+	cfg, pool := newLedgerDBWith(t, migrationFiles)
+	convertCatalog(t, pool)
+	return cfg, pool
+}
+
+// guidFiles are the migrations that give the evidence tables their GUID
+// columns: the audit rows and the holds (0432), the ledgers (0433) and the
+// people (0436).
+var guidFiles = []string{
+	"0432_audit_guid_chains.sql",
+	"0433_ledger_guid_chains.sql",
+	"0436_user_guid_evidence.sql",
+}
+
+// convertCatalog brings the empty tables to the converted catalog, the only one
+// the scheduler runs on.
+func convertCatalog(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `CREATE SCHEMA IF NOT EXISTS centry`); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range guidFiles {
+		applyFile(t, pool, name)
+	}
+	if err := testpg.RetypeIDColumns(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // newLedgerDBWith is newLedgerDB with the given migrations only.
@@ -296,7 +322,7 @@ func TestSweepRemovesExpiredEpochsAndNoCurrentOne(t *testing.T) {
 	ctx := context.Background()
 
 	var maxDays *int
-	var updatedBy *int64
+	var updatedBy *string
 	if err := pool.QueryRow(ctx, `
 SELECT max_age_days, updated_by FROM elitea_runtime.retention_policy
  WHERE data_class = 'security_signal' AND scope = 'platform'`).Scan(&maxDays, &updatedBy); err != nil {
@@ -401,7 +427,7 @@ func TestSavedKeepForeverDeletesNothing(t *testing.T) {
 	insertEpoch(t, pool, "3", 1, 4, ago(3000))
 	setHead(t, pool, "3", 2, 0, nil)
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.retention_policy SET max_age_days = NULL, updated_by = 1
+UPDATE elitea_runtime.retention_policy SET max_age_days = NULL, updated_by = '00000000-0000-0000-0000-000000000001'
  WHERE data_class = 'security_signal' AND scope = 'platform'`); err != nil {
 		t.Fatal(err)
 	}
@@ -466,7 +492,7 @@ func TestPolicyLengthenedBetweenBatchesStopsTheDeletion(t *testing.T) {
 		t.Fatalf("first batch: %+v %v", stats, err)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.retention_policy SET max_age_days = 1000, updated_by = 1
+UPDATE elitea_runtime.retention_policy SET max_age_days = 1000, updated_by = '00000000-0000-0000-0000-000000000001'
  WHERE data_class = 'security_signal' AND scope = 'platform'`); err != nil {
 		t.Fatal(err)
 	}

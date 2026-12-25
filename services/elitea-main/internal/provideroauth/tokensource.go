@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -140,7 +139,7 @@ func (s *TokenSource) AccessToken(ctx context.Context, key GrantKey) (AccessToke
 		return AccessToken{}, ErrProviderNotConfigured
 	}
 	partition := refresh.Partition(partitionLabel, key.TenantProjectID.String(), key.Provider,
-		key.TargetBindingID, strconv.FormatInt(key.SubjectUserID, 10), key.AgentBindingID)
+		key.TargetBindingID, key.SubjectUserID.String(), key.AgentBindingID)
 	// latest is the snapshot the flight read last; Read and Refresh run in
 	// order on the flight's goroutine.
 	var latest snapshot

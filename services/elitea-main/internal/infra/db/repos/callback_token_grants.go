@@ -46,7 +46,7 @@ type CallbackTokenGrant struct {
 	// TokenUUID is the minted token's uuid (material.Grant.UUID).
 	TokenUUID string
 	// OwnerID owns the token; ProjectID is the project it is bound to.
-	OwnerID   int64
+	OwnerID   objectids.UserID
 	ProjectID objectids.ProjectID
 	// Provider and Tool name the invocation ("inventory", "investigate").
 	Provider string
@@ -82,7 +82,7 @@ func (g *CallbackTokenGrants) Record(ctx context.Context, grant CallbackTokenGra
 	if g == nil || g.pool == nil {
 		return fmt.Errorf("%w: no database", ErrCallbackGrantNotRecorded)
 	}
-	owner, ownerOK := narrowPositive(grant.OwnerID)
+	owner, ownerOK := grant.OwnerID, grant.OwnerID.Valid()
 	if !ownerOK || !grant.ProjectID.Valid() || grant.TokenUUID == "" || len(grant.TokenUUID) > 36 ||
 		grant.Provider == "" || grant.Tool == "" || !grant.OwnerToolkitID.Valid() {
 		return fmt.Errorf("%w: incomplete grant", ErrCallbackGrantNotRecorded)
@@ -124,7 +124,7 @@ type CallbackInvocationGrant struct {
 	// TokenUUID is the minted token's uuid (material.Grant.UUID).
 	TokenUUID string
 	// OwnerID owns the token; ProjectID is the project it is bound to.
-	OwnerID   int64
+	OwnerID   objectids.UserID
 	ProjectID objectids.ProjectID
 	// Provider is the facade ("deepwiki", "inventory"); Tool the invoked tool.
 	Provider string
@@ -139,7 +139,7 @@ func (g *CallbackTokenGrants) RecordInvocation(ctx context.Context, grant Callba
 	if g == nil || g.pool == nil {
 		return fmt.Errorf("%w: no database", ErrCallbackGrantNotRecorded)
 	}
-	owner, ownerOK := narrowPositive(grant.OwnerID)
+	owner, ownerOK := grant.OwnerID, grant.OwnerID.Valid()
 	if !ownerOK || !grant.ProjectID.Valid() || grant.TokenUUID == "" || len(grant.TokenUUID) > 36 ||
 		grant.Provider == "" || grant.Tool == "" {
 		return fmt.Errorf("%w: incomplete grant", ErrCallbackGrantNotRecorded)
@@ -174,8 +174,8 @@ ON CONFLICT (token_id) DO NOTHING`,
 func (g *CallbackTokenGrants) AdmitsSourceTool(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int64,
-	tokenID int64,
+	userID objectids.UserID,
+	tokenID objectids.TokenID,
 	toolkitID objectids.ToolkitID,
 	provider string,
 	tool string,
@@ -183,9 +183,8 @@ func (g *CallbackTokenGrants) AdmitsSourceTool(
 	if g == nil || g.pool == nil {
 		return false, nil
 	}
-	user, userOK := narrowPositive(userID)
-	token, tokenOK := narrowPositive(tokenID)
-	if !projectID.Valid() || !userOK || !tokenOK || !toolkitID.Valid() || provider == "" || tool == "" {
+	user, userOK := userID, userID.Valid()
+	if !projectID.Valid() || !userOK || !tokenID.Valid() || !toolkitID.Valid() || provider == "" || tool == "" {
 		return false, nil
 	}
 	var ok bool
@@ -204,7 +203,7 @@ SELECT EXISTS (
       AND $6::uuid = ANY (g.source_toolkit_ids)
       AND t.expires IS NOT NULL
       AND t.expires > (clock_timestamp() AT TIME ZONE 'UTC')
-)`, token, user, projectID, provider, tool, toolkitID).Scan(&ok); err != nil {
+)`, tokenID, user, projectID, provider, tool, toolkitID).Scan(&ok); err != nil {
 		return false, fmt.Errorf("check callback token grant: %w", err)
 	}
 	return ok, nil
@@ -218,7 +217,7 @@ var ErrCallbackTokenFactsNotFound = errors.New("callback token facts not found")
 // CallbackTokenFacts is what elitea-vector's token introspection
 // (ADR-0031) needs about a callback token beyond its signature.
 type CallbackTokenFacts struct {
-	UserID    int64
+	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 	ExpiresAt time.Time
 	Provider  string
@@ -229,16 +228,15 @@ type CallbackTokenFacts struct {
 // one with a project binding, a grant recorded for that same project, and
 // an expiry in the future. A personal access token with the same name,
 // binding and expiry has no grant, so it answers ErrCallbackTokenFactsNotFound.
-func (g *CallbackTokenGrants) Facts(ctx context.Context, tokenID int64) (CallbackTokenFacts, error) {
+func (g *CallbackTokenGrants) Facts(ctx context.Context, tokenID objectids.TokenID) (CallbackTokenFacts, error) {
 	if g == nil || g.pool == nil {
 		return CallbackTokenFacts{}, fmt.Errorf("%w: no database", ErrCallbackTokenFactsNotFound)
 	}
-	token, ok := narrowPositive(tokenID)
-	if !ok {
+	if !tokenID.Valid() {
 		return CallbackTokenFacts{}, ErrCallbackTokenFactsNotFound
 	}
 	var (
-		userID    int32
+		userID    objectids.UserID
 		projectID objectids.ProjectID
 		expires   time.Time
 		provider  string
@@ -252,7 +250,7 @@ WHERE t.id = $1
   AND g.project_id = b.project_id
   AND t.user_id IS NOT NULL
   AND t.expires IS NOT NULL
-  AND t.expires > (clock_timestamp() AT TIME ZONE 'UTC')`, token).
+  AND t.expires > (clock_timestamp() AT TIME ZONE 'UTC')`, tokenID).
 		Scan(&userID, &projectID, &expires, &provider)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CallbackTokenFacts{}, ErrCallbackTokenFactsNotFound
@@ -261,18 +259,11 @@ WHERE t.id = $1
 		return CallbackTokenFacts{}, fmt.Errorf("read callback token facts: %w", err)
 	}
 	return CallbackTokenFacts{
-		UserID:    int64(userID),
+		UserID:    userID,
 		ProjectID: projectID,
 		// auth_core__token.expires is a UTC wall clock without a zone.
 		ExpiresAt: time.Date(expires.Year(), expires.Month(), expires.Day(),
 			expires.Hour(), expires.Minute(), expires.Second(), expires.Nanosecond(), time.UTC),
 		Provider: provider,
 	}, nil
-}
-
-func narrowPositive(value int64) (int32, bool) {
-	if value < 1 || value > 1<<31-1 {
-		return 0, false
-	}
-	return int32(value), true
 }

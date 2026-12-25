@@ -20,7 +20,7 @@ describe('orderedProjectOptions', () => {
   it('uses user-facing names and pins the personal project after the public project', () => {
     const projects = [
       project(7, 'Zulu'),
-      project(2, 'project_user_3'),
+      project(2, 'project_user_00000003-0000-4000-8001-000000000000'),
       project(1, 'promptlib_public'),
       project(4, 'Alpha'),
     ];
@@ -61,15 +61,15 @@ describe('orderedProjectOptions', () => {
   });
 
   it('substitutes the reserved names only when the row actually carries them', () => {
-    const projects = [project(2, 'project_user_3'), project(1, 'promptlib_public')];
+    const projects = [project(2, 'project_user_00000003-0000-4000-8001-000000000000'), project(1, 'promptlib_public')];
     const ordered = orderedProjectOptions(projects, guid(1), guid(2));
     expect(ordered.map((p) => p.name)).toEqual(['Public', 'Private']);
   });
 
   it('does not infer a personal project from its storage-name pattern', () => {
-    const projects = [project(2, 'project_user_3'), project(1, 'promptlib_public')];
+    const projects = [project(2, 'project_user_00000003-0000-4000-8001-000000000000'), project(1, 'promptlib_public')];
     const ordered = orderedProjectOptions(projects, guid(1));
-    expect(ordered.map((p) => p.name)).toEqual(['Public', 'project_user_3']);
+    expect(ordered.map((p) => p.name)).toEqual(['Public', 'project_user_00000003-0000-4000-8001-000000000000']);
   });
 
   it('is a pure alphabetical sort when no project matches the public id', () => {

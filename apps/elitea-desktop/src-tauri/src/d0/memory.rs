@@ -18,7 +18,7 @@
 //! Every saved and deleted id goes to the turn's [`Recorder`], for the
 //! commit's `local_work` report.
 
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{MemoryId, ProjectId};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -105,14 +105,10 @@ impl PlatformMemoryStore {
     }
 }
 
-/// One `MemoryEntry` of the platform (its `id` is a decimal string).
+/// One `MemoryEntry` of the platform (its `id` is a GUID).
 fn entry(item: &Value) -> Option<MemoryEntry> {
-    let id = match item.get("id")? {
-        Value::String(text) => text.parse().ok()?,
-        other => other.as_u64()?,
-    };
     Some(MemoryEntry {
-        id,
+        id: MemoryId::from_field(item, "id")?,
         content: item.get("content")?.as_str()?.to_owned(),
     })
 }
@@ -196,7 +192,7 @@ impl MemoryStore for PlatformMemoryStore {
         self.list(query).await
     }
 
-    async fn get(&self, id: u64) -> Result<Option<MemoryEntry>, HostError> {
+    async fn get(&self, id: MemoryId) -> Result<Option<MemoryEntry>, HostError> {
         // Disabled entries are the person's too: look in every one.
         let answer = self
             .api
@@ -216,7 +212,7 @@ impl MemoryStore for PlatformMemoryStore {
             .find(|known| known.id == id))
     }
 
-    async fn delete(&self, id: u64) -> Result<(), HostError> {
+    async fn delete(&self, id: MemoryId) -> Result<(), HostError> {
         self.refuse_writes()?;
         // Checked again here, whoever calls: the route answers 204 for any id.
         if self.get(id).await?.is_none() {

@@ -30,13 +30,14 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SEEDED } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 /** The repository this journey generates under; named by nothing else. */
 const OWN_REPOSITORY = 'acme/e2e-wiki-query';
 const OWN_WIKI_ID = 'acme--e2e-wiki-query--main';
 
 /** The github toolkit `code_toolkit` names (scripts/e2e-stack.sh). */
-const CODE_TOOLKIT = 9010;
+const CODE_TOOLKIT = testGuid(9010);
 
 interface Answer {
   readonly status: number;

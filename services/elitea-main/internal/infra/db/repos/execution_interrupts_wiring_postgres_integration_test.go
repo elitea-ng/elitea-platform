@@ -24,6 +24,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
@@ -257,8 +258,8 @@ func TestStopAndRegenerateCloseCardsWithResolvedFrames(t *testing.T) {
 func (h *interruptHarness) park(responseID string, seen int64) (ParkSettlement, error) {
 	var settlement ParkSettlement
 	err := h.repo.projects.WithinProjectTx(h.t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
-		var id int64
-		if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseID).Scan(&id); err != nil {
+		var id objectids.MessageID
+		if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`, responseID).Scan(&id); err != nil {
 			return err
 		}
 		var err error
@@ -382,7 +383,7 @@ func TestDecideVersusParkExactlyOneContinuation(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
-		if _, err := holder.Exec(t.Context(), tq(`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`), response); err != nil {
+		if _, err := holder.Exec(t.Context(), tq(`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`), response); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup

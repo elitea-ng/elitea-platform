@@ -27,7 +27,7 @@ func (g *granterStub) Grant(_ context.Context, request workerruncaps.OverrideReq
 	if g.err != nil {
 		return workerruncaps.OverrideGrant{}, g.err
 	}
-	return workerruncaps.OverrideGrant{ID: 9, Cap: "max_tool_calls", SourceExecutionID: "exec-1"}, nil
+	return workerruncaps.OverrideGrant{ID: objectids.ObjectIDFromTestNumber(9), Cap: "max_tool_calls", SourceExecutionID: "exec-1"}, nil
 }
 
 const message = "0190f2a6-7d1c-7cc1-9a35-3f4b4d2a1b11"
@@ -38,7 +38,7 @@ func do(t *testing.T, granter Granter, body string) (*httptest.ResponseRecorder,
 	r.Post(ProjectPath, NewHandler(granter).Grant)
 	request := httptest.NewRequest(http.MethodPost, "/run_cap_overrides/prompt_lib/00000000-0000-0000-0000-000000000007", strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "42", UserID: "42"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})
 	recorder := httptest.NewRecorder()
 	r.ServeHTTP(recorder, request.WithContext(ctx))
 	annotation, _ := slot.Read()
@@ -52,12 +52,12 @@ func TestGrantRecordsAndAnnotates(t *testing.T) {
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if got := granter.requests[0]; got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != 42 || got.MessageID != message {
+	if got := granter.requests[0]; got.ProjectID != objectids.ProjectIDFromTestNumber(7) || got.ActorUserID != objectids.UserIDFromTestNumber(42) || got.MessageID != message {
 		t.Fatalf("request = %+v", got)
 	}
 	var body map[string]any
 	_ = json.Unmarshal(recorder.Body.Bytes(), &body)
-	if body["cap"] != "max_tool_calls" || body["id"] != float64(9) {
+	if body["cap"] != "max_tool_calls" || body["id"] != "00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("body = %v", body)
 	}
 	if annotation.Action != AuditAction || annotation.EntityName != "max_tool_calls" || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(7) {

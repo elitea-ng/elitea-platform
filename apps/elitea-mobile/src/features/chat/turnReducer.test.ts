@@ -9,6 +9,7 @@ import {
   reduceTurn,
   type TurnState,
 } from '@/features/chat/turnReducer';
+import { gid } from '@/test/ids';
 
 function framesOf(name: FixtureName): Frame[] {
   const parser = new EventStreamParser();
@@ -258,14 +259,14 @@ describe('turnReducer and client contract 1.38', () => {
     const chunk = parseFrame({
       id: '1',
       event: 'execution.node_event',
-      data: '{"type":"agent_llm_chunk","content":"Hi","participant_id":7,"addressed_to":[],"response_metadata":{}}',
+      data: `{"type":"agent_llm_chunk","content":"Hi","participant_id":"${gid(7)}","addressed_to":[],"response_metadata":{}}`,
     });
-    expect(chunk).toMatchObject({ kind: 'node', node: { participant_id: 7, addressed_to: [] } });
+    expect(chunk).toMatchObject({ kind: 'node', node: { participant_id: gid(7), addressed_to: [] } });
     const started = reduceTurn({ ...INITIAL_TURN, phase: 'streaming' }, chunk);
     const state = parseFrame({
       id: '1',
       event: 'execution.node_event',
-      data: '{"type":"agent_state","participant_id":7,"addressed_to":[],"state":"speaking","response_metadata":{}}',
+      data: `{"type":"agent_state","participant_id":"${gid(7)}","addressed_to":[],"state":"speaking","response_metadata":{}}`,
     });
     expect(state).toMatchObject({ kind: 'node', node: { type: 'agent_state', state: 'speaking' } });
     const after = reduceTurn(started, state);

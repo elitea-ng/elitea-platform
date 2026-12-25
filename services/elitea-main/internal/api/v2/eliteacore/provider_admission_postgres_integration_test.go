@@ -34,6 +34,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -42,7 +43,7 @@ import (
 func providerHubPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newAuditPool(t)
-	grantDescriptorPermissions(t, pool, 1)
+	grantDescriptorPermissions(t, pool, objectids.UserIDFromTestNumber(1))
 	return pool
 }
 
@@ -64,7 +65,7 @@ const admissionOperator = "descriptor-operator@autotest.local"
 func admissionRouterFor(t *testing.T, pool *pgxpool.Pool) http.Handler {
 	t.Helper()
 	return descriptorRouter(t, pool, auth.User{
-		ID: "1", UserID: "1", Email: admissionOperator,
+		ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), Email: admissionOperator,
 	})
 }
 

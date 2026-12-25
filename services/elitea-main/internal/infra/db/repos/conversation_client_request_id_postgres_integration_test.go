@@ -21,7 +21,7 @@ func TestCreateWithOneClientRequestIDMakesOneConversation(t *testing.T) {
 		t.Setenv(key, "2")
 	}
 	pool := newFreshInstallPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 	repo := NewConversationsRepo(pool)
 	const id = "0b6f6d1e-4f2a-4c3b-9d1e-3077aaaaaaaa"

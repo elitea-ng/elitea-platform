@@ -91,7 +91,7 @@
           "description": "Run ingestion pipeline for a toolkit to build/update the knowledge graph. Uses EliteAClient to fetch from the source toolkit.",
           "args_schema": {
             "toolkit_id": {
-              "type": "Integer",
+              "type": "UUID",
               "required": true,
               "description": "Toolkit ID of the data source (GitHub, ADO Repos, GitLab, etc.)"
             },
@@ -148,7 +148,7 @@
           "description": "Update specific files from a toolkit (faster than full ingestion)",
           "args_schema": {
             "toolkit_id": {
-              "type": "Integer",
+              "type": "UUID",
               "required": true,
               "description": "Toolkit ID of the data source"
             },
@@ -172,7 +172,7 @@
           "description": "Remove all entities from a specific source toolkit from the graph",
           "args_schema": {
             "toolkit_id": {
-              "type": "Integer",
+              "type": "UUID",
               "required": true,
               "description": "Toolkit ID whose entities should be removed"
             }
@@ -1067,7 +1067,7 @@
         ],
         "parameters": {
           "inventory_toolkit": {
-            "type": "Integer",
+            "type": "UUID",
             "required": true,
             "description": "ID of an existing Inventory toolkit to connect to",
             "json_schema_extra": {

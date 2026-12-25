@@ -44,10 +44,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -161,7 +162,7 @@ func checkBindingPairs(
 	}
 	unreadable := adminaccess.Unresolved("the binding could not be read, so the change was refused")
 	for _, pair := range pairs {
-		var roleID int
+		var roleID objectids.RoleID
 		err := q.QueryRow(ctx,
 			`SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = $2`,
 			pair.projectID, pair.roleName).Scan(&roleID)
@@ -172,7 +173,7 @@ func checkBindingPairs(
 		case err != nil:
 			return unreadable
 		}
-		required, err := adminaccess.ProjectRolesPermissions(ctx, q, pair.projectID, []int{roleID})
+		required, err := adminaccess.ProjectRolesPermissions(ctx, q, pair.projectID, []objectids.RoleID{roleID})
 		if err != nil {
 			return unreadable
 		}
@@ -201,8 +202,8 @@ type SCIMGroupBindingStore interface {
 	ListGroups(ctx context.Context, filter scimdirectory.Filter, startIndex, count int) ([]scimdirectory.Group, int, error)
 	ProjectRoleNames(ctx context.Context, projectID objectids.ProjectID) ([]string, error)
 	CreateBindingChecked(ctx context.Context, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
-	UpdateBindingChecked(ctx context.Context, id int64, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
-	DeleteBindingChecked(ctx context.Context, id int64, actor int64, check scimdirectory.BindingCheck) error
+	UpdateBindingChecked(ctx context.Context, id objectids.ScimGroupID, spec scimdirectory.BindingSpec, check scimdirectory.BindingCheck) (scimdirectory.Group, error)
+	DeleteBindingChecked(ctx context.Context, id objectids.ScimGroupID, actor objectids.UserID, check scimdirectory.BindingCheck) error
 }
 
 // WithSCIMGroupBindings supplies the binding store. Without it every route here
@@ -255,7 +256,7 @@ func (b scimGroupBindingBody) administration() bool {
 	return b.Mode == scimdirectory.BindingModeAdministration
 }
 
-func (b scimGroupBindingBody) spec(actor int64) scimdirectory.BindingSpec {
+func (b scimGroupBindingBody) spec(actor objectids.UserID) scimdirectory.BindingSpec {
 	return scimdirectory.BindingSpec{
 		DisplayName: b.DisplayName, Mode: b.Mode, ProjectID: b.ProjectID,
 		RoleName: b.RoleName, ActorUserID: actor,
@@ -281,17 +282,17 @@ type scimGroupBindingView struct {
 	ProjectName string               `json:"project_name,omitempty"`
 	RoleName    string               `json:"role_name"`
 	Members     []struct {
-		UserID      int    `json:"user_id"`
-		UserName    string `json:"user_name"`
-		DisplayName string `json:"display_name,omitempty"`
-		Granted     bool   `json:"granted"`
+		UserID      objectids.UserID `json:"user_id"`
+		UserName    string           `json:"user_name"`
+		DisplayName string           `json:"display_name,omitempty"`
+		Granted     bool             `json:"granted"`
 	} `json:"members"`
 	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
 func scimGroupBindingToView(group scimdirectory.Group) scimGroupBindingView {
 	view := scimGroupBindingView{
-		ID:          strconv.FormatInt(group.ID, 10),
+		ID:          group.ID.String(),
 		DisplayName: group.DisplayName,
 		ExternalID:  group.ExternalID,
 		Mode:        group.Mode,
@@ -303,17 +304,17 @@ func scimGroupBindingToView(group scimdirectory.Group) scimGroupBindingView {
 		view.ProjectID = &project
 	}
 	view.Members = make([]struct {
-		UserID      int    `json:"user_id"`
-		UserName    string `json:"user_name"`
-		DisplayName string `json:"display_name,omitempty"`
-		Granted     bool   `json:"granted"`
+		UserID      objectids.UserID `json:"user_id"`
+		UserName    string           `json:"user_name"`
+		DisplayName string           `json:"display_name,omitempty"`
+		Granted     bool             `json:"granted"`
 	}, 0, len(group.Members))
 	for _, member := range group.Members {
 		view.Members = append(view.Members, struct {
-			UserID      int    `json:"user_id"`
-			UserName    string `json:"user_name"`
-			DisplayName string `json:"display_name,omitempty"`
-			Granted     bool   `json:"granted"`
+			UserID      objectids.UserID `json:"user_id"`
+			UserName    string           `json:"user_name"`
+			DisplayName string           `json:"display_name,omitempty"`
+			Granted     bool             `json:"granted"`
 		}{
 			UserID: member.UserID, UserName: member.UserName,
 			DisplayName: member.DisplayName, Granted: member.Granted,
@@ -490,11 +491,11 @@ func (h *Handler) SCIMGroupBindingDelete(w http.ResponseWriter, r *http.Request)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func scimGroupBindingID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil || id <= 0 {
+func scimGroupBindingID(w http.ResponseWriter, r *http.Request) (objectids.ScimGroupID, bool) {
+	id, parsed := objectids.Param[objectids.ScimGroupID](chi.URLParam(r, "id"))
+	if !parsed {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no such group binding"})
-		return 0, false
+		return objectids.ScimGroupID{}, false
 	}
 	return id, true
 }

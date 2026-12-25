@@ -220,7 +220,7 @@ func (cfg config) mainCLI(ctx context.Context, args ...string) (string, string, 
 
 type persona struct {
 	Email  string
-	UserID int64
+	UserID string // GUID
 	token  string
 	origin string
 	http   *http.Client
@@ -229,39 +229,35 @@ type persona struct {
 func (cfg config) persona(ctx context.Context, t *testing.T, email string) *persona {
 	t.Helper()
 	row := cfg.psqlOne(ctx, t, `
-SELECT u.id || ' ' || t.uuid || ' ' || t.id
+SELECT u.id || ' ' || t.uuid || ' ' || t.lookup_no
   FROM public.auth_core__user u
   JOIN public.auth_core__token t ON t.user_id = u.id AND t.uuid IS NOT NULL
    AND t.secret_hash IS NOT NULL
    AND (t.expires IS NULL OR t.expires > (clock_timestamp() AT TIME ZONE 'UTC'))
  WHERE u.email = :'email'
- ORDER BY t.id
+ ORDER BY t.lookup_no
  LIMIT 1;`, map[string]string{"email": email})
 	fields := strings.Fields(row)
 	if len(fields) != 3 {
 		t.Fatalf("persona %s: no user with an active PAT (row %q); run the script's seed-governed step", email, row)
 	}
-	idText, uuid, tokenID := fields[0], fields[1], fields[2]
-	id, err := strconv.ParseInt(idText, 10, 64)
-	if err != nil || uuid == "" {
-		t.Fatalf("persona %s: no user with an active PAT (row %q); run the script's seed-governed step", email, row)
-	}
+	id, uuid, lookupNo := fields[0], fields[1], fields[2]
 	key, err := os.ReadFile(cfg.PATKey)
 	if err != nil {
 		t.Fatalf("read the PAT signing key: %v", err)
 	}
-	return &persona{Email: email, UserID: id, token: mintPAT(key, tokenID, uuid), origin: cfg.Origin,
+	return &persona{Email: email, UserID: id, token: mintPAT(key, lookupNo, uuid), origin: cfg.Origin,
 		http: &http.Client{Timeout: 60 * time.Second}}
 }
 
-// mintPAT rebuilds the v2 bearer (`elitea_pat_<id>_<secret>`) of a seeded token
+// mintPAT rebuilds the v2 bearer (`elitea_pat_<lookup_no>_<secret>`) of a seeded token
 // row. The stack's seed derives the secret from the deployment's PAT signing
 // key and the row's uuid (deploy/scripts/lib/seed-pat.sh), so no secret is
 // kept anywhere besides the key.
-func mintPAT(key []byte, tokenID, uuid string) string {
+func mintPAT(key []byte, lookupNo, uuid string) string {
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte("elitea/seed-pat/v1:" + uuid))
-	return "elitea_pat_" + tokenID + "_" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	return "elitea_pat_" + lookupNo + "_" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
 // response is one API answer.
@@ -462,7 +458,7 @@ type turnFixture struct {
 	CredentialSHA256 string `json:"credential_sha256"`
 	ConversationID   string `json:"conversation_id"`
 	ConversationUUID string `json:"conversation_uuid"`
-	ParticipantID    int64  `json:"participant_id"`
+	ParticipantID    string `json:"participant_id"`
 }
 
 type pausedRun struct {

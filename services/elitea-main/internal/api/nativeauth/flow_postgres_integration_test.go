@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
@@ -64,7 +65,7 @@ func TestNativeFlowEndToEnd(t *testing.T) {
 		t.Fatalf("anchor uuid = %v (%v), want NULL", uuid, err)
 	}
 	queries := sqlcgen.New(s.pool)
-	listed, err := queries.ListOwnedPATs(context.Background(), int32(userID))
+	listed, err := queries.ListOwnedPATs(context.Background(), &userID)
 	if err != nil || len(listed) != 0 {
 		t.Fatalf("ListOwnedPATs = %v (%v); the device anchor must not be listed as a key", listed, err)
 	}
@@ -78,7 +79,7 @@ func TestNativeFlowEndToEnd(t *testing.T) {
 	var principal auth.User
 	_ = json.Unmarshal(who.Body.Bytes(), &principal)
 	if principal.AuthType != "token" || principal.UserID != itoa(userID) || principal.TokenID != itoa(anchor) {
-		t.Fatalf("principal = %+v, want token principal on anchor %d", principal, anchor)
+		t.Fatalf("principal = %+v, want token principal on anchor %s", principal, anchor)
 	}
 
 	// Refresh: a new pair; the old access token keeps working until it
@@ -141,7 +142,7 @@ func TestNativeFlowEndToEnd(t *testing.T) {
 	}
 }
 
-func itoa(v int64) string { return strconvFormat(v) }
+func itoa(v objectids.UserID) string { return strconvFormat(v) }
 
 func TestNativeSessionSkipsSignInWhenAlreadySignedIn(t *testing.T) {
 	s := newStack(t)

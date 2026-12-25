@@ -42,13 +42,13 @@ import (
 	"path"
 	"reflect"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentmediaapi"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -98,7 +98,7 @@ func blueprintRouter(handler *eliteacore.Handler, media *agentmediaapi.Handler) 
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-			user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+			user := auth.User{ID: importLinkPrincipal.String()}
 			next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 		})
 	})
@@ -384,7 +384,7 @@ func checkMemorySeeds(t *testing.T, pool *pgxpool.Pool, agent blueprintImported)
 	t.Helper()
 	seeds := toList(agent.source.front["memory_seeds"])
 	rows, err := pool.Query(t.Context(), `
-		SELECT kind, content, status, written_by_kind, COALESCE(written_by_user_id, 0)
+		SELECT kind, content, status, written_by_kind, COALESCE(written_by_user_id, '00000000-0000-0000-0000-000000000000'::uuid)
 		FROM p_00000000000000000000000000000001.agent_memory_entries WHERE application_id = $1 ORDER BY id`, importLinkAtoi(t, agent.appID))
 	if err != nil {
 		t.Fatal(err)
@@ -393,12 +393,12 @@ func checkMemorySeeds(t *testing.T, pool *pgxpool.Pool, agent blueprintImported)
 	var got []string
 	for rows.Next() {
 		var kind, content, status, writer string
-		var writerID int
+		var writerID objectids.UserID
 		if err := rows.Scan(&kind, &content, &status, &writer, &writerID); err != nil {
 			t.Fatal(err)
 		}
 		if status != "pending" || writer != "person" || writerID != importLinkPrincipal {
-			t.Errorf("seed %q: status %s, written by %s %d; want pending, person %d", content, status, writer, writerID, importLinkPrincipal)
+			t.Errorf("seed %q: status %s, written by %s %s; want pending, person %s", content, status, writer, writerID, importLinkPrincipal)
 		}
 		got = append(got, kind+": "+content)
 	}

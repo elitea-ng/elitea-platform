@@ -20,7 +20,7 @@ const OTHER_KEY = `other-credential:${ISSUER}`;
 
 function installHandlers(type: string, delegated = true) {
   const credential = {
-    id: 27, uuid: 'credential-uuid', type, elitea_title: 'selected-credential', label: 'Selected credential',
+    id: '00000027-0000-4000-8001-000000000000', uuid: 'credential-uuid', type, elitea_title: 'selected-credential', label: 'Selected credential',
     project_id: 'proj-1', section: 'credentials',
     data: delegated ? { oauth_discovery_endpoint: ISSUER, client_secret: '{{secret.SAVED_SECRET}}' } : { client_id: 'app', client_secret: '{{secret.SAVED_SECRET}}' },
   };
@@ -130,7 +130,7 @@ describe('credential-scoped toolkit logout through the mounted editor', () => {
     expect(screen.queryByTestId('delegated-credential-status')).not.toBeInTheDocument();
   });
 
-  it('never substitutes a numeric id for a missing authorization UUID', () => {
-    expect(delegatedCredentialKey({ id: '27', type: 'openapi', data: { oauth_discovery_endpoint: ISSUER }, eliteaTitle: 'title', displayLabel: 'Title', isPrivate: false, ownerProjectId: '00000002-0000-4000-8001-000000000000' })).toBeUndefined();
+  it('never substitutes the row id for a missing authorization UUID', () => {
+    expect(delegatedCredentialKey({ id: '00000027-0000-4000-8001-000000000000', type: 'openapi', data: { oauth_discovery_endpoint: ISSUER }, eliteaTitle: 'title', displayLabel: 'Title', isPrivate: false, ownerProjectId: '00000002-0000-4000-8001-000000000000' })).toBeUndefined();
   });
 });

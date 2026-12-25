@@ -5,12 +5,12 @@ SELECT EXISTS (
     WHERE project.id = sqlc.arg(project_id)
       AND project.suspended = FALSE
       AND (
-          project.owner_id = sqlc.arg(user_id)::integer
+          project.owner_id = sqlc.arg(user_id)
           OR EXISTS (
               SELECT 1
               FROM public.auth_core__project_user_role AS assignment
               WHERE assignment.project_id = project.id
-                AND assignment.user_id = sqlc.arg(user_id)::integer
+                AND assignment.user_id = sqlc.arg(user_id)
           )
       )
 ) AS authorized;

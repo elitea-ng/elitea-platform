@@ -2,6 +2,8 @@ package clientcontract_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"flag"
 	"os"
 	"os/exec"
@@ -198,6 +200,23 @@ const (
 	requireBaseEnv = "ELITEA_REQUIRE_CLIENT_CONTRACT_BASE"
 )
 
+// unreleasedLocks names the locks of a major that no release has served yet, by
+// the SHA-256 of the one copy that may still be replaced. A lock is a promise to
+// clients that are installed; nobody has a client of an unreleased major. The
+// digest ends the exception by itself: after the merge the base branch holds
+// another copy, which is a promise again.
+//
+// v2: contract 2.0 came to main in two parts (#4459, #4672) with no release between
+// them. The second part gives a GUID to the objects that the first left as numbers.
+var unreleasedLocks = map[string]string{
+	"v2.lock.json": "c1b3251871d6b585313bbe3cdf8a4df7d6ce78acb455a0c0f081ab8a5b5bd5cb",
+}
+
+func unreleasedLock(name string, data []byte) bool {
+	digest := sha256.Sum256(data)
+	return unreleasedLocks[name] == hex.EncodeToString(digest[:])
+}
+
 // baseLocks reads every v<N>.lock.json the base ref holds, by file name. It
 // answers nil when the ref is unavailable; with must, that is a failure in CI
 // (requireBaseEnv) and a skip elsewhere.
@@ -245,6 +264,9 @@ func baseLocks(t *testing.T, must bool) map[string][]byte {
 		data, err := exec.Command("git", "show", ref+":"+name).Output()
 		if err != nil {
 			t.Fatalf("git show %s:%s: %v", ref, name, err)
+		}
+		if unreleasedLock(base, data) {
+			continue
 		}
 		out[base] = data
 	}

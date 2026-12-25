@@ -234,7 +234,7 @@ func TestTiersAndTheirAgentScope(t *testing.T) {
 	projectWithAgent.ApplicationID = new(objectids.ApplicationIDFromTestNumber(uint64(int64(agentID))))
 	projectWithAgent.Normalize()
 	if projectWithAgent.ApplicationID != nil {
-		t.Fatalf("a project-tier dimension must carry no application id, got %d", *projectWithAgent.ApplicationID)
+		t.Fatalf("a project-tier dimension must carry no application id, got %s", *projectWithAgent.ApplicationID)
 	}
 }
 

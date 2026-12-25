@@ -21,7 +21,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -104,11 +103,11 @@ func TestASystemUserStillResolvesThroughItsEmail(t *testing.T) {
 
 // readPersonalProjectID drives the endpoint rather than the unexported
 // resolver, because the field the SPA routes on is what this is about.
-func readPersonalProjectID(t *testing.T, pool *pgxpool.Pool, userID int64, email string) string {
+func readPersonalProjectID(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, email string) string {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/author/", nil)
 	request = request.WithContext(auth.ContextWithUser(request.Context(),
-		auth.User{ID: strconv.FormatInt(userID, 10), Email: email}))
+		auth.User{ID: userID.String(), Email: email}))
 	recorder := httptest.NewRecorder()
 	handler.NewHandler(pool).Routes().ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -124,7 +123,7 @@ func readPersonalProjectID(t *testing.T, pool *pgxpool.Pool, userID int64, email
 }
 
 // seedProject inserts one project row owned by the named account.
-func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID int64) objectids.ProjectID {
+func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID objectids.UserID) objectids.ProjectID {
 	t.Helper()
 	var projectID objectids.ProjectID
 	if err := pool.QueryRow(context.Background(), `
@@ -138,10 +137,10 @@ func seedProject(t *testing.T, pool *pgxpool.Pool, name string, ownerID int64) o
 
 // seedProjectMembership gives the user a role in the project. Both halves are
 // needed: the resolver reads the assignment, not the project row.
-func seedProjectMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID int64) {
+func seedProjectMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) {
 	t.Helper()
 	ctx := context.Background()
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, 'editor')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name
@@ -151,6 +150,6 @@ func seedProjectMembership(t *testing.T, pool *pgxpool.Pool, projectID objectids
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, projectID, userID, roleID); err != nil {
-		t.Fatalf("seed membership of %d in %s: %v", userID, projectID, err)
+		t.Fatalf("seed membership of %s in %s: %v", userID, projectID, err)
 	}
 }

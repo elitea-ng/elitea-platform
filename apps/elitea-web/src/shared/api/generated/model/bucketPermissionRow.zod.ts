@@ -44,7 +44,7 @@ import * as zod from "zod";
 import { BucketPermissionMap } from "./bucketPermissionMap.zod";
 
 export const BucketPermissionRow = zod.object({
-  user_id: zod.int().describe("The project member the exceptions apply to."),
+  user_id: zod.uuid().describe("The project member the exceptions apply to."),
   name: zod
     .string()
     .optional()

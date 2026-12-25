@@ -18,7 +18,7 @@ type currentConfigurationBaseReaderStub struct {
 	getCalls   int
 	request    CurrentConfigurationListRequest
 	projectID  objectids.ProjectID
-	configID   int32
+	configID   objectids.ConfigurationID
 }
 
 func (s *currentConfigurationBaseReaderStub) List(
@@ -33,7 +33,7 @@ func (s *currentConfigurationBaseReaderStub) List(
 func (s *currentConfigurationBaseReaderStub) Get(
 	_ context.Context,
 	projectID objectids.ProjectID,
-	configurationID int32,
+	configurationID objectids.ConfigurationID,
 ) (CurrentConfiguration, error) {
 	s.getCalls++
 	s.projectID = projectID
@@ -45,11 +45,11 @@ func TestCurrentConfigurationReadServiceEnrichesProjectAndSharedPages(t *testing
 	base := &currentConfigurationBaseReaderStub{
 		listResult: CurrentConfigurationListResult{
 			CurrentConfigurationPage: CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
 				Total: 1, Limit: 20,
 			},
 			Shared: &CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 8, ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "consumer"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(8), ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "consumer"}},
 				Total: 1, Limit: 20,
 			},
 		},
@@ -66,7 +66,7 @@ func TestCurrentConfigurationReadServiceEnrichesProjectAndSharedPages(t *testing
 					EliteaTitle: "public_github", Type: "github", Section: "credentials", Shared: true, ProjectID: objectids.ProjectIDFromTestNumber(1),
 				}}, nil
 			default:
-				t.Fatalf("unexpected options project %d", query.ProjectID)
+				t.Fatalf("unexpected options project %s", query.ProjectID)
 				return nil, nil
 			}
 		},
@@ -95,10 +95,10 @@ func TestCurrentConfigurationReadServiceListDegradesOptionsFailuresPerPage(t *te
 	base := &currentConfigurationBaseReaderStub{
 		listResult: CurrentConfigurationListResult{
 			CurrentConfigurationPage: CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 7, ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"}},
 			},
 			Shared: &CurrentConfigurationPage{
-				Items: []CurrentConfiguration{{ID: 8, ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "plain"}},
+				Items: []CurrentConfiguration{{ID: objectids.ConfigurationIDFromTestNumber(8), ProjectID: objectids.ProjectIDFromTestNumber(1), Type: "plain"}},
 			},
 		},
 	}
@@ -130,7 +130,7 @@ func TestCurrentConfigurationReadServiceListDegradesOptionsFailuresPerPage(t *te
 
 func TestCurrentConfigurationReadServiceDetailIsStrictAndIncludesShared(t *testing.T) {
 	base := &currentConfigurationBaseReaderStub{
-		getResult: CurrentConfiguration{ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"},
+		getResult: CurrentConfiguration{ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: objectids.ProjectIDFromTestNumber(2), Type: "consumer"},
 	}
 	candidates := &currentConfigurationOptionsCandidatesStub{
 		list: func(_ context.Context, query CurrentConfigurationOptionCandidatesQuery) ([]CurrentConfigurationOption, error) {
@@ -144,12 +144,12 @@ func TestCurrentConfigurationReadServiceDetailIsStrictAndIncludesShared(t *testi
 	}
 	service := mustCurrentConfigurationReadService(t, base, candidates)
 
-	result, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), 9)
+	result, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.ConfigurationIDFromTestNumber(9))
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
 	options := (*result.Options)["credential"].([]CurrentConfigurationOption)
-	if base.getCalls != 1 || base.projectID != objectids.ProjectIDFromTestNumber(2) || base.configID != 9 ||
+	if base.getCalls != 1 || base.projectID != objectids.ProjectIDFromTestNumber(2) || base.configID != objectids.ConfigurationIDFromTestNumber(9) ||
 		len(options) != 1 || options[0].EliteaTitle != "public_github" {
 		t.Fatalf("base=%#v result=%#v", base, result)
 	}
@@ -158,7 +158,7 @@ func TestCurrentConfigurationReadServiceDetailIsStrictAndIncludesShared(t *testi
 	candidates.list = func(context.Context, CurrentConfigurationOptionCandidatesQuery) ([]CurrentConfigurationOption, error) {
 		return nil, dependencyErr
 	}
-	if _, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), 9); !errors.Is(err, dependencyErr) {
+	if _, err := service.Get(context.Background(), objectids.ProjectIDFromTestNumber(2), objectids.ConfigurationIDFromTestNumber(9)); !errors.Is(err, dependencyErr) {
 		t.Fatalf("strict detail error=%v", err)
 	}
 }
@@ -172,14 +172,14 @@ func TestCurrentConfigurationReadServiceValidatesCompositionAndCancellation(t *t
 	invalid := []struct {
 		base    CurrentConfigurationBaseReader
 		options *CurrentConfigurationOptionsEnricher
-		public  int32
+		public  objectids.ProjectID
 	}{
-		{nil, options, 1},
-		{base, nil, 1},
-		{base, options, 0},
+		{nil, options, objectids.ProjectIDFromTestNumber(1)},
+		{base, nil, objectids.ProjectIDFromTestNumber(1)},
+		{base, options, objectids.ProjectID{}},
 	}
 	for _, test := range invalid {
-		if _, err := NewCurrentConfigurationReadService(test.base, test.options, objectids.ProjectIDFromTestNumber(uint64(test.public))); err == nil {
+		if _, err := NewCurrentConfigurationReadService(test.base, test.options, test.public); err == nil {
 			t.Fatalf("accepted invalid composition %#v", test)
 		}
 	}

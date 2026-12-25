@@ -51,7 +51,7 @@ func newVectorClaimFixture(t *testing.T, name string) vectorClaimFixture {
 UPDATE elitea_runtime.execution_jobs
 SET capability_id = $3,
     capability_version = '1',
-    actor_id = '42',
+    actor_id = '00000000-0000-0000-0000-000000000042',
     configuration_revision_id = NULL,
     configuration_type = NULL,
     catalog_revision = NULL,
@@ -120,7 +120,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The binding comes from the execution, never from the caller.
-	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != 42 ||
+	if !minted.Minted || minted.ProjectID != g7Project(1) || minted.ActorID != objectids.UserIDFromTestNumber(42) ||
 		!slices.Equal(minted.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected mint %+v", minted)
 	}
@@ -135,7 +135,7 @@ func TestPostgresVectorClaimTokenIsBoundToTheLiveClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if facts.ProjectID != g7Project(1) || facts.ActorID != 42 || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
+	if facts.ProjectID != g7Project(1) || facts.ActorID != objectids.UserIDFromTestNumber(42) || !facts.ExpiresAt.Equal(minted.ExpiresAt) ||
 		!slices.Equal(facts.Sources, []string{"toolkit_index"}) {
 		t.Fatalf("unexpected facts %+v", facts)
 	}
@@ -184,7 +184,7 @@ func TestPostgresVectorClaimTokenIsNotMintedForOtherExecutions(t *testing.T) {
 		"a passed deadline":  `UPDATE elitea_runtime.command_outbox SET deadline = clock_timestamp() - interval '1 minute' WHERE execution_id = $1`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			f.exec(t, `UPDATE elitea_runtime.execution_jobs SET capability_id = 'toolkit.call_tool.v1', actor_id = '42' WHERE execution_id = $1`, f.fence.ExecutionID)
+			f.exec(t, `UPDATE elitea_runtime.execution_jobs SET capability_id = 'toolkit.call_tool.v1', actor_id = '00000000-0000-0000-0000-000000000042' WHERE execution_id = $1`, f.fence.ExecutionID)
 			f.exec(t, `UPDATE elitea_runtime.command_outbox SET deadline = clock_timestamp() + interval '1 hour' WHERE execution_id = $1`, f.fence.ExecutionID)
 			f.exec(t, update, f.fence.ExecutionID)
 			minted, err := f.mint(t, f.fence, "bearer-"+name)
@@ -433,18 +433,18 @@ func newMemoryFixture(t *testing.T, name string) memoryFixture {
 		`DROP SCHEMA IF EXISTS @S@ CASCADE`,
 		`CREATE SCHEMA @S@`,
 		`CREATE TABLE @S@.chat_conversations (id uuid PRIMARY KEY, is_private boolean NOT NULL DEFAULT false, source varchar(64) NOT NULL DEFAULT 'elitea')`,
-		`CREATE TABLE @S@.chat_participants (id serial PRIMARY KEY, entity_name text NOT NULL, entity_meta jsonb NOT NULL)`,
-		`CREATE TABLE @S@.chat_participant_mapping (conversation_id uuid NOT NULL, participant_id int NOT NULL)`,
-		`CREATE TABLE @S@.chat_message_group (id serial PRIMARY KEY, conversation_id uuid NOT NULL, task_id varchar(64))`,
+		`CREATE TABLE @S@.chat_participants (id uuid PRIMARY KEY, entity_name text NOT NULL, entity_meta jsonb NOT NULL)`,
+		`CREATE TABLE @S@.chat_participant_mapping (conversation_id uuid NOT NULL, participant_id uuid NOT NULL)`,
+		`CREATE TABLE @S@.chat_message_group (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), seq bigserial, conversation_id uuid NOT NULL, task_id varchar(64))`,
 		`INSERT INTO @S@.chat_participants (id, entity_name, entity_meta) VALUES
-		    (1, 'user', '{"id": 42}'), (2, 'user', '{"id": 43}'), (3, 'application', '{"id": 7}'), (4, 'dummy', '{}')`,
+		    ('00000000-0000-0000-0000-000000000001', 'user', '{"id": "00000000-0000-0000-0000-000000000042"}'), ('00000000-0000-0000-0000-000000000002', 'user', '{"id": "00000000-0000-0000-0000-000000000043"}'), ('00000000-0000-0000-0000-000000000003', 'application', '{"id": "00000000-0000-0000-0000-000000000007"}'), ('00000000-0000-0000-0000-000000000004', 'dummy', '{}')`,
 		`INSERT INTO @S@.chat_conversations (id, is_private, source) VALUES
 		    (@C1@, true, 'elitea'),
 		    (@C2@, true, 'elitea'),
 		    (@C3@, false, 'elitea'),
 		    (@C4@, true, 'elitea'),
 		    (@C5@, true, 'mcp')`,
-		`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 1), (@C1@, 3), (@C1@, 4), (@C2@, 1), (@C2@, 2), (@C2@, 3), (@C3@, 1), (@C4@, 2), (@C5@, 1), (@C5@, 3)`,
+		`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, '00000000-0000-0000-0000-000000000001'), (@C1@, '00000000-0000-0000-0000-000000000003'), (@C1@, '00000000-0000-0000-0000-000000000004'), (@C2@, '00000000-0000-0000-0000-000000000001'), (@C2@, '00000000-0000-0000-0000-000000000002'), (@C2@, '00000000-0000-0000-0000-000000000003'), (@C3@, '00000000-0000-0000-0000-000000000001'), (@C4@, '00000000-0000-0000-0000-000000000002'), (@C5@, '00000000-0000-0000-0000-000000000001'), (@C5@, '00000000-0000-0000-0000-000000000003')`,
 	} {
 		m.exec(t, m.tenant(statement))
 	}
@@ -597,7 +597,7 @@ func TestPostgresVectorClaimTokenPersonalMemoryIsRecheckedAtEveryIntrospection(t
 		if !allowed("bearer") {
 			t.Fatal("precondition: allowed")
 		}
-		m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 2)`))
+		m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, '00000000-0000-0000-0000-000000000002')`))
 		if allowed("bearer") {
 			t.Fatal("still allowed after a second person joined")
 		}
@@ -605,7 +605,7 @@ func TestPostgresVectorClaimTokenPersonalMemoryIsRecheckedAtEveryIntrospection(t
 
 	t.Run("a conversation made public mid-run withdraws it", func(t *testing.T) {
 		m.turn(t, m.conversationUUID(1), "manual", 1)
-		m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = 2`))
+		m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = '00000000-0000-0000-0000-000000000002'`))
 		if !allowed("bearer") {
 			t.Fatal("precondition: allowed again")
 		}
@@ -670,14 +670,14 @@ func TestPostgresVectorClaimTokenSharedWritesAreRefusedInATaintedConversation(t 
 		t.Fatal("a personal WRITE tainted the conversation")
 	}
 	// A refused personal read (the conversation is shared) reads nothing.
-	m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, 2)`))
+	m.exec(t, m.tenant(`INSERT INTO @S@.chat_participant_mapping VALUES (@C1@, '00000000-0000-0000-0000-000000000002')`))
 	if m.facts(t, "bearer", MemoryIntentPersonalRead).PersonalMemoryAllowed {
 		t.Fatal("precondition: refused in a shared conversation")
 	}
 	if refused("bearer", MemoryIntentProjectWrite) {
 		t.Fatal("a refused personal read tainted the conversation")
 	}
-	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = 2`))
+	m.exec(t, m.tenant(`DELETE FROM @S@.chat_participant_mapping WHERE conversation_id = @C1@ AND participant_id = '00000000-0000-0000-0000-000000000002'`))
 
 	// Turn 1 reads personal memory: the conversation is tainted.
 	if !m.facts(t, "bearer", MemoryIntentPersonalRead).PersonalMemoryAllowed {

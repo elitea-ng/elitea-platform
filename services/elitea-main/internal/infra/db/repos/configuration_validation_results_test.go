@@ -133,7 +133,7 @@ func TestConfigurationValidationProjectionUsesOneTenantTransaction(t *testing.T)
 		t.Fatal(err)
 	}
 	if projects.projectID != g7Project(42) || !outcome.Inserted || outcome.Cursor != 17 || outcome.CommittedSequence != 1 {
-		t.Fatalf("unexpected projection outcome: project=%d outcome=%+v", projects.projectID, outcome)
+		t.Fatalf("unexpected projection outcome: project=%s outcome=%+v", projects.projectID, outcome)
 	}
 	if len(executor.rowCalls) != 7 || len(executor.execCalls) != 2 {
 		t.Fatalf("projection escaped its atomic script: row calls=%d exec calls=%d", len(executor.rowCalls), len(executor.execCalls))

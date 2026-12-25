@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -201,7 +200,7 @@ SELECT version.application_id, version.id, COALESCE(application.name, version.na
 //
 // FAIL CLOSED. No resolver means no decision, and no decision must not mean
 // "allowed" for the one capability here that spends money and drives tools.
-func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
+func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) error {
 	allowed, err := HoldsRunPermission(ctx, h.permissions, projectID, userID)
 	if err != nil || !allowed {
 		return ErrRunForbidden
@@ -219,11 +218,11 @@ var ErrNoRunPermissionResolver = errors.New("pipeline triggers: no permission re
 // cannot drift apart. No resolver is no decision, as a resolver error is:
 // both are returned as errors, and each caller decides what no decision
 // means (a trigger refuses, a heartbeat act fails).
-func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID int64) (bool, error) {
+func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	if permissions == nil {
 		return false, ErrNoRunPermissionResolver
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
 		RunPermissionMode, projectID.String())
 	if err != nil {
@@ -249,7 +248,7 @@ func (h *Handler) authorizeRun(ctx context.Context, request runRequest) (context
 	}
 	if request.Authority != nil {
 		ctx = securitycontext.WithRunAuthority(ctx, *request.Authority)
-		if request.Authority.SubjectUserID > 0 {
+		if request.Authority.SubjectUserID.Valid() {
 			request.ActorUserID = request.Authority.SubjectUserID
 			if err := h.authorizeRunIdentity(ctx, request.ProjectID, request.ActorUserID); err != nil {
 				return ctx, request, err
@@ -277,7 +276,7 @@ type runRequest struct {
 	ProjectID objectids.ProjectID
 	// ActorUserID is the identity the run executes as: the trigger's creator,
 	// or the schedule's author. Never a value from the request.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	VersionID   objectids.ApplicationVersionID
 	// Input is the text placed in front of the pipeline. It may be empty; a
 	// pipeline started with no input runs its graph from its own entry node,
@@ -302,7 +301,7 @@ type runRequest struct {
 	// TriggerID is the inbound trigger row that admitted this run, and is
 	// zero for a schedule. It is stamped on the conversation, and it is what
 	// the agent run limit counts (agentTriggerAdmissible).
-	TriggerID int64
+	TriggerID objectids.ObjectID
 	// WebhookID is the id of the inbound webhook that admitted this run, and
 	// is empty for a legacy trigger and for a schedule. It takes the place of
 	// TriggerID in the conversation meta and in the run limit.
@@ -319,7 +318,7 @@ type runRequest struct {
 	// this schedule's previous run still streaming" is answerable from the
 	// transcript alone, so no extra column has to be kept in step with the
 	// runtime's own state.
-	ScheduleID int64
+	ScheduleID objectids.ObjectID
 	// Authority is the mandate a governed run runs under (governed.go); nil
 	// with credential governance off. Its subject, when it has one, is the
 	// run identity in place of ActorUserID.
@@ -334,14 +333,14 @@ type runRequest struct {
 }
 
 // triggerRef is what the conversation of the run and the run limit know the
-// trigger by: the number of a legacy trigger, or the uuid of a webhook. Empty
+// trigger by: the GUID of a legacy trigger, or the GUID of a webhook. Empty
 // for a schedule.
 func (r runRequest) triggerRef() string {
 	if r.WebhookID != "" {
 		return r.WebhookID
 	}
-	if r.TriggerID > 0 {
-		return strconv.FormatInt(r.TriggerID, 10)
+	if r.TriggerID.Valid() {
+		return r.TriggerID.String()
 	}
 	return ""
 }
@@ -475,7 +474,7 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 			"version_id":        target.VersionID,
 			"origin":            request.Origin,
 		})
-		if request.ScheduleID != 0 {
+		if request.ScheduleID.Valid() {
 			h.events.Emit(ctx, projectID, "schedule.fired", map[string]any{
 				"schedule_id":       request.ScheduleID,
 				"execution_id":      outcome.ExecutionID,
@@ -531,10 +530,10 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 func (h *Handler) prepareRunConversation(
 	ctx context.Context, schema string, request runRequest, target runTarget, variables []agentVariable,
 	inputSource string,
-) (string, int64, error) {
+) (string, objectids.ParticipantID, error) {
 	transaction, err := h.pool.Begin(ctx)
 	if err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: begin run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: begin run conversation: %w", err)
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 
@@ -543,15 +542,13 @@ func (h *Handler) prepareRunConversation(
 		"trigger_origin":    request.Origin,
 		"started_at":        time.Now().UTC().Format(time.RFC3339),
 	}
-	if request.ScheduleID > 0 {
-		// A STRING, because the overlap check compares it with `->>`, which
-		// yields text. A number here would compare `"7"` against `7` and never
-		// match, so every scheduled run would look like the first one.
-		metaFields["schedule_id"] = strconv.FormatInt(request.ScheduleID, 10)
+	if request.ScheduleID.Valid() {
+		// The text of the GUID: the overlap check compares it with `->>`.
+		metaFields["schedule_id"] = request.ScheduleID.String()
 	}
 	if ref := request.triggerRef(); ref != "" {
-		// A STRING, for the same reason as `schedule_id`: the agent run
-		// limit compares it with `->>`. For a webhook it is the uuid.
+		// The text of the GUID of the trigger or of the webhook: the agent run
+		// limit compares it with `->>`.
 		metaFields["trigger_id"] = ref
 	}
 	if inputSource != "" {
@@ -561,7 +558,7 @@ func (h *Handler) prepareRunConversation(
 	}
 	meta, err := json.Marshal(metaFields)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	var conversationID objectids.ConversationID
@@ -573,19 +570,19 @@ RETURNING id, id::text`, schema),
 		runConversationName(request.Origin, target.Name), request.ActorUserID,
 		string(meta), TriggerConversationSource,
 	).Scan(&conversationID, &conversationUUID); err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: create run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: create run conversation: %w", err)
 	}
 
 	authorMeta, err := json.Marshal(map[string]any{"id": request.ActorUserID})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	authorParticipantID, err := findOrCreateParticipant(ctx, transaction, schema, userEntityName, authorMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, authorParticipantID, []byte(`{}`)); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	agentMeta, err := json.Marshal(map[string]any{
@@ -593,11 +590,11 @@ RETURNING id, id::text`, schema),
 		"project_id": request.ProjectID,
 	})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	agentParticipantID, err := findOrCreateParticipant(ctx, transaction, schema, applicationEntityName, agentMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	// `version_id` goes on the MAPPING, not on the participant: the participant
 	// is shared across conversations, while the version this run is pinned to
@@ -614,14 +611,14 @@ RETURNING id, id::text`, schema),
 	}
 	agentSettings, err := json.Marshal(settings)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, agentParticipantID, agentSettings); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	if err := transaction.Commit(ctx); err != nil {
-		return "", 0, fmt.Errorf("pipelinetriggers: commit run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: commit run conversation: %w", err)
 	}
 	return conversationUUID, agentParticipantID, nil
 }
@@ -709,26 +706,26 @@ func (h *Handler) discardRunConversation(ctx context.Context, schema, conversati
 // create-first shape would make a second participant on every run.
 func findOrCreateParticipant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string, entityMeta []byte,
-) (int64, error) {
-	var participantID int64
+) (objectids.ParticipantID, error) {
+	var participantID objectids.ParticipantID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
   AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
   AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
-ORDER BY id
+ORDER BY seq
 LIMIT 1`, schema), entityName, entityMeta).Scan(&participantID)
 	if err == nil {
 		return participantID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("pipelinetriggers: look up %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: look up %s participant: %w", entityName, err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil {
-		return 0, fmt.Errorf("pipelinetriggers: create %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("pipelinetriggers: create %s participant: %w", entityName, err)
 	}
 	return participantID, nil
 }
@@ -736,7 +733,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // mapParticipant attaches a participant to the conversation. ON CONFLICT names
 // the COLUMNS and not the constraint, for the reason in repos/conversations.go.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

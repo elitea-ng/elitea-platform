@@ -270,8 +270,8 @@ func (g Grant) HasTool(toolkitName, toolName string) bool {
 type CloudStart struct {
 	// Contract is agent.execute.application.v1 (an agent) or
 	// agent.execute.adhoc.v1 (a model).
-	Contract      string `json:"contract"`
-	ParticipantID int64  `json:"participant_id"`
+	Contract      string                  `json:"contract"`
+	ParticipantID objectids.ParticipantID `json:"participant_id"`
 	// LLMSettings is the ad hoc chat's llm_settings; empty for an agent.
 	LLMSettings []byte `json:"llm_settings,omitempty"`
 	// Heartbeat: a proactive agent's heartbeat started the chain (ADR-0050
@@ -287,7 +287,7 @@ type Chain struct {
 	ContinuationIndex int
 	Kind              string
 	ProjectID         objectids.ProjectID
-	OwnerUserID       int64
+	OwnerUserID       objectids.UserID
 	ConversationUUID  string
 	Origin            string
 	TriggerOrigin     string
@@ -539,7 +539,7 @@ func GrantOf(request Request, start *CloudStart) Grant {
 type ChainStart struct {
 	RootExecutionID   string
 	ProjectID         objectids.ProjectID
-	OwnerUserID       int64
+	OwnerUserID       objectids.UserID
 	ConversationUUID  string
 	Origin            string
 	TriggerOrigin     string
@@ -556,7 +556,7 @@ type ChainContinue struct {
 	RootExecutionID   string
 	ExecutionID       string
 	Kind              string
-	OwnerUserID       int64
+	OwnerUserID       objectids.UserID
 	GrantID           string
 	ProjectID         objectids.ProjectID
 	ConversationUUID  string

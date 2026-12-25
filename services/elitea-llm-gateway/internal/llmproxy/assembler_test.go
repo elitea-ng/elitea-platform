@@ -55,7 +55,7 @@ func TestBuildContextCarriesTheVerifiedAssembler(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := NewHandler(nil, nil, secret, tc.opts...)
 			r := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-			SignIdentityHeadersWithAssembler(r.Header, secret, "5", "u", "", "exec-1", tc.assembler)
+			SignIdentityHeadersWithAssembler(r.Header, secret, "5", "00000000-0000-0000-0000-000000000001", "", "exec-1", tc.assembler)
 			if tc.rider != "" {
 				r.Header.Set(headerAssembler, tc.rider)
 			}

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"mime"
 	"net/http"
 	"sort"
@@ -261,7 +260,7 @@ func (h *currentConfigurationMutationHandler) create(w http.ResponseWriter, r *h
 func (h *currentConfigurationMutationHandler) update(w http.ResponseWriter, r *http.Request) {
 	projectID, configurationID, ok := currentConfigurationMutationIDs(r)
 	if !ok {
-		writeCurrentConfigurationMutationError(w, http.StatusBadRequest, "invalid configuration", "configuration_id")
+		writeCurrentConfigurationMutationTargetError(w, projectID)
 		return
 	}
 	authorID, ok := currentConfigurationMutationAuthorID(r.Context())
@@ -334,14 +333,14 @@ func (h *currentConfigurationMutationHandler) update(w http.ResponseWriter, r *h
 		return
 	}
 	announceCredentialRow(r.Context(), h.credentialChanges, configuration.ProjectID,
-		configuration.Section, configuration.UUID, int(configuration.ID))
+		configuration.Section, configuration.ID)
 	writeCurrentConfigurationMutationDTO(w, configuration)
 }
 
 func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *http.Request) {
 	projectID, configurationID, ok := currentConfigurationMutationIDs(r)
 	if !ok {
-		writeCurrentConfigurationMutationError(w, http.StatusBadRequest, "invalid configuration", "configuration_id")
+		writeCurrentConfigurationMutationTargetError(w, projectID)
 		return
 	}
 	authorID, ok := currentConfigurationMutationAuthorID(r.Context())
@@ -364,28 +363,39 @@ func (h *currentConfigurationMutationHandler) delete(w http.ResponseWriter, r *h
 	}
 	if deleted != nil {
 		announceCredentialRow(r.Context(), h.credentialChanges, deleted.ProjectID,
-			deleted.Section, deleted.UUID, int(deleted.ID))
+			deleted.Section, deleted.ID)
 	}
 	setCurrentConfigurationMutationResponseHeaders(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func currentConfigurationMutationIDs(r *http.Request) (objectids.ProjectID, int32, bool) {
+// writeCurrentConfigurationMutationTargetError answers a path that names no
+// row. A configuration id that is not a GUID gets the answer of an unknown
+// configuration; a bad project id is a bad request.
+func writeCurrentConfigurationMutationTargetError(w http.ResponseWriter, projectID objectids.ProjectID) {
+	if projectID.Valid() {
+		writeCurrentConfigurationMutationServiceError(w, configurationapp.ErrCurrentConfigurationNotFound)
+		return
+	}
+	writeCurrentConfigurationMutationError(w, http.StatusBadRequest, "invalid configuration", "project_id")
+}
+
+func currentConfigurationMutationIDs(r *http.Request) (objectids.ProjectID, objectids.ConfigurationID, bool) {
 	projectID, projectOK := currentProjectID(chi.URLParam(r, "projectID"))
 	configurationID, configurationOK := currentConfigurationID(chi.URLParam(r, "configID"))
 	return projectID, configurationID, projectOK && configurationOK
 }
 
-func currentConfigurationMutationAuthorID(ctx context.Context) (int32, bool) {
+func currentConfigurationMutationAuthorID(ctx context.Context) (objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	authorID, ok := principal.OwningUserID()
-	if !ok || authorID > math.MaxInt32 {
-		return 0, false
+	if !ok {
+		return objectids.UserID{}, false
 	}
-	return int32(authorID), true
+	return authorID, true
 }
 
 func currentConfigurationCreateField(field string) bool {
@@ -703,7 +713,7 @@ func writeCurrentConfigurationMutationError(w http.ResponseWriter, status int, m
 // a credential change is announced at all. A failed read announces nothing:
 // the gateway cache TTL then applies, and the delete itself is not affected.
 func (h *currentConfigurationMutationHandler) credentialRowBeforeDelete(
-	r *http.Request, projectID objectids.ProjectID, configurationID int32,
+	r *http.Request, projectID objectids.ProjectID, configurationID objectids.ConfigurationID,
 ) *configurationapp.CurrentConfiguration {
 	if h.credentialChanges == nil || h.reader == nil {
 		return nil

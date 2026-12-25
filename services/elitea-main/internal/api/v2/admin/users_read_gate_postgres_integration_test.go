@@ -16,11 +16,12 @@ package admin_test
 // set and a gated read would have answered 403 to everyone. That is why the
 // tests here are NOT just "403 without, 200 with". A hand-granted permission
 // would prove the middleware works and say nothing about whether any real
-// deployment can still reach the page. So the grants under test are the ones
-// migrations/shared/0060_admin_central_rbac.sql actually writes, applied from
-// the embedded migration corpus, through the real
-// `legacyrbac.PostgresResolver` and the real
-// `middleware.RequireCentralPermissions` — not a stub resolver.
+// deployment can still reach the page. So the grants under test are the ones a
+// fresh install holds, read through the real `legacyrbac.PostgresResolver` and
+// the real `middleware.RequireCentralPermissions` — not a stub resolver.
+//
+// migrations/shared/0060_admin_central_rbac.sql runs before the ids become
+// GUIDs, so its own tests run it on a database whose ids are still numbers.
 //
 // Requires a PostgreSQL to create an isolated database in; skipped otherwise,
 // like every other *_postgres_integration_test.go in this service.
@@ -28,19 +29,25 @@ package admin_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -67,31 +74,15 @@ func gatedAuthUsersRouter(pool *pgxpool.Pool, principal auth.User) chi.Router {
 	return router
 }
 
-func getAuthUsers(t *testing.T, pool *pgxpool.Pool, id int) *httptest.ResponseRecorder {
+func getAuthUsers(t *testing.T, pool *pgxpool.Pool, id objectids.UserID) *httptest.ResponseRecorder {
 	t.Helper()
-	principal := auth.User{ID: strconv.Itoa(id), UserID: strconv.Itoa(id), CredentialKind: auth.CredentialKindSession}
+	principal := auth.User{ID: id.String(), UserID: id.String(), CredentialKind: auth.CredentialKindSession}
 	recorder := httptest.NewRecorder()
 	gatedAuthUsersRouter(pool, principal).ServeHTTP(
 		recorder,
 		httptest.NewRequest(http.MethodGet, "/admin/auth_users/administration?limit=100&offset=0", nil),
 	)
 	return recorder
-}
-
-// applyAdminCentralRBACMigration runs the shipped migration body. It reads the
-// EMBEDDED corpus rather than a path on disk, so a migration that is present in
-// the working tree but missing from `platformmigrations.Files` fails here.
-func applyAdminCentralRBACMigration(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	body, err := platformmigrations.Files.ReadFile(adminCentralRBACMigration)
-	if err != nil {
-		t.Fatalf("read embedded %s: %v", adminCentralRBACMigration, err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if _, err := pool.Exec(ctx, string(body)); err != nil {
-		t.Fatalf("apply %s: %v", adminCentralRBACMigration, err)
-	}
 }
 
 // grantsFor reads the administration-mode grants of one role straight out of
@@ -119,166 +110,203 @@ ORDER BY grant_row.permission`, roleName)
 	return permissions
 }
 
-// prepareReadGateFixture builds the shape of a database bootstrapped by the
-// PRE-0060 001_initial.sql: default-mode roles only, a dev bootstrap account at
-// id 1 holding the default `admin` role, and no administration mode at all.
-func prepareReadGateFixture(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
+func TestAuthUsersListingIsGatedOnTheSeededPermission(t *testing.T) {
+	pool := dbtest.New(t).Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-
-	for _, statement := range []string{
-		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(1, 'admin', 'default'),
-			(2, 'editor', 'default'),
-			(3, 'viewer', 'default')`,
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(1, 'dev@elitea.ai', 'Dev User'),
-			(2, 'read-gate-member@autotest.local', 'Read Gate Member'),
-			(3, 'read-gate-outsider@autotest.local', 'Read Gate Outsider')`,
-		// The dev account holds the default-mode admin role, exactly as
-		// 001_initial.sql seeds it.
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (1, 1)`,
-		// The member holds the default-mode admin role TOO. That is the whole
-		// point of the pairing: "admin of a project" must not imply "may read
-		// every account on the platform", and before the gate it did.
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (2, 1)`,
-		`SELECT setval('auth_core__user_id_seq', (SELECT MAX(id) FROM public.auth_core__user) + 1, false)`,
-		`SELECT setval('auth_core__role_id_seq', (SELECT MAX(id) FROM public.auth_core__role) + 1, false)`,
+	holder, member, outsider := objectids.UserIDFromTestNumber(101), objectids.UserIDFromTestNumber(102), objectids.UserIDFromTestNumber(103)
+	for _, seed := range []struct {
+		statement string
+		args      []any
+	}{
+		{`INSERT INTO public.auth_core__user (id, email, name) VALUES
+			($1, 'read-gate-holder@autotest.local', 'Read Gate Holder'),
+			($2, 'read-gate-member@autotest.local', 'Read Gate Member'),
+			($3, 'read-gate-outsider@autotest.local', 'Read Gate Outsider')`, []any{holder, member, outsider}},
+		// The holder and the member hold the DEFAULT-mode admin role: "admin of a
+		// project" must not imply "may read every account on the platform", and
+		// before the gate it did.
+		{`INSERT INTO public.auth_core__user_role (user_id, role_id)
+			SELECT person, role.id FROM unnest($1::uuid[]) AS person, public.auth_core__role AS role
+			WHERE role.name = 'admin' AND role.mode = 'default'`, []any{[]objectids.UserID{holder, member}}},
 	} {
-		if _, err := pool.Exec(ctx, statement); err != nil {
-			t.Fatalf("seed %q: %v", statement, err)
+		if _, err := pool.Exec(ctx, seed.statement, seed.args...); err != nil {
+			t.Fatalf("seed %q: %v", seed.statement, err)
 		}
 	}
-}
-
-/* ── the gate, over what the migration actually grants ─────────────────── */
-
-func TestAuthUsersListingIsGatedOnTheMigrationSeededPermission(t *testing.T) {
-	pool := newAdminUsersPool(t)
-	prepareReadGateFixture(t, pool)
-
-	// Before the migration nobody holds an administration permission, so the
-	// gate closes on EVERY principal — including the bootstrap account. This is
-	// the exact outcome unit A14 refused to ship without a migration, asserted
-	// rather than described.
-	for _, id := range []int{1, 2, 3} {
+	for _, id := range []objectids.UserID{holder, member, outsider} {
 		if recorder := getAuthUsers(t, pool, id); recorder.Code != http.StatusForbidden {
-			t.Fatalf("pre-migration GET as user %d status = %d, want 403 (body %s)",
-				id, recorder.Code, recorder.Body.String())
+			t.Fatalf("GET as %s without an administration role = %d, want 403 (body %s)", id, recorder.Code, recorder.Body.String())
 		}
 	}
 
-	applyAdminCentralRBACMigration(t, pool)
-
-	// What the migration wrote, at the table the resolver reads.
-	superAdmin := grantsFor(t, pool, "super_admin")
-	for _, permission := range []string{
-		"admin.auth.users",
-		"admin.auth.users.super_admin",
-		"runtime.plugins",
-		"projects.projects.projects.view",
-		"configuration.roles.permissions.view",
-		"admin.moderation",
-	} {
-		if !contains(superAdmin, permission) {
-			t.Fatalf("administration super_admin grants = %v, missing %q", superAdmin, permission)
-		}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user_role (user_id, role_id)
+SELECT $1, id FROM public.auth_core__role WHERE name = 'admin' AND mode = 'administration'`, holder); err != nil {
+		t.Fatalf("give the holder the administration role: %v", err)
 	}
-	// The escalation permission is super_admin-only in the legacy runtime
-	// (admin/module.py sets `admin: False`), and users.go gates grant/revoke of
-	// the super_admin role on it. If the migration handed it to `admin` the Go
-	// guard would be unreachable in practice.
+	// The escalation permission is super_admin-only: the guard of users.go would
+	// be unreachable in practice if `admin` held it.
 	if adminGrants := grantsFor(t, pool, "admin"); contains(adminGrants, "admin.auth.users.super_admin") {
 		t.Fatalf("administration admin must NOT hold admin.auth.users.super_admin, got %v", adminGrants)
-	}
-	// editor and viewer are declared False everywhere.
-	for _, roleName := range []string{"editor", "viewer"} {
-		if grants := grantsFor(t, pool, roleName); len(grants) != 0 {
-			t.Fatalf("administration %s grants = %v, want none", roleName, grants)
-		}
 	}
 
 	// WITH the permission: 200, and the rows are really there. A gate that
 	// answered 200 with an empty listing would be the #130/#132 failure shape.
-	recorder := getAuthUsers(t, pool, 1)
+	recorder := getAuthUsers(t, pool, holder)
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("GET as the bootstrap account status = %d, want 200 (body %s)",
-			recorder.Code, recorder.Body.String())
+		t.Fatalf("GET as the holder status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	var listing adminUsersListing
 	if err := json.Unmarshal(recorder.Body.Bytes(), &listing); err != nil {
 		t.Fatalf("decode listing %q: %v", recorder.Body.String(), err)
 	}
-	if listing.Total != 3 {
-		t.Fatalf("listing total = %d, want 3", listing.Total)
-	}
 	for _, email := range []string{
-		"dev@elitea.ai",
-		"read-gate-member@autotest.local",
-		"read-gate-outsider@autotest.local",
+		"read-gate-holder@autotest.local", "read-gate-member@autotest.local", "read-gate-outsider@autotest.local",
 	} {
 		if _, found := userByEmail(t, listing, email); !found {
 			t.Fatalf("listing does not contain %s: %+v", email, listing.Rows)
 		}
 	}
 
-	// WITHOUT it: still 403, and the migration is what makes this a real
-	// difference rather than a uniformly-denied endpoint. The member holds the
-	// DEFAULT-mode admin role; central resolution ignores it.
-	for _, id := range []int{2, 3} {
+	// WITHOUT it: still 403. Central resolution ignores the DEFAULT-mode role.
+	for _, id := range []objectids.UserID{member, outsider} {
 		recorder := getAuthUsers(t, pool, id)
 		if recorder.Code != http.StatusForbidden {
-			t.Fatalf("post-migration GET as user %d status = %d, want 403 (body %s)",
-				id, recorder.Code, recorder.Body.String())
+			t.Fatalf("GET as %s = %d, want 403 (body %s)", id, recorder.Code, recorder.Body.String())
 		}
-		if body := recorder.Body.String(); strings.Contains(body, "dev@elitea.ai") {
+		if body := recorder.Body.String(); strings.Contains(body, "read-gate-holder") {
 			t.Fatalf("403 body leaked the listing: %s", body)
 		}
 	}
 }
 
-func TestAdminCentralRBACMigrationPromotesOnlyTheBootstrapAccount(t *testing.T) {
-	pool := newAdminUsersPool(t)
-	prepareReadGateFixture(t, pool)
-	applyAdminCentralRBACMigration(t, pool)
+/* ── the migration, on numbers ─────────────────────────────────────────── */
 
-	// User 2 also holds the default-mode `admin` role. Promoting "everyone who
-	// looks like an admin" would be an escalation, and on a stale E2E volume it
-	// would hand global administration to `e2e-member@autotest.local` and erase
-	// the authorisation difference the admin journeys assert.
-	//
-	// The bootstrap account gets `admin`, not `super_admin`. Beyond least
-	// privilege, eliteacore/handler.go's project-member listing UNIONs in every
-	// holder of a role NAMED `super_admin` and never filters on `mode`, so
-	// seeding one would put a phantom member on every project's member list —
-	// which is exactly how this showed up: as a "N / 2 active" caption reading
-	// 3, and a settings/users snapshot with one row too many.
-	for id, want := range map[int][]string{
-		1: {"admin"},
-		2: {},
-		3: {},
-	} {
-		if got := adminRoleNamesSQL(t, pool, id); len(got) != len(want) ||
-			(len(want) == 1 && got[0] != want[0]) {
-			t.Fatalf("administration roles for user %d = %v, want %v", id, got, want)
+// newReadGateNumberPool is a database of the bootstrap schema alone, whose ids
+// are numbers, in the shape before 0060: default-mode roles only, the bootstrap
+// account at id 1 with the default `admin` role, a second person with the same
+// role, a third with none, and no administration mode at all.
+func newReadGateNumberPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	owner := dbtest.NewBare(t).Pool
+	name := fmt.Sprintf("elitea_read_gate_%d_%d", os.Getpid(), time.Now().UnixNano())
+	quoted := pgx.Identifier{name}.Sanitize()
+	if _, err := owner.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
+		t.Fatalf("create the database: %v", err)
+	}
+	config := owner.Config().Copy()
+	config.ConnConfig.Database = name
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatalf("open the database: %v", err)
+	}
+	t.Cleanup(func() {
+		pool.Close()
+		dropCtx, dropCancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer dropCancel()
+		if _, err := owner.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop the database: %v", err)
 		}
+	})
+	if _, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial); err != nil {
+		t.Fatalf("apply the bootstrap schema: %v", err)
+	}
+	for _, statement := range []string{
+		`DELETE FROM public.auth_core__role WHERE mode = 'administration'`,
+		`DELETE FROM public.auth_core__user_role`,
+		`DELETE FROM public.auth_core__user WHERE id <> 1`,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES
+			(2, 'read-gate-member@autotest.local', 'Read Gate Member'),
+			(3, 'read-gate-outsider@autotest.local', 'Read Gate Outsider')`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id)
+			SELECT person, role.id FROM unnest(ARRAY[1, 2]) AS person, public.auth_core__role AS role
+			WHERE role.name = 'admin' AND role.mode = 'default'`,
+		`SELECT setval('auth_core__role_id_seq', (SELECT MAX(id) FROM public.auth_core__role) + 1, false)`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatalf("seed %q: %v", statement, err)
+		}
+	}
+	return pool
+}
+
+// applyAdminCentralRBACMigration runs the shipped migration body. It reads the
+// EMBEDDED corpus rather than a path on disk, so a migration that is present in
+// the working tree but missing from `platformmigrations.Files` fails here.
+func applyAdminCentralRBACMigration(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	body, err := platformmigrations.Files.ReadFile(adminCentralRBACMigration)
+	if err != nil {
+		t.Fatalf("read embedded %s: %v", adminCentralRBACMigration, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, string(body)); err != nil {
+		t.Fatalf("apply %s: %v", adminCentralRBACMigration, err)
 	}
 }
 
-/* ── the guard ─────────────────────────────────────────────────────────── */
+// administrationHolders lists who holds an administration-mode role, as
+// "number role".
+func administrationHolders(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `
+SELECT assignment.user_id::text || ' ' || role.name
+FROM public.auth_core__user_role AS assignment
+JOIN public.auth_core__role AS role ON role.id = assignment.role_id
+WHERE role.mode = 'administration'
+ORDER BY 1`)
+	if err != nil {
+		t.Fatalf("read the administration roles: %v", err)
+	}
+	holders, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatalf("read the administration roles: %v", err)
+	}
+	return holders
+}
+
+func TestAdminCentralRBACMigrationSeedsTheGrantsAndPromotesOnlyTheBootstrapAccount(t *testing.T) {
+	pool := newReadGateNumberPool(t)
+	applyAdminCentralRBACMigration(t, pool)
+
+	superAdmin := grantsFor(t, pool, "super_admin")
+	for _, permission := range []string{
+		"admin.auth.users", "admin.auth.users.super_admin", "runtime.plugins",
+		"projects.projects.projects.view", "configuration.roles.permissions.view", "admin.moderation",
+	} {
+		if !contains(superAdmin, permission) {
+			t.Fatalf("administration super_admin grants = %v, missing %q", superAdmin, permission)
+		}
+	}
+	if adminGrants := grantsFor(t, pool, "admin"); contains(adminGrants, "admin.auth.users.super_admin") {
+		t.Fatalf("administration admin must NOT hold admin.auth.users.super_admin, got %v", adminGrants)
+	}
+	for _, roleName := range []string{"editor", "viewer"} {
+		if grants := grantsFor(t, pool, roleName); len(grants) != 0 {
+			t.Fatalf("administration %s grants = %v, want none", roleName, grants)
+		}
+	}
+	// User 2 also holds the default-mode `admin` role. Promoting "everyone who
+	// looks like an admin" would be an escalation. The bootstrap account gets
+	// `admin`, not `super_admin`: least privilege.
+	if got := administrationHolders(t, pool); len(got) != 1 || got[0] != "1 admin" {
+		t.Fatalf("administration roles after the migration = %v, want exactly [1 admin]", got)
+	}
+}
 
 func TestAdminCentralRBACMigrationLeavesAConfiguredDeploymentAlone(t *testing.T) {
-	pool := newAdminUsersPool(t)
-	prepareReadGateFixture(t, pool)
+	pool := newReadGateNumberPool(t)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	// A deployment whose operator has an administration mode and has REVOKED
-	// `admin.auth.users` from `admin` — the legacy-backed shape, and the one a
-	// migration must never quietly undo. Absent is not the same as
-	// configured-to-empty, which is why the guard keys on "any
-	// administration-mode role exists" rather than on the missing rows.
+	// `admin.auth.users` from `admin`: the shape a migration must never quietly
+	// undo. Absent is not the same as configured-to-empty, which is why the guard
+	// keys on "any administration-mode role exists" and not on the missing rows.
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__role (name, mode) VALUES
 			('super_admin', 'administration'),
@@ -295,18 +323,12 @@ func TestAdminCentralRBACMigrationLeavesAConfiguredDeploymentAlone(t *testing.T)
 	applyAdminCentralRBACMigration(t, pool)
 
 	if got := grantsFor(t, pool, "admin"); len(got) != 1 || got[0] != "runtime.plugins" {
-		t.Fatalf("admin grants after migration = %v, want exactly [runtime.plugins] — the revoke was undone", got)
+		t.Fatalf("admin grants after migration = %v, want exactly [runtime.plugins]: the revoke was undone", got)
 	}
 	if got := grantsFor(t, pool, "super_admin"); len(got) != 0 {
 		t.Fatalf("super_admin grants after migration = %v, want none", got)
 	}
-	// And no surprise promotion either.
-	if got := adminRoleNamesSQL(t, pool, 1); len(got) != 0 {
-		t.Fatalf("bootstrap account was promoted on a configured deployment: %v", got)
-	}
-	// The revoked permission really is denied — the guard did not merely skip
-	// the INSERT into a table nothing reads.
-	if recorder := getAuthUsers(t, pool, 1); recorder.Code != http.StatusForbidden {
-		t.Fatalf("GET status = %d, want 403", recorder.Code)
+	if got := administrationHolders(t, pool); len(got) != 0 {
+		t.Fatalf("a person was promoted on a configured deployment: %v", got)
 	}
 }

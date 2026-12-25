@@ -35,8 +35,8 @@ const PUBLIC_PROJECT_ID = '00000011-0000-4000-8001-000000000000';
 
 /** One shared project (id 1) and one real personal project (id 7). */
 const PROJECTS = [
-  { id: 1, name: 'Default Project', owner_id: 1, suspended: false, create_success: true },
-  { id: 7, name: 'project_user_7', owner_id: 7, suspended: false, create_success: true },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Default Project', owner_id: '00000001-0000-4000-8001-000000000000', suspended: false, create_success: true },
+  { id: '00000007-0000-4000-8001-000000000000', name: 'project_user_00000007-0000-4000-8001-000000000000', owner_id: '00000007-0000-4000-8001-000000000000', suspended: false, create_success: true },
 ];
 
 function mockProjects(rows: unknown[] = PROJECTS): void {
@@ -73,8 +73,8 @@ describe('useIsPersonalProject', () => {
     // from a resolved list, and it comes from the same query.
     const { result } = renderHook(
       () => ({
-        shared: useIsPersonalProject('1', '1'),
-        personal: useIsPersonalProject('7', '7'),
+        shared: useIsPersonalProject('00000001-0000-4000-8001-000000000000', '00000001-0000-4000-8001-000000000000'),
+        personal: useIsPersonalProject('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'),
       }),
       { wrapper },
     );
@@ -87,7 +87,7 @@ describe('useIsPersonalProject', () => {
 
   it('is true for the caller’s real `project_user_<uid>` project', async () => {
     mockProjects();
-    const { result } = renderHook(() => useIsPersonalProject('7', '7'), { wrapper });
+    const { result } = renderHook(() => useIsPersonalProject('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), { wrapper });
 
     await waitFor(() => {
       expect(result.current).toBe(true);
@@ -96,7 +96,7 @@ describe('useIsPersonalProject', () => {
 
   it('is false when a different project is selected', async () => {
     mockProjects();
-    const { result } = renderHook(() => useIsPersonalProject('1', '7'), { wrapper });
+    const { result } = renderHook(() => useIsPersonalProject('00000001-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), { wrapper });
 
     await waitFor(() => {
       expect(result.current).toBe(false);
@@ -105,7 +105,7 @@ describe('useIsPersonalProject', () => {
 
   it('is false while the list is unresolved, and false when the row is missing', async () => {
     mockProjects([]);
-    const { result } = renderHook(() => useIsPersonalProject('7', '7'), { wrapper });
+    const { result } = renderHook(() => useIsPersonalProject('00000007-0000-4000-8001-000000000000', '00000007-0000-4000-8001-000000000000'), { wrapper });
 
     expect(result.current).toBe(false);
     await waitFor(() => {
@@ -115,7 +115,7 @@ describe('useIsPersonalProject', () => {
 
   it('is false when the server names no personal project at all', async () => {
     mockProjects();
-    const { result } = renderHook(() => useIsPersonalProject('7', undefined), { wrapper });
+    const { result } = renderHook(() => useIsPersonalProject('00000007-0000-4000-8001-000000000000', undefined), { wrapper });
 
     await waitFor(() => {
       expect(result.current).toBe(false);

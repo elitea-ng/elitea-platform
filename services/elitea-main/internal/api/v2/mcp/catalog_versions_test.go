@@ -79,10 +79,10 @@ func TestCollidingVersionNamesGetADeterministicHash(t *testing.T) {
 	}
 	for _, id := range []objectids.ApplicationVersionID{objectids.ApplicationVersionIDFromTestNumber(9), objectids.ApplicationVersionIDFromTestNumber(19)} {
 		if one[id] != two[id] {
-			t.Errorf("version %d: %s depends on the order (%s)", id, one[id], two[id])
+			t.Errorf("version %s: %s depends on the order (%s)", id, one[id], two[id])
 		}
 		if !strings.HasPrefix(one[id], "Two_Step__a_b_") || len(one[id]) != len("Two_Step__a_b_")+versionHashLength {
-			t.Errorf("version %d: name %q is not the name plus a short hash", id, one[id])
+			t.Errorf("version %s: name %q is not the name plus a short hash", id, one[id])
 		}
 	}
 	// The two bare names are the same too; as before, the first one is kept.

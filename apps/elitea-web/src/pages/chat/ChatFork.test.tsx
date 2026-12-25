@@ -70,7 +70,7 @@ describe('useChatFork', () => {
     server.use(
       http.post('*/elitea_core/conversation_fork/prompt_lib/:projectId/:conversationId', async ({ params, request }) => {
         posted.push({ id: String(params['conversationId']), body: await request.json() });
-        return HttpResponse.json({ id: '00000000-0000-4000-8000-000000000091', name: 'Plan (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 3, is_pinned: false, is_archived: false, forked_from: { conversation_id: '00000007-0000-4000-8001-000000000000', message_id: 3 } }, { status: 201 });
+        return HttpResponse.json({ id: '00000000-0000-4000-8000-000000000091', name: 'Plan (fork)', source: 'elitea', created_at: at, updated_at: at, duration: -1, message_groups_count: 3, is_pinned: false, is_archived: false, forked_from: { conversation_id: '00000007-0000-4000-8001-000000000000', message_id: '00000003-0000-4000-8001-000000000000' } }, { status: 201 });
       }),
     );
     const router = mount(undefined);

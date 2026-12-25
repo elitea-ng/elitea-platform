@@ -13,7 +13,7 @@ import (
 type NewSuspension struct {
 	Target         Target
 	Reason         string
-	ActorID        int64
+	ActorID        objectids.UserID
 	Source         Source
 	ResumeRequires ResumeRequirement
 	// Detail is the breaker's rule and observed values; nil otherwise.
@@ -22,8 +22,8 @@ type NewSuspension struct {
 
 // ResumeRecord is what the store writes on resume.
 type ResumeRecord struct {
-	ID        int64
-	ResumedBy int64
+	ID        objectids.ObjectID
+	ResumedBy objectids.UserID
 	Reason    string
 }
 
@@ -49,8 +49,8 @@ type Store interface {
 	// ApproveResume records the first person of a system-written two_person
 	// suspension on an ACTIVE row that has none; ErrNotActive when the row
 	// was resumed, and the row as it is when another person approved first.
-	ApproveResume(ctx context.Context, id, approvedBy int64) (Suspension, error)
-	GetSuspension(ctx context.Context, id int64) (Suspension, error)
+	ApproveResume(ctx context.Context, id objectids.ObjectID, approvedBy objectids.UserID) (Suspension, error)
+	GetSuspension(ctx context.Context, id objectids.ObjectID) (Suspension, error)
 	ListSuspensions(ctx context.Context, f ListFilter) ([]Suspension, error)
 }
 
@@ -80,12 +80,12 @@ var (
 type AlreadySuspendedError struct{ Existing Suspension }
 
 func (e *AlreadySuspendedError) Error() string {
-	return fmt.Sprintf("an active suspension (%d) already covers this target", e.Existing.ID)
+	return fmt.Sprintf("an active suspension (%s) already covers this target", e.Existing.ID)
 }
 
 // Actor is the caller of a suspend or resume.
 type Actor struct {
-	UserID int64
+	UserID objectids.UserID
 	// PlatformAdmin is true on the admin (administration-mode) surface,
 	// false on the project surface. The route gate proved the caller holds
 	// safety.suspend on that surface.
@@ -111,7 +111,7 @@ type CreateRequest struct {
 
 // ResumeRequest is one resume.
 type ResumeRequest struct {
-	ID     int64
+	ID     objectids.ObjectID
 	Reason string
 }
 
@@ -162,10 +162,10 @@ func (s *Service) Create(ctx context.Context, actor Actor, request CreateRequest
 	if source != SourceManual && source != SourceSelfTest {
 		return Suspension{}, fmt.Errorf("%w: only manual suspensions are written here", ErrInvalidTarget)
 	}
-	if source == SourceSelfTest && (target != selfTestTarget || actor.UserID != 0) {
+	if source == SourceSelfTest && (target != selfTestTarget || !actor.UserID.IsZero()) {
 		return Suspension{}, fmt.Errorf("%w: a self-test suspension covers the synthetic agent only", ErrInvalidTarget)
 	}
-	if actor.UserID < 0 || (actor.UserID == 0 && source != SourceSelfTest) {
+	if actor.UserID.IsZero() && source != SourceSelfTest {
 		return Suspension{}, ErrScopeForbidden
 	}
 	created, err := s.store.CreateSuspension(ctx, NewSuspension{
@@ -205,7 +205,7 @@ func MayResume(actor Actor, s Suspension) error {
 
 // Resume ends a suspension, if the actor may.
 func (s *Service) Resume(ctx context.Context, actor Actor, request ResumeRequest) (Suspension, error) {
-	if request.ID <= 0 {
+	if !request.ID.Valid() {
 		return Suspension{}, ErrNotFound
 	}
 	reason := strings.TrimSpace(request.Reason)
@@ -222,7 +222,7 @@ func (s *Service) Resume(ctx context.Context, actor Actor, request ResumeRequest
 	if !current.Active() {
 		return Suspension{}, ErrNotActive
 	}
-	if actor.UserID < 0 || (actor.UserID == 0 && current.Source != SourceSelfTest) {
+	if actor.UserID.IsZero() && current.Source != SourceSelfTest {
 		return Suspension{}, ErrResumeForbidden
 	}
 	if current.NeedsSecondPerson() {
@@ -265,7 +265,7 @@ func (s *Service) List(ctx context.Context, actor Actor, filter ListFilter) ([]S
 }
 
 // Get reads one suspension the actor's surface reaches.
-func (s *Service) Get(ctx context.Context, actor Actor, id int64) (Suspension, error) {
+func (s *Service) Get(ctx context.Context, actor Actor, id objectids.ObjectID) (Suspension, error) {
 	found, err := s.store.GetSuspension(ctx, id)
 	if err != nil {
 		return Suspension{}, err

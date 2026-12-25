@@ -48,7 +48,7 @@ func IsNilPointer(value any) bool {
 // interface every hook (the project members route, the administrators' user
 // delete, SCIM group sync) is wired with, through UsableMemoryUserJournal.
 type MemoryUserJournal interface {
-	EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...int64) (string, error)
+	EnqueueMemoryUsers(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, userIDs ...objectids.UserID) (string, error)
 }
 
 // UsableMemoryUserJournal is the guard every MemoryUserJournal setter applies:

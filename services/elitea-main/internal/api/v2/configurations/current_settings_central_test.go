@@ -24,12 +24,12 @@ import (
 )
 
 // The rows the fake reader holds: a guarded setting and a toolkit credential.
-const (
-	guardedRowID    = 21
-	credentialRowID = 22
+var (
+	guardedRowID    = objectids.ConfigurationIDFromTestNumber(21)
+	credentialRowID = objectids.ConfigurationIDFromTestNumber(22)
 )
 
-var centralRows = currentMutationReader{types: map[int32]string{
+var centralRows = currentMutationReader{types: map[objectids.ConfigurationID]string{
 	guardedRowID:    configurationapp.CloudExecutorConfigurationType,
 	credentialRowID: "github",
 }}
@@ -42,9 +42,9 @@ func (g grants) resolver() auth.PermissionResolver {
 	return permissionResolverFunc(func(_ context.Context, _ auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		switch {
 		case mode == auth.PermissionModeAdministration && projectID == "":
-			return auth.PermissionResolution{UserID: 11, Permissions: g.central}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: g.central}, nil
 		case mode == auth.PermissionModeDefault && projectID == "00000000-0000-0000-0000-000000000007" && g.project != nil:
-			return auth.PermissionResolution{UserID: 11, Permissions: g.project}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: g.project}, nil
 		}
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	})
@@ -96,13 +96,13 @@ func TestCurrentConfigurationWritesTakeTheCentralSettingsBranch(t *testing.T) {
 			createBody("github"), http.StatusForbidden},
 		{"create a model credential", http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody("open_ai"), http.StatusForbidden},
-		{"update a guarded setting", http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21",
+		{"update a guarded setting", http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000021",
 			`{"data":{}}`, http.StatusOK},
-		{"update a toolkit credential", http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22",
+		{"update a toolkit credential", http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000022",
 			`{"data":{}}`, http.StatusForbidden},
-		{"delete a guarded setting", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", "", http.StatusNoContent},
-		{"delete a toolkit credential", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22", "", http.StatusForbidden},
-		{"delete an absent row", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/99", "", http.StatusForbidden},
+		{"delete a guarded setting", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000021", "", http.StatusNoContent},
+		{"delete a toolkit credential", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000022", "", http.StatusForbidden},
+		{"delete an absent row", http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000099", "", http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			mutator := &currentConfigurationMutatorStub{}
@@ -145,19 +145,19 @@ func TestCurrentConfigurationWritesHoldGuardedSettingsToTheSettingsPermission(t 
 	}{
 		{"editor creates a guarded setting", editor, http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody(configurationapp.WorkerEgressConfigurationType), http.StatusForbidden},
-		{"editor updates a guarded setting", editor, http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21",
+		{"editor updates a guarded setting", editor, http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000021",
 			`{"data":{}}`, http.StatusForbidden},
-		{"editor deletes a guarded setting", editor, http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21",
+		{"editor deletes a guarded setting", editor, http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000021",
 			"", http.StatusForbidden},
 		{"editor creates a toolkit credential", editor, http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody("github"), http.StatusOK},
-		{"editor updates a toolkit credential", editor, http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22",
+		{"editor updates a toolkit credential", editor, http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000022",
 			`{"data":{}}`, http.StatusOK},
 		{"settings editor creates a guarded setting", settingsEditor, http.MethodPost,
 			"/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007",
 			createBody(configurationapp.WorkerEgressConfigurationType), http.StatusOK},
 		{"settings editor deletes a guarded setting", settingsEditor, http.MethodDelete,
-			"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", "", http.StatusNoContent},
+			"/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000021", "", http.StatusNoContent},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			mutator := &currentConfigurationMutatorStub{}
@@ -189,9 +189,9 @@ func TestCurrentConfigurationReadsTakeTheCentralSettingsBranch(t *testing.T) {
 		{"list with no type", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", http.StatusForbidden},
 		{"list a guarded and a credential type", "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007?type=browser&type=github",
 			http.StatusForbidden},
-		{"read a guarded row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", http.StatusOK},
-		{"read a credential row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/22", http.StatusForbidden},
-		{"read an absent row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/99", http.StatusForbidden},
+		{"read a guarded row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000021", http.StatusOK},
+		{"read a credential row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000022", http.StatusForbidden},
+		{"read an absent row", "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000099", http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -213,7 +213,7 @@ func TestCurrentConfigurationReadsTakeTheCentralSettingsBranch(t *testing.T) {
 
 // authoredRows holds one unshared guarded row another member authored, and
 // records the viewer each list asked for.
-type authoredRows struct{ listViewer **int32 }
+type authoredRows struct{ listViewer **objectids.UserID }
 
 func (r authoredRows) List(
 	_ context.Context, request configurationapp.CurrentConfigurationListRequest,
@@ -222,11 +222,11 @@ func (r authoredRows) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	if id != guardedRowID {
 		return configurationapp.CurrentConfiguration{}, configurationapp.ErrCurrentConfigurationNotFound
 	}
-	author := int32(99)
+	author := objectids.UserIDFromTestNumber(99)
 	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID,
 		Type: configurationapp.CloudExecutorConfigurationType, AuthorID: &author}, nil
 }
@@ -235,7 +235,7 @@ func (authoredRows) Get(_ context.Context, projectID objectids.ProjectID, id int
 // the same operator update and delete it, so the member visibility rule (#922)
 // must not hide it from the read.
 func TestCentralSettingsReadsSeeUnsharedGuardedRows(t *testing.T) {
-	viewerSeen := new(int32)
+	viewerSeen := new(objectids.UserID)
 	rows := authoredRows{listViewer: &viewerSeen}
 	route, err := handler.NewCurrentConfigurationReadRoute(rows, objectids.ProjectIDFromTestNumber(1), centralAuth(),
 		grants{central: []string{adminaccess.ProjectsSettingsManage}}.resolver(), testTracingRule(t, true))
@@ -243,7 +243,7 @@ func TestCentralSettingsReadsSeeUnsharedGuardedRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/21", "10.0.0.8:43120"))
+	route.ServeHTTP(response, currentReadRequest(http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000021", "10.0.0.8:43120"))
 	if response.Code != http.StatusOK {
 		t.Fatalf("read of an unshared guarded row: status=%d, want 200; body=%s", response.Code, response.Body.String())
 	}

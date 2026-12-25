@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -181,7 +180,7 @@ func diffView(version StoredVersion) (map[string]any, error) {
 type Held struct {
 	ProjectID    objectids.ProjectID
 	EntityID     objectids.ApplicationID
-	ListingID    int64
+	ListingID    objectids.ListingID
 	VersionID    objectids.ObjectID
 	Digest       [32]byte
 	Mode         string
@@ -230,7 +229,7 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 AND mode = 'i
 
 // NewerVersion answers the newest hireable version of the listing that is
 // newer than versionID, or ErrNotFound when the install is up to date.
-func NewerVersion(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (StoredVersion, error) {
+func NewerVersion(ctx context.Context, db DB, listingID objectids.ListingID, versionID objectids.ObjectID) (StoredVersion, error) {
 	var newest objectids.ObjectID
 	err := db.QueryRow(ctx, `
 SELECT cv.version_id FROM elitea_marketplace.listing_versions cv
@@ -264,12 +263,12 @@ type MergePayload struct {
 type Holder struct {
 	ProjectID   objectids.ProjectID
 	EntityID    objectids.ApplicationID
-	InstalledBy int64
+	InstalledBy objectids.UserID
 	Mode        string
 }
 
 // HoldersOf lists the installs and forks that hold a version.
-func HoldersOf(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) ([]Holder, error) {
+func HoldersOf(ctx context.Context, db DB, listingID objectids.ListingID, versionID objectids.ObjectID) ([]Holder, error) {
 	rows, err := db.Query(ctx, `
 SELECT project_id, entity_id, installed_by, mode FROM elitea_marketplace.installs
 WHERE listing_id = $1 AND version_id = $2 AND entity_kind = 'agent' ORDER BY project_id, entity_id`, listingID, versionID)
@@ -287,6 +286,3 @@ WHERE listing_id = $1 AND version_id = $2 AND entity_kind = 'agent' ORDER BY pro
 	}
 	return out, rows.Err()
 }
-
-// IDText formats an id for a JSON body.
-func IDText(id int64) string { return strconv.FormatInt(id, 10) }

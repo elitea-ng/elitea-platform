@@ -125,7 +125,7 @@ func TestInjectIdentity_NoProjectNoSignature(t *testing.T) {
 
 func TestCanonical_NoFieldAmbiguity(t *testing.T) {
 	// project "1" + user "2" must not collide with project "12" + empty user.
-	a := identity{projectID: "1", userID: "2"}
+	a := identity{projectID: "1", userID: "00000000-0000-0000-0000-000000000002"}
 	b := identity{projectID: "12", userID: ""}
 	if a.canonical(signatureVersionV1) == b.canonical(signatureVersionV1) {
 		t.Errorf("canonical strings collide: %q == %q", a.canonical(signatureVersionV1), b.canonical(signatureVersionV1))

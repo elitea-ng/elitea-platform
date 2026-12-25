@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -34,7 +33,7 @@ func providerEventRouter(pool *pgxpool.Pool, options ...configurations.Option) c
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(),
-				auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindSession})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", CredentialKind: auth.CredentialKindSession})))
 		})
 	})
 	r.Mount("/gateway/providers", handler.GlobalProviderRoutes(openCatalogueGatesExternal))
@@ -101,31 +100,31 @@ func TestGlobalProviderRouteChangesAppendOneAccessChangedEventEach(t *testing.T)
 		t.Fatalf("POST = %d: %s", created.Code, created.Body.String())
 	}
 	var row struct {
-		ID int `json:"id"`
+		ID objectids.ConfigurationID `json:"id"`
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == 0 {
+	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == (objectids.ConfigurationID{}) {
 		t.Fatalf("decode the created provider %s: %v", created.Body.String(), err)
 	}
-	subject := "global_provider/" + strconv.Itoa(row.ID)
+	subject := "global_provider/" + row.ID.String()
 
 	events := providerEvents(t, pool)
 	if len(events) != 1 || events[0].Action != "admin.access.global_provider_route" ||
-		events[0].Subject != subject || events[0].Principal != "user:7" ||
+		events[0].Subject != subject || events[0].Principal != "user:00000000-0000-0000-0000-000000000007" ||
 		strings.Join(events[0].Fields, ",") != "created,data.api_base,type" {
 		t.Fatalf("events = %+v", events)
 	}
 
 	// An endpoint edit is the second event, naming the field only.
-	if recorder := adminProviderDo(t, router, http.MethodPut, "/gateway/providers/"+strconv.Itoa(row.ID),
+	if recorder := adminProviderDo(t, router, http.MethodPut, "/gateway/providers/"+row.ID.String(),
 		map[string]any{"data": map[string]any{"api_base": "http://moved.autotest.invalid/v1"}}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d: %s", recorder.Code, recorder.Body.String())
 	}
 	// A label edit changes nothing of the route and appends nothing.
-	if recorder := adminProviderDo(t, router, http.MethodPut, "/gateway/providers/"+strconv.Itoa(row.ID),
+	if recorder := adminProviderDo(t, router, http.MethodPut, "/gateway/providers/"+row.ID.String(),
 		map[string]any{"label": "Renamed"}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT label = %d: %s", recorder.Code, recorder.Body.String())
 	}
-	if recorder := adminProviderDo(t, router, http.MethodDelete, "/gateway/providers/"+strconv.Itoa(row.ID),
+	if recorder := adminProviderDo(t, router, http.MethodDelete, "/gateway/providers/"+row.ID.String(),
 		nil); recorder.Code != http.StatusNoContent {
 		t.Fatalf("DELETE = %d: %s", recorder.Code, recorder.Body.String())
 	}

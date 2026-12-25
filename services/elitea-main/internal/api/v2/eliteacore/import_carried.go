@@ -51,7 +51,7 @@ func (h *Handler) importCarriedDefinitions(
 	}
 	project, _ := objectids.Param[objectids.ProjectID](projectID)
 	for position, seed := range seeds {
-		if _, err := repos.InsertAgentMemorySeed(ctx, q, project, appID, userID.Int64(), repos.AgentMemorySeed{
+		if _, err := repos.InsertAgentMemorySeed(ctx, q, project, appID, userID.ID(), repos.AgentMemorySeed{
 			Kind: seed.kind, Content: seed.content, Pinned: seed.pinned,
 		}); err != nil {
 			messages = append(messages, fmt.Sprintf("unable to import memory seed %d: %s", position, err.Error()))
@@ -70,7 +70,7 @@ func (h *Handler) importCarriedDefinitions(
 func importEvaluationDataset(ctx context.Context, q relationQuerier, s string, appID objectids.ApplicationID, dataset importedDataset) error {
 	input := evaluation.DatasetWriteInput{Name: dataset.name, Description: dataset.description, ApplicationID: &appID}
 	input.Normalize()
-	var datasetID int
+	var datasetID objectids.ObjectID
 	if err := q.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.eval_datasets (name, description, application_id, is_shared)
 		VALUES ($1, NULLIF($2, ''), $3, false) RETURNING id`, s),
@@ -104,7 +104,7 @@ func importEvaluationDataset(ctx context.Context, q relationQuerier, s string, a
 // fewer cases than the file; its cases go with it (ON DELETE CASCADE). In the
 // team import's transaction the failed insert already aborted the transaction,
 // which rolls back everything, so the delete's own error is not a fault.
-func dropPartialDataset(ctx context.Context, q relationQuerier, s string, datasetID int) {
+func dropPartialDataset(ctx context.Context, q relationQuerier, s string, datasetID objectids.ObjectID) {
 	_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.eval_datasets WHERE id = $1`, s), datasetID)
 }
 

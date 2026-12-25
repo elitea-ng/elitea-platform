@@ -53,7 +53,7 @@ export const marketplaceListingSummaryLikesMin = 0;
 
 export const MarketplaceListingSummary = zod
   .object({
-    id: zod.string().describe("The listing id."),
+    id: zod.uuid().describe("The listing id."),
     kind: zod.string().describe("`agent` or `skill`."),
     entity_id: zod
       .uuid()

@@ -227,7 +227,7 @@ export const getListNativeDevicesAdministrationResponseMock = (
       ]),
     },
     ...{
-      user_id: faker.number.int(),
+      user_id: faker.string.uuid(),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     },
   })),
@@ -306,7 +306,7 @@ export const getUserListResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     roles: Array.from(
@@ -320,7 +320,7 @@ export const getUserListResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       email: faker.string.alpha({ length: { min: 10, max: 20 } }),
       name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       roles: Array.from(
@@ -328,7 +328,7 @@ export const getUserListResponseMock = (
         (_, i) => i + 1,
       ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
       elevation_id: faker.string.uuid(),
-      granted_by: faker.number.int(),
+      granted_by: faker.string.uuid(),
       provisional: faker.datatype.boolean(),
     })),
     undefined,
@@ -344,10 +344,7 @@ export const getUserCreateResponseMock = (): UserInviteResult[] =>
     msg: faker.string.alpha({ length: { min: 10, max: 20 } }),
     status: faker.helpers.arrayElement(["ok", "error"] as const),
     email: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    id: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
-      undefined,
-    ]),
+    id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     invitation_delivered: faker.helpers.arrayElement([
       faker.datatype.boolean(),
       undefined,
@@ -386,7 +383,7 @@ export const getAdministrationUserDeleteResponseMock = (): MessageResponse => ({
 export const getListAdminAuthUsersResponseMock = (): AdminAuthUsersPage => ({
   rows: [
     {
-      id: 11,
+      id: "00000000-0000-4000-8000-001000000011",
       name: "Ada Admin",
       email: "ada@example.com",
       last_login: "2026-08-01T10:00:00",
@@ -396,7 +393,7 @@ export const getListAdminAuthUsersResponseMock = (): AdminAuthUsersPage => ({
       admin_roles: ["admin", "llm_manager"],
     },
     {
-      id: 12,
+      id: "00000000-0000-4000-8000-001000000012",
       name: "Bo Blocked",
       email: "bo@example.com",
       last_login: null,
@@ -413,7 +410,7 @@ export const getListAdminAuthUsersResponseMock = (): AdminAuthUsersPage => ({
 export const getAdminAuthUsersActionResponseMock =
   (): AdminAuthUsersActionResult => ({
     ok: true,
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     role_name: null,
     role_names: ["admin", "llm_manager"],
   });
@@ -717,7 +714,7 @@ export const getListAdministrationRoleHoldersResponseMock =
     total: 2,
     rows: [
       {
-        user_id: 11,
+        user_id: "00000000-0000-4000-8000-001000000011",
         name: "Ada Admin",
         email: "ada@example.com",
         suspended: false,
@@ -733,13 +730,18 @@ export const getListAdministrationRoleHoldersResponseMock =
             name: "llm_manager",
             built_in: true,
             marker: "declared",
-            managed_by: [{ id: 7, display_name: "LLM Managers" }],
+            managed_by: [
+              {
+                id: "00000000-0000-4000-8000-010000000007",
+                display_name: "LLM Managers",
+              },
+            ],
             also_direct: false,
           },
         ],
       },
       {
-        user_id: 14,
+        user_id: "00000000-0000-4000-8000-001000000014",
         name: "Sam Auditor",
         email: "sam@example.com",
         suspended: false,
@@ -765,7 +767,7 @@ export const getListAdministrationRoleHoldersResponseMock =
 
 export const getGetAdministratorRoleSuggestionResponseMock =
   (): AdministratorRoleSuggestion => ({
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     period_days: 90,
     since: "2026-09-02T10:00:00Z",
     row_cap: 5000,
@@ -789,7 +791,7 @@ export const getListAdministrationRoleHistoryResponseMock =
         kind: "central_override",
         id: 9051,
         occurred_at: "2026-11-24T14:05:00Z",
-        actor_user_id: 11,
+        actor_user_id: "00000000-0000-4000-8000-001000000011",
         actor_name: "Ada Admin",
         actor_email: "ada@example.com",
         source: "console",
@@ -808,13 +810,13 @@ export const getListAdministrationRoleHistoryResponseMock =
         kind: "elevation",
         id: "6f1c2a3e-8b4d-4f5a-9c6b-7d8e9f0a1b2c",
         occurred_at: "2026-11-23T22:00:00Z",
-        user_id: 17,
+        user_id: "00000000-0000-4000-8000-001000000017",
         user_name: "Eli Operator",
         user_email: "eli@example.com",
-        actor_user_id: 17,
+        actor_user_id: "00000000-0000-4000-8000-001000000017",
         actor_name: "Eli Operator",
         actor_email: "eli@example.com",
-        approver_user_id: 1,
+        approver_user_id: "00000000-0000-4000-8000-001000000001",
         approver_name: "Root",
         approver_email: "root@example.com",
         level: "admin",
@@ -830,14 +832,14 @@ export const getListAdministrationRoleHistoryResponseMock =
       },
       {
         kind: "role_grant",
-        id: 42,
-        user_id: 11,
+        id: "00000000-0000-4000-8000-010000000042",
+        user_id: "00000000-0000-4000-8000-001000000011",
         user_name: "Ada Admin",
         user_email: "ada@example.com",
         role_name: "llm_manager",
         role_mode: "administration",
         action: "granted",
-        actor_user_id: 1,
+        actor_user_id: "00000000-0000-4000-8000-001000000001",
         actor_name: "Root",
         actor_email: "root@example.com",
         occurred_at: "2026-11-23T09:30:00Z",
@@ -849,7 +851,7 @@ export const getListAdministrationRoleHistoryResponseMock =
         kind: "access_review_export",
         id: 9012,
         occurred_at: "2026-11-22T16:00:00Z",
-        actor_user_id: 31,
+        actor_user_id: "00000000-0000-4000-8000-001000000031",
         actor_name: "Sam Auditor",
         actor_email: "sam@example.com",
         source: "console",
@@ -871,24 +873,24 @@ export const getListAdministrationAccessTokensResponseMock =
     total: 2,
     rows: [
       {
-        id: 31,
+        id: "00000000-0000-4000-8000-010000000031",
         name: "nightly-sync",
         expires: "2027-02-01T00:00:00Z",
         admin_access: "scoped",
         admin_scopes: ["llm.usage.view"],
-        owner_id: 11,
+        owner_id: "00000000-0000-4000-8000-001000000011",
         owner_name: "Ada Admin",
         owner_email: "ada@example.com",
         owner_suspended: false,
         last_used_at: "2026-11-30T10:00:00Z",
       },
       {
-        id: 42,
+        id: "00000000-0000-4000-8000-010000000042",
         name: "usage-report",
         expires: null,
         admin_access: "scoped",
         admin_scopes: ["access.roles.view", "llm.usage.view"],
-        owner_id: 14,
+        owner_id: "00000000-0000-4000-8000-001000000014",
         owner_name: "Sam Auditor",
         owner_email: "sam@example.com",
         owner_suspended: false,
@@ -1025,8 +1027,16 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
         count: 2,
         roles: [],
         people: [
-          { id: 11, name: "Ada Admin", email: "ada@example.com" },
-          { id: 12, name: "Ben Admin", email: "ben@example.com" },
+          {
+            id: "00000000-0000-4000-8000-001000000011",
+            name: "Ada Admin",
+            email: "ada@example.com",
+          },
+          {
+            id: "00000000-0000-4000-8000-001000000012",
+            name: "Ben Admin",
+            email: "ben@example.com",
+          },
         ],
         credentials: [],
         elevations: [],
@@ -1041,7 +1051,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       facts: {
         count: 1,
         roles: [],
-        people: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+        people: [
+          {
+            id: "00000000-0000-4000-8000-001000000014",
+            name: "Sam Auditor",
+            email: "sam@example.com",
+          },
+        ],
         credentials: [],
         elevations: [],
       },
@@ -1185,7 +1201,13 @@ export const getGetAccessPostureResponseMock = (): AccessPosture => ({
       facts: {
         count: 1,
         roles: [],
-        people: [{ id: 11, name: "Ada Admin", email: "ada@example.com" }],
+        people: [
+          {
+            id: "00000000-0000-4000-8000-001000000011",
+            name: "Ada Admin",
+            email: "ada@example.com",
+          },
+        ],
         credentials: [],
         elevations: [],
       },
@@ -1340,7 +1362,7 @@ export const getListSealedCredentialsResponseMock =
         split: true,
         unbound: true,
         bound_user: {
-          id: 77,
+          id: "00000000-0000-4000-8000-001000000077",
           name: "Break-glass account",
           email: "break-glass@centry.user",
         },
@@ -1356,7 +1378,11 @@ export const getListSealedCredentialsResponseMock =
         state: "revoked",
         split: false,
         unbound: false,
-        bound_user: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+        bound_user: {
+          id: "00000000-0000-4000-8000-001000000011",
+          name: "Ada Admin",
+          email: "ada@example.com",
+        },
         issued_at: "2026-06-02T08:30:00Z",
         expires_at: "2027-06-02T08:30:00Z",
         used_at: null,
@@ -1374,7 +1400,11 @@ export const getCreateElevationRequestResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
   approver: null,
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
@@ -1400,8 +1430,16 @@ export const getListElevationsResponseMock = (): ElevationList => ({
       reason: null,
       ticket: "INC-4711",
       duration_minutes: 60,
-      person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-      approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
+      approver: {
+        id: "00000000-0000-4000-8000-001000000011",
+        name: "Ada Admin",
+        email: "ada@example.com",
+      },
       denial_reason_code: "standing_access_suffices",
       requested_at: "2026-11-25T10:00:00Z",
       request_expires_at: null,
@@ -1427,7 +1465,11 @@ export const getGetOwnElevationRequestResponseMock =
       reason: "The model provider is down and the routing must be changed now.",
       ticket: "INC-4711",
       duration_minutes: 60,
-      person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       approver: null,
       denial_reason_code: null,
       requested_at: "2026-11-25T10:00:00Z",
@@ -1459,7 +1501,11 @@ export const getListPendingElevationRequestsResponseMock =
           "The model provider is down and the routing must be changed now.",
         ticket: "INC-4711",
         duration_minutes: 60,
-        person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+        person: {
+          id: "00000000-0000-4000-8000-001000000012",
+          name: "Rui Responder",
+          email: "rui@example.com",
+        },
         approver: null,
         denial_reason_code: null,
         requested_at: "2026-11-25T10:00:00Z",
@@ -1485,8 +1531,16 @@ export const getApproveElevationRequestResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1508,8 +1562,16 @@ export const getDenyElevationRequestResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: "standing_access_suffices",
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1732,8 +1794,16 @@ export const getStartElevationResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1755,8 +1825,16 @@ export const getEndElevationResponseMock = (): Elevation => ({
   reason: "The model provider is down and the routing must be changed now.",
   ticket: "INC-4711",
   duration_minutes: 60,
-  person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-  approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+  person: {
+    id: "00000000-0000-4000-8000-001000000012",
+    name: "Rui Responder",
+    email: "rui@example.com",
+  },
+  approver: {
+    id: "00000000-0000-4000-8000-001000000011",
+    name: "Ada Admin",
+    email: "ada@example.com",
+  },
   denial_reason_code: null,
   requested_at: "2026-11-25T10:00:00Z",
   request_expires_at: null,
@@ -1779,8 +1857,16 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
     reason: "The model provider is down and the routing must be changed now.",
     ticket: "INC-4711",
     duration_minutes: 60,
-    person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-    approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+    person: {
+      id: "00000000-0000-4000-8000-001000000012",
+      name: "Rui Responder",
+      email: "rui@example.com",
+    },
+    approver: {
+      id: "00000000-0000-4000-8000-001000000011",
+      name: "Ada Admin",
+      email: "ada@example.com",
+    },
     denial_reason_code: null,
     requested_at: "2026-11-25T10:00:00Z",
     request_expires_at: null,
@@ -1792,7 +1878,13 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
     review_state: "review_pending",
     time_left_seconds: 0,
   },
-  reviewers: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+  reviewers: [
+    {
+      id: "00000000-0000-4000-8000-001000000014",
+      name: "Sam Auditor",
+      email: "sam@example.com",
+    },
+  ],
   can_review: true,
   review: null,
   reviewer_changes: [],
@@ -1802,20 +1894,20 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
       {
         id: 90211,
         at: "2026-11-25T10:12:00Z",
-        user_id: 12,
+        user_id: "00000000-0000-4000-8000-001000000012",
         action: "gateway.provider.update",
         method: "PUT",
         route: "/api/v2/admin/gateway/providers/administration/{providerID}",
         status: 200,
         entity_type: "provider",
-        entity_id: "7",
+        entity_id: "00000000-0000-4000-8000-010000000007",
         entity_name: "primary",
         flagged: true,
       },
       {
         id: 90207,
         at: "2026-11-25T10:08:00Z",
-        user_id: 12,
+        user_id: "00000000-0000-4000-8000-001000000012",
         action: "platform.setting.update",
         method: "PUT",
         route: "/api/v2/admin/plugin_config_values/administration/{plugin}",
@@ -1832,8 +1924,16 @@ export const getGetElevationReviewResponseMock = (): ElevationReview => ({
     {
       id: "0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c",
       kind: "role",
-      person: { id: 15, name: "Pat Partner", email: "pat@example.com" },
-      granted_by: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000015",
+        name: "Pat Partner",
+        email: "pat@example.com",
+      },
+      granted_by: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       role: "admin",
       project_id: null,
       project_role: null,
@@ -1854,8 +1954,16 @@ export const getReviewElevationResponseMock = (): ElevationReview => ({
     reason: "The model provider is down and the routing must be changed now.",
     ticket: "INC-4711",
     duration_minutes: 60,
-    person: { id: 12, name: "Rui Responder", email: "rui@example.com" },
-    approver: { id: 11, name: "Ada Admin", email: "ada@example.com" },
+    person: {
+      id: "00000000-0000-4000-8000-001000000012",
+      name: "Rui Responder",
+      email: "rui@example.com",
+    },
+    approver: {
+      id: "00000000-0000-4000-8000-001000000011",
+      name: "Ada Admin",
+      email: "ada@example.com",
+    },
     denial_reason_code: null,
     requested_at: "2026-11-25T10:00:00Z",
     request_expires_at: null,
@@ -1867,13 +1975,23 @@ export const getReviewElevationResponseMock = (): ElevationReview => ({
     review_state: "reviewed",
     time_left_seconds: 0,
   },
-  reviewers: [{ id: 14, name: "Sam Auditor", email: "sam@example.com" }],
+  reviewers: [
+    {
+      id: "00000000-0000-4000-8000-001000000014",
+      name: "Sam Auditor",
+      email: "sam@example.com",
+    },
+  ],
   can_review: false,
   review: {
     outcome: "justified",
     note: "The routing change matches the incident ticket.",
     replacement_issued: null,
-    reviewer: { id: 14, name: "Sam Auditor", email: "sam@example.com" },
+    reviewer: {
+      id: "00000000-0000-4000-8000-001000000014",
+      name: "Sam Auditor",
+      email: "sam@example.com",
+    },
     reviewed_at: "2026-11-25T12:00:00Z",
   },
   reviewer_changes: [],
@@ -1883,14 +2001,26 @@ export const getReviewElevationResponseMock = (): ElevationReview => ({
     {
       id: "0193a1c4-9b2e-7d01-8c11-4a5e6f7a8b9c",
       kind: "role",
-      person: { id: 15, name: "Pat Partner", email: "pat@example.com" },
-      granted_by: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      person: {
+        id: "00000000-0000-4000-8000-001000000015",
+        name: "Pat Partner",
+        email: "pat@example.com",
+      },
+      granted_by: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       role: "admin",
       project_id: null,
       project_role: null,
       granted_at: "2026-11-25T10:20:00Z",
       confirmed_at: "2026-11-25T12:00:00Z",
-      confirmed_by: { id: 14, name: "Sam Auditor", email: "sam@example.com" },
+      confirmed_by: {
+        id: "00000000-0000-4000-8000-001000000014",
+        name: "Sam Auditor",
+        email: "sam@example.com",
+      },
     },
   ],
 });
@@ -1909,17 +2039,21 @@ export const getListElevationRevertsResponseMock = (): ElevationRevertList => ({
     {
       id: "5f0c2a7e-2f7b-4a8e-9a1d-6d3e2b9c1f00",
       elevation_id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
-      holder: { id: 12, name: "Rui Responder", email: "rui@example.com" },
+      holder: {
+        id: "00000000-0000-4000-8000-001000000012",
+        name: "Rui Responder",
+        email: "rui@example.com",
+      },
       change: {
         id: 90211,
         at: "2026-11-25T10:12:00Z",
-        user_id: 12,
+        user_id: "00000000-0000-4000-8000-001000000012",
         action: "gateway.provider.update",
         method: "PUT",
         route: "/api/v2/admin/gateway/providers/administration/{providerID}",
         status: 200,
         entity_type: "provider",
-        entity_id: "7",
+        entity_id: "00000000-0000-4000-8000-010000000007",
         entity_name: "primary",
         flagged: true,
       },
@@ -2000,7 +2134,7 @@ export const getListUserModeRolesResponseMock = (
     (_, i) => i + 1,
   ).map(() => ({
     id: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    user_id: faker.number.int(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     user_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2027,7 +2161,7 @@ export const getInviteUserGloballyResponseMock = (
   overrideResponse: Partial<Extract<GlobalUserInviteResult, object>> = {},
 ): GlobalUserInviteResult => ({
   ok: faker.datatype.boolean(),
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   email: faker.string.alpha({ length: { min: 10, max: 20 } }),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   created: faker.datatype.boolean(),
@@ -2049,7 +2183,7 @@ export const getBulkInviteMembersResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    user_id: faker.number.int(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     project_id: faker.string.uuid(),
     project_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -2137,14 +2271,14 @@ export const getListAdminAgentRegistryResponseMock = (
         project_id: "850fe5f8-922f-41ae-9a89-10ad6999b6ab",
         application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
         application_name: "Refund assistant",
-        business_owner_id: 4,
-        technical_owner_id: 7,
+        business_owner_id: "00000000-0000-4000-8000-001000000004",
+        technical_owner_id: "00000000-0000-4000-8000-001000000007",
         risk_tier: "high",
         intended_use: "Answers refund policy questions for support staff.",
         out_of_scope_use: "Decides refunds.",
         data_classes: ["customer_pii"],
         certification_state: "certified",
-        certified_release_id: 9,
+        certified_release_id: "00000000-0000-4000-8000-006000000009",
         certified_at: "2026-10-29T09:00:00Z",
         recertify_by: "2027-04-27T09:00:00Z",
         state_reason: "",
@@ -2637,7 +2771,7 @@ export const getExportEntitlementsResponseMock = (
         { length: faker.number.int({ min: 1, max: 10 }) },
         (_, i) => i + 1,
       ).map(() => ({
-        user_id: faker.number.int(),
+        user_id: faker.string.uuid(),
         user_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         display_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         user_active: faker.datatype.boolean(),
@@ -2672,28 +2806,28 @@ export const getExportAccessReviewResponseMock = ():
       counts: { role_holders: 1, role_history: 1, tokens: 1, elevations: 1 },
       role_holders: [
         {
-          user_id: 14,
+          user_id: "00000000-0000-4000-8000-001000000014",
           user_name: "Sam Auditor",
           user_email: "sam@example.com",
           user_active: true,
           role_name: "security_auditor",
           since: "2026-01-10T09:00:00Z",
-          granted_by_user_id: 11,
+          granted_by_user_id: "00000000-0000-4000-8000-001000000011",
           granted_by_email: "ada@example.com",
           source: "console",
         },
       ],
       role_history: [
         {
-          id: 501,
+          id: "00000000-0000-4000-8000-010000000501",
           occurred_at: "2026-01-10T09:00:00Z",
-          user_id: 14,
+          user_id: "00000000-0000-4000-8000-001000000014",
           user_name: "Sam Auditor",
           user_email: "sam@example.com",
           role_name: "security_auditor",
           role_mode: "administration",
           action: "granted",
-          actor_user_id: 11,
+          actor_user_id: "00000000-0000-4000-8000-001000000011",
           actor_email: "ada@example.com",
           source: "console",
           source_ref: null,
@@ -2701,9 +2835,9 @@ export const getExportAccessReviewResponseMock = ():
       ],
       tokens: [
         {
-          id: 42,
+          id: "00000000-0000-4000-8000-010000000042",
           name: "usage-report",
-          owner_id: 14,
+          owner_id: "00000000-0000-4000-8000-001000000014",
           owner_name: "Sam Auditor",
           owner_email: "sam@example.com",
           owner_suspended: false,
@@ -2715,10 +2849,10 @@ export const getExportAccessReviewResponseMock = ():
       elevations: [
         {
           id: "0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a",
-          user_id: 11,
+          user_id: "00000000-0000-4000-8000-001000000011",
           user_email: "ada@example.com",
-          requester_user_id: 11,
-          approver_user_id: 12,
+          requester_user_id: "00000000-0000-4000-8000-001000000011",
+          approver_user_id: "00000000-0000-4000-8000-001000000012",
           approver_email: "lee@example.com",
           path: "approved",
           level: "admin",
@@ -2734,7 +2868,7 @@ export const getExportAccessReviewResponseMock = ():
           end_reason: "holder",
           review_state: "reviewed",
           review_outcome: "justified",
-          reviewed_by_user_id: 14,
+          reviewed_by_user_id: "00000000-0000-4000-8000-001000000014",
           reviewed_by_email: "sam@example.com",
           reviewed_at: "2026-01-16T09:00:00Z",
           acknowledged: false,
@@ -2756,7 +2890,7 @@ export const getListCredentialInventoryResponseMock = (
     credential_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     owner_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([faker.number.int(), null]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     project_id: faker.helpers.arrayElement([
@@ -2826,7 +2960,7 @@ export const getRevokeInventoryCredentialResponseMock = (
     undefined,
   ]),
   owner_id: faker.helpers.arrayElement([
-    faker.helpers.arrayElement([faker.number.int(), null]),
+    faker.helpers.arrayElement([faker.string.uuid(), null]),
     undefined,
   ]),
   revoked_at: faker.date.past().toISOString().slice(0, 19) + "Z",
@@ -2959,13 +3093,13 @@ export const getListExecutionSuspensionsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: 12,
+    id: "00000000-0000-4000-8000-010000000012",
     scope: "agent",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
     application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
-    actor_id: 4,
+    actor_id: "00000000-0000-4000-8000-001000000004",
     source: "manual",
     resume_requires: "any_admin",
     created_at: "2026-10-28T09:15:02Z",
@@ -2983,13 +3117,13 @@ export const getListExecutionSuspensionsResponseMock = (
 
 export const getCreateExecutionSuspensionResponseMock =
   (): ExecutionSuspension => ({
-    id: 12,
+    id: "00000000-0000-4000-8000-010000000012",
     scope: "agent",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
     application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
-    actor_id: 4,
+    actor_id: "00000000-0000-4000-8000-001000000004",
     source: "manual",
     resume_requires: "any_admin",
     created_at: "2026-10-28T09:15:02Z",
@@ -3007,13 +3141,13 @@ export const getResumeExecutionSuspensionResponseMock =
   (): ExecutionSuspension =>
     faker.helpers.arrayElement([
       {
-        id: 12,
+        id: "00000000-0000-4000-8000-010000000012",
         scope: "agent",
         project_id: "254d24d7-d582-43db-8eba-218657890e39",
         application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
         toolkit_type: null,
         reason: "The agent sends repeated messages to customers",
-        actor_id: 4,
+        actor_id: "00000000-0000-4000-8000-001000000004",
         source: "manual",
         resume_requires: "any_admin",
         created_at: "2026-10-28T09:15:02Z",
@@ -3027,13 +3161,13 @@ export const getResumeExecutionSuspensionResponseMock =
         resume_approved_at: null,
       },
       {
-        id: 12,
+        id: "00000000-0000-4000-8000-010000000012",
         scope: "agent",
         project_id: "254d24d7-d582-43db-8eba-218657890e39",
         application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
         toolkit_type: null,
         reason: "The agent sends repeated messages to customers",
-        actor_id: 4,
+        actor_id: "00000000-0000-4000-8000-001000000004",
         source: "manual",
         resume_requires: "any_admin",
         created_at: "2026-10-28T09:15:02Z",
@@ -3069,7 +3203,7 @@ export const getListSecuritySignalsResponseMock = (): SecuritySignalList => ({
       target: {
         type: "application",
         id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
-        release_id: "12",
+        release_id: "00000000-0000-4000-8000-006000000012",
       },
       count: 1,
       floor: false,
@@ -3159,7 +3293,7 @@ export const getReviewSecuritySignalResponseMock =
     reason_code: "confirmed_abuse",
     note: "Repeated attempts to read files outside the project.",
     action: "suspend_agent",
-    suspension_id: 118,
+    suspension_id: "00000000-0000-4000-8000-010000000118",
     response_id: null,
     created_at: "2026-12-09T10:12:41.512304Z",
   });
@@ -3170,7 +3304,7 @@ export const getActOnSecuritySignalResponseMock = (): SecuritySignalReview => ({
   reason_code: "confirmed_abuse",
   note: "Repeated attempts to read files outside the project.",
   action: "suspend_agent",
-  suspension_id: 118,
+  suspension_id: "00000000-0000-4000-8000-010000000118",
   response_id: null,
   created_at: "2026-12-09T10:12:41.512304Z",
 });
@@ -3179,7 +3313,7 @@ export const getListSecuritySignalResponsesResponseMock =
   (): SecuritySignalResponseList => ({
     responses: [
       {
-        id: 41,
+        id: "00000000-0000-4000-8000-010000000041",
         kind: "throttle_user",
         state: "active",
         cause: "rule",
@@ -3198,7 +3332,7 @@ export const getListSecuritySignalResponsesResponseMock =
 
 export const getEndSecuritySignalResponseResponseMock =
   (): SecuritySignalResponse => ({
-    id: 41,
+    id: "00000000-0000-4000-8000-010000000041",
     kind: "throttle_user",
     state: "active",
     cause: "rule",
@@ -3383,7 +3517,7 @@ export const getResolveSecuritySignalReferenceResponseMock =
       target: {
         type: "application",
         id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
-        release_id: "12",
+        release_id: "00000000-0000-4000-8000-006000000012",
       },
       count: 49,
       floor: false,
@@ -3443,7 +3577,7 @@ export const getReidentifySecuritySignalSubjectResponseMock =
     role: "actor",
     outcome: "resolved",
     person: {
-      user_id: 42,
+      user_id: "00000000-0000-4000-8000-001000000042",
       display_name: "Ada Lovelace",
       email: "ada@example.com",
     },
@@ -3510,8 +3644,8 @@ export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
       secrets_set: ["hmac_keys"],
       delivery: "active",
       version: 1,
-      created_by: 1,
-      updated_by: 1,
+      created_by: "00000000-0000-4000-8000-001000000001",
+      updated_by: "00000000-0000-4000-8000-001000000001",
       created_at: "2026-12-11T09:00:00Z",
       updated_at: "2026-12-11T09:00:00Z",
       health: "ok",
@@ -3561,8 +3695,8 @@ export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
   secrets_set: ["hmac_keys"],
   delivery: "active",
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: "00000000-0000-4000-8000-001000000001",
+  updated_by: "00000000-0000-4000-8000-001000000001",
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
   health: "paused",
@@ -3612,8 +3746,8 @@ export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
   secrets_set: ["hmac_keys"],
   delivery: "active",
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: "00000000-0000-4000-8000-001000000001",
+  updated_by: "00000000-0000-4000-8000-001000000001",
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
   health: "paused",
@@ -3663,8 +3797,8 @@ export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
   secrets_set: ["hmac_keys"],
   delivery: "active",
   version: 1,
-  created_by: 1,
-  updated_by: 1,
+  created_by: "00000000-0000-4000-8000-001000000001",
+  updated_by: "00000000-0000-4000-8000-001000000001",
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
   health: "paused",
@@ -3889,7 +4023,7 @@ export const getListSecuritySignalRoutesResponseMock =
   (): SecuritySignalRouteList => ({
     routes: [
       {
-        id: 1,
+        id: "00000000-0000-4000-8000-010000000001",
         name: "Default security route",
         enabled: true,
         is_default: true,
@@ -3919,7 +4053,7 @@ export const getListSecuritySignalRoutesResponseMock =
 
 export const getCreateSecuritySignalRouteResponseMock =
   (): SecuritySignalRoute => ({
-    id: 1,
+    id: "00000000-0000-4000-8000-010000000001",
     name: "Default security route",
     enabled: true,
     is_default: true,
@@ -3946,7 +4080,7 @@ export const getCreateSecuritySignalRouteResponseMock =
 
 export const getGetSecuritySignalRouteResponseMock =
   (): SecuritySignalRoute => ({
-    id: 1,
+    id: "00000000-0000-4000-8000-010000000001",
     name: "Default security route",
     enabled: true,
     is_default: true,
@@ -3973,7 +4107,7 @@ export const getGetSecuritySignalRouteResponseMock =
 
 export const getUpdateSecuritySignalRouteResponseMock =
   (): SecuritySignalRoute => ({
-    id: 1,
+    id: "00000000-0000-4000-8000-010000000001",
     name: "Default security route",
     enabled: true,
     is_default: true,
@@ -4005,7 +4139,7 @@ export const getListAdminConnectorRequestsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4042,8 +4176,8 @@ export const getListAdminConnectorRequestsResponseMock = (
     justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: "submitted",
     origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-    requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-    created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     requester_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -4052,9 +4186,9 @@ export const getListAdminConnectorRequestsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     submitted_at: faker.helpers.arrayElement([
@@ -4075,7 +4209,7 @@ export const getListAdminConnectorRequestsResponseMock = (
 export const getGetAdminConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4112,8 +4246,8 @@ export const getGetAdminConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -4122,9 +4256,9 @@ export const getGetAdminConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -4142,7 +4276,7 @@ export const getApproveConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorApprovalOutcome, object>> = {},
 ): ConnectorApprovalOutcome => ({
   request: {
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4179,8 +4313,8 @@ export const getApproveConnectorRequestResponseMock = (
     justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: "submitted",
     origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-    requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-    created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     requester_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -4189,9 +4323,9 @@ export const getApproveConnectorRequestResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     submitted_at: faker.helpers.arrayElement([
@@ -4206,7 +4340,7 @@ export const getApproveConnectorRequestResponseMock = (
   granted_projects: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   egress_hosts: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
@@ -4217,7 +4351,7 @@ export const getApproveConnectorRequestResponseMock = (
 export const getRejectConnectorRequestResponseMock = (
   overrideResponse: Partial<Extract<ConnectorRequest, object>> = {},
 ): ConnectorRequest => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   project_id: faker.string.uuid(),
   target_kind: "toolkit_type",
   target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4254,8 +4388,8 @@ export const getRejectConnectorRequestResponseMock = (
   justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
   state: "submitted",
   origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-  requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-  created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+  created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   requester_name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -4264,9 +4398,9 @@ export const getRejectConnectorRequestResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
   ]),
-  decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   submitted_at: faker.helpers.arrayElement([
@@ -4309,7 +4443,7 @@ export const getCreateConnectorInventoryRequestsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     project_id: faker.string.uuid(),
     target_kind: "toolkit_type",
     target: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -4346,8 +4480,8 @@ export const getCreateConnectorInventoryRequestsResponseMock = (
     justification: faker.string.alpha({ length: { min: 10, max: 20 } }),
     state: "submitted",
     origin: faker.helpers.arrayElement(["user", "inventory"] as const),
-    requested_by: faker.helpers.arrayElement([faker.number.int(), null]),
-    created_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    requested_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
+    created_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     requester_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -4356,9 +4490,9 @@ export const getCreateConnectorInventoryRequestsResponseMock = (
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
     ]),
-    decided_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    decided_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     decision_reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    attestation_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    attestation_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
     submitted_at: faker.helpers.arrayElement([
@@ -4508,7 +4642,7 @@ export const getListRetentionPoliciesResponseMock = (
     overrides_supported: faker.datatype.boolean(),
     floor_days: faker.number.int(),
     enforced_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
-    updated_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    updated_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   })),
   ...overrideResponse,
@@ -4525,7 +4659,7 @@ export const getSetPlatformRetentionPolicyResponseMock = (
   overrides_supported: faker.datatype.boolean(),
   floor_days: faker.number.int(),
   enforced_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  updated_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  updated_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   ...overrideResponse,
 });
@@ -4541,7 +4675,7 @@ export const getSetProjectRetentionOverrideResponseMock = (
   overrides_supported: faker.datatype.boolean(),
   floor_days: faker.number.int(),
   enforced_by: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  updated_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  updated_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   updated_at: faker.date.past().toISOString().slice(0, 19) + "Z",
   ...overrideResponse,
 });
@@ -4590,16 +4724,16 @@ export const getListLegalHoldsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     scope: faker.string.alpha({ length: { min: 10, max: 20 } }),
     project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
-    user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
     active: faker.datatype.boolean(),
-    created_by: faker.number.int(),
+    created_by: faker.string.uuid(),
     created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-    released_by: faker.helpers.arrayElement([faker.number.int(), null]),
+    released_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
     released_at: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + "Z",
       null,
@@ -4615,16 +4749,16 @@ export const getListLegalHoldsResponseMock = (
 export const getCreateLegalHoldResponseMock = (
   overrideResponse: Partial<Extract<LegalHold, object>> = {},
 ): LegalHold => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   scope: faker.string.alpha({ length: { min: 10, max: 20 } }),
   project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
-  user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   active: faker.datatype.boolean(),
-  created_by: faker.number.int(),
+  created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-  released_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  released_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   released_at: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
     null,
@@ -4639,16 +4773,16 @@ export const getCreateLegalHoldResponseMock = (
 export const getReleaseLegalHoldResponseMock = (
   overrideResponse: Partial<Extract<LegalHold, object>> = {},
 ): LegalHold => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   scope: faker.string.alpha({ length: { min: 10, max: 20 } }),
   project_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   agent_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
-  user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   reason: faker.string.alpha({ length: { min: 10, max: 20 } }),
   active: faker.datatype.boolean(),
-  created_by: faker.number.int(),
+  created_by: faker.string.uuid(),
   created_at: faker.date.past().toISOString().slice(0, 19) + "Z",
-  released_by: faker.helpers.arrayElement([faker.number.int(), null]),
+  released_by: faker.helpers.arrayElement([faker.string.uuid(), null]),
   released_at: faker.helpers.arrayElement([
     faker.date.past().toISOString().slice(0, 19) + "Z",
     null,
@@ -4838,7 +4972,7 @@ export const getRepinAgentIdentityBindingResponseMock =
     state: "proposed",
     revocation_epoch: 3,
     policy_revision_id: "rev-2026-10",
-    proposed_by: "200",
+    proposed_by: "user:00000000-0000-4000-8000-001000000200",
     approved_by: null,
     created_at: "2026-10-26T12:00:00Z",
     updated_at: "2026-10-28T09:30:00Z",
@@ -5266,7 +5400,7 @@ export const getListMandatesResponseMock = (
     tenant_project_id: faker.string.uuid(),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
     agent_binding_id: faker.string.uuid(),
-    subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+    subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     delegation_id: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       null,
@@ -5302,7 +5436,7 @@ export const getCreateMandateResponseMock = (
   tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5337,7 +5471,7 @@ export const getApproveMandateResponseMock = (
   tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5372,7 +5506,7 @@ export const getSuspendMandateResponseMock = (
   tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5407,7 +5541,7 @@ export const getRevokeMandateResponseMock = (
   tenant_project_id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   agent_binding_id: faker.string.uuid(),
-  subject_user_id: faker.helpers.arrayElement([faker.number.int(), null]),
+  subject_user_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   delegation_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -5439,7 +5573,7 @@ export const getAttachPipelineScheduleMandateResponseMock =
   (): MandateAttachment => ({
     origin: "pipeline_schedule",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
-    resource_id: "3",
+    resource_id: "00000000-0000-4000-8000-010000000003",
     mandate_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04",
   });
 
@@ -5447,14 +5581,14 @@ export const getDetachPipelineScheduleMandateResponseMock =
   (): MandateAttachment => ({
     origin: "pipeline_schedule",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
-    resource_id: "3",
+    resource_id: "00000000-0000-4000-8000-010000000003",
   });
 
 export const getAttachPipelineTriggerMandateResponseMock =
   (): MandateAttachment => ({
     origin: "pipeline_trigger",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
-    resource_id: "5",
+    resource_id: "00000000-0000-4000-8000-010000000005",
     mandate_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04",
   });
 
@@ -5462,7 +5596,7 @@ export const getDetachPipelineTriggerMandateResponseMock =
   (): MandateAttachment => ({
     origin: "pipeline_trigger",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
-    resource_id: "5",
+    resource_id: "00000000-0000-4000-8000-010000000005",
   });
 
 export const getAttachIndexScheduleMandateResponseMock =
@@ -5536,15 +5670,16 @@ export const getCreateCredentialReferenceResponseMock =
     tenant_project_id: "254d24d7-d582-43db-8eba-218657890e39",
     class: "static_secret",
     backend: "vault",
-    locator: "elitea/projects/7/credentials/jira-prod",
+    locator:
+      "elitea/projects/254d24d7-d582-43db-8eba-218657890e39/credentials/jira-prod",
     provider_type: "jira",
     target_binding_id: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f22",
     target_identity: "https://acme.atlassian.net",
     generation: 3,
     state: "staged",
-    staged_by: "100",
+    staged_by: "user:00000000-0000-4000-8000-001000000100",
     activated_by: null,
-    last_transition_by: "100",
+    last_transition_by: "user:00000000-0000-4000-8000-001000000100",
     migrated_from: null,
     created_at: "2026-10-28T12:00:00Z",
     updated_at: "2026-10-28T12:00:00Z",
@@ -6661,7 +6796,7 @@ export const getRoleListResponseMock = (): Role[] =>
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   }));
 
@@ -6673,8 +6808,8 @@ export const getModerationStatusResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    user_id: faker.number.int(),
+    id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     project_id: faker.string.uuid(),
     issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6702,8 +6837,8 @@ export const getModerationStatusResponseMock = (
 export const getCreateModerationRequestResponseMock = (
   overrideResponse: Partial<Extract<ModerationRequestRow, object>> = {},
 ): ModerationRequestRow => ({
-  id: faker.number.int(),
-  user_id: faker.number.int(),
+  id: faker.string.uuid(),
+  user_id: faker.string.uuid(),
   user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
   project_id: faker.string.uuid(),
   issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6730,8 +6865,8 @@ export const getCreateModerationRequestResponseMock = (
 export const getCreateProjectRequestResponseMock = (
   overrideResponse: Partial<Extract<ModerationRequestRow, object>> = {},
 ): ModerationRequestRow => ({
-  id: faker.number.int(),
-  user_id: faker.number.int(),
+  id: faker.string.uuid(),
+  user_id: faker.string.uuid(),
   user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
   project_id: faker.string.uuid(),
   issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6763,8 +6898,8 @@ export const getListMyProjectRequestsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
-    user_id: faker.number.int(),
+    id: faker.string.uuid(),
+    user_id: faker.string.uuid(),
     user_email: faker.string.alpha({ length: { min: 10, max: 20 } }),
     project_id: faker.string.uuid(),
     issue_type: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -6927,7 +7062,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 48213,
       timestamp: "2026-12-04T09:04:12.418Z",
-      user_id: 12,
+      user_id: "00000000-0000-4000-8000-001000000012",
       user_email: "ana.lopez@example.com",
       project_id: null,
       event_type: "session",
@@ -6939,7 +7074,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       is_error: false,
       entity_name: "provider=oidc idp=corporate_sso",
       entity_type: "browser_session",
-      entity_id: "5120",
+      entity_id: "00000000-0000-4000-8000-010000005120",
       tool_name: null,
       model_name: null,
       trace_id: "0e6f1d2c9a8b47e5b3c4d5e6f7a8b9c0",
@@ -6955,7 +7090,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 48207,
       timestamp: "2026-12-04T09:02:55.031Z",
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
       project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
       event_type: "legal_hold",
@@ -6967,7 +7102,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       is_error: false,
       entity_name: "project a5d409dc-e3ff-4e37-a40d-b39455c0483f",
       entity_type: "legal_hold",
-      entity_id: "17",
+      entity_id: "00000000-0000-4000-8000-010000000017",
       tool_name: null,
       model_name: null,
       trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
@@ -6983,7 +7118,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 1204,
       timestamp: "2026-11-28T16:20:03.000Z",
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
       project_id: null,
       event_type: "session",
@@ -6995,7 +7130,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       is_error: false,
       entity_name: "provider=saml idp=partner_saml",
       entity_type: "browser_session",
-      entity_id: "1177",
+      entity_id: "00000000-0000-4000-8000-010000001177",
       tool_name: null,
       model_name: null,
       trace_id: null,
@@ -7011,7 +7146,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
     {
       id: 980,
       timestamp: "2026-11-20T11:00:41.772Z",
-      user_id: 31,
+      user_id: "00000000-0000-4000-8000-001000000031",
       user_email: null,
       project_id: null,
       event_type: "legal_hold",
@@ -7023,7 +7158,7 @@ export const getListAuditSpansResponseMock = (): AuditSpanPage => ({
       is_error: true,
       entity_name: null,
       entity_type: "legal_hold",
-      entity_id: "21",
+      entity_id: "00000000-0000-4000-8000-010000000021",
       tool_name: null,
       model_name: null,
       trace_id: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
@@ -7051,7 +7186,7 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 0,
       has_error: false,
-      user_id: 12,
+      user_id: "00000000-0000-4000-8000-001000000012",
       user_email: "ana.lopez@example.com",
       project_id: null,
       event_types: ["session"],
@@ -7067,7 +7202,7 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 0,
       has_error: false,
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
       project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
       event_types: ["legal_hold"],
@@ -7083,7 +7218,7 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 0,
       has_error: false,
-      user_id: 3,
+      user_id: "00000000-0000-4000-8000-001000000003",
       user_email: "compliance@example.com",
       project_id: null,
       event_types: ["session"],
@@ -7099,7 +7234,7 @@ export const getListAuditTracesResponseMock = (): AuditTracePage => ({
       span_count: 1,
       error_count: 1,
       has_error: true,
-      user_id: 31,
+      user_id: "00000000-0000-4000-8000-001000000031",
       user_email: null,
       project_id: null,
       event_types: ["legal_hold"],
@@ -7327,9 +7462,21 @@ export const getListProjectUserActivityResponseMock =
     date_from: "2026-11-04T09:10:00.000Z",
     date_to: "2026-12-04T09:10:00.000Z",
     rows: [
-      { user_id: 12, user_email: "ana.lopez@example.com", event_count: 41 },
-      { user_id: 3, user_email: "compliance@example.com", event_count: 9 },
-      { user_id: 31, user_email: null, event_count: 2 },
+      {
+        user_id: "00000000-0000-4000-8000-001000000012",
+        user_email: "ana.lopez@example.com",
+        event_count: 41,
+      },
+      {
+        user_id: "00000000-0000-4000-8000-001000000003",
+        user_email: "compliance@example.com",
+        event_count: 9,
+      },
+      {
+        user_id: "00000000-0000-4000-8000-001000000031",
+        user_email: null,
+        event_count: 2,
+      },
     ],
   });
 
@@ -7362,7 +7509,7 @@ export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
       {
         id: 48207,
         timestamp: "2026-12-04T09:02:55.031Z",
-        user_id: 3,
+        user_id: "00000000-0000-4000-8000-001000000003",
         user_email: "compliance@example.com",
         project_id: "a5d409dc-e3ff-4e37-a40d-b39455c0483f",
         event_type: "legal_hold",
@@ -7374,7 +7521,7 @@ export const getExportAuditTrailResponseMock = (): string | AuditSpan[] =>
         is_error: false,
         entity_name: "project a5d409dc-e3ff-4e37-a40d-b39455c0483f",
         entity_type: "legal_hold",
-        entity_id: "17",
+        entity_id: "00000000-0000-4000-8000-010000000017",
         tool_name: null,
         model_name: null,
         trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",

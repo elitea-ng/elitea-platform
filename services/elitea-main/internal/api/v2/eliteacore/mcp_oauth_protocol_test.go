@@ -262,7 +262,7 @@ func TestMCPOAuthProtocolTLSGrantsAndProtectedOpenAPI(t *testing.T) {
 			if mode.dcr && resolver.calls != 0 {
 				t.Error("DCR loaded a stored OpenAPI client credential")
 			}
-			if !mode.dcr && (resolver.calls == 0 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != 11 || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19)) {
+			if !mode.dcr && (resolver.calls == 0 || resolver.projectID != objectids.ProjectIDFromTestNumber(7) || resolver.actorID != objectids.UserIDFromTestNumber(11) || resolver.toolkitID != objectids.ToolkitIDFromTestNumber(19)) {
 				t.Error("stored credential lookup lost project, actor, or toolkit identity")
 			}
 		})

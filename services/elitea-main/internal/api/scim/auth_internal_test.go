@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 )
@@ -21,7 +22,7 @@ import (
 type fakeCredentials struct {
 	tokens  map[string]scimclient.Principal
 	fail    error
-	touched []int64
+	touched []objectids.ScimClientID
 	issued  map[string]string // client id -> secret
 	// issueCalls counts store lookups, so a test can prove a blocked
 	// caller reached no database read.
@@ -39,7 +40,7 @@ func (f *fakeCredentials) Authenticate(_ context.Context, token string) (scimcli
 	return principal, nil
 }
 
-func (f *fakeCredentials) TouchLastUsed(_ context.Context, id int64) {
+func (f *fakeCredentials) TouchLastUsed(_ context.Context, id objectids.ScimClientID) {
 	f.touched = append(f.touched, id)
 }
 
@@ -52,14 +53,14 @@ func (f *fakeCredentials) IssueAccessToken(_ context.Context, clientID, secret s
 		return scimclient.AccessToken{}, scimclient.Principal{}, scimclient.ErrRejected
 	}
 	return scimclient.AccessToken{Token: "scimat_issued", ExpiresIn: time.Hour},
-		scimclient.Principal{ID: 9, Name: "entra-oauth", Method: scimclient.MethodClientCredentials}, nil
+		scimclient.Principal{ID: objectids.ScimClientIDFromTestNumber(9), Name: "entra-oauth", Method: scimclient.MethodClientCredentials}, nil
 }
 
 func newAuthFixture() *fakeCredentials {
 	return &fakeCredentials{
 		tokens: map[string]scimclient.Principal{
-			"scim_bearer":   {ID: 1, Name: "Entra ID", Method: scimclient.MethodBearer},
-			"scimat_access": {ID: 9, Name: "entra-oauth", Method: scimclient.MethodClientCredentials},
+			"scim_bearer":   {ID: objectids.ScimClientIDFromTestNumber(1), Name: "Entra ID", Method: scimclient.MethodBearer},
+			"scimat_access": {ID: objectids.ScimClientIDFromTestNumber(9), Name: "entra-oauth", Method: scimclient.MethodClientCredentials},
 		},
 		issued: map[string]string{"scimc_id": "scimcs_secret"},
 	}
@@ -92,14 +93,14 @@ func TestSCIMAdmitsABearerClientAndAnAccessToken(t *testing.T) {
 		require.Equal(t, name, principal.Name)
 		require.Equal(t, "scim:"+name, annotation.Actor, "the audit row must name the SCIM client")
 	}
-	require.Equal(t, []int64{1, 9}, sortedIDs(credentials.touched))
+	require.Equal(t, []objectids.ScimClientID{objectids.ScimClientIDFromTestNumber(1), objectids.ScimClientIDFromTestNumber(9)}, sortedIDs(credentials.touched))
 }
 
-func sortedIDs(ids []int64) []int64 {
-	out := append([]int64(nil), ids...)
+func sortedIDs(ids []objectids.ScimClientID) []objectids.ScimClientID {
+	out := append([]objectids.ScimClientID(nil), ids...)
 	for i := range out {
 		for j := i + 1; j < len(out); j++ {
-			if out[j] < out[i] {
+			if out[j].Compare(out[i]) < 0 {
 				out[i], out[j] = out[j], out[i]
 			}
 		}

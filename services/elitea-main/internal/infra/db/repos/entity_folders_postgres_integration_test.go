@@ -74,7 +74,7 @@ func TestEntityFoldersRepoPostgres_CreateRenameReorderAndKindScoping(t *testing.
 	if second.Position != first.Position+folders.PositionGap {
 		t.Fatalf("positions %d then %d", first.Position, second.Position)
 	}
-	if first.CreatedBy != "1" {
+	if first.CreatedBy != "00000000-0000-0000-0000-000000000001" {
 		t.Fatalf("created_by = %q", first.CreatedBy)
 	}
 	items, err := repo.List(ctx, entityTestProject, entityfolders.KindSkill)
@@ -133,8 +133,8 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
 
-	agent := createTestApplication(t, apps, "Helper", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	pipe := createTestApplication(t, apps, "Flow", 1, &applications.Version{Name: "base", AgentType: "pipeline"})
+	agent := createTestApplication(t, apps, "Helper", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	pipe := createTestApplication(t, apps, "Flow", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "pipeline"})
 	exec := func(q string) {
 		t.Helper()
 		if _, err := pool.Exec(ctx, q); err != nil {
@@ -142,10 +142,10 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 		}
 	}
 	exec(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
-		('00000000-0000-0000-0000-000000000501', 'github', 'plain', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		('00000000-0000-0000-0000-000000000502', 'mcp', 'remote', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		('00000000-0000-0000-0000-000000000503', 'custom', 'flagged', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`)
-	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'utc')`)
+		('00000000-0000-0000-0000-000000000501', 'github', 'plain', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		('00000000-0000-0000-0000-000000000502', 'mcp', 'remote', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		('00000000-0000-0000-0000-000000000503', 'custom', 'flagged', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`)
+	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'utc')`)
 
 	mk := func(kind entityfolders.Kind, name string) entityfolders.Folder {
 		f, err := repo.Create(ctx, entityTestProject, kind, name, nil)
@@ -180,14 +180,14 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 	}
 	// An entity of another kind, a folder of another kind and a missing entity are all 404.
 	for name, err := range map[string]error{
-		"pipeline as agent":  move(entityfolders.KindAgent, id(pipe.ID), &agentFolder.ID),
-		"agent as pipeline":  move(entityfolders.KindPipeline, id(agent.ID), &pipeFolder.ID),
-		"mcp as toolkit":     move(entityfolders.KindToolkit, entityTestOID(502), &tkFolder.ID),
-		"toolkit as mcp":     move(entityfolders.KindMCP, entityTestOID(501), &mcpFolder.ID),
-		"agent into skill":   move(entityfolders.KindAgent, id(agent.ID), &skillFolder.ID),
-		"missing entity":     move(entityfolders.KindSkill, entityTestOID(9999), &skillFolder.ID),
-		"missing folder":     move(entityfolders.KindSkill, entityTestOID(601), strPtr("9999")),
-		"non-numeric folder": move(entityfolders.KindSkill, entityTestOID(601), strPtr("abc")),
+		"pipeline as agent": move(entityfolders.KindAgent, id(pipe.ID), &agentFolder.ID),
+		"agent as pipeline": move(entityfolders.KindPipeline, id(agent.ID), &pipeFolder.ID),
+		"mcp as toolkit":    move(entityfolders.KindToolkit, entityTestOID(502), &tkFolder.ID),
+		"toolkit as mcp":    move(entityfolders.KindMCP, entityTestOID(501), &mcpFolder.ID),
+		"agent into skill":  move(entityfolders.KindAgent, id(agent.ID), &skillFolder.ID),
+		"missing entity":    move(entityfolders.KindSkill, entityTestOID(9999), &skillFolder.ID),
+		"missing folder":    move(entityfolders.KindSkill, entityTestOID(601), strPtr("00000000-0000-0000-0000-000000009999")),
+		"folder of no GUID": move(entityfolders.KindSkill, entityTestOID(601), strPtr("1")),
 	} {
 		if apiStatus(err) != 404 {
 			t.Errorf("%s: status %d, err %v", name, apiStatus(err), err)
@@ -257,10 +257,10 @@ func TestApplicationsRepoPostgres_ListFiltersByProjectFolder(t *testing.T) {
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
 
-	a := createTestApplication(t, apps, "Alpha", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	b := createTestApplication(t, apps, "Beta", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	createTestApplication(t, apps, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	p := createTestApplication(t, apps, "Flow", 1, &applications.Version{Name: "base", AgentType: "pipeline"})
+	a := createTestApplication(t, apps, "Alpha", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	b := createTestApplication(t, apps, "Beta", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Gamma", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	p := createTestApplication(t, apps, "Flow", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "pipeline"})
 	agents, err := repo.Create(ctx, entityTestProject, entityfolders.KindAgent, "Mine", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -307,9 +307,11 @@ func TestApplicationsRepoPostgres_ListFiltersByProjectFolder(t *testing.T) {
 	if total, names := list(applications.ListRequest{AgentsType: "classic"}); total != 3 {
 		t.Fatalf("no folder filter: %d %v", total, names)
 	}
-	_, err = apps.List(ctx, applications.ListRequest{ProjectID: entityTestProject, FolderID: "1; DROP TABLE x"})
-	if apiStatus(err) != 400 {
-		t.Fatalf("bad folder id: status %d err %v", apiStatus(err), err)
+	// A text that is not a GUID names no folder.
+	for _, folder := range []string{"1", "1; DROP TABLE x"} {
+		if total, names := list(applications.ListRequest{FolderID: folder}); total != 0 {
+			t.Fatalf("folder %q: %d %v", folder, total, names)
+		}
 	}
 }
 
@@ -317,9 +319,9 @@ func TestEntityFoldersRepoPostgres_ItemIDsDropDeletedAndRekindedEntities(t *test
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	gone := createTestApplication(t, apps, "Goner", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	stays := createTestApplication(t, apps, "Stays", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	becomes := createTestApplication(t, apps, "Becomes", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	gone := createTestApplication(t, apps, "Goner", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	stays := createTestApplication(t, apps, "Stays", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	becomes := createTestApplication(t, apps, "Becomes", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	folder, err := repo.Create(ctx, entityTestProject, entityfolders.KindAgent, "Mine", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +335,7 @@ func TestEntityFoldersRepoPostgres_ItemIDsDropDeletedAndRekindedEntities(t *test
 	if _, err := pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.applications WHERE id = $1`, num(gone.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := apps.CreateVersion(ctx, entityTestProject, becomes.ID, applications.Version{Name: "flow", AgentType: "pipeline", AuthorID: 1}); err != nil {
+	if _, err := apps.CreateVersion(ctx, entityTestProject, becomes.ID, applications.Version{Name: "flow", AgentType: "pipeline", AuthorID: objectids.UserIDFromTestNumber(1)}); err != nil {
 		t.Fatal(err)
 	}
 	listed, err := repo.List(ctx, entityTestProject, entityfolders.KindAgent)
@@ -367,8 +369,8 @@ func TestApplicationKindClassificationAgreesBetweenListsAndFolders(t *testing.T)
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	a := createTestApplication(t, apps, "Plain", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	p := createTestApplication(t, apps, "Flow", 1, &applications.Version{Name: "base", AgentType: "pipeline"})
+	a := createTestApplication(t, apps, "Plain", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	p := createTestApplication(t, apps, "Flow", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "pipeline"})
 	n := entityOID
 	fa, _ := repo.Create(ctx, entityTestProject, entityfolders.KindAgent, "A", nil)
 	fp, _ := repo.Create(ctx, entityTestProject, entityfolders.KindPipeline, "P", nil)
@@ -404,7 +406,7 @@ func TestEntityFoldersRepoPostgres_ItemsKeepTheirPlaceAndPinsArePrivate(t *testi
 	seedUser(t, pool, 1, "first@example.com")
 	seedUser(t, pool, 2, "second@example.com")
 	for _, id := range []uint64{701, 702, 703, 704} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'utc')`, entityTestOID(id), "skill"); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'utc')`, entityTestOID(id), "skill"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -512,7 +514,7 @@ func TestEntityFoldersRepoPostgres_ItemsKeepTheirPlaceAndPinsArePrivate(t *testi
 	if err != nil || !reflect.DeepEqual(mine, []objectids.ObjectID{entityTestOID(702)}) {
 		t.Fatalf("my pins: %v %v", mine, err)
 	}
-	other := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	other := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000002", UserID: "00000000-0000-0000-0000-000000000002"})
 	if theirs, err := repo.Pinned(other, entityTestProject, entityfolders.KindSkill); err != nil || len(theirs) != 0 {
 		t.Fatalf("another member sees my pin: %v %v", theirs, err)
 	}
@@ -528,8 +530,8 @@ func TestEntityFoldersRepoPostgres_ApplicationsListNarrowsToTheCallersPins(t *te
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	a := createTestApplication(t, apps, "Alpha", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	createTestApplication(t, apps, "Beta", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	a := createTestApplication(t, apps, "Alpha", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Beta", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	id := entityOID(a.ID)
 	if err := repo.SetPin(ctx, entityTestProject, entityfolders.KindAgent, id, true); err != nil {
 		t.Fatal(err)
@@ -549,9 +551,9 @@ func TestEntityFoldersRepoPostgres_ApplicationsListPutsTheCallersPinsFirst(t *te
 	apps, repo, pool := newEntityFoldersFixture(t)
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "first@example.com")
-	createTestApplication(t, apps, "Alpha", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	createTestApplication(t, apps, "Beta", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	gamma := createTestApplication(t, apps, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Alpha", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Beta", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	gamma := createTestApplication(t, apps, "Gamma", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	id := entityOID(gamma.ID)
 	if err := repo.SetPin(ctx, entityTestProject, entityfolders.KindAgent, id, true); err != nil {
 		t.Fatal(err)
@@ -574,7 +576,7 @@ func TestEntityFoldersRepoPostgres_ApplicationsListPutsTheCallersPinsFirst(t *te
 	if got := order(ctx, "desc"); !reflect.DeepEqual(got, []string{"Gamma", "Beta", "Alpha"}) {
 		t.Errorf("desc = %v, want the pinned Gamma first", got)
 	}
-	other := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	other := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000002", UserID: "00000000-0000-0000-0000-000000000002"})
 	if got := order(other, "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
 		t.Errorf("another member's list = %v, want no pin applied", got)
 	}

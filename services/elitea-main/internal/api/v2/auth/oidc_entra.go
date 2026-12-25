@@ -34,6 +34,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identity/entra/delegationstore"
@@ -181,7 +182,7 @@ func (h *OIDCHandler) retainAssertion(
 	identity identityoidc.EntraIdentity,
 	accessToken string,
 	sessionCookie string,
-	userID int64,
+	userID objectids.UserID,
 ) {
 	if runtime.entra == nil || h.entraCustody == nil {
 		return

@@ -271,7 +271,7 @@ SELECT partition, 1, 4, gen_random_uuid(), signal_type, category, severity, occu
 func TestErasingASubjectKeepsOldAndNewChainsValid(t *testing.T) {
 	ctx := context.Background()
 	pool := newLedgerPool(t, 4)
-	const user = int64(987654321)
+	var user = objectids.UserIDFromTestNumber(987654321)
 	var surrogate string
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		var err error
@@ -285,7 +285,7 @@ func TestErasingASubjectKeepsOldAndNewChainsValid(t *testing.T) {
 	closeOldChain(t, pool, "5", project.String())
 	appendForGUID(t, pool, project, 2, surrogate)
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		out, err := NewEraser(ErasureConfig{}).EraseUsers(ctx, tx, []int64{user})
+		out, err := NewEraser(ErasureConfig{}).EraseUsers(ctx, tx, []objectids.UserID{user})
 		if err == nil && out.Erased != 1 {
 			err = fmt.Errorf("erased %d, want 1", out.Erased)
 		}
@@ -313,10 +313,10 @@ func TestAHoldMadeAfterTheSwitchPinsTheOldClosedChain(t *testing.T) {
 	if pinnedAt(t, pool, "5", 1) || pinnedAt(t, pool, guid, 1) {
 		t.Fatal("pinned without a hold")
 	}
-	var holdID int64
+	var holdID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
-VALUES ('project', $1::uuid, 'matter 17', 1) RETURNING id`, guid).Scan(&holdID); err != nil {
+VALUES ('project', $1::uuid, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, guid).Scan(&holdID); err != nil {
 		t.Fatal(err)
 	}
 	if !pinnedAt(t, pool, "5", 1) || !pinnedAt(t, pool, guid, 1) {
@@ -332,7 +332,7 @@ VALUES ('project', $1::uuid, 'matter 17', 1) RETURNING id`, guid).Scan(&holdID);
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by)
-VALUES ('agent', $1::uuid, gen_random_uuid(), 'matter 18', 1)`, guid); err != nil {
+VALUES ('agent', $1::uuid, gen_random_uuid(), 'matter 18', '00000000-0000-0000-0000-000000000001')`, guid); err != nil {
 		t.Fatal(err)
 	}
 	if !pinnedAt(t, pool, "5", 1) {
@@ -378,14 +378,14 @@ func TestAnOldPlatformWindowWithNullProjectIsClaimed(t *testing.T) {
 	if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN project_id TYPE uuid USING NULL`); err != nil {
 		t.Skipf("the window column is not converted here: %v", err)
 	}
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.security_signal_windows (window_key, window_start, window_end, partition, project_id, signal_type, first_event_id, first_seen, last_seen)
 VALUES ('k', now() - interval '2 hours', now() - interval '1 hour', '0', NULL, 'platform.sink_changed', gen_random_uuid(), now(), now()) RETURNING id`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	var project objectids.ProjectID
-	if err := pool.QueryRow(ctx, claimSQL, id, time.Now()).Scan(new(int64), new(string), new(time.Time), new(string), &project,
+	if err := pool.QueryRow(ctx, claimSQL, id, time.Now()).Scan(new(objectids.ObjectID), new(string), new(time.Time), new(string), &project,
 		new(string), new(string), new(time.Time), new(time.Time), new(int64), new([]string), new([]byte), new(*string)); err != nil {
 		t.Fatalf("claim: %v", err)
 	}

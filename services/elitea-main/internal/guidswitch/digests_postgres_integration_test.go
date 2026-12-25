@@ -53,13 +53,13 @@ const digestList = `[
 const digestDDL = `
 CREATE SCHEMA centry; CREATE SCHEMA elitea_identity; CREATE SCHEMA elitea_lifecycle;
 CREATE TABLE centry.project (id bigserial PRIMARY KEY, name text, create_success boolean NOT NULL DEFAULT true, uuid uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE);
-CREATE TABLE public.auth_core__user (id serial PRIMARY KEY, email text UNIQUE, name text);
+CREATE TABLE public.auth_core__user (id serial PRIMARY KEY, email text UNIQUE, name text, uuid uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE);
 CREATE TABLE public.definitions (project_id bigint NOT NULL, application_id bigint NOT NULL, version_id bigint NOT NULL, body bytea NOT NULL, PRIMARY KEY (project_id, application_id, version_id));
 CREATE TABLE elitea_identity.agent_identity_bindings (
     id uuid PRIMARY KEY, tenant_project_id bigint NOT NULL CHECK (tenant_project_id > 0), application_id bigint NOT NULL CHECK (application_id > 0),
     application_version_id bigint NOT NULL CHECK (application_version_id > 0), definition_digest bytea NOT NULL CHECK (octet_length(definition_digest) = 32));
 CREATE TABLE elitea_lifecycle.application_releases (
-    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_project_id bigint NOT NULL CHECK (tenant_project_id > 0), application_id bigint NOT NULL CHECK (application_id > 0),
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, uuid uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE, seq bigserial UNIQUE, tenant_project_id bigint NOT NULL CHECK (tenant_project_id > 0), application_id bigint NOT NULL CHECK (application_id > 0),
     application_version_id bigint NOT NULL CHECK (application_version_id > 0), definition_digest bytea NOT NULL CHECK (octet_length(definition_digest) = 32),
     definition jsonb NOT NULL, toolkit_pins jsonb NOT NULL DEFAULT '[]'::jsonb, state text NOT NULL DEFAULT 'published', withdrawn_at timestamptz,
     CONSTRAINT application_releases_digest_key UNIQUE (tenant_project_id, definition_digest));
@@ -193,7 +193,7 @@ func TestADigestThatWasValidIsComputedAgainAndOneThatWasNotStaysAsItWas(t *testi
 
 	// The releases the same way, and the frozen definition names GUIDs.
 	releases := func() [][]byte {
-		rows, err := pool.Query(ctx, `SELECT definition_digest FROM elitea_lifecycle.application_releases ORDER BY id`)
+		rows, err := pool.Query(ctx, `SELECT definition_digest FROM elitea_lifecycle.application_releases ORDER BY seq`)
 		require.NoError(t, err)
 		out, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 		require.NoError(t, err)
@@ -202,12 +202,12 @@ func TestADigestThatWasValidIsComputedAgainAndOneThatWasNotStaysAsItWas(t *testi
 	require.Equal(t, want1[:], releases[0])
 	require.Equal(t, wrongDigest, releases[1])
 	require.JSONEq(t, fmt.Sprintf(`{"application_id": %q, "project_id": %q, "settings": {"toolkit_id": %q, "other": {"toolkit_id": 99}}, "model_project_id": %q}`, app1p1, project1, tool1, project2),
-		scalar[string](t, pool, `SELECT definition::text FROM elitea_lifecycle.application_releases ORDER BY id LIMIT 1`), "ids become GUIDs; a number with no object stays")
-	require.JSONEq(t, fmt.Sprintf(`[{"toolkit_id": %q}, {}]`, tool1), scalar[string](t, pool, `SELECT toolkit_pins::text FROM elitea_lifecycle.application_releases ORDER BY id LIMIT 1`), "the core converts the pins of a guarded row too: the id of a toolkit that is gone leaves its pin")
+		scalar[string](t, pool, `SELECT definition::text FROM elitea_lifecycle.application_releases ORDER BY seq LIMIT 1`), "ids become GUIDs; a number with no object stays")
+	require.JSONEq(t, fmt.Sprintf(`[{"toolkit_id": %q}, {}]`, tool1), scalar[string](t, pool, `SELECT toolkit_pins::text FROM elitea_lifecycle.application_releases ORDER BY seq LIMIT 1`), "the core converts the pins of a guarded row too: the id of a toolkit that is gone leaves its pin")
 
 	// The guard is back and the audit is gone.
 	require.Equal(t, "O", scalar[string](t, pool, `SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'application_releases_immutable'`))
-	_, err = pool.Exec(ctx, `UPDATE elitea_lifecycle.application_releases SET toolkit_pins = '[]' WHERE id = 1`)
+	_, err = pool.Exec(ctx, `UPDATE elitea_lifecycle.application_releases SET toolkit_pins = '[]' WHERE seq = 1`)
 	require.Error(t, err, "a release is immutable again")
 	require.False(t, scalar[bool](t, pool, `SELECT to_regclass('elitea_switch.digest_audit') IS NOT NULL`))
 
@@ -323,7 +323,7 @@ func killDigestsAt(t *testing.T, killAt string) {
 	require.False(t, done[killAt], "the unit that was open at the kill is not recorded")
 	if killAt == "digests releases" {
 		// The unit rolled back: the digest of the release is still the old one.
-		require.Equal(t, oldDigest(t, 1, 1, 1), scalar[[]byte](t, pool, `SELECT definition_digest FROM elitea_lifecycle.application_releases ORDER BY id LIMIT 1`))
+		require.Equal(t, oldDigest(t, 1, 1, 1), scalar[[]byte](t, pool, `SELECT definition_digest FROM elitea_lifecycle.application_releases ORDER BY seq LIMIT 1`))
 		require.Equal(t, "D", scalar[string](t, pool, `SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'application_releases_immutable'`), "the guard is lifted until the last unit")
 	}
 
@@ -332,5 +332,5 @@ func killDigestsAt(t *testing.T, killAt string) {
 	require.NotEqual(t, oldDigest(t, 1, 1, 1), scalar[[]byte](t, pool, `SELECT definition_digest FROM elitea_identity.agent_identity_bindings WHERE id = $1`, binding1))
 	require.Equal(t, wrongDigest, scalar[[]byte](t, pool, `SELECT definition_digest FROM elitea_identity.agent_identity_bindings WHERE id = $1`, binding2))
 	require.Equal(t, 0, scalar[int](t, pool, `SELECT count(*) FROM public.auth_core__user WHERE email IN ('system_user_1@centry.user', 'system_user_2@centry.user')`))
-	require.NotEqual(t, oldDigest(t, 1, 1, 1), scalar[[]byte](t, pool, `SELECT definition_digest FROM elitea_lifecycle.application_releases ORDER BY id LIMIT 1`))
+	require.NotEqual(t, oldDigest(t, 1, 1, 1), scalar[[]byte](t, pool, `SELECT definition_digest FROM elitea_lifecycle.application_releases ORDER BY seq LIMIT 1`))
 }

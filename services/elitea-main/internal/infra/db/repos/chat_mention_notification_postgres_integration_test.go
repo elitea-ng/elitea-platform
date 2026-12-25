@@ -46,17 +46,17 @@ func TestChatMentionNotificationsLandWithTheEventTypeTheWebResolves(t *testing.T
 	rows := []agentexecutionapp.MentionNotification{
 		{
 			ProjectID:        projectID,
-			UserID:           9_771,
+			UserID:           objectids.UserIDFromTestNumber(9_771),
 			ConversationUUID: "11111111-1111-1111-1111-111111111111",
 			MessageID:        "22222222-2222-2222-2222-222222222222",
-			SenderUserID:     9_770,
+			SenderUserID:     objectids.UserIDFromTestNumber(9_770),
 		},
 		{
 			ProjectID:        projectID,
-			UserID:           9_772,
+			UserID:           objectids.UserIDFromTestNumber(9_772),
 			ConversationUUID: "11111111-1111-1111-1111-111111111111",
 			MessageID:        "22222222-2222-2222-2222-222222222222",
-			SenderUserID:     9_770,
+			SenderUserID:     objectids.UserIDFromTestNumber(9_770),
 		},
 	}
 	if err := repo.WriteChatMentionNotifications(ctx, rows); err != nil {
@@ -78,7 +78,7 @@ ORDER BY user_id`, projectID)
 
 	seen := 0
 	for written.Next() {
-		var userID int64
+		var userID objectids.UserID
 		var eventType, metaText string
 		var isSeen bool
 		if err := written.Scan(&userID, &eventType, &isSeen, &metaText); err != nil {
@@ -106,7 +106,7 @@ ORDER BY user_id`, projectID)
 		}
 		// No auth_core__user here (the migrated template has none): the
 		// sender is still typed, with its id and an empty name.
-		if sender, _ := meta["sender"].(map[string]any); sender == nil || sender["id"] != float64(9_770) || sender["name"] != "" {
+		if sender, _ := meta["sender"].(map[string]any); sender == nil || sender["id"] != "00000000-0000-0000-0000-000000009770" || sender["name"] != "" {
 			t.Fatalf("meta.sender missing or wrong without a user table: %s", metaText)
 		}
 	}
@@ -159,7 +159,7 @@ func TestProjectMemberUserIDsExcludesSystemAccounts(t *testing.T) {
 	// The membership row's `role_id` is a FOREIGN KEY into
 	// `auth_core__project_role`, and 001_initial seeds no project roles — so
 	// the role has to exist before any member can hold it.
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
 VALUES ($1, 'member')
@@ -170,10 +170,12 @@ RETURNING id`, projectID).Scan(&roleID); err != nil {
 
 	// Two real accounts and one platform system user. `@everyone` that
 	// notified the system user would write a row nobody can see or clear.
-	var humanA, humanB, system int64
+	var humanA objectids.UserID
+	var humanB objectids.UserID
+	var system objectids.UserID
 	for _, seed := range []struct {
 		email string
-		into  *int64
+		into  *objectids.UserID
 	}{
 		{"mention-a@example.test", &humanA},
 		{"mention-b@example.test", &humanB},
@@ -187,12 +189,12 @@ RETURNING id`, seed.email).Scan(seed.into); err != nil {
 			t.Fatalf("seed user %s: %v", seed.email, err)
 		}
 	}
-	for _, userID := range []int64{humanA, humanB, system} {
+	for _, userID := range []objectids.UserID{humanA, humanB, system} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING`, projectID, userID, roleID); err != nil {
-			t.Fatalf("seed membership for user %d: %v", userID, err)
+			t.Fatalf("seed membership for user %s: %v", userID, err)
 		}
 	}
 
@@ -200,7 +202,7 @@ ON CONFLICT DO NOTHING`, projectID, userID, roleID); err != nil {
 	if err != nil {
 		t.Fatalf("resolve membership: %v", err)
 	}
-	found := map[int64]bool{}
+	found := map[objectids.UserID]bool{}
 	for _, id := range members {
 		found[id] = true
 	}
@@ -231,8 +233,8 @@ func TestProjectMemberUserIDsExcludesAMemberOfAnotherProject(t *testing.T) {
 
 	homeProject := objectids.ProjectIDFromTestNumber(910_984)
 	otherProject := objectids.ProjectIDFromTestNumber(910_985)
-	roleOf := func(projectID objectids.ProjectID) int64 {
-		var roleID int64
+	roleOf := func(projectID objectids.ProjectID) objectids.RoleID {
+		var roleID objectids.RoleID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
 VALUES ($1, 'member')
@@ -242,8 +244,8 @@ RETURNING id`, projectID).Scan(&roleID); err != nil {
 		}
 		return roleID
 	}
-	userOf := func(email string) int64 {
-		var userID int64
+	userOf := func(email string) objectids.UserID {
+		var userID objectids.UserID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name)
 VALUES ($1, $1)
@@ -258,7 +260,7 @@ RETURNING id`, email).Scan(&userID); err != nil {
 	outsider := userOf("mention-outsider@example.test")
 	for _, seed := range []struct {
 		projectID objectids.ProjectID
-		userID    int64
+		userID    objectids.UserID
 	}{
 		{homeProject, insider},
 		{otherProject, outsider},
@@ -275,7 +277,7 @@ ON CONFLICT DO NOTHING`, seed.projectID, seed.userID, roleOf(seed.projectID)); e
 	if err != nil {
 		t.Fatalf("resolve membership: %v", err)
 	}
-	found := map[int64]bool{}
+	found := map[objectids.UserID]bool{}
 	for _, id := range members {
 		found[id] = true
 	}
@@ -297,7 +299,7 @@ func TestChatMentionNotificationMetaIsExactlyTheContractKeys(t *testing.T) {
 	repo := NewChatMentionNotificationRepo(pool)
 	ctx := context.Background()
 
-	var sender int64
+	var sender objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name)
 VALUES ('mention-sender@example.test', 'Alice Sender')
@@ -308,7 +310,7 @@ RETURNING id`).Scan(&sender); err != nil {
 	projectID := objectids.ProjectIDFromTestNumber(910_986)
 	if err := repo.WriteChatMentionNotifications(ctx, []agentexecutionapp.MentionNotification{{
 		ProjectID:        projectID,
-		UserID:           9_861,
+		UserID:           objectids.UserIDFromTestNumber(9_861),
 		ConversationUUID: "33333333-3333-3333-3333-333333333333",
 		MessageID:        "44444444-4444-4444-4444-444444444444",
 		SenderUserID:     sender,
@@ -333,8 +335,8 @@ RETURNING id`).Scan(&sender); err != nil {
 		t.Fatalf("meta keys = %s, want exactly conversation_id,message_id,project_id,sender,sender_user_id (%s)", got, metaText)
 	}
 	senderMeta, _ := meta["sender"].(map[string]any)
-	if len(senderMeta) != 2 || senderMeta["name"] != "Alice Sender" || senderMeta["id"] != float64(sender) {
-		t.Fatalf("meta.sender = %v, want {id: %d, name: Alice Sender}", meta["sender"], sender)
+	if len(senderMeta) != 2 || senderMeta["name"] != "Alice Sender" || senderMeta["id"] != sender.String() {
+		t.Fatalf("meta.sender = %v, want {id: %s, name: Alice Sender}", meta["sender"], sender)
 	}
 	if meta["conversation_id"] != "33333333-3333-3333-3333-333333333333" || meta["message_id"] != "44444444-4444-4444-4444-444444444444" {
 		t.Fatalf("meta ids = %s", metaText)

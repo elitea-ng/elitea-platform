@@ -48,8 +48,8 @@ func completeHandoffInAdmission(
 	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID, actorID string,
 	completion *agentexecutionapp.HandoffCompletion,
 ) (workspacehandoff.Handoff, error) {
-	actor, err := strconv.ParseInt(actorID, 10, 64)
-	if err != nil || actor <= 0 || !completion.Valid() {
+	actor, err := objectids.ParseUserID(actorID)
+	if err != nil || !actor.Valid() || !completion.Valid() {
 		return workspacehandoff.Handoff{}, workspacehandoff.ErrInvalid
 	}
 	var conversation string
@@ -192,7 +192,7 @@ WHERE root_execution_id = $1`, root, string(startJSON)); err != nil {
 // Best-effort: a chain that is not found, not open or not the caller's, and
 // a failure, end nothing and never fail the send (the failure rolls back to
 // a savepoint; the sweeper still ends an open chain later).
-func endStoppedChain(ctx context.Context, tx pgx.Tx, thread workspacehandoff.Thread, actorUserID int64, root string) bool {
+func endStoppedChain(ctx context.Context, tx pgx.Tx, thread workspacehandoff.Thread, actorUserID objectids.UserID, root string) bool {
 	if !unattended.ValidExecutionID(root) {
 		return false
 	}
@@ -247,11 +247,11 @@ func (r *RunChainsRepository) LatestChainLink(ctx context.Context, root string) 
 // the participant its cloud turn addresses (threadParticipant: the floor's
 // target in a thread of several agents).
 func (r *WorkspaceHandoffsRepository) HandoffContinueTarget(
-	ctx context.Context, projectID objectids.ProjectID, handoffID string, actorUserID int64,
+	ctx context.Context, projectID objectids.ProjectID, handoffID string, actorUserID objectids.UserID,
 ) (handoffcontinue.Target, error) {
 	var (
 		out   handoffcontinue.Target
-		owner int64
+		owner objectids.UserID
 	)
 	err := r.pool.QueryRow(ctx, `
 SELECT conversation_uuid::text, owner_user_id FROM elitea_runtime.workspace_handoffs
@@ -298,13 +298,13 @@ LEFT JOIN LATERAL (
     ORDER BY turn.started_at DESC LIMIT 1
 ) AS last_turn ON TRUE
 WHERE conversation.id = $1::uuid
-ORDER BY participant.id`, schema), conversationUUID, projectID)
+ORDER BY participant.seq`, schema), conversationUUID, projectID)
 	if err != nil {
 		return handoffcontinue.ThreadTarget{}, fmt.Errorf("workspace handoff: read the thread's participants: %w", err)
 	}
 	var (
 		candidates []handoffcontinue.ThreadCandidate
-		sticky     int64
+		sticky     objectids.ParticipantID
 	)
 	for rows.Next() {
 		var (
@@ -438,7 +438,7 @@ func (r *WorkspaceHandoffsRepository) LastCloudRun(
 	)
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`
 WITH answers AS MATERIALIZED (
-    SELECT g.uuid::text AS message_id, g.meta
+    SELECT g.id::text AS message_id, g.meta
     FROM %[1]s.chat_message_group AS g
     JOIN %[1]s.chat_conversations AS c ON c.id = g.conversation_id
     WHERE c.id = $1::uuid

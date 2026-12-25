@@ -112,7 +112,7 @@ var ErrRowNotFound = errors.New("credential row not found")
 
 // CredentialRow is one stored ai_credentials row, as Main reads it.
 type CredentialRow struct {
-	// ConfigurationID is the row's COALESCE(uuid::text, id::text).
+	// ConfigurationID is the id of the row, a GUID.
 	ConfigurationID string
 	Title           string
 	// Type is the row's type column (open_ai, azure_open_ai, ...).
@@ -249,13 +249,13 @@ func (s *Server) PlatformService() runtimegrpc.PlatformService {
 }
 
 var (
-	uuidPattern    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	numericPattern = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	labelPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	uuidPattern  = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	labelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
 )
 
 func validConfigurationID(id string) bool {
-	return uuidPattern.MatchString(id) || numericPattern.MatchString(id)
+	_, ok := objectids.Param[objectids.ConfigurationID](id)
+	return ok
 }
 
 // ResolveProviderCredentials resolves a batch of rows.

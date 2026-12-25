@@ -17,11 +17,11 @@ import type { ThreadAgent } from './useEnsureConversation';
 import { WorkspaceComposer } from './WorkspaceComposer';
 import { toTarget } from './WorkspaceToChip';
 
-const MIRA: ThreadAgent = { participantId: 11, applicationId: '00000005-0000-4000-8001-000000000000', name: 'Mira', versionId: null, cloud: false };
-const DOCTOR: ThreadAgent = { participantId: 12, applicationId: '00000006-0000-4000-8001-000000000000', name: 'CI Doctor', versionId: null, cloud: true };
+const MIRA: ThreadAgent = { participantId: '00000011-0000-4000-8001-000000000000', applicationId: '00000005-0000-4000-8001-000000000000', name: 'Mira', versionId: null, cloud: false };
+const DOCTOR: ThreadAgent = { participantId: '00000012-0000-4000-8001-000000000000', applicationId: '00000006-0000-4000-8001-000000000000', name: 'CI Doctor', versionId: null, cloud: true };
 const AGENTS = [MIRA, DOCTOR];
 const FILES = [{ path: 'src/mirror.rs', kind: 'file' as const }, { path: 'src/main.rs', kind: 'file' as const }];
-const LEAD_META = { floor: { policy: 'lead', lead_participant_id: 12 } };
+const LEAD_META = { floor: { policy: 'lead', lead_participant_id: '00000012-0000-4000-8001-000000000000' } };
 
 async function mount(ipc: FakeWorkspaceIpc, onSend = vi.fn().mockResolvedValue(true), conversationId = '42', agents: readonly ThreadAgent[] = AGENTS): Promise<HTMLElement> {
   useDesktopLayout.getState().setSession({ workspaceId: 'w1', newThread: () => undefined, togglePlanMode: () => undefined });
@@ -94,10 +94,10 @@ describe('the "@" menu of a team thread (issue 3056)', () => {
 
 describe('who answers (issue 3056; the footer\'s To chip since #3145)', () => {
   it('names the lead, then the agent the text addresses, and nobody with one agent', () => {
-    expect(toTarget('fix it', AGENTS, LEAD_META, 0)).toEqual({ agent: DOCTOR, isLead: true });
-    expect(toTarget('@Mira fix it', AGENTS, LEAD_META, 0)).toEqual({ agent: MIRA, isLead: false });
-    expect(toTarget('fix it', AGENTS, {}, 11)).toEqual({ agent: MIRA, isLead: false });
-    expect(toTarget('fix it', [MIRA], LEAD_META, 11)).toBeUndefined();
+    expect(toTarget('fix it', AGENTS, LEAD_META, undefined)).toEqual({ agent: DOCTOR, isLead: true });
+    expect(toTarget('@Mira fix it', AGENTS, LEAD_META, undefined)).toEqual({ agent: MIRA, isLead: false });
+    expect(toTarget('fix it', AGENTS, {}, '00000011-0000-4000-8001-000000000000')).toEqual({ agent: MIRA, isLead: false });
+    expect(toTarget('fix it', [MIRA], LEAD_META, '00000011-0000-4000-8001-000000000000')).toBeUndefined();
   });
 });
 

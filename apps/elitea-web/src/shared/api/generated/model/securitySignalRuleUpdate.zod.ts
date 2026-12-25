@@ -80,7 +80,7 @@ export const SecuritySignalRuleUpdate = zod
       })
       .nullish()
       .describe("Rule-specific values."),
-    notify_route_id: zod.int().min(1).nullish(),
+    notify_route_id: zod.uuid().nullish(),
     responses: zod
       .union([SecuritySignalResponseBindings, zod.null()])
       .optional()

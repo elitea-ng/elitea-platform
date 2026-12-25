@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
@@ -57,7 +58,7 @@ func serveWithCookies(t *testing.T, cfg Config, cookies ...*http.Cookie) adminUI
 func sealedSession() browsersession.Session {
 	now := time.Now().UTC()
 	return browsersession.Session{
-		ID: "sealed", Ref: 7, UserID: 9, Email: "holder@example.com",
+		ID: "sealed", Ref: 7, UserID: objectids.UserIDFromTestNumber(9), Email: "holder@example.com",
 		Provider: browsersession.ProviderSealed, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour),
 	}
 }
@@ -68,15 +69,15 @@ func TestServeSPA_SealedSessionResolvesItsElevationOnly(t *testing.T) {
 	resolver := resolverFunc(func(_ context.Context, user auth.User, mode, _ string) (auth.PermissionResolution, error) {
 		if user.CredentialKind == auth.CredentialKindSealed {
 			seen = user
-			return auth.PermissionResolution{UserID: 9, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(9), Permissions: []string{"admin.auth.users"}}, nil
 		}
-		return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.everything"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.everything"}}, nil
 	})
 	sessions := stubSealedSessions{stubSessions: stubSessions{session: adminSession()}, sealed: sealedSession()}
 	injected := serveWithCookies(t, Config{Resolver: resolver, Sessions: sessions},
 		&http.Cookie{Name: browsersession.SealedCookieName, Value: serverSessionCookie(t)},
 		&http.Cookie{Name: "elitea_session", Value: serverSessionCookie(t)})
-	if injected.Access != accessGranted || injected.UserID != float64(9) {
+	if injected.Access != accessGranted || injected.UserID != objectids.UserIDFromTestNumber(9).String() {
 		t.Fatalf("injected %+v, want the sealed session's elevation only", injected)
 	}
 	if seen.BrowserSessionRef != 7 || seen.BrowserSessionProvider != browsersession.ProviderSealed {
@@ -93,7 +94,7 @@ func TestServeSPA_SealedCookieThatIsNotLiveFallsThrough(t *testing.T) {
 		injected := serveWithCookies(t, Config{Resolver: adminResolver("admin.auth.users"), Sessions: sessions},
 			&http.Cookie{Name: browsersession.SealedCookieName, Value: serverSessionCookie(t)},
 			&http.Cookie{Name: "elitea_session", Value: serverSessionCookie(t)})
-		if injected.Access != accessGranted || injected.UserID != float64(42) {
+		if injected.Access != accessGranted || injected.UserID != objectids.UserIDFromTestNumber(42).String() {
 			t.Fatalf("%s: injected %+v, want the ordinary session to decide", name, injected)
 		}
 	}

@@ -4,16 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"sync/atomic"
 	"time"
 
+	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -186,7 +188,7 @@ func WithMemoryUserJournal(journal MemoryUserJournal) Option {
 // transaction that deletes the accounts (securitysignal.Eraser, ADR-0058
 // E0.7d1). An error rolls the whole delete back.
 type SignalEraser interface {
-	EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []int64) (securitysignal.Erasure, error)
+	EraseUsers(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) (securitysignal.Erasure, error)
 }
 
 // WithSignalEraser wires the eraser the account delete calls. Unwired,
@@ -204,7 +206,7 @@ func WithSignalEraser(eraser SignalEraser) Option {
 // transaction that deletes the accounts (notify.RecipientEraser, ADR-0058
 // E5.6a). An error rolls the whole delete back.
 type RouteRecipientEraser interface {
-	EraseRouteRecipients(ctx context.Context, tx pgx.Tx, userIDs []int64) error
+	EraseRouteRecipients(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) error
 }
 
 // WithRouteRecipientEraser wires the route step of the account delete.

@@ -90,10 +90,14 @@ func TestHTTPCredentialsAPIKeyModesPostgres(t *testing.T) {
 
 func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	for name, change := range map[string]func(*httpWorld){
-		"actor lost the permission": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id=11`) },
-		"actor suspended":           func(w *httpWorld) { w.exec(`UPDATE public.auth_core__user SET suspended=TRUE WHERE id=11`) },
+		"actor lost the permission": func(w *httpWorld) {
+			w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id='00000000-0000-0000-0000-000000000011'`)
+		},
+		"actor suspended": func(w *httpWorld) {
+			w.exec(`UPDATE public.auth_core__user SET suspended=TRUE WHERE id='00000000-0000-0000-0000-000000000011'`)
+		},
 		"private to another user": func(w *httpWorld) {
-			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig)
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id='00000000-0000-0000-0000-000000000012' WHERE id=$1`, httpWorldConfig)
 		},
 		"not an openapi type": func(w *httpWorld) {
 			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET type='github' WHERE id=$1`, httpWorldConfig)
@@ -116,7 +120,7 @@ func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	wPriv := newHTTPWorld(t, "GET")
 	privCreds, _ := NewHTTPActionCredentials(wPriv.pool, mapUnsecreter{"k": "v"}, http.DefaultTransport)
 	foreignWriter := wPriv.admission(httpWorldClaim, 1)
-	foreignWriter.RuleUpdatedBy = 12
+	foreignWriter.RuleUpdatedBy = objectids.UserIDFromTestNumber(12)
 	if _, err := privCreds.Resolve(t.Context(), foreignWriter, httpWorldConfig); app.FailureCode(err) != app.CodePolicyDenied {
 		t.Fatalf("private config with foreign rule writer resolved: %v", err)
 	}
@@ -124,7 +128,7 @@ func TestHTTPCredentialsLiveAuthorityPostgres(t *testing.T) {
 	// with every write so Begin refuses a credential changed after resolve.
 	w := newHTTPWorld(t, "GET")
 	credentials, _ := NewHTTPActionCredentials(w.pool, mapUnsecreter{"k": "v"}, http.DefaultTransport)
-	w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12, shared=TRUE WHERE id=$1`, httpWorldConfig)
+	w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id='00000000-0000-0000-0000-000000000012', shared=TRUE WHERE id=$1`, httpWorldConfig)
 	first, err := credentials.Resolve(t.Context(), w.admission(httpWorldClaim, 1), httpWorldConfig)
 	if err != nil {
 		t.Fatal(err)

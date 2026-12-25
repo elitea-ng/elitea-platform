@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -29,7 +30,7 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 	m := env.Markers
 	approval := securityaudit.SecurityEvent{
 		ID: "0190a6c8-0000-7000-8000-00000000e377", Type: securityaudit.TypeAgentApproval,
-		Action: securitysignal.ApprovalRejectedAction, PrincipalRef: "user:1",
+		Action: securitysignal.ApprovalRejectedAction, PrincipalRef: "user:" + objectids.UserIDFromTestNumber(1).String(),
 		Reasons:     []string{"path:interrupt", "origin:manual", "guardrail:" + m.PromptText(), m.SecretText()},
 		ExecutionID: "exec-runtime-safety", InvocationID: m.ToolResultText(), ResourceID: m.PromptText(),
 		ToolName: m.ToolResultText(), ToolkitName: m.SecretText(),
@@ -47,7 +48,7 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 		return nil, fmt.Errorf("the runtime safety producer derived %d signals from the approval and the trip, want 3", len(inputs))
 	}
 	if failed, ok := securitysignal.DeriveSelfTestFailedSignal(securitysignal.SelfTestFailure{
-		SuspensionID: 9, Reason: safety.SelfTestFailureLeftActive,
+		SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](9), Reason: safety.SelfTestFailureLeftActive,
 	}); ok {
 		inputs = append(inputs, failed)
 	}
@@ -59,7 +60,7 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 	// run them.
 	hook := securitysignal.SafetySignals(env.Ingester)
 	suspension := safety.Suspension{
-		ID: 9001, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: Project, ApplicationID: Application},
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](9001), Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: Project, ApplicationID: Application},
 		Reason: m.PromptText(), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 		Detail: map[string]any{"tool_name": m.ToolResultText(), "note": m.SecretText()},
 	}
@@ -67,8 +68,8 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 		Source: safety.CapStopWorker, ProjectID: Project, ExecutionID: "exec-runtime-safety", Generation: 1, Cap: "max_tool_calls",
 	}
 	changes := []safety.SuspensionChange{
-		{Phase: safety.SuspensionStart, Suspension: suspension, ActorID: 1},
-		{Phase: safety.SuspensionEnd, Suspension: suspension, ActorID: 1},
+		{Phase: safety.SuspensionStart, Suspension: suspension, ActorID: objectids.UserIDFromTestNumber(1)},
+		{Phase: safety.SuspensionEnd, Suspension: suspension, ActorID: objectids.UserIDFromTestNumber(1)},
 	}
 	if in, ok := securitysignal.DeriveCapReachedSignal(stop); ok {
 		if err := pgx.BeginFunc(ctx, env.DB, func(tx pgx.Tx) error { return hook.CapStopped(ctx, tx, stop) }); err != nil {

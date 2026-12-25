@@ -101,7 +101,7 @@ WHERE id = $1`, g7Toolkit(3)); err != nil {
 		t.Fatalf("last_run CAS overwrote a live edit: %+v", liveEdited)
 	}
 
-	deleteRunnerSchedule(t, pool, "p_00000000000000000000000000000001", g7Toolkit(1), candidate.IndexMetaID, "12")
+	deleteRunnerSchedule(t, pool, "p_00000000000000000000000000000001", g7Toolkit(1), candidate.IndexMetaID, "00000000-0000-0000-0000-000000000012")
 	refreshed := firstToolkits[0].Candidates[1]
 	updated, err = catalog.MarkLastRun(ctx, refreshed, markedAt)
 	if err != nil || updated {
@@ -117,15 +117,15 @@ func prepareCurrentIndexScheduleRunnerFixtures(
 	pool := db.Pool
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(2), Name: "without-indexes", AuthorID: 11})
-	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(3), Name: "scheduled", AuthorID: 11})
+	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(2), Name: "without-indexes", AuthorID: objectids.UserIDFromTestNumber(11)})
+	db.SeedToolkit(t, g7Project(1), dbtest.ToolkitSeed{ID: g7Toolkit(3), Name: "scheduled", AuthorID: objectids.UserIDFromTestNumber(11)})
 	meta3 := `{
       "indexes_meta": {
         "wiki": {
           "schedules": {
             "-1": {
               "cron":"0 5 * * *","enabled":true,"credentials":null,
-              "created_by":11,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000011","timezone":"UTC",
               "last_run":"2026-07-27T05:00:00+00:00"
             }
           }
@@ -141,13 +141,13 @@ SET settings = '{"pgvector_configuration":{"private":false}}'::jsonb,
           "schedules": {
             "-1": {
               "cron":"0 3 * * *","enabled":true,"credentials":null,
-              "created_by":11,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000011","timezone":"UTC",
               "last_run":"2026-07-27T03:00:00+00:00",
               "future_schedule_field":"preserve-me"
             },
-            "12": {
+            "00000000-0000-0000-0000-000000000012": {
               "cron":"0 4 * * *","enabled":false,"credentials":null,
-              "created_by":12,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000012","timezone":"UTC",
               "last_run":"2026-07-27T04:00:00+00:00"
             }
           }
@@ -162,10 +162,10 @@ SET settings = '{"pgvector_configuration":{"private":true}}'::jsonb,
       "indexes_meta": {
         "private-docs": {
           "schedules": {
-            "12": {
+            "00000000-0000-0000-0000-000000000012": {
               "cron":"0 6 * * *","enabled":true,
               "credentials":{"private":true,"elitea_title":"personal"},
-              "created_by":12,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000012","timezone":"UTC",
               "last_run":"2026-07-27T06:00:00+00:00"
             }
           }

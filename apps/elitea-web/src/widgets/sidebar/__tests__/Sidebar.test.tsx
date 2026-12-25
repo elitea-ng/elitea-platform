@@ -33,7 +33,7 @@ beforeEach(() => {
   window.localStorage.clear();
   // The Chats list reads the project's listing.
   server.use(
-    http.get('*/social/author', () => HttpResponse.json({ id: 3, name: 'Me' })),
+    http.get('*/social/author', () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     http.get('*/elitea_core/folder/prompt_lib/:projectId', () => HttpResponse.json({ pinned: { conversations: [] }, folders: [], date_groups: [], total_folders: 0 })),
     http.get('*/elitea_core/conversations/prompt_lib/:projectId', () => HttpResponse.json({ rows: [], total: 0 })),
   );

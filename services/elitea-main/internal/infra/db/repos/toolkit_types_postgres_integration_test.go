@@ -87,7 +87,7 @@ func prepareCurrentToolkitTypesProjects(t *testing.T, pool *pgxpool.Pool) {
 	dbtest.On(pool).CreateProject(t, g7Project(2), "project 2")
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, owner_id, name, type, settings, author_id, meta, created_at)
-SELECT gen_random_uuid(), $1, 't-' || gen_random_uuid()::text, v.type, '{}'::jsonb, 1, v.meta::jsonb, now() AT TIME ZONE 'UTC'
+SELECT gen_random_uuid(), $1, 't-' || gen_random_uuid()::text, v.type, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', v.meta::jsonb, now() AT TIME ZONE 'UTC'
 FROM (VALUES
     ('github', '{}'), ('mcp', '{}'), ('mcp_flag', '{"mcp":true}'), ('application', '{}'),
     ('app_flag', '{"application":true}'), ('both_flag', '{"mcp":true,"application":true}'),
@@ -97,7 +97,7 @@ FROM (VALUES
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.elitea_tools (id, owner_id, name, type, settings, author_id, meta, created_at)
-VALUES (gen_random_uuid(), $1, 'private', 'private_type', '{}'::jsonb, 2, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
+VALUES (gen_random_uuid(), $1, 'private', 'private_type', '{}'::jsonb, '00000000-0000-0000-0000-000000000002', '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		g7Project(2)); err != nil {
 		t.Fatalf("prepare current toolkit types projects: %v", err)
 	}

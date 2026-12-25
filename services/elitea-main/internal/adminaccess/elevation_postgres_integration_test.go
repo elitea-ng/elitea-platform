@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -35,11 +36,11 @@ func TestElevationLedgerIsAppendOnlyExceptTheEndAndTheReview(t *testing.T) {
 		"browser_session_ref": `browser_session_ref = browser_session_ref + 1`,
 		"expires_at":          `expires_at = expires_at + interval '1 minute'`,
 		"started_at":          `started_at = started_at - interval '1 minute'`,
-		"user_id":             `user_id = 99`,
+		"user_id":             `user_id = '00000000-0000-0000-0000-000000000099'`,
 		"path":                `path = 'sealed', approver_user_id = NULL`,
 		"ticket":              `ticket = 'INC-2'`,
-		"requester_user_id":   `requester_user_id = 98`,
-		"approver_user_id":    `approver_user_id = 97`,
+		"requester_user_id":   `requester_user_id = '00000000-0000-0000-0000-000000000098'`,
+		"approver_user_id":    `approver_user_id = '00000000-0000-0000-0000-000000000097'`,
 		"decision":            `decision = 'denied', level = NULL`,
 		"requested_at":        `requested_at = requested_at - interval '1 minute'`,
 		"id":                  `id = gen_random_uuid()`,
@@ -119,19 +120,19 @@ func TestElevationDecisionIsWrittenOnce(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_auth.admin_elevations
     (user_id, browser_session_ref, path, reason_code, reason, requester_user_id, requested_at)
-VALUES (7, 41, 'approved', 'incident', 'the provider is down', 7, now())
+VALUES ('00000000-0000-0000-0000-000000000007', 41, 'approved', 'incident', 'the provider is down', '00000000-0000-0000-0000-000000000007', now())
 RETURNING id`).Scan(&id); err != nil {
 		t.Fatalf("insert a request: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_auth.admin_elevations
-SET decision = 'denied', decided_at = requested_at + interval '1 minute', approver_user_id = 8
+SET decision = 'denied', decided_at = requested_at + interval '1 minute', approver_user_id = '00000000-0000-0000-0000-000000000008'
 WHERE id = $1`, id); err != nil {
 		t.Fatalf("deny the request: %v", err)
 	}
 	for name, assignment := range map[string]string{
 		"approve after a denial": `decision = 'approved', level = 'admin'`,
-		"another denier":         `approver_user_id = 9`,
+		"another denier":         `approver_user_id = '00000000-0000-0000-0000-000000000009'`,
 		"start a denied request": `started_at = decided_at, expires_at = decided_at + interval '1 hour'`,
 	} {
 		if _, err := pool.Exec(ctx, `UPDATE elitea_auth.admin_elevations SET `+assignment+` WHERE id = $1`, id); err == nil {
@@ -151,30 +152,30 @@ func TestElevationLedgerConstraints(t *testing.T) {
 	// The control: the same statement with valid values is accepted, so each
 	// refusal below is the rule it names.
 	for _, values := range []string{
-		`(7, 1041, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '480 minutes', NULL)`,
-		`(7, 1042, 'super_admin', 'sealed', 'identity_outage', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '240 minutes', NULL)`,
-		`(7, 1043, 'admin', 'self', 'recovery', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		`('00000000-0000-0000-0000-000000000007', 1041, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '480 minutes', NULL)`,
+		`('00000000-0000-0000-0000-000000000007', 1042, 'super_admin', 'sealed', 'identity_outage', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '240 minutes', NULL)`,
+		`('00000000-0000-0000-0000-000000000007', 1043, 'admin', 'self', 'recovery', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
 	} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO elitea_auth.admin_elevations `+columns+` VALUES `+values); err != nil {
 			t.Fatalf("the control row %s was refused: %v", values, err)
 		}
 	}
 	for name, values := range map[string]string{
-		"no session reference":     `(7, 0, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"an unknown level":         `(7, 41, 'owner', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"an unknown path":          `(7, 41, 'admin', 'manual', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"an unknown reason code":   `(7, 41, 'admin', 'approved', 'curiosity', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"a blank reason":           `(7, 41, 'admin', 'approved', 'incident', ' ', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"the own approval":         `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 7, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"approved, no approver":    `(7, 41, 'admin', 'approved', 'incident', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"self with an approver":    `(7, 41, 'admin', 'self', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"self at super_admin":      `(7, 41, 'super_admin', 'self', 'incident', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
-		"started undecided":        `(7, 41, NULL, 'approved', 'incident', 'r', 7, NULL, now(), NULL, NULL, now(), now() + interval '1 hour', NULL)`,
-		"a level with no approval": `(7, 41, 'admin', 'approved', 'incident', 'r', 7, NULL, now(), NULL, NULL, NULL, NULL, NULL)`,
-		"no expiry":                `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), NULL, NULL)`,
-		"above the online ceiling": `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '481 minutes', NULL)`,
-		"above the sealed ceiling": `(7, 41, 'admin', 'sealed', 'incident', 'r', 7, NULL, now(), 'approved', now(), now(), now() + interval '241 minutes', NULL)`,
-		"inserted reviewed":        `(7, 41, 'admin', 'approved', 'incident', 'r', 7, 8, now(), 'approved', now(), now(), now() + interval '1 hour', 'reviewed')`,
+		"no session reference":     `('00000000-0000-0000-0000-000000000007', 0, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"an unknown level":         `('00000000-0000-0000-0000-000000000007', 41, 'owner', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"an unknown path":          `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'manual', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"an unknown reason code":   `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'curiosity', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"a blank reason":           `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', ' ', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"the own approval":         `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"approved, no approver":    `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"self with an approver":    `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'self', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"self at super_admin":      `('00000000-0000-0000-0000-000000000007', 41, 'super_admin', 'self', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '1 hour', NULL)`,
+		"started undecided":        `('00000000-0000-0000-0000-000000000007', 41, NULL, 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), NULL, NULL, now(), now() + interval '1 hour', NULL)`,
+		"a level with no approval": `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), NULL, NULL, NULL, NULL, NULL)`,
+		"no expiry":                `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), NULL, NULL)`,
+		"above the online ceiling": `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '481 minutes', NULL)`,
+		"above the sealed ceiling": `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'sealed', 'incident', 'r', '00000000-0000-0000-0000-000000000007', NULL, now(), 'approved', now(), now(), now() + interval '241 minutes', NULL)`,
+		"inserted reviewed":        `('00000000-0000-0000-0000-000000000007', 41, 'admin', 'approved', 'incident', 'r', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000008', now(), 'approved', now(), now(), now() + interval '1 hour', 'reviewed')`,
 	} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO elitea_auth.admin_elevations `+columns+` VALUES `+values); err == nil {
 			t.Errorf("the ledger accepted %s", name)
@@ -414,9 +415,9 @@ func TestEndElevationAfterTheExpiryRecordsTheExpiry(t *testing.T) {
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 // seedPerson creates an account holding the given administration roles.
-func seedPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) int64 {
+func seedPerson(t *testing.T, pool *pgxpool.Pool, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Elevation test') RETURNING id`,
 		"elevation-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
@@ -435,7 +436,7 @@ SELECT $1, id FROM public.auth_core__role WHERE name = $2 AND mode = 'administra
 
 // seedBrowserSession creates a live browser session of the person, valid for
 // a day from the test clock, and returns its reference.
-func seedBrowserSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedBrowserSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	id := sessionID()
@@ -451,13 +452,13 @@ RETURNING ref`, id, userID, elevationClock).Scan(&ref); err != nil {
 
 // seedFormSession creates a live Form session of the person and returns its
 // reference (from the same sequence as browser_sessions.ref, shared 0266).
-func seedFormSession(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func seedFormSession(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int64 {
 	t.Helper()
 	var ref int64
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
 VALUES (encode(sha256(convert_to($1, 'UTF8')), 'hex'),
-        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::bigint)::text, 'UTF8'),
+        convert_to(json_build_object('schema_version', 1, 'done', true, 'user_id', $2::uuid)::text, 'UTF8'),
         $3::timestamptz + interval '1 day')
 RETURNING ref`, sessionID(), userID, elevationClock).Scan(&ref); err != nil {
 		t.Fatalf("seed a Form session: %v", err)

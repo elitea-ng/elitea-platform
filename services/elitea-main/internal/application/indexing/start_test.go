@@ -13,7 +13,7 @@ func TestStartRequestValidateAndClone(t *testing.T) {
 	model := "gpt-test"
 	request := StartRequest{
 		ProjectID:            objectids.ProjectIDFromTestNumber(7),
-		ActorUserID:          11,
+		ActorUserID:          objectids.UserIDFromTestNumber(11),
 		ToolkitID:            objectids.ToolkitIDFromTestNumber(19),
 		ToolParameters:       []byte(`{"index_name":"docs"}`),
 		RequestedLLMModel:    &model,
@@ -39,7 +39,7 @@ func TestStartRequestValidateAndClone(t *testing.T) {
 func TestStartRequestRejectsUnboundedOrNonObjectInputs(t *testing.T) {
 	valid := StartRequest{
 		ProjectID:            objectids.ProjectIDFromTestNumber(1),
-		ActorUserID:          2,
+		ActorUserID:          objectids.UserIDFromTestNumber(2),
 		ToolkitID:            objectids.ToolkitIDFromTestNumber(3),
 		ToolParameters:       []byte(`{"index_name":"docs"}`),
 		RequestedLLMSettings: []byte(`{}`),
@@ -80,7 +80,7 @@ func TestStartRequestRejectsUnboundedOrNonObjectInputs(t *testing.T) {
 func TestStartRequestAcceptsCurrentOneToThirtyTwoRuneIndexNames(t *testing.T) {
 	valid := StartRequest{
 		ProjectID:            objectids.ProjectIDFromTestNumber(1),
-		ActorUserID:          2,
+		ActorUserID:          objectids.UserIDFromTestNumber(2),
 		ToolkitID:            objectids.ToolkitIDFromTestNumber(3),
 		RequestedLLMSettings: []byte(`{}`),
 	}

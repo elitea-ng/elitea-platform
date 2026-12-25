@@ -29,13 +29,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -77,7 +79,7 @@ func (f permissionResolverFunc) ResolvePermissions(
 // grantingResolver answers with exactly the permissions given, for any caller.
 func grantingResolver(permissions ...string) permissionResolverFunc {
 	return func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 	}
 }
 
@@ -104,7 +106,7 @@ func secretsRouter(t *testing.T, pool *pgxpool.Pool, resolver auth.PermissionRes
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1", UserID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})))
 		})
 	})
 	router.Mount("/secrets", NewHandler(pool, WithPermissionResolver(resolver)).Routes())

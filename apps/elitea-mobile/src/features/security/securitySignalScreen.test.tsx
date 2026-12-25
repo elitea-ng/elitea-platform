@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
 
+import { shortId } from '@/api/ids';
 import { discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import { SECURITY_SIGNAL_COPY, signalLabels } from '@/api/queries/securitySignal';
@@ -60,7 +61,7 @@ it('renders the contract example from the central route for scope=central', asyn
   expect(screen.getByText('High')).toBeTruthy();
   expect(screen.getByText(SECURITY_SIGNAL_COPY.noConfidence)).toBeTruthy();
   expect(screen.getByText('derived')).toBeTruthy();
-  expect(screen.getByText(`Project ${EXAMPLE.project_id as string}`)).toBeTruthy();
+  expect(screen.getByText(`Project ${shortId(EXAMPLE.project_id as string)}`)).toBeTruthy();
   expect(screen.getByText(SECURITY_SIGNAL_COPY.roleSubject)).toBeTruthy();
   expect(paths(server)).toEqual([CENTRAL]);
 });

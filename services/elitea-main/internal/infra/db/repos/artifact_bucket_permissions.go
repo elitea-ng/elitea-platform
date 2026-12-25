@@ -28,7 +28,7 @@ import (
 // SECOND request against the admin user listing; one row that carries it is
 // the same information with one fewer round trip.
 type BucketPermissionRow struct {
-	UserID int64
+	UserID objectids.UserID
 	Name   string
 	Email  string
 	// BucketPermissions maps bucket name to the granted verbs. An entry with
@@ -78,10 +78,10 @@ ORDER BY COALESCE(app_user.name, ''), bucket_permission.user_id, bucket_permissi
 	}
 	defer rows.Close()
 
-	byUser := map[int64]*BucketPermissionRow{}
-	order := []int64{}
+	byUser := map[objectids.UserID]*BucketPermissionRow{}
+	order := []objectids.UserID{}
 	for rows.Next() {
-		var userID int64
+		var userID objectids.UserID
 		var name, email, bucket string
 		var permissions []string
 		if err := rows.Scan(&userID, &name, &email, &bucket, &permissions); err != nil {
@@ -122,7 +122,7 @@ ORDER BY COALESCE(app_user.name, ''), bucket_permission.user_id, bucket_permissi
 // default and means ALLOW — see utils/utils.py:99-132. A found exception with
 // an empty permission list means "no access".
 func (r *ArtifactBucketPermissionsRepository) GetBucketPermission(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string,
 ) (permissions []string, found bool, err error) {
 	err = r.pool.QueryRow(ctx, `
 SELECT permissions
@@ -157,7 +157,7 @@ type BucketGate struct {
 // BucketGate answers the workspace check and the caller's exception in ONE
 // query (userID 0: no caller, no exception).
 func (r *ArtifactBucketPermissionsRepository) BucketGate(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string,
 ) (BucketGate, error) {
 	var (
 		gate        BucketGate
@@ -189,7 +189,7 @@ LEFT JOIN elitea_storage.bucket_permissions AS p
 // bucket LISTING route needs it, because it must decide visibility for every
 // bucket in one pass rather than per bucket.
 func (r *ArtifactBucketPermissionsRepository) ListUserBucketPermissions(
-	ctx context.Context, projectID objectids.ProjectID, userID int64,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID,
 ) (map[string][]string, error) {
 	rows, err := r.pool.Query(ctx, `
 SELECT bucket, permissions
@@ -227,7 +227,7 @@ WHERE project_id = $1 AND user_id = $2`, projectID, userID)
 // it removes an exception is to PUT the map with that key deleted
 // (BucketAccessTable.jsx), so a merge would make removal impossible.
 func (r *ArtifactBucketPermissionsRepository) ReplaceUserBucketPermissions(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, permissions map[string][]string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, permissions map[string][]string,
 ) error {
 	transaction, err := r.pool.Begin(ctx)
 	if err != nil {
@@ -273,7 +273,7 @@ DO UPDATE SET permissions = EXCLUDED.permissions, updated_at = now()`,
 // row was there, so the route can answer 404 for a member/bucket pair that
 // carries no exception rather than reporting success over nothing.
 func (r *ArtifactBucketPermissionsRepository) DeleteUserBucketPermission(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, bucket string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, bucket string,
 ) (removed bool, err error) {
 	tag, err := r.pool.Exec(ctx, `
 DELETE FROM elitea_storage.bucket_permissions
@@ -297,7 +297,7 @@ WHERE project_id = $1 AND user_id = $2 AND bucket = $3`, projectID, userID, buck
 // reference UI tells the operator the exceptions are: a restriction on
 // MEMBERS, authored by administrators.
 func (r *ArtifactBucketPermissionsRepository) IsProjectAdmin(
-	ctx context.Context, projectID objectids.ProjectID, userID int64,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID,
 ) (bool, error) {
 	var isAdmin bool
 	err := r.pool.QueryRow(ctx, `

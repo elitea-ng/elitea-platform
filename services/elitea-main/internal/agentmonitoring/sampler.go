@@ -1,6 +1,7 @@
 package agentmonitoring
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/binary"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -35,15 +36,17 @@ type Counts struct {
 type candidate struct {
 	conversationID   objectids.ConversationID
 	conversationUUID string
-	questionGroupID  int64
+	questionGroupID  objectids.MessageID
 	questionUUID     string
-	responseGroupID  int64
+	responseGroupID  objectids.MessageID
 	responseUUID     string
-	createdAt        time.Time
-	userKey          int64
-	versionID        objectids.ApplicationVersionID
-	releaseID        int64
-	isError          bool
+	// responseSeq orders the answers of the same time: the larger one is the newer.
+	responseSeq int64
+	createdAt   time.Time
+	userKey     objectids.UserID
+	versionID   objectids.ApplicationVersionID
+	releaseID   objectids.ReleaseID
+	isError     bool
 }
 
 // sample cuts the candidates to the caps. It is deterministic for a run: the
@@ -54,7 +57,7 @@ type candidate struct {
 // then a round-robin across users in an order seeded by the run id, cut to the
 // per-user cap and to MaxTurnsPerAgent. It returns the picked turns and the
 // users in round-robin order (the label of a user is its place in that order).
-func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate, users []int64, counts Counts) {
+func sample(candidates []candidate, caps Caps, runID objectids.ObjectID) (picked []candidate, users []objectids.UserID, counts Counts) {
 	counts.Eligible = len(candidates)
 
 	ordered := slices.Clone(candidates)
@@ -62,7 +65,7 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 		if c := b.createdAt.Compare(a.createdAt); c != 0 {
 			return c
 		}
-		return int(b.responseGroupID - a.responseGroupID)
+		return cmp.Compare(b.responseSeq, a.responseSeq)
 	})
 
 	perConversation := map[objectids.ConversationID]int{}
@@ -76,8 +79,8 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	}
 	counts.AfterConversationCap = len(afterConversation)
 
-	perUser := map[int64]int{}
-	byUser := map[int64][]candidate{}
+	perUser := map[objectids.UserID]int{}
+	byUser := map[objectids.UserID][]candidate{}
 	userCap := caps.UserCap()
 	for _, c := range afterConversation {
 		if perUser[c.userKey] >= userCap {
@@ -91,7 +94,7 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	for user := range byUser {
 		users = append(users, user)
 	}
-	slices.SortFunc(users, func(a, b int64) int {
+	slices.SortFunc(users, func(a, b objectids.UserID) int {
 		ha, hb := seededHash(runID, a), seededHash(runID, b)
 		switch {
 		case ha < hb:
@@ -99,7 +102,7 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 		case ha > hb:
 			return 1
 		}
-		return int(a - b)
+		return a.Compare(b)
 	})
 
 	for round := 0; len(picked) < caps.MaxTurnsPerAgent; round++ {
@@ -119,10 +122,10 @@ func sample(candidates []candidate, caps Caps, runID int64) (picked []candidate,
 	return picked, users, counts
 }
 
-func seededHash(seed, value int64) uint64 {
-	var buf [16]byte
-	binary.BigEndian.PutUint64(buf[:8], uint64(seed))
-	binary.BigEndian.PutUint64(buf[8:], uint64(value))
+func seededHash(seed objectids.ObjectID, user objectids.UserID) uint64 {
+	var buf [32]byte
+	copy(buf[:16], seed[:])
+	copy(buf[16:], user[:])
 	sum := sha256.Sum256(buf[:])
 	return binary.BigEndian.Uint64(sum[:8])
 }

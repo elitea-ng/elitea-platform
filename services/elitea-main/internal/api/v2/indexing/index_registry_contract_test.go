@@ -157,7 +157,7 @@ func liveJob() indexregistryapp.RunJob {
 
 type registryToolkits struct{ missing bool }
 
-func (k registryToolkits) GetCurrentToolkit(_ context.Context, project objectids.ProjectID, _ int32, toolkit objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
+func (k registryToolkits) GetCurrentToolkit(_ context.Context, project objectids.ProjectID, _ objectids.UserID, toolkit objectids.ToolkitID) (indexingapp.CurrentToolkitSnapshot, bool, error) {
 	if k.missing {
 		return indexingapp.CurrentToolkitSnapshot{}, false, nil
 	}
@@ -237,7 +237,7 @@ func newRegistryFixture(t *testing.T, toolkits registryToolkits) *registryFixtur
 }
 
 func authAll() auth.PermissionResolution {
-	return auth.PermissionResolution{UserID: 11, Permissions: []string{
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 		handler.CurrentIndexMetaListPermission,
 		handler.CurrentIndexMetaDeletePermission,
 		handler.CurrentIndexConfigurationPermission,
@@ -246,7 +246,7 @@ func authAll() auth.PermissionResolution {
 
 func (f *registryFixture) do(method, path, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.Header.Set("Content-Type", "application/json")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
@@ -404,7 +404,7 @@ func TestRegistryIndexListShowsADeadRunWithTheOutcomeItsJobReached(t *testing.T)
 func TestRegistryExactReadGivesTheSchedulerTheEffectiveState(t *testing.T) {
 	f := newRegistryFixture(t, registryToolkits{})
 	f.store.add(t, objectids.ProjectIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(9), "nightly", 1, false)
-	request := indexmetaapp.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(9)}
+	request := indexmetaapp.Request{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(9)}
 	toolkit := indexingapp.CurrentToolkitSnapshot{ID: objectids.ToolkitIDFromTestNumber(9), Type: "github", Settings: map[string]any{}}
 	read := func() string {
 		t.Helper()

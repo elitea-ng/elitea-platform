@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/rolegrants"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
@@ -24,7 +25,7 @@ import (
 type accessReviewEntryView struct {
 	Kind           string                              `json:"kind"`
 	ID             int64                               `json:"id"`
-	ActorUserID    *int64                              `json:"actor_user_id"`
+	ActorUserID    *objectids.UserID                   `json:"actor_user_id"`
 	ActorEmail     *string                             `json:"actor_email"`
 	Source         *string                             `json:"source"`
 	CredentialKind *string                             `json:"credential_kind"`

@@ -397,7 +397,7 @@ func (h *Handler) acquireDiscoveryProbe(ctx context.Context, projectID string) f
 	}
 	user := "-"
 	if caller, ok := currentConfigurationMutationAuthorID(ctx); ok {
-		user = strconv.FormatInt(int64(caller), 10)
+		user = caller.String()
 	}
 	return h.modelProbes.acquire("oauth-discovery/" + projectID + "/" + user)
 }

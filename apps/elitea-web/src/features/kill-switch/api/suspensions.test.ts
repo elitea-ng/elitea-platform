@@ -10,13 +10,13 @@ import { breakerSummary, type ExecutionSuspensionRow, type SuspensionBreakerDeta
 
 function breakerRow(breaker: SuspensionBreakerDetail | null): ExecutionSuspensionRow {
   return {
-    id: 21,
+    id: '00000021-0000-4000-8001-000000000000',
     scope: 'agent',
     project_id: '00000003-0000-4000-8001-000000000000',
     application_id: '00000009-0000-4000-8001-000000000000',
     toolkit_type: null,
     reason: 'Circuit breaker: a guardrail blocked 12 of the last 20 runs (60 %), over the limit of 50 %.',
-    actor_id: 0,
+    actor_id: null,
     source: 'breaker',
     resume_requires: 'any_admin',
     created_at: '2026-12-07T09:00:00Z',

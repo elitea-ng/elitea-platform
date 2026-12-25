@@ -9,10 +9,11 @@ package projectprovisioning_test
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -33,9 +34,9 @@ func (refusingAppender) Append(context.Context, pgx.Tx, securityaudit.SecurityEv
 	return errors.New("the security audit outbox is unavailable")
 }
 
-func seedAdministrator(t *testing.T, pool *pgxpool.Pool, roles ...string) int64 {
+func seedAdministrator(t *testing.T, pool *pgxpool.Pool, roles ...string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Elevation test') RETURNING id`,
 		"elevation-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
@@ -137,7 +138,7 @@ func TestAProjectDeleteUnderAnElevationIsAnnouncedInItsTransaction(t *testing.T)
 	pool := newProvisioningPool(t)
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(t.Context(), projectprovisioning.Request{
-		Name: "Announced", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Announced", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)

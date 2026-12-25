@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
@@ -20,7 +21,7 @@ func TestApplicationsRepoPostgres_ListReportsNestingTiersOnlyWhenAsked(t *testin
 
 	chain := make([]applications.Application, applicationcomposition.MaxAgentTiers)
 	for i := range chain {
-		chain[i] = createTestApplication(t, repo, fmt.Sprintf("Tier %d", i+1), 1, &applications.Version{Name: "base", Instructions: "work"})
+		chain[i] = createTestApplication(t, repo, fmt.Sprintf("Tier %d", i+1), objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", Instructions: "work"})
 	}
 	for i := len(chain) - 2; i >= 0; i-- {
 		attachAgentForTest(t, pool, chain[i].Versions[0].ID, chain[i+1])

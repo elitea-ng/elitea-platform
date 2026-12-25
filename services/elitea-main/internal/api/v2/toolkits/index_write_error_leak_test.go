@@ -26,7 +26,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -71,7 +70,7 @@ func TestIndexWriteHandlersHideTheDriverErrorFromTheCaller(t *testing.T) {
 
 	t.Run("DELETE index_meta", func(t *testing.T) {
 		recorder := fixture.do(t, http.MethodDelete,
-			"/index_meta/prompt_lib/"+absentProject+"/"+itoa(fixture.toolkitID)+"/"+strconv.FormatInt(fixture.indexID, 10), "")
+			"/index_meta/prompt_lib/"+absentProject+"/"+itoa(fixture.toolkitID)+"/"+fixture.indexID.String(), "")
 		if recorder.Code != http.StatusInternalServerError {
 			t.Fatalf("status = %d, want 500 (body %s)", recorder.Code, recorder.Body.String())
 		}

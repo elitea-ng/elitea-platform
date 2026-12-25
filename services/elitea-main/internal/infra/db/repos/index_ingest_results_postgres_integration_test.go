@@ -5,10 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -234,13 +235,13 @@ WHERE execution_id = $1 AND generation = 1 AND event_type = 'index.ingest.comple
 	}
 	assertPostgresCount(t, ctx, pool, 0, `SELECT count(*) FROM elitea_runtime.index_result_artifacts`)
 	var notificationProjectID objectids.ProjectID
-	var notificationUserID int32
+	var notificationUserID objectids.UserID
 	var notificationMeta []byte
 	if err := pool.QueryRow(ctx, `
 SELECT project_id, user_id, meta
 FROM centry.notifications
-WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID),
+WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID),
 	).Scan(
 		&notificationProjectID,
 		&notificationUserID,
@@ -253,7 +254,7 @@ WHERE uuid = $1::text::uuid`,
 		t.Fatal(err)
 	}
 	if notificationProjectID != objectids.ProjectIDFromTestNumber(1) ||
-		notificationUserID != 7 ||
+		notificationUserID != objectids.UserIDFromTestNumber(7) ||
 		notification["state"] != "created" ||
 		notification["initiator"] != "user" ||
 		notification["indexed"] != float64(17) ||
@@ -261,7 +262,7 @@ WHERE uuid = $1::text::uuid`,
 		notification["message"] !=
 			`Index [inline]() is successfully created: {"indexed": 17}` {
 		t.Fatalf(
-			"current terminal notification changed: project=%d user=%d meta=%s",
+			"current terminal notification changed: project=%s user=%s meta=%s",
 			notificationProjectID,
 			notificationUserID,
 			notificationMeta,
@@ -270,8 +271,8 @@ WHERE uuid = $1::text::uuid`,
 	assertPostgresCount(t, ctx, pool, 1, `
 SELECT count(*)
 FROM centry.notifications
-WHERE uuid = $1::text::uuid`,
-		currentIndexTerminalNotificationUUID(frame.LogicalOutputID),
+WHERE id = $1`,
+		currentIndexTerminalNotificationID(frame.LogicalOutputID),
 	)
 
 	settlements, err := NewSettlementsRepository(pool)

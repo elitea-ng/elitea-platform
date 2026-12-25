@@ -57,7 +57,7 @@ VALUES ($1, 'index-artifacts', 'index-artifacts', 'local')`, other); err != nil 
 		if err != nil || isHidden != tc.hidden {
 			t.Errorf("IsWorkspaceBucket(%s, %s) = %v, %v; want %v", tc.project, tc.name, isHidden, err, tc.hidden)
 		}
-		gate, err := permissions.BucketGate(ctx, tc.project, 0, tc.name)
+		gate, err := permissions.BucketGate(ctx, tc.project, objectids.UserID{}, tc.name)
 		if err != nil || gate.Workspace != tc.hidden {
 			t.Errorf("BucketGate(%s, %s).Workspace = %v, %v; want %v", tc.project, tc.name, gate.Workspace, err, tc.hidden)
 		}

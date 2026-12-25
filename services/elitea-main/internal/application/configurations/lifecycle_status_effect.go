@@ -7,17 +7,17 @@ import (
 )
 
 // CurrentConfigurationLifecycleStatusTarget is the exact row fence for an
-// internal status mutation. ProjectID is trusted tenant identity; UUID prevents
-// a delayed lifecycle event from changing a replacement row that reused an ID.
+// internal status mutation. ProjectID is trusted tenant identity. An id is a
+// GUID and is never used again, so a delayed lifecycle event cannot change a
+// replacement row.
 type CurrentConfigurationLifecycleStatusTarget struct {
-	ProjectID         objectids.ProjectID
-	ConfigurationID   int32
-	ConfigurationUUID string
-	StatusOK          bool
+	ProjectID       objectids.ProjectID
+	ConfigurationID objectids.ConfigurationID
+	StatusOK        bool
 }
 
 // CurrentConfigurationLifecycleStatusRepository changes only configuration.status_ok.
-// It must use the exact project/id/uuid fence, return false when that row no
+// It must use the exact project and id, return false when that row no
 // longer exists, and must not append a lifecycle/outbox event. A false result is
 // an idempotent stale-event success, not an error.
 type CurrentConfigurationLifecycleStatusRepository interface {
@@ -49,8 +49,7 @@ func (e *CurrentConfigurationLifecycleStatusEffect) SetCurrentConfigurationLifec
 	if ctx == nil || e == nil || e.repository == nil ||
 		!validCurrentConfigurationLifecycleIdentity(update.EffectID) ||
 		!validCurrentConfigurationLifecycleIdentity(update.EventID) ||
-		update.Revision <= 0 || !update.ProjectID.Valid() || update.ConfigurationID <= 0 ||
-		!validCurrentConfigurationLifecycleIdentity(update.ConfigurationUUID) ||
+		update.Revision <= 0 || !update.ProjectID.Valid() || !update.ConfigurationID.Valid() ||
 		!validCurrentConfigurationLifecycleErrorCode(update.SafeCode) {
 		return ErrInvalidCurrentConfigurationLifecycleInternalEffect
 	}
@@ -59,10 +58,9 @@ func (e *CurrentConfigurationLifecycleStatusEffect) SetCurrentConfigurationLifec
 	}
 
 	_, err := e.repository.SetCurrentConfigurationLifecycleStatus(ctx, CurrentConfigurationLifecycleStatusTarget{
-		ProjectID:         update.ProjectID,
-		ConfigurationID:   update.ConfigurationID,
-		ConfigurationUUID: update.ConfigurationUUID,
-		StatusOK:          update.StatusOK,
+		ProjectID:       update.ProjectID,
+		ConfigurationID: update.ConfigurationID,
+		StatusOK:        update.StatusOK,
 	})
 	if err != nil {
 		return currentConfigurationLifecycleInternalDependencyError(ctx, err)

@@ -245,7 +245,7 @@ function useAdminProjectsHandler(rows: readonly { id: string; name: string; is_p
     http.get('*/admin/projects/administration', () =>
       HttpResponse.json({
         rows: rows.map((row) => ({
-          owner_id: 1,
+          owner_id: '00000001-0000-4000-8001-000000000000',
           owner_name: 'owner',
           admin_names: [],
           status: 'active',
@@ -505,7 +505,7 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
   it('A1 (ELITEA-0016): the Team/Private/Public filter narrows which projects the picker offers', async () => {
     useAdminProjectsHandler([
       { id: PROJECT_MARKETING, name: 'Marketing Team', is_personal: false },
-      { id: PROJECT_PERSONAL, name: 'project_user_7', is_personal: true },
+      { id: PROJECT_PERSONAL, name: 'project_user_00000007-0000-4000-8001-000000000000', is_personal: true },
     ]);
     renderAdminRoute(<AdminConfiguration />);
     await waitForMcpSection();
@@ -516,14 +516,14 @@ describe('AdminConfiguration (the sections of the retired Features page) — the
     const combobox = within(editor).getByRole('combobox', { name: /Publishing Allowed Projects/ });
     await userEvent.click(combobox);
     expect(await screen.findByRole('option', { name: 'Marketing Team' })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'project_user_7' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'project_user_00000007-0000-4000-8001-000000000000' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
 
     await userEvent.click(within(editor).getByRole('combobox', { name: 'Show' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Private' }));
     await userEvent.click(combobox);
 
-    expect(await screen.findByRole('option', { name: 'project_user_7' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'project_user_00000007-0000-4000-8001-000000000000' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Marketing Team' })).not.toBeInTheDocument();
   });
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,7 +35,7 @@ func NewEvalDatasetsRepo(pool *pgxpool.Pool) *EvalDatasetsRepo {
 // the table at ten rows per dataset.
 const datasetColumns = `
 	d.id::text,
-	COALESCE(d.uuid::text, ''),
+	d.id::text,
 	d.name,
 	COALESCE(d.description, ''),
 	d.application_id,
@@ -165,7 +164,7 @@ func (r *EvalDatasetsRepo) ListDatasets(
 		FROM %[1]s.eval_datasets AS d
 		WHERE d.application_id IS NULL
 		   OR ($1::uuid IS NOT NULL AND d.application_id = $1::uuid)
-		ORDER BY d.name ASC, d.id ASC`, schema)
+		ORDER BY d.name ASC, d.created_at ASC, d.id ASC`, schema)
 
 	rows, err := r.pool.Query(ctx, query, filter.ApplicationID)
 	if err != nil {
@@ -231,7 +230,7 @@ func (r *EvalDatasetsRepo) GetDataset(
 func (r *EvalDatasetsRepo) casesPage(
 	ctx context.Context,
 	schema string,
-	datasetID int,
+	datasetID objectids.ObjectID,
 	page evaluation.CasePage,
 ) ([]evaluation.DatasetCase, error) {
 	limit := page.Limit
@@ -242,7 +241,7 @@ func (r *EvalDatasetsRepo) casesPage(
 		SELECT `+caseColumns+`
 		FROM %s.eval_dataset_cases
 		WHERE dataset_id = $1
-		ORDER BY order_index ASC, id ASC
+		ORDER BY order_index ASC, seq ASC
 		LIMIT $2 OFFSET $3`, schema), datasetID, limit, page.Offset)
 	if err != nil {
 		return nil, fmt.Errorf("eval datasets: cases: %w", err)
@@ -421,7 +420,7 @@ func (r *EvalDatasetsRepo) AddCase(
 // It runs FIRST, so "no such dataset" answers 404 and "the dataset is full"
 // answers 409 — a single zero-row insert cannot tell the two apart, and
 // answering the same code for both sends the caller looking in the wrong place.
-func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id int) (*objectids.ApplicationID, error) {
+func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id objectids.ObjectID) (*objectids.ApplicationID, error) {
 	var applicationID *objectids.ApplicationID
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
 		`SELECT application_id FROM %s.eval_datasets WHERE id = $1 FOR UPDATE`, schema), id).
@@ -437,7 +436,7 @@ func lockEvalDataset(ctx context.Context, tx pgx.Tx, schema string, id int) (*ob
 // insertEvalCase appends one case with its source, refusing past the cap. The
 // caller holds the dataset's lock.
 func insertEvalCase(
-	ctx context.Context, tx pgx.Tx, schema string, id int, input evaluation.CaseWriteInput, source string,
+	ctx context.Context, tx pgx.Tx, schema string, id objectids.ObjectID, input evaluation.CaseWriteInput, source string,
 ) (evaluation.DatasetCase, error) {
 	variables, err := json.Marshal(input.Variables)
 	if err != nil {
@@ -597,15 +596,17 @@ func (r *EvalDatasetsRepo) DeleteCase(ctx context.Context, projectID, datasetID,
 	return nil
 }
 
-// parseEvalID turns a path segment into a key, or a 400 naming which segment
-// was wrong. `strconv.Atoi` on its own gives an error message with the raw
-// value in it and no idea which of two path parameters it came from.
-func parseEvalID(raw, what string) (int, error) {
-	parsed, err := strconv.Atoi(raw)
-	if err != nil || parsed <= 0 {
-		return 0, apierr.BadRequest(what + " id must be a positive integer")
+// parseEvalID turns an id of an evaluation object into a key. Text that is not a
+// GUID answers like a GUID nobody has: a 404 that says what was not found.
+func parseEvalID(raw, what string) (objectids.ObjectID, error) {
+	id, ok := objectids.Param[objectids.ObjectID](raw)
+	if !ok {
+		if what == "case" {
+			return id, apierr.NotFound("case not found in this dataset")
+		}
+		return id, apierr.NotFound(what + " not found")
 	}
-	return parsed, nil
+	return id, nil
 }
 
 // wrapEvalWrite turns the tables' own CHECK and FK refusals into a 400.

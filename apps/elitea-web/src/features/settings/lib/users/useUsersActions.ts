@@ -169,7 +169,7 @@ export function useUsersActions({
   const { inviteUsers } = inviteHook;
 
   const handleDelete = useCallback(() => {
-    const ids = selectedUsers.map((u) => parseInt(u.id, 10));
+    const ids = selectedUsers.map((u) => u.id);
     deleteUserIds(ids);
   }, [selectedUsers, deleteUserIds]);
 
@@ -203,7 +203,7 @@ export function useUsersActions({
     const deleteProps: Record<string, unknown> = {
       userIds: [user.id],
       onConfirm: () => {
-        const ids = [parseInt(user.id, 10)];
+        const ids = [user.id];
         deleteUserIds(ids);
       },
     };

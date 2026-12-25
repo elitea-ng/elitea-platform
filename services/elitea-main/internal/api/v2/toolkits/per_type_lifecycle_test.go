@@ -162,7 +162,7 @@ func lifecycleRouter(repo toolkits.Repository, opts ...toolkits.Option) *chi.Mux
 	handler := toolkits.NewHandlerWithRepo(repo, opts...)
 	router := chi.NewRouter()
 	router.Get("/tools/prompt_lib/{projectID}", handler.List)
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(toolkits.SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Get("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Get)
 	router.Put("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Update)
 	router.Patch("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Update)

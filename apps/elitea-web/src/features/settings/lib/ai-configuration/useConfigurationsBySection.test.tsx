@@ -60,7 +60,7 @@ describe('useConfigurationsBySection', () => {
       http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         const section = new URL(request.url).searchParams.get('section');
         const items = section === 'llm'
-          ? [{ id: 1, project_id: '00000001-0000-4000-8001-000000000000', elitea_title: 'OpenAI', label: 'openai', type: 'openai', section: 'llm', shared: false, data: {} }]
+          ? [{ id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', elitea_title: 'OpenAI', label: 'openai', type: 'openai', section: 'llm', shared: false, data: {} }]
           : [];
         return HttpResponse.json({ items, total: items.length, offset: 0, limit: 200 });
       }),

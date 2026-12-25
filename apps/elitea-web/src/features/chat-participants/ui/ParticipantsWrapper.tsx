@@ -124,7 +124,7 @@ export interface ParticipantsWrapperProps {
    * is consumer-dependent; this wrapper only reads a stable subset.
    */
   readonly activeConversation?: {
-    readonly id?: string | number;
+    readonly id?: string;
     readonly isNew?: boolean;
     readonly isPlayback?: boolean;
     readonly participants?: Record<string, unknown>[];

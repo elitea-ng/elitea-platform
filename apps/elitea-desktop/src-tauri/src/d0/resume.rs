@@ -281,7 +281,7 @@ mod tests {
             turn_id: "t1".into(),
             owner: Owner {
                 origin: "https://elitea.example".into(),
-                user_id: 1,
+                user_id: guid(1),
             },
             conversation_id: json!(guid_text(42)),
             conversation_uuid: Some("99999999-2222-4333-8444-555555555555".into()),

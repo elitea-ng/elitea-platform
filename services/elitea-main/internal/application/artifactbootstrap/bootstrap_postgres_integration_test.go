@@ -515,7 +515,7 @@ func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
 	}
 	// Created the way the workspace store creates it: by type, no artifact
 	// path may name it.
-	var bucketID int64
+	var bucketID objectids.BucketID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 		VALUES ($1, 'hidden-workspace', 'Workspace store', 'workspace') RETURNING id`, project9020).Scan(&bucketID); err != nil {
 		t.Fatalf("seed workspace bucket: %v", err)

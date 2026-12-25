@@ -46,7 +46,7 @@ type DialogTarget =
   | {
       readonly scope: 'member';
       readonly projectId: ProjectId;
-      readonly userId: number;
+      readonly userId: string;
       readonly name: string;
       readonly row: MemberBudgetRow;
     };
@@ -241,7 +241,7 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
       [saveHandlers, saveProject],
     ),
     saveMember: useCallback(
-      (projectId: ProjectId, userId: number, values: BudgetFormValues) =>
+      (projectId: ProjectId, userId: string, values: BudgetFormValues) =>
         saveMember.mutate({ projectId, userId, values }, saveHandlers),
       [saveHandlers, saveMember],
     ),
@@ -250,7 +250,7 @@ function useBudgetWrites(sinks: BudgetWriteSinks, access: AdminWriteAccess) {
       [clearHandlers, clearProject],
     ),
     clearMember: useCallback(
-      (projectId: ProjectId, userId: number) =>
+      (projectId: ProjectId, userId: string) =>
         clearMember.mutate({ projectId, userId }, clearHandlers),
       [clearHandlers, clearMember],
     ),

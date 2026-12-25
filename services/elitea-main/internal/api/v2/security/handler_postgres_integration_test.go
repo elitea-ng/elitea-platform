@@ -15,7 +15,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
-	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -58,7 +58,7 @@ func appendSignals(t *testing.T, pool *pgxpool.Pool, seeds []seed) []string {
 			category, _, _ := cutType(s.typ)
 			actor := securitysignal.Actor{Type: "system", ID: "elitea-main"}
 			if s.affected {
-				surrogate, err := securitysignal.SurrogateFor(ctx, tx, 4242)
+				surrogate, err := securitysignal.SurrogateFor(ctx, tx, objectids.UserIDFromTestNumber(4242))
 				if err != nil {
 					return err
 				}
@@ -261,15 +261,13 @@ func TestDetailReturnsTheStoredSurrogateAndRole(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if carriesUserID(body, "4242") {
+	if carriesUserID(body, "00000000-0000-0000-0000-000000004242") {
 		t.Fatalf("the detail carries the user id: %s", rec.Body.String())
 	}
 }
 
-// carriesUserID answers whether any value of the decoded body names the user
-// id: a number equal to it, or a string holding it as a whole number. A UUID
-// is skipped (a surrogate or a random id is not the user id, though its hex
-// groups may spell the id's digits by chance), and so are object keys.
+// carriesUserID answers whether any string value of the decoded body holds the
+// user id. Object keys are skipped.
 func carriesUserID(value any, id string) bool {
 	switch v := value.(type) {
 	case map[string]any:
@@ -284,49 +282,30 @@ func carriesUserID(value any, id string) bool {
 				return true
 			}
 		}
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64) == id
 	case string:
-		if _, err := uuid.Parse(v); err == nil {
-			return false
-		}
-		return containsWord(v, id)
+		return strings.Contains(v, id)
 	}
 	return false
 }
 
-func containsWord(body, word string) bool {
-	for i := 0; i+len(word) <= len(body); i++ {
-		if body[i:i+len(word)] != word {
-			continue
-		}
-		before := i == 0 || body[i-1] < '0' || body[i-1] > '9'
-		after := i+len(word) == len(body) || body[i+len(word)] < '0' || body[i+len(word)] > '9'
-		if before && after {
-			return true
-		}
-	}
-	return false
-}
-
-// The user id check finds the id as a number or a whole-number string, and
-// never inside a UUID's hex groups (the flake of a substring scan).
-func TestCarriesUserIDIgnoresUUIDs(t *testing.T) {
+// The user id check finds the id alone and inside a longer text, and does not
+// take another id for it.
+func TestCarriesUserIDFindsTheIDInAnyText(t *testing.T) {
 	for _, tc := range []struct {
 		body string
 		want bool
 	}{
 		{`{"actor":{"id":"ae5936f4-3977-4242-bcde-0123456789ab"}}`, false},
-		{`{"actor":{"id":4242}}`, true},
-		{`{"labels":["user:4242"]}`, true},
-		{`{"actor":{"id":"4242"}}`, true},
-		{`{"count":42420}`, false},
+		{`{"actor":{"id":"00000000-0000-0000-0000-000000004242"}}`, true},
+		{`{"labels":["user:00000000-0000-0000-0000-000000004242"]}`, true},
+		{`[{"note":"seen 00000000-0000-0000-0000-000000004242 twice"}]`, true},
+		{`{"00000000-0000-0000-0000-000000004242":1}`, false},
 	} {
 		var body any
 		if err := json.Unmarshal([]byte(tc.body), &body); err != nil {
 			t.Fatal(err)
 		}
-		if got := carriesUserID(body, "4242"); got != tc.want {
+		if got := carriesUserID(body, "00000000-0000-0000-0000-000000004242"); got != tc.want {
 			t.Errorf("carriesUserID(%s) = %v, want %v", tc.body, got, tc.want)
 		}
 	}

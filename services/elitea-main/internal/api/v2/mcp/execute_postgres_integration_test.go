@@ -23,10 +23,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -83,17 +84,17 @@ func projectAnswer(
 		conversationUUID).Scan(&conversationID); err != nil {
 		t.Fatalf("resolve conversation %s: %v", conversationUUID, err)
 	}
-	var groupID int64
+	var groupID objectids.MessageID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
-		INSERT INTO %q.chat_message_group (uuid, conversation_id, meta, is_streaming, created_at)
+		INSERT INTO %q.chat_message_group (id, conversation_id, meta, is_streaming, created_at)
 		VALUES ($1::uuid, $2, $3::jsonb, FALSE, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		responseMessageID, conversationID, meta).Scan(&groupID); err != nil {
 		t.Fatalf("seed response group: %v", err)
 	}
 	for index, chunk := range chunks {
-		var itemID int64
+		var itemID objectids.ObjectID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`
-			INSERT INTO %q.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+			INSERT INTO %q.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', $1, '{}'::jsonb, $2, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 			index, groupID).Scan(&itemID); err != nil {
 			t.Fatalf("seed response item: %v", err)
@@ -116,7 +117,7 @@ const completedMeta = `{"is_error": false, "error": "", "thread_id": "t-1"}`
 // permission gate's own behaviour — including that it refuses a member without
 // the permission — is asserted in execute_test.go against every resolver
 // answer. Seeding a full role graph here would test legacyrbac twice.
-type allowRuns struct{ userID int64 }
+type allowRuns struct{ userID objectids.UserID }
 
 func (a allowRuns) ResolvePermissions(
 	_ context.Context, _ auth.User, _ string, _ string,
@@ -202,7 +203,7 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 		t.Fatalf("UserInput = %q, want the caller's task", request.UserInput)
 	}
 	if request.ActorUserID != callerUserID {
-		t.Fatalf("ActorUserID = %d, want %d", request.ActorUserID, callerUserID)
+		t.Fatalf("ActorUserID = %s, want %s", request.ActorUserID, callerUserID)
 	}
 	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("ProjectID = %s, want the default project", request.ProjectID)
@@ -224,7 +225,7 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 		JOIN %[1]q.chat_participants AS author_participant
 		  ON author_participant.id = author_mapping.participant_id
 		 AND author_participant.entity_name = 'user'
-		 AND (author_participant.entity_meta ->> 'id')::bigint = $2
+		 AND (author_participant.entity_meta ->> 'id')::uuid = $2
 		JOIN %[1]q.chat_participant_mapping AS target_mapping
 		  ON target_mapping.conversation_id = conversation.id
 		 AND target_mapping.participant_id = $3

@@ -50,7 +50,7 @@ function elevation(overrides: Partial<Elevation>): Elevation {
     reason: 'The model provider is down and the routing must be changed now.',
     ticket: 'INC-4711',
     duration_minutes: 60,
-    person: { id: 12, name: 'Rui Responder', email: 'rui@example.com' },
+    person: { id: '00000012-0000-4000-8001-000000000000', name: 'Rui Responder', email: 'rui@example.com' },
     approver: null,
     denial_reason_code: null,
     requested_at: '2026-11-25T10:00:00Z',

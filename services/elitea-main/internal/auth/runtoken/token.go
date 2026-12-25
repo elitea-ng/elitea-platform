@@ -54,12 +54,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -100,9 +100,10 @@ const minKeyBytes = 32
 // maxTokenBytes bounds what Verify reads before decoding anything.
 const maxTokenBytes = 4096
 
-// tokenVersion 3 carries the project as a GUID string. A token of version 2
-// named it by number and is refused: a project has no number any more.
-const tokenVersion = 3
+// tokenVersion 4 carries the project, the actor and the actor's token row as GUID
+// strings. A token of version 3 named the actor and the token row by number and
+// is refused: a person and a token have no number any more (ADR-0068).
+const tokenVersion = 4
 
 // KeyDerivationLabel separates this key from every other use of the root it
 // is derived from. It is stable: changing it refuses every in-flight token.
@@ -120,8 +121,8 @@ type Binding struct {
 	ClaimID      string
 	FenceToken   []byte
 	ProjectID    objectids.ProjectID
-	UserID       int64
-	TokenID      int64
+	UserID       objectids.UserID
+	TokenID      objectids.TokenID
 	Orchestrator bool
 }
 
@@ -130,7 +131,7 @@ func (b Binding) valid() bool {
 		b.Generation > 0 && b.Generation <= math.MaxInt64 &&
 		b.ClaimID != "" && len(b.ClaimID) <= 256 &&
 		len(b.FenceToken) == 32 &&
-		b.ProjectID.Valid() && b.UserID > 0 && b.TokenID > 0
+		b.ProjectID.Valid() && b.UserID.Valid() && b.TokenID.Valid()
 }
 
 type claims struct {
@@ -141,8 +142,8 @@ type claims struct {
 	ClaimID     string              `json:"cid"`
 	Fence       string              `json:"fen"`
 	ProjectID   objectids.ProjectID `json:"prj"`
-	UserID      int64               `json:"uid"`
-	TokenID     int64               `json:"tid"`
+	UserID      objectids.UserID    `json:"uid"`
+	TokenID     objectids.TokenID   `json:"tid"`
 	IssuedAt    int64               `json:"iat"`
 	ExpiresAt   int64               `json:"exp"`
 	KeyID       string              `json:"kid,omitempty"`
@@ -352,11 +353,11 @@ func (v *Validator) ValidateRunToken(ctx context.Context, token, audience string
 	if !live {
 		return auth.User{}, Binding{}, rejected("lease")
 	}
-	userID := strconv.FormatInt(binding.UserID, 10)
+	userID := binding.UserID.String()
 	return auth.User{
 		ID:       userID,
 		UserID:   userID,
-		TokenID:  strconv.FormatInt(binding.TokenID, 10),
+		TokenID:  binding.TokenID.String(),
 		AuthType: "token",
 		// The verifier is what knows a run token from a personal access token:
 		// both arrive as AuthType "token" with a token row (ADR-0059 R1.2a).

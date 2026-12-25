@@ -27,14 +27,14 @@ import (
 type challengeResolver struct {
 	mu       sync.Mutex
 	project  objectids.ProjectID
-	actor    int32
+	actor    objectids.UserID
 	toolkit  objectids.ToolkitID
 	toolType string
 	settings map[string]any
 	calls    int
 }
 
-func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Context, project objectids.ProjectID, actor int32, toolkit objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (r *challengeResolver) ResolveDelegatedAuthToolkitSettings(_ context.Context, project objectids.ProjectID, actor objectids.UserID, toolkit objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls++
@@ -58,7 +58,7 @@ func newChallengeFixture(t *testing.T, toolType string, settings map[string]any)
 	t.Cleanup(server.Close)
 	server.Client().Transport.(*http.Transport).TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // test server
 	guard := &bindingGuard{target: server.Listener.Addr().String()}
-	resolver := &challengeResolver{project: objectids.ProjectIDFromTestNumber(7), actor: 11, toolkit: objectids.ToolkitIDFromTestNumber(19), toolType: toolType, settings: settings}
+	resolver := &challengeResolver{project: objectids.ProjectIDFromTestNumber(7), actor: objectids.UserIDFromTestNumber(11), toolkit: objectids.ToolkitIDFromTestNumber(19), toolType: toolType, settings: settings}
 	handler := NewHandler(nil,
 		WithHTTPClient(server.Client()),
 		WithMCPAuthorizationEgressGuard(guard),
@@ -92,7 +92,7 @@ func (f *challengeFixture) fetched() int {
 	return len(f.provider.paths)
 }
 
-var sessionUser = &auth.User{UserID: "11"}
+var sessionUser = &auth.User{UserID: objectids.UserIDFromTestNumber(11).String()}
 
 func decodeBody(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 	t.Helper()
@@ -142,10 +142,10 @@ func TestAuthorizationChallengeIdentityMatrix(t *testing.T) {
 		code    string
 	}{
 		{"session owner", sessionUser, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
-		{"token with an owning user", &auth.User{UserID: "11", TokenID: "5", AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
-		{"token without an owning user", &auth.User{TokenID: "5", AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
+		{"token with an owning user", &auth.User{UserID: objectids.UserIDFromTestNumber(11).String(), TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusOK, ""},
+		{"token without an owning user", &auth.User{TokenID: objectids.TokenIDFromTestNumber(5).String(), AuthType: "token"}, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
 		{"unauthenticated", nil, challengeProject(7), challengeToolkit(19), http.StatusUnauthorized, "authentication_required"},
-		{"another user", &auth.User{UserID: "12"}, challengeProject(7), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
+		{"another user", &auth.User{UserID: objectids.UserIDFromTestNumber(12).String()}, challengeProject(7), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
 		{"another project's toolkit", sessionUser, challengeProject(8), challengeToolkit(19), http.StatusNotFound, "toolkit_not_found"},
 		{"unknown toolkit", sessionUser, challengeProject(7), challengeToolkit(20), http.StatusNotFound, "toolkit_not_found"},
 		{"malformed toolkit id", sessionUser, challengeProject(7), "x", http.StatusNotFound, "toolkit_not_found"},

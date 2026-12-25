@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	console "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -62,7 +63,7 @@ type roleDefinitions struct {
 // adminCaller is a directory with one user, 7, who holds admin.
 func adminCaller() *directory {
 	d := newDirectory()
-	d.users[7] = []string{registry.RoleAdmin}
+	d.users[objectids.UserIDFromTestNumber(7)] = []string{registry.RoleAdmin}
 	return d
 }
 
@@ -70,7 +71,7 @@ func adminCaller() *directory {
 // holds admin.
 func TestRoleDefinitionsGolden(t *testing.T) {
 	t.Parallel()
-	rec := serveRoles(t, adminCaller(), session(7), console.RoleDefinitionsPath)
+	rec := serveRoles(t, adminCaller(), session(objectids.UserIDFromTestNumber(7)), console.RoleDefinitionsPath)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -80,7 +81,7 @@ func TestRoleDefinitionsGolden(t *testing.T) {
 // TestRoleComparisonGolden: admin beside llm_manager.
 func TestRoleComparisonGolden(t *testing.T) {
 	t.Parallel()
-	rec := serveRoles(t, adminCaller(), session(7), console.RoleComparePath+"?a=admin&b=llm_manager")
+	rec := serveRoles(t, adminCaller(), session(objectids.UserIDFromTestNumber(7)), console.RoleComparePath+"?a=admin&b=llm_manager")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -92,7 +93,7 @@ func TestRoleComparisonGolden(t *testing.T) {
 // role_self_assignment; system is never assignable; a narrow role is.
 func TestRoleDefinitionsWhoMayAssign(t *testing.T) {
 	t.Parallel()
-	rec := serveRoles(t, adminCaller(), session(7), console.RoleDefinitionsPath)
+	rec := serveRoles(t, adminCaller(), session(objectids.UserIDFromTestNumber(7)), console.RoleDefinitionsPath)
 	var body roleDefinitions
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v (%s)", err, rec.Body)
@@ -122,8 +123,8 @@ func TestRoleDefinitionsWhoMayAssign(t *testing.T) {
 
 	// A narrow caller may not hand out a role wider than its own set.
 	d := newDirectory()
-	d.users[8] = []string{registry.RoleLLMManager}
-	rec = serveRoles(t, d, session(8), console.RoleDefinitionsPath)
+	d.users[objectids.UserIDFromTestNumber(8)] = []string{registry.RoleLLMManager}
+	rec = serveRoles(t, d, session(objectids.UserIDFromTestNumber(8)), console.RoleDefinitionsPath)
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
@@ -141,8 +142,8 @@ func TestRoleDefinitionsWhoMayAssign(t *testing.T) {
 func TestRoleDefinitionsSuperAdminMayAssignAllButSystem(t *testing.T) {
 	t.Parallel()
 	d := newDirectory()
-	d.users[9] = []string{registry.RoleSuperAdmin}
-	rec := serveRoles(t, d, session(9), console.RoleDefinitionsPath)
+	d.users[objectids.UserIDFromTestNumber(9)] = []string{registry.RoleSuperAdmin}
+	rec := serveRoles(t, d, session(objectids.UserIDFromTestNumber(9)), console.RoleDefinitionsPath)
 	var body roleDefinitions
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -167,7 +168,7 @@ func TestRoleComparisonRefusals(t *testing.T) {
 		console.RoleComparePath + "?a=admin&b=no_such_one": http.StatusNotFound,
 	}
 	for path, want := range cases {
-		if rec := serveRoles(t, adminCaller(), session(7), path); rec.Code != want {
+		if rec := serveRoles(t, adminCaller(), session(objectids.UserIDFromTestNumber(7)), path); rec.Code != want {
 			t.Errorf("%s: status %d, want %d (%s)", path, rec.Code, want, rec.Body)
 		}
 	}
@@ -177,7 +178,7 @@ func TestRoleComparisonRefusals(t *testing.T) {
 	r := chi.NewRouter()
 	console.NewRoleDefinitionsHandler(nil, nil).Register(r)
 	req := httptest.NewRequest(http.MethodGet, console.RoleDefinitionsPath, nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), *session(7)))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), *session(objectids.UserIDFromTestNumber(7))))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	if rec.Code != http.StatusServiceUnavailable {

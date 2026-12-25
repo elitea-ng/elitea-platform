@@ -48,11 +48,11 @@ func seedMigrateWorld(t *testing.T, pool *pgxpool.Pool) {
 	database.CreateProject(t, migrateProject, "migrate")
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-  (7, 'operator7@example.com', 'Operator Seven'), (100, 'operator@example.com', 'Operator')
+  ('00000000-0000-0000-0000-000000000007', 'operator7@example.com', 'Operator Seven'), ('00000000-0000-0000-0000-000000000100', 'operator@example.com', 'Operator')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed users: %v", err)
 	}
-	for _, configuration := range []struct{ uuid, title, kind, data string }{
+	for _, configuration := range []struct{ id, title, kind, data string }{
 		{"11111111-1111-4111-8111-111111111111", "jira-prod", "jira",
 			`{"base_url": "https://Acme.Atlassian.net/", "username": "bot", "token": "{{secret.` + migrateTestSecretName + `}}"}`},
 		{"22222222-2222-4222-8222-222222222222", "wiki", "confluence", `{"base_url": "https://acme.atlassian.net/wiki"}`},
@@ -60,12 +60,12 @@ ON CONFLICT (id) DO NOTHING`); err != nil {
 			`{"base_url": "https://qtest.example.com", "qtest_api_token": "plaintext-token"}`},
 		{"44444444-4444-4444-8444-444444444444", "gh", "github", `{"base_url": "https://api.github.com"}`},
 	} {
-		uuid, err := objectids.ParseObjectID(configuration.uuid)
+		id, err := objectids.ParseConfigurationID(configuration.id)
 		if err != nil {
 			t.Fatal(err)
 		}
 		database.SeedConfiguration(t, migrateProject, dbtest.ConfigurationSeed{
-			UUID: uuid, Title: configuration.title, Type: configuration.kind, Data: json.RawMessage(configuration.data),
+			ID: id, Title: configuration.title, Type: configuration.kind, Data: json.RawMessage(configuration.data),
 		})
 	}
 	for _, toolkit := range []struct {
@@ -226,7 +226,7 @@ func TestMigrateReferencesDryRunWritesNothing(t *testing.T) {
 func TestMigrateReferencesApplyStagesOnlyAndIsIdempotent(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	seedMigrateWorld(t, pool)
-	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "100", "--project", migrateProject.String(), "--json")
+	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json")
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
 	}
@@ -241,7 +241,7 @@ func TestMigrateReferencesApplyStagesOnlyAndIsIdempotent(t *testing.T) {
 	if n := countRefs(t, pool, "tenant_project_id = '"+migrateProject.String()+"'"); n != 3 {
 		t.Fatalf("references = %d, want 3", n)
 	}
-	if n := countRefs(t, pool, "state = 'staged' AND staged_by = '100' AND activated_by IS NULL"); n != 3 {
+	if n := countRefs(t, pool, "state = 'staged' AND staged_by = '00000000-0000-0000-0000-000000000100' AND activated_by IS NULL"); n != 3 {
 		t.Fatalf("staged references by the operator = %d, want 3", n)
 	}
 	var settings string
@@ -261,7 +261,7 @@ func TestMigrateReferencesApplyStagesOnlyAndIsIdempotent(t *testing.T) {
 	}
 
 	before := snapshotTables(t, pool)
-	code, items, out = runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "100", "--project", migrateProject.String(), "--json")
+	code, items, out = runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json")
 	if code != 0 {
 		t.Fatalf("second apply exit %d: %s", code, out)
 	}
@@ -279,8 +279,9 @@ func TestMigrateReferencesRefusesBadUsage(t *testing.T) {
 	for _, args := range [][]string{
 		{"--apply"},
 		{"--apply", "--operator", "alice"},
-		{"--dry-run", "--apply", "--operator", "1"},
-		{"--operator", "1"},
+		{"--apply", "--operator", "100"},
+		{"--dry-run", "--apply", "--operator", "00000000-0000-0000-0000-000000000001"},
+		{"--operator", "00000000-0000-0000-0000-000000000001"},
 		{"--copy-to", "s3"},
 		{"extra"},
 	} {
@@ -359,7 +360,7 @@ func TestMigrateReferencesCopiesToVaultThroughTheLedger(t *testing.T) {
 		}
 		return migrateSecrets{source: source, vault: vault, mount: "kv"}, nil
 	}}
-	args := []string{"--apply", "--operator", "100", "--project", migrateProject.String(), "--copy-to", "vault", "--policy-revision", "2026-10-r1", "--json"}
+	args := []string{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--copy-to", "vault", "--policy-revision", "2026-10-r1", "--json"}
 	code, items, out := runMigrateForTest(t, dsn, deps, args...)
 	if code != 0 {
 		t.Fatalf("copy exit %d: %s", code, out)
@@ -471,7 +472,7 @@ WHERE event::text LIKE '%credential_reference.copy_to_vault%' AND event::text LI
 func TestMigrateReferencesRerunAfterRetireStagesAReplacement(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	seedMigrateWorld(t, pool)
-	args := []string{"--apply", "--operator", "100", "--project", migrateProject.String(), "--json"}
+	args := []string{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json"}
 	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, args...)
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
@@ -501,25 +502,24 @@ func TestMigrateReferencesRerunAfterRetireStagesAReplacement(t *testing.T) {
 	}
 }
 
-// --operator is an auth_core user id, compared as a number: "007" is user
-// 7 and is recorded as 7; an unknown user is a usage error and writes
-// nothing.
+// --operator is the GUID of an auth_core user and is recorded as it is; an
+// unknown user is a usage error and writes nothing.
 func TestMigrateReferencesOperatorIsACanonicalKnownUser(t *testing.T) {
 	pool, dsn := newMigrateTestDatabase(t)
 	seedMigrateWorld(t, pool)
 	before := snapshotTables(t, pool)
-	code, _, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "999", "--project", migrateProject.String(), "--json")
+	code, _, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000999", "--project", migrateProject.String(), "--json")
 	if code != 2 || !strings.Contains(out, "not an auth_core user") {
 		t.Fatalf("unknown operator exit %d: %s", code, out)
 	}
 	if after := snapshotTables(t, pool); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Fatal("an unknown operator wrote")
 	}
-	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "007", "--project", migrateProject.String(), "--json")
+	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000007", "--project", migrateProject.String(), "--json")
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
 	}
-	if n := countRefs(t, pool, "staged_by = 7 AND last_transition_by = 7"); n != 3 {
+	if n := countRefs(t, pool, "staged_by = '00000000-0000-0000-0000-000000000007' AND last_transition_by = '00000000-0000-0000-0000-000000000007'"); n != 3 {
 		t.Fatalf("references staged by user 7 = %d, want 3", n)
 	}
 	var stagedBy string
@@ -527,13 +527,13 @@ func TestMigrateReferencesOperatorIsACanonicalKnownUser(t *testing.T) {
 		byToolkit(items)[objectids.ToolkitIDFromTestNumber(1)].CredentialReferenceID).Scan(&stagedBy); err != nil {
 		t.Fatal(err)
 	}
-	if stagedBy != "7" {
-		t.Fatalf("staged_by = %q, want the canonical 7", stagedBy)
+	if stagedBy != "00000000-0000-0000-0000-000000000007" {
+		t.Fatalf("staged_by = %q, want user 7", stagedBy)
 	}
-	// The database refuses user 7 as the activator under any spelling.
-	if _, err := pool.Exec(context.Background(), `UPDATE elitea_identity.credential_references SET activated_by = '007'::bigint
+	// The database refuses user 7 as the activator.
+	if _, err := pool.Exec(context.Background(), `UPDATE elitea_identity.credential_references SET activated_by = '00000000-0000-0000-0000-000000000007'
 WHERE id = $1::uuid`, byToolkit(items)[objectids.ToolkitIDFromTestNumber(1)].CredentialReferenceID); err == nil || !strings.Contains(err.Error(), "credential_references_activator_not_stager") {
-		t.Fatalf("activated_by 007 over staged_by 7: %v", err)
+		t.Fatalf("activated_by user 7 over staged_by user 7: %v", err)
 	}
 }
 
@@ -548,7 +548,7 @@ func TestMigrateReferencesReportsUnreadableSettings(t *testing.T) {
 	})
 	for _, args := range [][]string{
 		{"--project", migrateProject.String(), "--json"},
-		{"--apply", "--operator", "100", "--project", migrateProject.String(), "--json"},
+		{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--json"},
 	} {
 		code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, args...)
 		if code != 0 {
@@ -572,12 +572,12 @@ const (
 func seedBasicAuth(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	database := dbtest.On(pool)
-	uuid, err := objectids.ParseObjectID(migrateTestCloudConfig)
+	id, err := objectids.ParseConfigurationID(migrateTestCloudConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
 	database.SeedConfiguration(t, migrateProject, dbtest.ConfigurationSeed{
-		UUID: uuid, Title: "jira-cloud", Type: "jira",
+		ID: id, Title: "jira-cloud", Type: "jira",
 		Data: json.RawMessage(`{"base_url": "https://cloud.atlassian.net", "username": "bot@acme.example", "api_key": "{{secret.` + migrateTestAPIKeyName + `}}"}`),
 	})
 	database.SeedToolkit(t, migrateProject, dbtest.ToolkitSeed{
@@ -620,7 +620,7 @@ func TestMigrateReferencesStagesBasicAuthAsOneKeyMap(t *testing.T) {
 		}
 		return migrateSecrets{source: source}, nil
 	}}
-	args := []string{"--apply", "--operator", "100", "--project", migrateProject.String(), "--policy-revision", "2026-10-r1", "--json"}
+	args := []string{"--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(), "--policy-revision", "2026-10-r1", "--json"}
 	code, items, out = runMigrateForTest(t, dsn, deps, args...)
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
@@ -668,7 +668,7 @@ WHERE event::text LIKE '%credential_reference.copy_to_pgvault%' AND event::text 
 	vaultDeps := migrateDeps{secrets: func(func(string) (string, bool), *pgxpool.Pool, bool) (migrateSecrets, error) {
 		return migrateSecrets{source: source, vault: vault, mount: "kv"}, nil
 	}}
-	code, items, out = runMigrateForTest(t, dsn, vaultDeps, "--apply", "--operator", "100", "--project", migrateProject.String(),
+	code, items, out = runMigrateForTest(t, dsn, vaultDeps, "--apply", "--operator", "00000000-0000-0000-0000-000000000100", "--project", migrateProject.String(),
 		"--copy-to", "vault", "--policy-revision", "2026-10-r1", "--json")
 	if code != 0 {
 		t.Fatalf("copy exit %d: %s", code, out)

@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
@@ -49,21 +50,21 @@ const auditEmitterDeadline = 60 * time.Second
 // apps/elitea-web/src/pages/admin/api/adminAuditApi.ts field for field, so a
 // decode that loses a field here is a field the page would render as undefined.
 type emittedSpan struct {
-	ID         int64    `json:"id"`
-	Timestamp  *string  `json:"timestamp"`
-	UserID     *int64   `json:"user_id"`
-	UserEmail  *string  `json:"user_email"`
-	ProjectID  *string  `json:"project_id"`
-	EventType  string   `json:"event_type"`
-	Action     string   `json:"action"`
-	HTTPMethod *string  `json:"http_method"`
-	HTTPRoute  *string  `json:"http_route"`
-	StatusCode *int32   `json:"status_code"`
-	DurationMS *float64 `json:"duration_ms"`
-	IsError    bool     `json:"is_error"`
-	EntityName *string  `json:"entity_name"`
-	TraceID    *string  `json:"trace_id"`
-	SpanID     *string  `json:"span_id"`
+	ID         int64             `json:"id"`
+	Timestamp  *string           `json:"timestamp"`
+	UserID     *objectids.UserID `json:"user_id"`
+	UserEmail  *string           `json:"user_email"`
+	ProjectID  *string           `json:"project_id"`
+	EventType  string            `json:"event_type"`
+	Action     string            `json:"action"`
+	HTTPMethod *string           `json:"http_method"`
+	HTTPRoute  *string           `json:"http_route"`
+	StatusCode *int32            `json:"status_code"`
+	DurationMS *float64          `json:"duration_ms"`
+	IsError    bool              `json:"is_error"`
+	EntityName *string           `json:"entity_name"`
+	TraceID    *string           `json:"trace_id"`
+	SpanID     *string           `json:"span_id"`
 }
 
 type emittedListing struct {
@@ -141,7 +142,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	}
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
+		http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`)))
 	request.Header.Set("Content-Type", "application/json")
 	router.ServeHTTP(response, request)
@@ -181,7 +182,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	if row.EntityName != nil {
 		t.Errorf("entity_name = %v, want NULL; this handler annotates no name", *row.EntityName)
 	}
-	if row.UserID == nil || *row.UserID != 1 {
+	if row.UserID == nil || *row.UserID != objectids.UserIDFromTestNumber(1) {
 		t.Errorf("user_id = %v, want 1", row.UserID)
 	}
 	// The writer stores no email (ADR-0058 E11.1b); the trail shows the
@@ -190,7 +191,7 @@ WHERE role.mode = 'administration' AND role.name = 'admin'`); err != nil {
 	var current string
 	if err := pool.QueryRow(t.Context(), `
 SELECT e.user_email, u.email FROM centry.audit_events e
-JOIN public.auth_core__user u ON u.id = e.user_id WHERE e.id = $1`, row.ID).Scan(&stored, &current); err != nil {
+JOIN public.auth_core__user u ON u.id = e.user_guid WHERE e.id = $1`, row.ID).Scan(&stored, &current); err != nil {
 		t.Fatalf("read the stored and the account email: %v", err)
 	}
 	if stored != nil {
@@ -232,7 +233,7 @@ JOIN public.auth_core__user u ON u.id = e.user_id WHERE e.id = $1`, row.ID).Scan
 
 	// The entity column is what the annotation is FOR: the trail must say which
 	// account was suspended, and the endpoint above does not project entity_id.
-	assertEntity(t, pool, row.ID, "user", 1)
+	assertEntity(t, pool, row.ID, "user", objectids.UserIDFromTestNumber(1).String())
 }
 
 // A refused administrative request is recorded too — with is_error and the
@@ -262,7 +263,7 @@ func TestRefusedAdministrativeRequestIsRecorded(t *testing.T) {
 
 	response := httptest.NewRecorder()
 	request := testAuthHeader(httptest.NewRequest(
-		http.MethodPut, "/api/v2/admin/user_suspend/administration/1",
+		http.MethodPut, "/api/v2/admin/user_suspend/administration/00000000-0000-0000-0000-000000000001",
 		strings.NewReader(`{"suspended":true}`)))
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
@@ -283,7 +284,7 @@ func TestRefusedAdministrativeRequestIsRecorded(t *testing.T) {
 	if !row.IsError || row.StatusCode == nil || *row.StatusCode != http.StatusForbidden {
 		t.Fatalf("is_error/%v status/%v, want true/403", row.IsError, row.StatusCode)
 	}
-	if row.UserID == nil || *row.UserID != 9001 {
+	if row.UserID == nil || *row.UserID != objectids.UserIDFromTestNumber(9001) {
 		t.Errorf("user_id = %v, want 9001; the refused caller must be named", row.UserID)
 	}
 	// No annotation: the handler never ran. The row degrades to the route,
@@ -331,15 +332,15 @@ func TestContentTrafficWritesNoAuditRows(t *testing.T) {
 	}
 }
 
-func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType string, wantID int64) {
+func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType, wantID string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 
 	var entityType *string
-	var entityID *int64
+	var entityID *string
 	if err := pool.QueryRow(ctx,
-		`SELECT entity_type, entity_id FROM centry.audit_events WHERE id = $1`, rowID,
+		`SELECT entity_type, entity_guid::text FROM centry.audit_events WHERE id = $1`, rowID,
 	).Scan(&entityType, &entityID); err != nil {
 		t.Fatalf("read the audit row's entity columns: %v", err)
 	}
@@ -347,7 +348,7 @@ func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType string
 		t.Errorf("entity_type = %v, want %q", entityType, wantType)
 	}
 	if entityID == nil || *entityID != wantID {
-		t.Errorf("entity_id = %v, want %d", entityID, wantID)
+		t.Errorf("entity_guid = %v, want %s", entityID, wantID)
 	}
 }
 
@@ -360,13 +361,13 @@ func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType string
 // have made every case in this file a 403 and quietly retired the authorised
 // path.
 func privilegedAuditTestUser() auth.User {
-	return auth.User{ID: "1", UserID: "1", Email: "admin@test.local", AuthType: "session"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "admin@test.local", AuthType: "session"}
 }
 
 // unprivilegedAuditTestUser holds no role at all, so the central permission
 // gate denies it. Same shape otherwise, so the refusal is the only difference.
 func unprivilegedAuditTestUser() auth.User {
-	return auth.User{ID: "9001", UserID: "9001", Email: "nobody@test.local", AuthType: "session"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000009001", UserID: "00000000-0000-0000-0000-000000009001", Email: "nobody@test.local", AuthType: "session"}
 }
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -393,7 +394,7 @@ DELETE FROM elitea_runtime.audit_events_chain_heads`); err != nil {
 	// the test says who that is, as a deployment's own setup does.
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'admin'
+SELECT '00000000-0000-0000-0000-000000000001', id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'admin'
 ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatalf("make user 1 an administrator: %v", err)
 	}
@@ -407,12 +408,12 @@ func userGrants(pool *pgxpool.Pool) string {
 	var roles, permissions string
 	_ = pool.QueryRow(context.Background(), `
 SELECT coalesce(string_agg(r.mode || '/' || r.name, ', ' ORDER BY r.mode, r.name), '(none)')
-  FROM public.auth_core__user_role ur JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = 1`).Scan(&roles)
+  FROM public.auth_core__user_role ur JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = '00000000-0000-0000-0000-000000000001'`).Scan(&roles)
 	_ = pool.QueryRow(context.Background(), `
 SELECT coalesce(string_agg(DISTINCT r.mode || '/' || r.name || ':' || p.permission, ', '), '(none)')
   FROM public.auth_core__user_role ur
   JOIN public.auth_core__role r ON r.id = ur.role_id
   JOIN public.auth_core__role_permission p ON p.role_id = r.id AND p.permission LIKE 'admin.auth.users%'
- WHERE ur.user_id = 1`).Scan(&permissions)
+ WHERE ur.user_id = '00000000-0000-0000-0000-000000000001'`).Scan(&permissions)
 	return "user 1 roles: " + roles + "; admin.auth.users rows: " + permissions
 }

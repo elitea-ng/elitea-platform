@@ -47,6 +47,27 @@ var idObjects = map[string]string{
 	"skills":                  "skill",
 	"skill_versions":          "skill_version",
 	"elitea_chat.agent_teams": "agent_team",
+	// Story #4681.
+	"configuration":                    "configuration",
+	"tags":                             "tag",
+	"agent_memory_entries":             "agent_memory_entry",
+	"personal_memory_entries":          "personal_memory_entry",
+	"project_folders":                  "project_folder",
+	"pipeline_triggers":                "pipeline_trigger",
+	"pipeline_schedules":               "pipeline_schedule",
+	"inbound_webhook_deliveries":       "webhook_delivery",
+	"conversation_skills":              "conversation_skill",
+	"skill_trust":                      "skill_trust",
+	"skill_version_files":              "skill_version_file",
+	"index_meta":                       "index_meta",
+	"social_pins":                      "project_pin",
+	"social_feedbacks":                 "project_feedback",
+	"social_likes":                     "social_like",
+	"centry.social_pins":               "social_pin",
+	"centry.social_feedbacks":          "social_feedback",
+	"elitea_runtime.http_action_rules": "http_action_rule",
+	"elitea_runtime.db_action_rules":   "db_action_rule",
+	"elitea_runtime.run_cap_overrides": "run_cap_override",
 }
 
 type idColumn struct {
@@ -59,6 +80,9 @@ type idColumn struct {
 	Decision  string `json:"decision"`
 	OnDeleted string `json:"on_deleted"`
 	Provider  string `json:"provider"`
+	// Internal marks a row that is not an object (a journal, an outbox, a join
+	// row, a counter); it names why, and the row gets no GUID.
+	Internal string `json:"internal"`
 }
 
 func (c idColumn) key() string { return c.Scope + " " + c.Table + "." + c.Column }
@@ -68,6 +92,7 @@ func (c idColumn) key() string { return c.Scope + " " + c.Table + "." + c.Column
 type catalogueColumn struct {
 	idColumn
 	Integer    bool
+	PrimaryKey bool // the only column of the primary key of its table
 	References []string
 }
 
@@ -145,12 +170,11 @@ func (s idStatement) key() string { return s.Scope + " " + s.Table + "." + s.Col
 // step stories (F1) list or declare. Remove a column from here when that story
 // lists it or writes its statement: the test fails while it is in both.
 var jsonColumnsOfAnotherStory = map[string]bool{
-	"shared elitea_runtime.run_steps.retrieval":                             true,
-	"shared elitea_runtime.run_steps.summary":                               true,
-	"shared elitea_runtime.security_signal_notification_deliveries.payload": true,
-	"shared elitea_runtime.security_signal_notification_digests.payload":    true,
-	"shared elitea_runtime.security_signal_rules.params":                    true,
-	"shared elitea_runtime.security_signal_rules.responses":                 true,
+	"shared elitea_runtime.run_steps.retrieval":                          true,
+	"shared elitea_runtime.run_steps.summary":                            true,
+	"shared elitea_runtime.security_signal_notification_digests.payload": true,
+	"shared elitea_runtime.security_signal_rules.params":                 true,
+	"shared elitea_runtime.security_signal_rules.responses":              true,
 }
 
 // TestEveryJSONColumnSaysWhetherItHoldsIDs: a jsonb column can hold the id of an
@@ -216,15 +240,26 @@ func TestEveryJSONColumnSaysWhetherItHoldsIDs(t *testing.T) {
 	require.Empty(t, problems, "services/elitea-main/migrations/%s and %s", idColumnsPath, idStatementsPath)
 }
 
-// needsIDEntry reports whether the column holds the integer id of some object.
+// needsIDEntry reports whether the column holds the integer id of some object,
+// or a text that can hold one by its name.
 func needsIDEntry(column catalogueColumn) bool {
 	if !column.Integer {
-		return false
+		return isTextIDForm(column)
 	}
 	if strings.HasSuffix(column.Column, "_id") || strings.HasSuffix(column.Column, "_ids") {
 		return true
 	}
-	if column.Column == "id" && idObjects[column.Table] != "" {
+	// A number in a column that ends in _by is the user that did it (story #4674).
+	if strings.HasSuffix(column.Column, "_by") {
+		return true
+	}
+	// Every integer array can hold ids (addressed_to, floor_targets), whatever its name.
+	if strings.HasSuffix(column.Type, "[]") {
+		return true
+	}
+	// Every integer primary key named id is the id of an object, or the key of a
+	// row that is not an object and says so.
+	if column.Column == "id" && (column.PrimaryKey || idObjects[column.Table] != "") {
 		return true
 	}
 	for _, table := range column.References {
@@ -233,6 +268,94 @@ func needsIDEntry(column catalogueColumn) bool {
 		}
 	}
 	return false
+}
+
+// isTextIDForm finds a text column that holds an actor as "user:<number>" by its
+// name: the columns that end in _by, and the actor and owner references.
+func isTextIDForm(column catalogueColumn) bool {
+	if column.Type != "text" && !strings.HasPrefix(column.Type, "character varying") {
+		return false
+	}
+	switch column.Column {
+	case "actor", "actor_ref", "owner_ref":
+		return true
+	}
+	return strings.HasSuffix(column.Column, "_by")
+}
+
+// idFormsByRule are the places where an id hides in a JSON document or in a blob
+// and that no rule of a column name can find. A line for each must be in the
+// list. They are the forms of the users and of the chat that the survey of epic
+// #4672 found (the engine converts a JSON id by the path, so the path is the key).
+var idFormsByRule = []string{
+	"shared gateway.governance_config.data $.user_ids[*]",
+	"shared gateway.governance_config.data $.scope.user_ids[*]",
+	"shared elitea_auth.form_sessions.record $.user_id",
+	"project chat_message_group.meta $.mentioned_user_ids[*]",
+	"project chat_conversations.meta $.floor.lead_participant_id",
+	"project chat_participants.entity_meta $.id",
+	"project chat_conversations.meta $.single_participant.entity_meta.id",
+	"project chat_conversations.meta $.schedule_id",
+	"project chat_conversations.meta $.trigger_id",
+	"project chat_message_group.meta $.schedule_id",
+	"project chat_message_group.meta $.trigger_id",
+	"project chat_message_group.meta $.local_work.memories_saved[*]",
+	"project elitea_tools.settings $.code_toolkit",
+	"project elitea_tools.settings $.wikis_toolkit",
+	"project elitea_tools.settings $.inventory_toolkit",
+	"project elitea_tools.settings $.sources[*]",
+	"project elitea_tools.settings $.source_configs.~",
+	"project eval_runs.snapshot $.cases[*].id",
+	"project eval_runs.snapshot $.dimensions.~",
+	"project eval_runs.snapshot $.bindings[*].dimension_id",
+	"project eval_runs.snapshot $.suite_id",
+	"project eval_runs.snapshot $.suite_overrides.dimensions[*]",
+	"project eval_runs.snapshot $.suite_overrides.excluded_cases[*]",
+	"project eval_suites.dimension_overrides $.~",
+	"project eval_suites.excluded_case_ids $[*]",
+	"project monitoring_turn_results.dimension_scores $.~",
+	"shared elitea_lifecycle.release_gate_suites.criteria $[*].dimension_id",
+	"shared elitea_lifecycle.release_gates.suites $[*].dataset_id",
+	"shared elitea_lifecycle.release_gates.outcome $[*].regressed_cases[*].case_id",
+	"shared elitea_lifecycle.release_gates.failures $[*].eval_run_id",
+	"shared elitea_lifecycle.scheduled_evaluations.suite_scores $.~",
+}
+
+// numberedEvidence are the objects whose old number stays in a column beside the
+// GUID: rows of the sealed journals and ledgers, which are never rewritten. Any
+// other line that stays says in internal why its rows are not objects.
+var numberedEvidence = map[string]bool{
+	"project": true, "agent": true, "toolkit": true, "any": true,
+	"elitea_runtime.security_signals": true, "elitea_runtime.audit_events_chain": true, "elitea_runtime.audit_chain_links": true,
+	"centry.audit_events": true, "catalogue key": true, "assistant conversation": true,
+	"organisation (always empty today)": true, "provider names and numbers": true,
+}
+
+func TestIDColumnMarkersAreComplete(t *testing.T) {
+	raw, err := os.ReadFile(idColumnsPath)
+	require.NoError(t, err)
+	var entries []idColumn
+	require.NoError(t, json.Unmarshal(raw, &entries))
+	var problems []string
+	listedForms := map[string]bool{}
+	for _, entry := range entries {
+		if entry.Path != "" {
+			listedForms[entry.Scope+" "+entry.Table+"."+entry.Column+" "+entry.Path] = true
+		}
+		if entry.Decision == "stays" && entry.Internal == "" && !numberedEvidence[entry.Object] {
+			problems = append(problems, fmt.Sprintf("%s holds a %s and stays; every object has a GUID (ADR-0068): make it move, or say in internal why the row is not an object", entry.key(), entry.Object))
+		}
+		if entry.Internal != "" && (entry.Decision != "stays" || strings.TrimSpace(entry.Internal) == "") {
+			problems = append(problems, entry.key()+": an internal row stays and says why")
+		}
+	}
+	for _, form := range idFormsByRule {
+		if !listedForms[form] {
+			problems = append(problems, "no line in the list for the id form "+form)
+		}
+	}
+	sort.Strings(problems)
+	require.Empty(t, problems, "services/elitea-main/migrations/%s", idColumnsPath)
 }
 
 // readCatalogue reads every column of every table. Tables of project 1 get the
@@ -244,6 +367,7 @@ func readCatalogue(t *testing.T, ctx context.Context, pool *pgxpool.Pool, scope 
 	rows, err := pool.Query(ctx, `
 SELECT n.nspname, c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
        a.atttypid = ANY (ARRAY['int2', 'int4', 'int8', 'int2[]', 'int4[]', 'int8[]']::regtype[]),
+       EXISTS (SELECT 1 FROM pg_constraint pk WHERE pk.contype = 'p' AND pk.conrelid = c.oid AND pk.conkey = ARRAY[a.attnum]),
        ARRAY(SELECT CASE WHEN fn.nspname = $1 THEN fc.relname::text ELSE fn.nspname || '.' || fc.relname END
              FROM pg_constraint k
              JOIN pg_class fc ON fc.oid = k.confrelid
@@ -261,7 +385,7 @@ WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
 	for rows.Next() {
 		var schema string
 		column := catalogueColumn{idColumn: idColumn{Scope: scope}}
-		require.NoError(t, rows.Scan(&schema, &column.Table, &column.Column, &column.Type, &column.Integer, &column.References))
+		require.NoError(t, rows.Scan(&schema, &column.Table, &column.Column, &column.Type, &column.Integer, &column.PrimaryKey, &column.References))
 		if schema == projectSchema {
 			column.Scope = idScopeProject
 		} else {
@@ -385,13 +509,21 @@ func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
 			require.Truef(t, exists, "the list has a line for a column that the %s history does not make: %s", provider, key)
 			require.Equalf(t, column.Type, entry.Type, "%s", key)
 		}
+		var missing []string
 		for key, column := range old {
 			schema, _, _ := strings.Cut(column.Table, ".")
 			if !slices.Contains(schemas, schema) || (schema == "public" && !owned[column.Table]) || !needsIDEntry(column) {
 				continue
 			}
-			_, ok := listed[key]
-			require.Truef(t, ok, "an integer id column of %s without a line in the list: %s", provider, key)
+			if _, ok := listed[key]; !ok {
+				line, err := json.Marshal(map[string]string{"scope": column.Scope, "table": column.Table, "column": column.Column, "type": column.Type})
+				require.NoError(t, err)
+				missing = append(missing, string(line))
+			}
+		}
+		sort.Strings(missing)
+		if len(missing) > 0 {
+			t.Errorf("an id column of %s without a line in the list: %v", provider, missing)
 		}
 		for _, schema := range schemas {
 			require.True(t, hasSchema(old, schema), "the %s history makes nothing in the schema %s", provider, schema)
@@ -402,8 +534,9 @@ func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
 			column, exists := fresh[key]
 			require.Truef(t, exists, "%s", key)
 			want := "uuid"
-			if entry.Type == "text" {
-				want = "text"
+			if entry.Type == "text" || entry.Type == "jsonb" || entry.Decision != "moves" {
+				// A text id, and a column that stays (it waits for epic #4672 or is not an object), keep their type.
+				want = entry.Type
 			}
 			require.Equalf(t, want, column.Type, "a new install of %s makes the column %s with this type", provider, key)
 		}

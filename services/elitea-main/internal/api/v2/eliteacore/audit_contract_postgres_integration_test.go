@@ -20,15 +20,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 )
 
-func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted int64) {
+func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted objectids.UserID) {
 	t.Helper()
 	ctx := context.Background()
 	live = seedAccount(t, pool, "ana.lopez@example.com")
 	// 31 names no account: a person deleted since the row was written.
-	deleted = 31
+	deleted = objectids.UserIDFromTestNumber(31)
 
 	statements := []struct {
 		sql  string
@@ -40,7 +41,7 @@ func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted 
 		// The session relay: a start, traced as shared 0301's trigger
 		// traces a row inserted without ids.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_guid, event_type, action, is_error, duration_ms,
+		    (timestamp, user_guid, user_email, project_guid, event_type, action, is_error, duration_ms,
 		     entity_type, entity_id, entity_name, trace_id, span_id)
 		  VALUES ($1, $2, 'ana.lopez@example.com', NULL, 'session', 'session.start', FALSE, 0,
 		     'browser_session', 1001, 'provider=oidc idp=corporate_sso',
@@ -48,14 +49,14 @@ func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted 
 			[]any{baseInstant.Add(4 * time.Minute), live}, false},
 		// The relay before shared 0301: no trace id at all.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_guid, event_type, action, is_error, duration_ms,
+		    (timestamp, user_guid, user_email, project_guid, event_type, action, is_error, duration_ms,
 		     entity_type, entity_id, entity_name)
 		  VALUES ($1, $2, 'ana.lopez@example.com', NULL, 'session', 'session.logout', FALSE, 5412000,
 		     'browser_session', 1000, 'provider=saml idp=partner_saml')`,
 			[]any{baseInstant.Add(time.Minute), live}, true},
 		// The API middleware with the legal hold annotation.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_guid, event_type, action, http_method, http_route,
+		    (timestamp, user_guid, user_email, project_guid, event_type, action, http_method, http_route,
 		     status_code, duration_ms, is_error, entity_type, entity_id, entity_name, trace_id, span_id)
 		  VALUES ($1, $2, 'ana.lopez@example.com', '00000000-0000-0000-0000-000000000042', 'legal_hold', 'legal_hold.create', 'POST',
 		     '/api/v2/admin/legal_holds', 201, 18.4, FALSE, 'legal_hold', 5, 'project 42',
@@ -63,7 +64,7 @@ func seedWriterShapedAuditRows(t *testing.T, pool *pgxpool.Pool) (live, deleted 
 			[]any{baseInstant.Add(2 * time.Minute), live}, false},
 		// A refused release by a person whose account is gone.
 		{`INSERT INTO centry.audit_events
-		    (timestamp, user_id, user_email, project_guid, event_type, action, http_method, http_route,
+		    (timestamp, user_guid, user_email, project_guid, event_type, action, http_method, http_route,
 		     status_code, duration_ms, is_error, entity_type, entity_id, trace_id, span_id)
 		  VALUES ($1, $2, 'gone@example.com', '00000000-0000-0000-0000-000000000042', 'legal_hold', 'legal_hold.release', 'POST',
 		     '/api/v2/admin/legal_holds/{id}/release', 404, 4.2, TRUE, 'legal_hold', 9,
@@ -130,13 +131,13 @@ func TestAuditReadsAnswerTheShapeOfTheirContractExamples(t *testing.T) {
 	for name, rows := range map[string][]map[string]any{"spans": spans, "traces": traces, "activity": activity} {
 		var sawDeleted, sawLive bool
 		for _, row := range rows {
-			switch auditNumber(row["user_id"]) {
-			case deleted:
+			switch row["user_id"] {
+			case deleted.String():
 				sawDeleted = true
 				if row["user_email"] != nil {
 					t.Errorf("%s: the deleted person's row carries an email", name)
 				}
-			case live:
+			case live.String():
 				sawLive = true
 				if row["user_email"] != "ana.lopez@example.com" {
 					t.Errorf("%s: the live person's email is %v", name, row["user_email"])
@@ -186,11 +187,4 @@ func contractRows(t *testing.T, body map[string]any) []map[string]any {
 		rows = append(rows, row)
 	}
 	return rows
-}
-
-func auditNumber(value any) int64 {
-	if n, ok := value.(float64); ok {
-		return int64(n)
-	}
-	return 0
 }

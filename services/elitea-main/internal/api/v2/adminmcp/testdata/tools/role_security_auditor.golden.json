@@ -144,8 +144,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -212,7 +214,7 @@
                             "type": "boolean"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"
@@ -406,7 +408,7 @@
                                       "type": "string"
                                     },
                                     "id": {
-                                      "type": "integer"
+                                      "type": "string"
                                     },
                                     "name": {
                                       "type": "string"
@@ -556,7 +558,7 @@
                       "type": "array"
                     },
                     "user_id": {
-                      "type": "integer"
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -585,7 +587,7 @@
                             "type": "string"
                           },
                           "actor_user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "approver_email": {
                             "type": "string"
@@ -594,7 +596,7 @@
                             "type": "string"
                           },
                           "approver_user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "elevation_id": {
                             "type": "string"
@@ -615,7 +617,7 @@
                             "type": "string"
                           },
                           "id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "kind": {
                             "type": "string"
@@ -689,7 +691,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "user_name": {
                             "type": "string"
@@ -834,8 +836,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -972,7 +976,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "via": {
                             "type": "string"
@@ -1514,8 +1518,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -1563,7 +1569,7 @@
                             "type": "string"
                           },
                           "id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "is_active": {
                             "type": "boolean"
@@ -1609,7 +1615,7 @@
                             "type": "string"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           },
                           "user_name": {
                             "type": "string"
@@ -1685,7 +1691,7 @@
                             "type": "array"
                           },
                           "user_id": {
-                            "type": "integer"
+                            "type": "string"
                           }
                         },
                         "type": "object"

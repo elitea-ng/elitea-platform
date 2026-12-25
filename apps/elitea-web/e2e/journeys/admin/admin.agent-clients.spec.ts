@@ -115,6 +115,8 @@ test('MCP client: register, sign in, see the session and revoke it', async ({ pa
   await page.goto(`${BASE_URL}/admin/app/users`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('admin-users-search').fill('e2e-admin@autotest.local');
   const userRow = page.getByRole('row').filter({ hasText: 'e2e-admin@autotest.local' });
+  // The search answers after a pause and moves the buttons of the row: click when only this row is left.
+  await expect(page.getByRole('grid').getByRole('row')).toHaveCount(2, { timeout: 20_000 });
   await userRow.getByRole('button', { name: 'Devices' }).click();
   await expect(page.getByTestId(`native-device-row-${grant.device_id}`)).toContainText(READ_SCOPE, { timeout: 15_000 });
 

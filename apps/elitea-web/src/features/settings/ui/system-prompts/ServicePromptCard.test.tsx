@@ -21,7 +21,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { ServicePromptCard } from './ServicePromptCard';
 
-const item = { id: 1, key: 'chat_summary', label: 'Chat summary', prompt: 'Summarise the chat.' };
+const item = { id: '00000001-0000-4000-8001-000000000000', key: 'chat_summary', label: 'Chat summary', prompt: 'Summarise the chat.' };
 
 function renderCard(overrides: { hasDefault?: boolean } = {}) {
   return renderWithTheme(

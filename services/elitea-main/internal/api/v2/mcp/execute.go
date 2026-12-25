@@ -73,8 +73,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -147,10 +145,10 @@ const ToolkitExecutionUnavailableReason = "this MCP server can list this project
 	"them on this deployment because the durable direct-tool runtime is disabled. Agent tools in this project " +
 	"may still be available. Nothing was executed and nothing was changed."
 
-type toolkitResultObserver func(context.Context, objectids.ProjectID, int64, Tool, toolkitexecutionapp.ReadToolResultReference, ToolkitResumeUseCase) map[string]any
+type toolkitResultObserver func(context.Context, objectids.ProjectID, objectids.UserID, Tool, toolkitexecutionapp.ReadToolResultReference, ToolkitResumeUseCase) map[string]any
 
-func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, tool Tool, arguments map[string]any, observer toolkitResultObserver) map[string]any {
-	if !projectID.Valid() || actorUserID <= 0 || actorUserID > math.MaxInt32 || !tool.runnableToolkitTool() {
+func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, tool Tool, arguments map[string]any, observer toolkitResultObserver) map[string]any {
+	if !projectID.Valid() || !actorUserID.Valid() || !tool.runnableToolkitTool() {
 		return errorResult("the toolkit invocation identity is invalid, so nothing was executed")
 	}
 	if refused := h.toolScopeRefusal(ctx, projectID, tool); refused != nil {
@@ -160,7 +158,7 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID 
 	deadline, cancel := context.WithTimeout(ctx, mcpRunDeadline)
 	defer cancel()
 	project := projectID.String()
-	actor := strconv.FormatInt(actorUserID, 10)
+	actor := actorUserID.String()
 	request := toolkitexecutionapp.ExecuteCurrentReadToolRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID: project, ResourceProjectID: project,
@@ -168,7 +166,7 @@ func (h *Handler) runReadToolkitToolWithObserver(ctx context.Context, projectID 
 		},
 		IdempotencyKey: uuid.NewString(),
 		ProjectID:      projectID,
-		ActorID:        int32(actorUserID),
+		ActorID:        actorUserID,
 		ToolkitID:      tool.toolkitID,
 		ToolName:       tool.toolkitToolName,
 		Arguments:      arguments,
@@ -268,9 +266,9 @@ func toolkitResult(toolName string, result json.RawMessage) map[string]any {
 	}
 }
 
-type agentResultObserver func(context.Context, string, objectids.ProjectID, int64, agentexecutionapp.CurrentApplicationStartOutcome, Tool) map[string]any
+type agentResultObserver func(context.Context, string, objectids.ProjectID, objectids.UserID, agentexecutionapp.CurrentApplicationStartOutcome, Tool) map[string]any
 
-func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, projectID objectids.ProjectID, actorUserID int64, tool Tool, task string, observer agentResultObserver) map[string]any {
+func (h *Handler) runAgentToolWithObserver(ctx context.Context, schema string, projectID objectids.ProjectID, actorUserID objectids.UserID, tool Tool, task string, observer agentResultObserver) map[string]any {
 	// The inbound remote agent policy (ADR-0044 decision 4): refuse a bare
 	// PAT in the governed profile, bound the run by a verified assertion,
 	// frame an unverified OAuth client's task as untrusted.
@@ -553,14 +551,14 @@ SELECT response.is_streaming,
        response.meta ? 'authorization_requests',
        COALESCE(response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE((
-           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.id)
+           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.seq)
            FROM %[1]s.chat_message_items AS item
            JOIN %[1]s.chat_messages_text AS item_text ON item_text.id = item.id
            WHERE item.message_group_id = response.id
              AND item.item_type = 'text_message'
        ), '')
 FROM %[1]s.chat_message_group AS response
-WHERE response.uuid = $1::uuid`, schema)
+WHERE response.id = $1::uuid`, schema)
 
 	var state turnState
 	var streaming bool
@@ -592,15 +590,15 @@ WHERE response.uuid = $1::uuid`, schema)
 func (h *Handler) prepareRunConversation(
 	ctx context.Context,
 	schema string,
-	projectID objectids.ProjectID, actorUserID int64,
+	projectID objectids.ProjectID, actorUserID objectids.UserID,
 	tool Tool,
-) (string, int64, error) {
+) (string, objectids.ParticipantID, error) {
 	if h.pool == nil {
-		return "", 0, errNoPool
+		return "", objectids.ParticipantID{}, errNoPool
 	}
 	transaction, err := h.pool.Begin(ctx)
 	if err != nil {
-		return "", 0, fmt.Errorf("mcp: begin run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("mcp: begin run conversation: %w", err)
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 
@@ -612,7 +610,7 @@ func (h *Handler) prepareRunConversation(
 		"mcp_tool":          tool.Name,
 	})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	var conversationID objectids.ConversationID
@@ -622,19 +620,19 @@ VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id`, schema),
 		runConversationName(tool.Name), actorUserID, string(meta), mcpConversationSource,
 	).Scan(&conversationID); err != nil {
-		return "", 0, fmt.Errorf("mcp: create run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("mcp: create run conversation: %w", err)
 	}
 
 	authorMeta, err := json.Marshal(map[string]any{"id": actorUserID})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	authorID, err := findOrCreateParticipant(ctx, transaction, schema, userEntityName, authorMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, authorID, []byte(`{}`)); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	agentMeta, err := json.Marshal(map[string]any{
@@ -642,11 +640,11 @@ RETURNING id`, schema),
 		"project_id": projectID,
 	})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	agentParticipantID, err := findOrCreateParticipant(ctx, transaction, schema, applicationEntityName, agentMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	// `version_id` on the MAPPING, not on the participant: the participant is
 	// shared across conversations (the identity lookup below finds it again),
@@ -654,14 +652,14 @@ RETURNING id`, schema),
 	// ResolveCurrentApplicationTurn reads it from exactly here.
 	agentSettings, err := json.Marshal(map[string]any{"version_id": tool.applicationVersionID})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := mapParticipant(ctx, transaction, schema, conversationID, agentParticipantID, agentSettings); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 
 	if err := transaction.Commit(ctx); err != nil {
-		return "", 0, fmt.Errorf("mcp: commit run conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("mcp: commit run conversation: %w", err)
 	}
 	return conversationID.String(), agentParticipantID, nil
 }
@@ -693,26 +691,26 @@ func (h *Handler) discardRunConversation(ctx context.Context, schema, conversati
 // shape would make a second participant every time.
 func findOrCreateParticipant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string, entityMeta []byte,
-) (int64, error) {
-	var participantID int64
+) (objectids.ParticipantID, error) {
+	var participantID objectids.ParticipantID
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
   AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
   AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
-ORDER BY id
+ORDER BY seq
 LIMIT 1`, schema), entityName, entityMeta).Scan(&participantID)
 	if err == nil {
 		return participantID, nil
 	}
 	if !isNoRows(err) {
-		return 0, fmt.Errorf("mcp: look up %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("mcp: look up %s participant: %w", entityName, err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil {
-		return 0, fmt.Errorf("mcp: create %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("mcp: create %s participant: %w", entityName, err)
 	}
 	return participantID, nil
 }
@@ -724,7 +722,7 @@ RETURNING id`, schema), entityName, entityMeta).Scan(&participantID); err != nil
 // on a ledgered tenant database than it does in the bootstrap schema, and
 // naming it there answered 500 on every real deployment.
 func mapParticipant(
-	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte,
+	ctx context.Context, transaction pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings []byte,
 ) error {
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

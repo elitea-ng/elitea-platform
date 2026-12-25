@@ -17,6 +17,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -61,10 +62,10 @@ func TestServeSPA_InjectsNoPermissionList(t *testing.T) {
 		cookie string
 	}{
 		"administrator": {cfg: Config{Resolver: resolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		})}, cookie: validCookie(t)},
 		"no administration role": {cfg: Config{Resolver: resolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{}}, nil
 		})}, cookie: validCookie(t)},
 		"resolver failed": {cfg: Config{Resolver: failingResolver(errors.New("database unavailable"))}, cookie: validCookie(t)},
 		"anonymous":       {cfg: Config{}, cookie: ""},

@@ -60,47 +60,47 @@ describe('push worker: push', () => {
     ['limit_reached', 'Run stopped at its limit', 'A run reached its chain limit.'],
   ])('run_finished %s shows "%s"', async (outcome, title, body) => {
     const { fake, push } = worker();
-    await push({ type: 'run_finished', notification_id: 123, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
+    await push({ type: 'run_finished', notification_id: '00000123-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
     expect(fake.registration.showNotification).toHaveBeenCalledWith(title, {
       body,
-      tag: 'elitea-123',
+      tag: 'elitea-00000123-0000-4000-8001-000000000000',
       data: { url: `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1` },
     });
   });
 
   it.each(['toString', 'constructor', '__proto__'])('SEC-FU359-04: ignores prototype key %s as run_finished outcome', async (outcome) => {
     const { fake, push } = worker();
-    await push({ type: 'run_finished', notification_id: 124, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
+    await push({ type: 'run_finished', notification_id: '00000124-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', {
       body: 'A run is done.',
-      tag: 'elitea-124',
+      tag: 'elitea-00000124-0000-4000-8001-000000000000',
       data: { url: `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1` },
     });
   });
 
   it('shows "Run needs you" for an approval request', async () => {
     const { fake, push } = worker();
-    await push({ type: 'agent_approval_required', notification_id: 5, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-2' });
-    expect(fake.registration.showNotification).toHaveBeenCalledWith('Run needs you', expect.objectContaining({ body: 'A run waits for your answer.', tag: 'elitea-5' }));
+    await push({ type: 'agent_approval_required', notification_id: '00000005-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-2' });
+    expect(fake.registration.showNotification).toHaveBeenCalledWith('Run needs you', expect.objectContaining({ body: 'A run waits for your answer.', tag: 'elitea-00000005-0000-4000-8001-000000000000' }));
   });
 
   it('opens no chat for a push that names its project by an old number', async () => {
     const { fake, push } = worker();
-    await push({ type: 'run_finished', notification_id: 125, project_id: 1, conversation_uuid: 'c-1', outcome: 'completed' });
+    await push({ type: 'run_finished', notification_id: '00000125-0000-4000-8001-000000000000', project_id: 1, conversation_uuid: 'c-1', outcome: 'completed' });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', expect.objectContaining({ data: { url: SCOPE } }));
   });
 
   it('shows nothing while a focused window shows that conversation', async () => {
     for (const url of [`${SCOPE}chat/c-1`, `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1`]) {
       const { fake, push } = worker([client(url, true)]);
-      await push({ type: 'run_finished', notification_id: 1, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome: 'completed' });
+      await push({ type: 'run_finished', notification_id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome: 'completed' });
       expect(fake.registration.showNotification).not.toHaveBeenCalled();
     }
   });
 
   it('still shows it when that window is not focused, or shows another conversation', async () => {
     const { fake, push } = worker([client(`${SCOPE}chat/c-1`, false), client(`${SCOPE}chat/c-9`, true)]);
-    await push({ type: 'run_finished', notification_id: 1, project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome: 'completed' });
+    await push({ type: 'run_finished', notification_id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome: 'completed' });
     expect(fake.registration.showNotification).toHaveBeenCalledTimes(1);
   });
 
@@ -125,18 +125,18 @@ describe('push worker: push', () => {
 
   it('shows the title of a security signal and opens its link', async () => {
     const { fake, push } = worker();
-    await push({ title: 'Critical security signal', severity: 'critical', link: '/settings/notifications?notification=41' });
+    await push({ title: 'Critical security signal', severity: 'critical', link: '/settings/notifications?notification=00000041-0000-4000-8001-000000000000' });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Critical security signal', {
       body: 'Open your notifications to see it.',
-      tag: 'elitea-security-signal-41',
-      data: { url: `${SCOPE}settings/notifications?notification=41` },
+      tag: 'elitea-security-signal-00000041-0000-4000-8001-000000000000',
+      data: { url: `${SCOPE}settings/notifications?notification=00000041-0000-4000-8001-000000000000` },
     });
   });
 
   it('never shows a security signal title or follows a link outside the fixed set', async () => {
     const { fake, push } = worker();
     await push({ title: 'Your password expired, sign in at evil.example', severity: 'high', link: 'https://evil.example/' });
-    await push({ title: 'High security signal', severity: 'high', link: '/settings/notifications?notification=1&next=//evil.example' });
+    await push({ title: 'High security signal', severity: 'high', link: '/settings/notifications?notification=00000001-0000-4000-8001-000000000000&next=//evil.example' });
     const calls = vi.mocked(fake.registration.showNotification).mock.calls;
     expect(calls[0]).toEqual([
       'Security signal',
@@ -148,7 +148,7 @@ describe('push worker: push', () => {
 
   it('opens the app root when the payload has no conversation', async () => {
     const { fake, push } = worker();
-    await push({ type: 'run_finished', notification_id: 2, outcome: 'completed' });
+    await push({ type: 'run_finished', notification_id: '00000002-0000-4000-8001-000000000000', outcome: 'completed' });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', expect.objectContaining({ data: { url: SCOPE } }));
   });
 });

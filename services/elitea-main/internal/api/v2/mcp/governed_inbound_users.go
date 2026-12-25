@@ -4,11 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -43,12 +43,12 @@ SELECT id, COALESCE(email, ''), COALESCE(name, '')
 	defer rows.Close()
 	var users []auth.User
 	for rows.Next() {
-		var id int64
+		var id objectids.UserID
 		var u auth.User
 		if err := rows.Scan(&id, &u.Email, &u.Name); err != nil {
 			return auth.User{}, fmt.Errorf("mcp: resolve the inbound user: %w", err)
 		}
-		u.ID, u.UserID = strconv.FormatInt(id, 10), strconv.FormatInt(id, 10)
+		u.ID, u.UserID = id.String(), id.String()
 		users = append(users, u)
 	}
 	if err := rows.Err(); err != nil {

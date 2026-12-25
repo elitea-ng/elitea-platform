@@ -69,7 +69,7 @@ func TestProject_SystemProjectUserName(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", UserID: "42", TokenID: "900", Name: systemProjectUserName(pid(7)), AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: systemProjectUserName(pid(7)), AuthType: "token"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -92,8 +92,8 @@ func TestProject_SystemProjectUserName(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if queries.calls[0].UserID != 42 || queries.calls[0].ProjectID != pid(7) {
-		t.Errorf("membership asked for user %d project %s, want user 42 project 7",
+	if *queries.calls[0].UserID != (objectids.UserIDFromTestNumber(42)) || queries.calls[0].ProjectID != pid(7) {
+		t.Errorf("membership asked for user %s project %s, want user 42 project 7",
 			queries.calls[0].UserID, queries.calls[0].ProjectID)
 	}
 }
@@ -107,7 +107,7 @@ func TestProject_PersonalProjectFallback(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", Name: "Regular User", AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), Name: "Regular User", AuthType: "token"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -118,7 +118,7 @@ func TestProject_PersonalProjectFallback(t *testing.T) {
 	if !resolver.called {
 		t.Error("resolver should be called for non-system names")
 	}
-	if resolver.gotUID != "42" {
+	if resolver.gotUID != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("resolver got uid %q, want 42", resolver.gotUID)
 	}
 	if seen.ProjectID != pid(55) {
@@ -161,7 +161,7 @@ func TestProject_UnresolvableProject_Returns400(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", Name: "Regular User"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(42).String(), Name: "Regular User"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -187,7 +187,7 @@ func TestProject_ResolverError_Returns400(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", Name: "Regular User"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(42).String(), Name: "Regular User"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -212,7 +212,7 @@ func TestProject_NilResolver_NonSystemUser_Returns400(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", Name: "Regular User"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(42).String(), Name: "Regular User"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -234,7 +234,7 @@ func TestProject_NilMembership_SystemUserName_IsNotBilled(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", UserID: "42", Name: systemProjectUserName(pid(12))}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Name: systemProjectUserName(pid(12))}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -263,7 +263,7 @@ func TestProject_NilMembership_SystemUserName_FallsBackToPersonal(t *testing.T) 
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", UserID: "42", Name: systemProjectUserName(pid(12))}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Name: systemProjectUserName(pid(12))}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -290,7 +290,7 @@ func TestProject_PublicProjectIDFromEnv(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", Name: "Regular User"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(42).String(), Name: "Regular User"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -313,7 +313,7 @@ func TestProject_PublicProjectIDUnsetIsNone(t *testing.T) {
 	h := mw(captureHandler(&seen, &invoked))
 
 	req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-	user := auth.User{ID: "42", Name: "Regular User"}
+	user := auth.User{ID: objectids.UserIDFromTestNumber(42).String(), Name: "Regular User"}
 	req = withTokenProvenance(req, user)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -359,7 +359,7 @@ func TestResolveProjectID_AdmittedSystemNameShortCircuits(t *testing.T) {
 		Resolver:   resolver,
 		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{pid(5): true}}),
 	}
-	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: "9", UserID: "9", Name: systemProjectUserName(pid(5))})
+	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Name: systemProjectUserName(pid(5))})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -377,7 +377,7 @@ func TestResolveProjectID_RefusedSystemNameFallsBack(t *testing.T) {
 		Resolver:   resolver,
 		Membership: NewProjectMembershipWith(&fakeMemberQuerier{allow: map[objectids.ProjectID]bool{}}),
 	}
-	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: "9", UserID: "9", Name: systemProjectUserName(pid(5))})
+	id, err := resolveProjectID(context.Background(), cfg, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), UserID: objectids.UserIDFromTestNumber(9).String(), Name: systemProjectUserName(pid(5))})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -393,7 +393,7 @@ func TestResolveProjectID_RefusedSystemNameFallsBack(t *testing.T) {
 }
 
 func TestResolveProjectID_NilResolverNonSystem(t *testing.T) {
-	id, err := resolveProjectID(context.Background(), ProjectConfig{}, auth.User{ID: "9", Name: "Bob"})
+	id, err := resolveProjectID(context.Background(), ProjectConfig{}, auth.User{ID: objectids.UserIDFromTestNumber(9).String(), Name: "Bob"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

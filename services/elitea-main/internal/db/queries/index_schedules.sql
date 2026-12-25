@@ -40,7 +40,7 @@ WHERE id = sqlc.arg(toolkit_id);
 
 -- name: InsertCurrentIndexScheduleNotification :execrows
 INSERT INTO centry.notifications (
-    uuid,
+    id,
     is_seen,
     project_id,
     user_id,
@@ -49,13 +49,13 @@ INSERT INTO centry.notifications (
     created_at,
     updated_at
 ) VALUES (
-    sqlc.arg(notification_uuid)::text::uuid,
+    sqlc.arg(notification_id),
     FALSE,
     sqlc.arg(project_id),
-    sqlc.arg(user_id)::integer,
+    sqlc.arg(user_id),
     sqlc.arg(meta)::jsonb,
     'index_data_changed',
     now(),
     now()
 )
-ON CONFLICT (uuid) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;

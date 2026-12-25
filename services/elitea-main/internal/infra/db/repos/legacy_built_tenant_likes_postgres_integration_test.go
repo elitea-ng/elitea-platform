@@ -22,11 +22,11 @@ func TestTheConvertedProjectListsApplicationsLikedByTheActor(t *testing.T) {
 	// The list joins the user table for author names; seed the author as the
 	// other repository tests do.
 	seedUser(t, pool, 1, "first@example.com")
-	liked := createTestApplication(t, repo, "Liked", 1, &applications.Version{Name: "base", AgentType: "openai"})
-	createTestApplication(t, repo, "Not liked", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	liked := createTestApplication(t, repo, "Liked", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, repo, "Not liked", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.social_likes (entity_name, entity_id, user_id, created_at)
-		VALUES ('application', $1, 1, now() AT TIME ZONE 'UTC')`, liked.ID); err != nil {
+		VALUES ('application', $1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`, liked.ID); err != nil {
 		t.Fatalf("insert a like into the upgraded schema: %v", err)
 	}
 

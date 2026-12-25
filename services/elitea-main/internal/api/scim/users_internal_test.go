@@ -30,12 +30,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
 )
 
 type recordingDirectory struct {
-	users       map[int]scimdirectory.User
+	users       map[objectids.UserID]scimdirectory.User
 	created     []scimdirectory.User
 	replaced    []scimdirectory.User
 	activeCalls []bool
@@ -53,9 +54,9 @@ type recordingDirectory struct {
 }
 
 func newRecordingDirectory() *recordingDirectory {
-	return &recordingDirectory{groups: newGroupState(), users: map[int]scimdirectory.User{
-		42: {
-			ID: 42, UserName: "alice@corp.com", DisplayName: "Alice", Active: true,
+	return &recordingDirectory{groups: newGroupState(), users: map[objectids.UserID]scimdirectory.User{
+		objectids.UserIDFromTestNumber(42): {
+			ID: objectids.UserIDFromTestNumber(42), UserName: "alice@corp.com", DisplayName: "Alice", Active: true,
 			ExternalID: "00u1abc", CreatedAt: time.Unix(1, 0), UpdatedAt: time.Unix(2, 0),
 		},
 	}}
@@ -72,7 +73,7 @@ func (d *recordingDirectory) List(
 	return users, len(users), nil
 }
 
-func (d *recordingDirectory) Get(_ context.Context, id int) (scimdirectory.User, error) {
+func (d *recordingDirectory) Get(_ context.Context, id objectids.UserID) (scimdirectory.User, error) {
 	user, ok := d.users[id]
 	if !ok {
 		return scimdirectory.User{}, scimdirectory.ErrNotFound
@@ -84,13 +85,13 @@ func (d *recordingDirectory) Create(
 	_ context.Context, user scimdirectory.User,
 ) (scimdirectory.User, error) {
 	d.created = append(d.created, user)
-	user.ID = 43
-	d.users[43] = user
+	user.ID = objectids.UserIDFromTestNumber(43)
+	d.users[objectids.UserIDFromTestNumber(43)] = user
 	return user, nil
 }
 
 func (d *recordingDirectory) Replace(
-	_ context.Context, id int, user scimdirectory.User,
+	_ context.Context, id objectids.UserID, user scimdirectory.User,
 ) (scimdirectory.User, error) {
 	if _, ok := d.users[id]; !ok {
 		return scimdirectory.User{}, scimdirectory.ErrNotFound
@@ -105,7 +106,7 @@ func (d *recordingDirectory) Replace(
 }
 
 func (d *recordingDirectory) SetActive(
-	_ context.Context, id int, active bool,
+	_ context.Context, id objectids.UserID, active bool,
 ) (scimdirectory.User, error) {
 	user, ok := d.users[id]
 	if !ok {
@@ -121,7 +122,7 @@ func (d *recordingDirectory) SetActive(
 }
 
 func (d *recordingDirectory) ApplyUserChanges(
-	_ context.Context, id int, changes scimdirectory.UserChanges,
+	_ context.Context, id objectids.UserID, changes scimdirectory.UserChanges,
 ) (scimdirectory.User, error) {
 	user, ok := d.users[id]
 	if !ok {
@@ -206,11 +207,11 @@ func TestASupportedFilterReachesTheStore(t *testing.T) {
 /* ── the resource shape ────────────────────────────────────────────────── */
 
 func TestTheIDIsAString(t *testing.T) {
-	recorder := serve(t, newRecordingDirectory(), http.MethodGet, "/Users/42", "")
+	recorder := serve(t, newRecordingDirectory(), http.MethodGet, "/Users/00000000-0000-0000-0000-000000000042", "")
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := decodeBody(t, recorder)
-	require.Equal(t, "42", body["id"], "a SCIM id is a string; a number round-trips through a float")
+	require.Equal(t, "00000000-0000-0000-0000-000000000042", body["id"], "a SCIM id is a string; a number round-trips through a float")
 	require.Equal(t, contentType, recorder.Header().Get("Content-Type"))
 }
 
@@ -218,15 +219,32 @@ func TestTheIDIsAString(t *testing.T) {
 // back an empty value may take it as an instruction to clear its own mapping.
 func TestAnAbsentExternalIDIsOmitted(t *testing.T) {
 	directory := newRecordingDirectory()
-	directory.users[42] = scimdirectory.User{ID: 42, UserName: "alice@corp.com", Active: true}
+	directory.users[objectids.UserIDFromTestNumber(42)] = scimdirectory.User{ID: objectids.UserIDFromTestNumber(42), UserName: "alice@corp.com", Active: true}
 
-	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/42", ""))
+	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/00000000-0000-0000-0000-000000000042", ""))
 	require.NotContains(t, body, "externalId")
 }
 
 func TestAnUnknownUserIsNotFound(t *testing.T) {
-	recorder := serve(t, newRecordingDirectory(), http.MethodGet, "/Users/999", "")
+	recorder := serve(t, newRecordingDirectory(), http.MethodGet, "/Users/00000000-0000-0000-0000-000000000999", "")
 	require.Equal(t, http.StatusNotFound, recorder.Code)
+}
+
+// An id that is not a GUID names nobody: the old number of a person, a GUID in
+// capitals and any other text are all 404.
+func TestAUserIDThatIsNoGUIDIsNotFound(t *testing.T) {
+	for _, id := range []string{"42", "0", "-1", "00000000-0000-0000-0000-00000000004A", "not-an-id"} {
+		directory := newRecordingDirectory()
+		for method, body := range map[string]string{
+			http.MethodGet:    "",
+			http.MethodPut:    `{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"bob@corp.com"}`,
+			http.MethodPatch:  `{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"replace","path":"active","value":false}]}`,
+			http.MethodDelete: "",
+		} {
+			recorder := serve(t, directory, method, "/Users/"+id, body)
+			require.Equal(t, http.StatusNotFound, recorder.Code, "%s /Users/%s", method, id)
+		}
+	}
 }
 
 /* ── create ────────────────────────────────────────────────────────────── */
@@ -243,7 +261,7 @@ func TestACreateWithNoActiveFlagIsActive(t *testing.T) {
 	require.Equal(t, http.StatusCreated, recorder.Code)
 	require.Len(t, directory.created, 1)
 	require.True(t, directory.created[0].Active)
-	require.Equal(t, BasePath+"/Users/43", recorder.Header().Get("Location"))
+	require.Equal(t, BasePath+"/Users/00000000-0000-0000-0000-000000000043", recorder.Header().Get("Location"))
 }
 
 // The handler must carry the DISTINCTION down, not just the value. Without
@@ -297,7 +315,7 @@ func TestACreateWithNoAddressIsRefused(t *testing.T) {
 // The Okta shape.
 func TestAPathedActivePatchIsApplied(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Users/42",
+	recorder := serve(t, directory, http.MethodPatch, "/Users/00000000-0000-0000-0000-000000000042",
 		`{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
 		  "Operations":[{"op":"replace","path":"active","value":false}]}`)
 
@@ -309,7 +327,7 @@ func TestAPathedActivePatchIsApplied(t *testing.T) {
 // knew the shape above would silently ignore every deactivation from it.
 func TestAPathlessActivePatchIsApplied(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Users/42",
+	recorder := serve(t, directory, http.MethodPatch, "/Users/00000000-0000-0000-0000-000000000042",
 		`{"Operations":[{"op":"Replace","value":{"active":false}}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -320,7 +338,7 @@ func TestAPathlessActivePatchIsApplied(t *testing.T) {
 // active after the provider believed it had deactivated it.
 func TestAStringBooleanIsAccepted(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Users/42",
+	recorder := serve(t, directory, http.MethodPatch, "/Users/00000000-0000-0000-0000-000000000042",
 		`{"Operations":[{"op":"replace","path":"active","value":"False"}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -333,7 +351,7 @@ func TestAStringBooleanIsAccepted(t *testing.T) {
 // apply.
 func TestAPathlessPatchWithNothingToApplyReturnsTheResourceUnchanged(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodPatch, "/Users/42",
+	recorder := serve(t, directory, http.MethodPatch, "/Users/00000000-0000-0000-0000-000000000042",
 		`{"Operations":[{"op":"replace","value":{"title":"Engineer"}}]}`)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
@@ -348,11 +366,11 @@ func TestAPathlessPatchWithNothingToApplyReturnsTheResourceUnchanged(t *testing.
 // because a 204 with nothing behind it is the failure that matters here.
 func TestADeleteDeactivatesRatherThanAnsweringWithNothingBehindIt(t *testing.T) {
 	directory := newRecordingDirectory()
-	recorder := serve(t, directory, http.MethodDelete, "/Users/42", "")
+	recorder := serve(t, directory, http.MethodDelete, "/Users/00000000-0000-0000-0000-000000000042", "")
 
 	require.Equal(t, http.StatusNoContent, recorder.Code)
 	require.Equal(t, []bool{false}, directory.activeCalls)
-	require.False(t, directory.users[42].Active)
+	require.False(t, directory.users[objectids.UserIDFromTestNumber(42)].Active)
 }
 
 /* ── the surfaces that declare what this is ────────────────────────────── */
@@ -390,7 +408,7 @@ const patchOpSchema = `"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp
 
 func patchUser(t *testing.T, directory *recordingDirectory, operations string) *httptest.ResponseRecorder {
 	t.Helper()
-	return serve(t, directory, http.MethodPatch, "/Users/42",
+	return serve(t, directory, http.MethodPatch, "/Users/00000000-0000-0000-0000-000000000042",
 		`{`+patchOpSchema+`,"Operations":[`+operations+`]}`)
 }
 
@@ -550,7 +568,7 @@ func TestUserPatchRefusals(t *testing.T) {
 			require.Equal(t, testCase.status, recorder.Code)
 			require.Equal(t, testCase.scimType, decodeBody(t, recorder)["scimType"])
 			require.Empty(t, directory.changes)
-			require.Equal(t, "Alice", directory.users[42].DisplayName)
+			require.Equal(t, "Alice", directory.users[objectids.UserIDFromTestNumber(42)].DisplayName)
 		})
 	}
 }
@@ -569,7 +587,7 @@ func TestAPathlessNullActiveIsIgnoredNotReadAsFalse(t *testing.T) {
 		require.Equal(t, http.StatusOK, recorder.Code, operations)
 		require.Empty(t, directory.changes, operations)
 		require.Empty(t, directory.activeCalls, operations)
-		require.True(t, directory.users[42].Active, operations)
+		require.True(t, directory.users[objectids.UserIDFromTestNumber(42)].Active, operations)
 	}
 }
 
@@ -588,18 +606,18 @@ func TestTheCoreSchemaURNKeyIsReadAtTheTopLevel(t *testing.T) {
 // changes nothing — the client converges instead of flapping.
 func TestEntraNamePartsConvergeAndNeverRewriteTheDisplayName(t *testing.T) {
 	directory := newRecordingDirectory()
-	alice := directory.users[42]
+	alice := directory.users[objectids.UserIDFromTestNumber(42)]
 	alice.DisplayName = "Smith, John (Contractor)"
-	directory.users[42] = alice
+	directory.users[objectids.UserIDFromTestNumber(42)] = alice
 
 	operations := `{"op":"Replace","path":"name.givenName","value":"John"},
 		{"op":"Replace","path":"name.familyName","value":"Smith"},
 		{"op":"Replace","path":"name.formatted","value":"John Smith"}`
 	recorder := patchUser(t, directory, operations)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
-	require.Equal(t, "Smith, John (Contractor)", directory.users[42].DisplayName)
+	require.Equal(t, "Smith, John (Contractor)", directory.users[objectids.UserIDFromTestNumber(42)].DisplayName)
 
-	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/42", ""))
+	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/00000000-0000-0000-0000-000000000042", ""))
 	require.Equal(t, "Smith, John (Contractor)", body["displayName"])
 	require.Equal(t, map[string]any{
 		"givenName": "John", "familyName": "Smith", "formatted": "John Smith",
@@ -612,42 +630,42 @@ func TestEntraNamePartsConvergeAndNeverRewriteTheDisplayName(t *testing.T) {
 	// A single part is MERGED with the stored counterpart.
 	require.Equal(t, http.StatusOK, patchUser(t, directory,
 		`{"op":"Replace","path":"name.familyName","value":"Jones"}`).Code)
-	require.Equal(t, "John", directory.users[42].GivenName)
-	require.Equal(t, "Jones", directory.users[42].FamilyName)
-	require.Equal(t, "Smith, John (Contractor)", directory.users[42].DisplayName)
+	require.Equal(t, "John", directory.users[objectids.UserIDFromTestNumber(42)].GivenName)
+	require.Equal(t, "Jones", directory.users[objectids.UserIDFromTestNumber(42)].FamilyName)
+	require.Equal(t, "Smith, John (Contractor)", directory.users[objectids.UserIDFromTestNumber(42)].DisplayName)
 
 	// `remove name` clears the parts and leaves the display name alone (CR4).
 	require.Equal(t, http.StatusOK, patchUser(t, directory, `{"op":"Remove","path":"name"}`).Code)
-	require.Empty(t, directory.users[42].GivenName)
-	require.Empty(t, directory.users[42].FamilyName)
-	require.Empty(t, directory.users[42].FormattedName)
-	require.Equal(t, "Smith, John (Contractor)", directory.users[42].DisplayName)
+	require.Empty(t, directory.users[objectids.UserIDFromTestNumber(42)].GivenName)
+	require.Empty(t, directory.users[objectids.UserIDFromTestNumber(42)].FamilyName)
+	require.Empty(t, directory.users[objectids.UserIDFromTestNumber(42)].FormattedName)
+	require.Equal(t, "Smith, John (Contractor)", directory.users[objectids.UserIDFromTestNumber(42)].DisplayName)
 }
 
 // The parts FILL an empty display name, which is the one case they may.
 func TestNamePartsFillAnEmptyDisplayName(t *testing.T) {
 	directory := newRecordingDirectory()
-	alice := directory.users[42]
+	alice := directory.users[objectids.UserIDFromTestNumber(42)]
 	alice.DisplayName = ""
-	directory.users[42] = alice
+	directory.users[objectids.UserIDFromTestNumber(42)] = alice
 
 	recorder := patchUser(t, directory, `{"op":"Replace","path":"name.givenName","value":"Alice"},
 		{"op":"Replace","path":"name.familyName","value":"Smith"}`)
 	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, "Alice Smith", directory.users[42].DisplayName)
+	require.Equal(t, "Alice Smith", directory.users[objectids.UserIDFromTestNumber(42)].DisplayName)
 }
 
 // The GET derives `formatted` from the stored parts when none was sent, and
 // from the display name when there are no parts at all.
 func TestTheNameIsRenderedFromWhatWasStored(t *testing.T) {
 	directory := newRecordingDirectory()
-	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/42", ""))
+	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/00000000-0000-0000-0000-000000000042", ""))
 	require.Equal(t, map[string]any{"formatted": "Alice"}, body["name"])
 
-	alice := directory.users[42]
+	alice := directory.users[objectids.UserIDFromTestNumber(42)]
 	alice.GivenName, alice.FamilyName = "Alice", "Smith"
-	directory.users[42] = alice
-	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Users/42", ""))
+	directory.users[objectids.UserIDFromTestNumber(42)] = alice
+	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Users/00000000-0000-0000-0000-000000000042", ""))
 	require.Equal(t, map[string]any{
 		"givenName": "Alice", "familyName": "Smith", "formatted": "Alice Smith",
 	}, body["name"])
@@ -667,7 +685,7 @@ func TestCreateAndReplaceCarryTheNamePartsAndWhereTheDisplayNameCameFrom(t *test
 	require.Equal(t, "Bob", created.GivenName)
 	require.Equal(t, "Ray", created.FamilyName)
 
-	recorder = serve(t, directory, http.MethodPut, "/Users/42",
+	recorder = serve(t, directory, http.MethodPut, "/Users/00000000-0000-0000-0000-000000000042",
 		`{"userName":"alice@corp.com","displayName":"Alice S"}`)
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	replaced := directory.replaced[0]
@@ -697,7 +715,7 @@ func TestAProtectedAccountIsRefusedWithMutabilityAndTheReason(t *testing.T) {
 	} {
 		// N2: the refusal is ALSO recorded in the audit trail, with the same
 		// sentence, on the account it names.
-		request2 := httptest.NewRequest(request.method, "/Users/42", strings.NewReader(request.body))
+		request2 := httptest.NewRequest(request.method, "/Users/00000000-0000-0000-0000-000000000042", strings.NewReader(request.body))
 		ctx, slot := audit.ContextWithAnnotationSlot(request2.Context())
 		recorder := httptest.NewRecorder()
 		NewHandler(directory).Routes().ServeHTTP(recorder, request2.WithContext(ctx))
@@ -711,9 +729,9 @@ func TestAProtectedAccountIsRefusedWithMutabilityAndTheReason(t *testing.T) {
 		require.True(t, present, request.method)
 		require.Equal(t, request.detail, annotation.Action)
 		require.Equal(t, "user", annotation.EntityType)
-		require.Equal(t, int64(42), *annotation.EntityID)
+		require.Equal(t, objectids.UserIDFromTestNumber(42).String(), annotation.EntityGUID.String())
 	}
-	require.Equal(t, "alice@corp.com", directory.users[42].UserName)
+	require.Equal(t, "alice@corp.com", directory.users[objectids.UserIDFromTestNumber(42)].UserName)
 }
 
 // Display names and name parts are capped at 256 characters on PATCH, POST
@@ -741,7 +759,7 @@ func TestNamesLongerThanTheCapAreRefused(t *testing.T) {
 		`{"userName":"bob@corp.com","name":{"givenName":"`+long+`"}}`)
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Empty(t, directory.created)
-	recorder = serve(t, directory, http.MethodPut, "/Users/42",
+	recorder = serve(t, directory, http.MethodPut, "/Users/00000000-0000-0000-0000-000000000042",
 		`{"userName":"alice@corp.com","displayName":"`+long+`"}`)
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 	require.Empty(t, directory.replaced)
@@ -757,7 +775,7 @@ func TestUserPatchUniquenessConflictIsAScimConflict(t *testing.T) {
 }
 
 func TestUserPatchOnAnUnknownUserIsNotFound(t *testing.T) {
-	recorder := serve(t, newRecordingDirectory(), http.MethodPatch, "/Users/999",
+	recorder := serve(t, newRecordingDirectory(), http.MethodPatch, "/Users/00000000-0000-0000-0000-000000000999",
 		`{"Operations":[{"op":"replace","path":"active","value":false}]}`)
 	require.Equal(t, http.StatusNotFound, recorder.Code)
 }
@@ -767,7 +785,7 @@ func TestUserPatchOnAnUnknownUserIsNotFound(t *testing.T) {
 // Entra's connection test: no such user is an EMPTY ListResponse, not an error.
 func TestEntraTestConnectionFilterAnswersAnEmptyListResponse(t *testing.T) {
 	directory := newRecordingDirectory()
-	directory.users = map[int]scimdirectory.User{}
+	directory.users = map[objectids.UserID]scimdirectory.User{}
 	recorder := serve(t, directory, http.MethodGet,
 		`/Users?filter=userName+eq+%22b4f4e5e9-2cf5-4f1c-a8c0-0e3c0e5b8c11%22&excludedAttributes=members`, "")
 
@@ -795,12 +813,12 @@ func TestFilterValuesMayContainOperatorsAndBrackets(t *testing.T) {
 func TestExcludedAttributesAndAttributesAreHonouredOnUsers(t *testing.T) {
 	directory := newRecordingDirectory()
 
-	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/42?excludedAttributes=emails,name", ""))
+	body := decodeBody(t, serve(t, directory, http.MethodGet, "/Users/00000000-0000-0000-0000-000000000042?excludedAttributes=emails,name", ""))
 	require.NotContains(t, body, "emails")
 	require.NotContains(t, body, "name")
 	require.Contains(t, body, "userName")
 
-	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Users/42?attributes=userName", ""))
+	body = decodeBody(t, serve(t, directory, http.MethodGet, "/Users/00000000-0000-0000-0000-000000000042?attributes=userName", ""))
 	require.Equal(t, "alice@corp.com", body["userName"])
 	require.Contains(t, body, "id")
 	require.NotContains(t, body, "emails")

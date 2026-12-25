@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	v2convs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	v2conversationskills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversationskills"
@@ -88,8 +89,8 @@ func TestProductionRouterEmitsAnAuditEventForRefusedAdministrativeWrites(t *test
 		t.Errorf("http_route = %q, want %q", event.HTTPRoute, wantRoute)
 	}
 	// The principal is the whole reason the middleware is mounted below Auth.
-	if event.UserID == nil || *event.UserID != 1 {
-		t.Errorf("user_id = %v, want 1; the emitter cannot see the principal", event.UserID)
+	if event.UserGUID == nil || *event.UserGUID != objectids.UserIDFromTestNumber(1) {
+		t.Errorf("user_id = %v, want 1; the emitter cannot see the principal", event.UserGUID)
 	}
 	// ADR-0058 E11.1b: a person is named by user id only, never by email.
 	if event.ActorLabel != "" {

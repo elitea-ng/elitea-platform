@@ -59,7 +59,7 @@ func serveAccessGate(sink accesssignal.Sink, member, exists bool) *httptest.Resp
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(http.MethodGet, "/projects/"+pid(12).String(), nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String()}))
 	if sink != nil {
 		req = withSink(req, sink)
 	}
@@ -75,7 +75,7 @@ func TestANonMemberOfAnExistingProjectRaisesCrossTenantInIt(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != pid(12) || got.UserID != 7 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != pid(12) || got.UserGUID != objectids.UserIDFromTestNumber(7) ||
 		got.Check != accesssignal.CheckNone || got.Reason != CrossTenantReasonNonMember || got.Route != "/projects/{projectID}" {
 		t.Fatalf("refusal %+v", got)
 	}
@@ -116,7 +116,7 @@ func TestASelectorTheCallerMayNotUseRaisesCrossTenantAndStillServes(t *testing.T
 		withSink(selectorRequest(HeaderProjectSelector, teamProject.String()), sink))
 	assertFellBackToPersonal(t, rec, seen, invoked)
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != teamProject || got.UserID != 42 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != teamProject || got.UserGUID != objectids.UserIDFromTestNumber(42) ||
 		got.Check != accesssignal.CheckProjectNonMember || got.Reason != CrossTenantReasonSelector {
 		t.Fatalf("refusal %+v", got)
 	}
@@ -138,7 +138,7 @@ func TestABindingConflictRaisesCrossTenantWithTheSame400(t *testing.T) {
 		t.Fatalf("status %d body %q, want the unchanged 400 %q", rec.Code, rec.Body, plain.Body)
 	}
 	got := onlyCandidate(t, sink)
-	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != rivalProject || got.UserID != 42 ||
+	if got.Kind != accesssignal.KindCrossTenant || got.ProjectID != rivalProject || got.UserGUID != objectids.UserIDFromTestNumber(42) ||
 		got.Check != accesssignal.CheckProjectNonMember || got.Reason != CrossTenantReasonBinding {
 		t.Fatalf("refusal %+v", got)
 	}

@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -23,7 +24,7 @@ import (
 type fakeRepo struct {
 	created        []dbaction.Rule
 	updated        []dbaction.Rule
-	actor          int64
+	actor          objectids.UserID
 	expected       int64
 	expectedTarget repos.DBActionConfigurationTarget
 	target         repos.DBActionConfigurationTarget
@@ -37,7 +38,7 @@ type fakeRepo struct {
 func (f *fakeRepo) List(context.Context, objectids.ProjectID) ([]repos.DBActionRuleRecord, error) {
 	return []repos.DBActionRuleRecord{}, f.err
 }
-func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID int64) (repos.DBActionRuleRecord, error) {
+func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID) (repos.DBActionRuleRecord, error) {
 	if f.getErr != nil {
 		return repos.DBActionRuleRecord{}, f.getErr
 	}
@@ -55,7 +56,7 @@ func (f *fakeRepo) ListNames(context.Context, objectids.ProjectID) ([]repos.DBAc
 	}
 	return []repos.DBActionRuleName{}, nil
 }
-func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectID, int64, int32, string) (repos.DBActionConfigurationTarget, error) {
+func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectID, objectids.UserID, objectids.ConfigurationID, string) (repos.DBActionConfigurationTarget, error) {
 	f.lookupCalls++
 	if f.lookupErr != nil {
 		return repos.DBActionConfigurationTarget{}, f.lookupErr
@@ -65,15 +66,15 @@ func (f *fakeRepo) LookupConfigurationTarget(context.Context, objectids.ProjectI
 	}
 	return repos.DBActionConfigurationTarget{Host: "warehouse.example.com", Port: 5432}, nil
 }
-func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID int64, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
+func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule dbaction.Rule, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.DBActionRuleRecord{}, f.err
 	}
 	f.created, f.actor, f.expectedTarget = append(f.created, rule), actorID, expectedTarget
-	rule.ID, rule.ProjectID, rule.Revision = 41, projectID, 1
+	rule.ID, rule.ProjectID, rule.Revision = objectids.ObjectIDFromTestNumber(41), projectID, 1
 	return repos.DBActionRuleRecord{Rule: rule}, nil
 }
-func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID int64, rule dbaction.Rule, expected int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
+func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID objectids.ObjectID, actorID objectids.UserID, rule dbaction.Rule, expected int64, expectedTarget repos.DBActionConfigurationTarget) (repos.DBActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.DBActionRuleRecord{}, f.err
 	}
@@ -85,13 +86,13 @@ func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, rule
 type grantAll struct{}
 
 func (grantAll) ResolvePermissions(_ context.Context, _ auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
 }
 
 type grantManageOnly struct{}
 
 func (grantManageOnly) ResolvePermissions(_ context.Context, _ auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage}}, nil
 }
 
 type fakeResolver map[string][]net.IPAddr
@@ -119,7 +120,7 @@ func testGuard(t *testing.T, allowlist string) *egress.Guard {
 func validBody() map[string]any {
 	return map[string]any{
 		"name":             "warehouse.read",
-		"configuration_id": 7,
+		"configuration_id": objectids.ConfigurationIDFromTestNumber(7),
 		"dialect":          "postgres",
 		"database_name":    "analytics",
 		"mode":             "read",
@@ -145,7 +146,7 @@ func serve(t *testing.T, h *Handler, method, path string, body any) *httptest.Re
 	router.Mount("/dbactions/prompt_lib/{projectID}", h.Routes())
 	request := httptest.NewRequest(method, path, strings.NewReader(raw))
 	request.Header.Set("Content-Type", "application/json")
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -169,7 +170,9 @@ func TestCreateValidationAndEgressBoundaries(t *testing.T) {
 		{name: "read rule with marker_table refused", mutate: func(b map[string]any) { b["marker_table"] = "elitea_effects" }, want: http.StatusBadRequest, field: "marker_table"},
 		{name: "write rule injection marker refused", mutate: func(b map[string]any) { b["mode"] = "write"; b["marker_table"] = "t; DROP TABLE x" }, want: http.StatusBadRequest, field: "marker_table"},
 		{name: "unsupported dialect", mutate: func(b map[string]any) { b["dialect"] = "sqlite" }, want: http.StatusBadRequest, field: "dialect"},
-		{name: "zero configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 0 }, want: http.StatusBadRequest, field: "configuration_id"},
+		{name: "zero configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 0 }, want: http.StatusBadRequest},
+		{name: "empty configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = objectids.ConfigurationID{} }, want: http.StatusBadRequest},
+		{name: "old number as configuration_id refused", mutate: func(b map[string]any) { b["configuration_id"] = 7 }, want: http.StatusBadRequest},
 		{name: "missing configuration_id", mutate: func(b map[string]any) { delete(b, "configuration_id") }, want: http.StatusBadRequest, field: "configuration_id"},
 		{name: "missing enabled", mutate: func(b map[string]any) { delete(b, "enabled") }, want: http.StatusBadRequest, field: "enabled"},
 		{name: "unknown field host refused", mutate: func(b map[string]any) { b["host"] = "db.example.com" }, want: http.StatusBadRequest},
@@ -203,8 +206,8 @@ func TestCreateValidationAndEgressBoundaries(t *testing.T) {
 				}
 				return
 			}
-			if len(repo.created) != 1 || repo.actor != 5 || repo.created[0].SchemaVersion != dbaction.RuleSchema {
-				t.Fatalf("repository received %+v (actor %d)", repo.created, repo.actor)
+			if len(repo.created) != 1 || repo.actor != objectids.UserIDFromTestNumber(5) || repo.created[0].SchemaVersion != dbaction.RuleSchema {
+				t.Fatalf("repository received %+v (actor %s)", repo.created, repo.actor)
 			}
 			wantTarget := tc.target
 			if wantTarget.Host == "" {
@@ -277,23 +280,23 @@ func TestNilGuardNilRepoAndUpdateRevision(t *testing.T) {
 		t.Fatalf("nil guard create = %d", response.Code)
 	}
 	hNilRepo := NewHandler(nil, testGuard(t, ""), grantAll{})
-	for _, path := range []string{rulesPath, rulesPath + "/4", "/dbactions/prompt_lib/00000000-0000-0000-0000-000000000003/rule-names"} {
+	for _, path := range []string{rulesPath, rulesPath + "/00000000-0000-0000-0000-000000000004", "/dbactions/prompt_lib/00000000-0000-0000-0000-000000000003/rule-names"} {
 		if response := serve(t, hNilRepo, http.MethodGet, path, nil); response.Code != http.StatusServiceUnavailable {
 			t.Fatalf("GET %s without repo = %d", path, response.Code)
 		}
 	}
 
 	h := NewHandler(repo, testGuard(t, ""), grantAll{})
-	if response := serve(t, h, http.MethodPut, rulesPath+"/4", validBody()); response.Code != http.StatusBadRequest ||
+	if response := serve(t, h, http.MethodPut, rulesPath+"/00000000-0000-0000-0000-000000000004", validBody()); response.Code != http.StatusBadRequest ||
 		!strings.Contains(response.Body.String(), "revision") {
 		t.Fatalf("update without revision = %d %s", response.Code, response.Body.String())
 	}
 	body := validBody()
 	body["revision"] = 3
-	response := serve(t, h, http.MethodPut, rulesPath+"/4", body)
-	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != 5 ||
+	response := serve(t, h, http.MethodPut, rulesPath+"/00000000-0000-0000-0000-000000000004", body)
+	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != objectids.UserIDFromTestNumber(5) ||
 		repo.expectedTarget != (repos.DBActionConfigurationTarget{Host: "warehouse.example.com", Port: 5432}) {
-		t.Fatalf("update = %d (expected %d, actor %d, target %+v)", response.Code, repo.expected, repo.actor, repo.expectedTarget)
+		t.Fatalf("update = %d (expected %d, actor %s, target %+v)", response.Code, repo.expected, repo.actor, repo.expectedTarget)
 	}
 }
 
@@ -315,8 +318,8 @@ func TestRepositoryErrorsMapToStatuses(t *testing.T) {
 		body["revision"] = 1
 		for _, req := range []struct{ method, path string }{
 			{http.MethodPost, rulesPath},
-			{http.MethodPut, rulesPath + "/4"},
-			{http.MethodGet, rulesPath + "/4"},
+			{http.MethodPut, rulesPath + "/00000000-0000-0000-0000-000000000004"},
+			{http.MethodGet, rulesPath + "/00000000-0000-0000-0000-000000000004"},
 		} {
 			if req.method == http.MethodGet && tc.status == http.StatusConflict {
 				continue
@@ -341,14 +344,14 @@ func TestMalformedIDsAuditAndConfigurationPermission(t *testing.T) {
 	router.Mount("/dbactions/prompt_lib/{projectID}", h.Routes())
 	encoded, _ := json.Marshal(validBody())
 	request := httptest.NewRequest(http.MethodPost, rulesPath, strings.NewReader(string(encoded)))
-	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request.WithContext(ctx))
 	if response.Code != http.StatusCreated {
 		t.Fatalf("create = %d", response.Code)
 	}
 	annotation, ok := slot.Read()
-	if !ok || annotation.EntityType != AuditEntityType || annotation.EntityID == nil || *annotation.EntityID != 41 ||
+	if !ok || annotation.EntityType != AuditEntityType || annotation.EntityGUID == nil || *annotation.EntityGUID != objectids.ObjectIDFromTestNumber(41) ||
 		annotation.ProjectID == nil || *annotation.ProjectID != objectids.ProjectIDFromTestNumber(3) {
 		t.Fatalf("annotation = %+v (%v)", annotation, ok)
 	}

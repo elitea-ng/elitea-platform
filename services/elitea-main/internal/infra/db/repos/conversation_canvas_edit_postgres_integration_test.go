@@ -35,7 +35,7 @@ import (
 
 // seedCanvas puts one canvas on a fresh tenant and answers its uuid, the
 // message group it belongs to, and the conversation that holds it.
-func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID int, conversationID objectids.ConversationID) {
+func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID objectids.MessageID, conversationID objectids.ConversationID) {
 	t.Helper()
 	const seeded = "before CANVAS BODY after"
 	const startsAt, endsAt = 7, 18
@@ -46,8 +46,8 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID in
 	defer cancel()
 
 	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id":         groupID,
-		"message_item_id":          itemID,
+		"message_group_id":         groupID.String(),
+		"message_item_id":          itemID.String(),
 		"name":                     "extracted snippet",
 		"canvas_type":              "code",
 		"code_language":            "python",
@@ -147,7 +147,7 @@ func TestUpdateCanvasStoresTheEditedText(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions v
 JOIN p_00000000000000000000000000000001.chat_message_items mi ON mi.id = v.canvas_item_id
-WHERE mi.uuid::text = $1`, canvasUUID).Scan(&versions); err != nil {
+WHERE mi.id::text = $1`, canvasUUID).Scan(&versions); err != nil {
 		t.Fatalf("count the canvas versions: %v", err)
 	}
 	if versions != 2 {
@@ -206,7 +206,7 @@ func TestUpdateCanvasRefusesAnUnknownCanvas(t *testing.T) {
 	}
 }
 
-func conversationIDString(t *testing.T, pool *pgxpool.Pool, groupID int) string {
+func conversationIDString(t *testing.T, pool *pgxpool.Pool, groupID objectids.MessageID) string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

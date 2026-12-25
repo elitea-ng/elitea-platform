@@ -41,7 +41,7 @@ func TestArtifactBucketsRepositoryCreatesAndLists(t *testing.T) {
 	projectID := objectids.ProjectIDFromTestNumber(9001)
 
 	created := mustCreateArtifactBucket(t, repo, projectID, "reports")
-	if created.ID == 0 {
+	if !created.ID.Valid() {
 		t.Fatal("CreateBucket returned zero ID")
 	}
 	if created.ProjectID != projectID || created.Name != "reports" {
@@ -110,7 +110,7 @@ func TestArtifactBucketsRepositoryUpdatesRetention(t *testing.T) {
 		t.Fatalf("UpdateBucketRetention.ExpiresAt = %v, want %v", updated.ExpiresAt, expires)
 	}
 
-	if _, err := repo.UpdateBucketRetention(ctx, 999999999, &days, &expires); !errors.Is(err, storage.ErrNotFound) {
+	if _, err := repo.UpdateBucketRetention(ctx, objectids.V4FromTestNumber[objectids.BucketID](999999999), &days, &expires); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("UpdateBucketRetention(missing) err = %v, want ErrNotFound", err)
 	}
 }
@@ -180,7 +180,7 @@ func TestArtifactBucketsRepositorySoftDeleteExcludesFromListAndGet(t *testing.T)
 
 func TestArtifactBucketsRepositorySoftDeleteMissingReturnsNotFound(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
-	if err := repo.SoftDeleteBucket(context.Background(), 999999999); !errors.Is(err, storage.ErrNotFound) {
+	if err := repo.SoftDeleteBucket(context.Background(), objectids.V4FromTestNumber[objectids.BucketID](999999999)); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("SoftDeleteBucket(missing) err = %v, want ErrNotFound", err)
 	}
 }
@@ -225,7 +225,7 @@ func TestArtifactBucketsRepositoryListsBucketsNeedingExpiryNotice(t *testing.T) 
 
 func TestArtifactBucketsRepositoryMarksBucketNotifiedMissingReturnsNotFound(t *testing.T) {
 	repo := newArtifactBucketsTestRepo(t)
-	if err := repo.MarkBucketNotified(context.Background(), 999999999); !errors.Is(err, storage.ErrNotFound) {
+	if err := repo.MarkBucketNotified(context.Background(), objectids.V4FromTestNumber[objectids.BucketID](999999999)); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("MarkBucketNotified(missing) err = %v, want ErrNotFound", err)
 	}
 }

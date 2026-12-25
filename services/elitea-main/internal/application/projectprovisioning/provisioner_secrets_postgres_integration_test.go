@@ -20,9 +20,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -49,7 +50,7 @@ func TestProvisionCreatesAVaultTheReaderCanOpen(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Vaulted Project", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Vaulted Project", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)
@@ -134,7 +135,7 @@ func TestProvisionCompensationRemovesTheVault(t *testing.T) {
 			failingBucketBootstrapper{err: errors.New("object store unavailable")}),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed After Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed After Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the bucket step could not run")
@@ -213,7 +214,7 @@ func TestProvisionRollsBackWhenTheVaultStepFails(t *testing.T) {
 			failingVaultBootstrapper{err: errors.New("vault unavailable")}),
 	)
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Doomed At Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Doomed At Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err == nil {
 		t.Fatal("provision reported success while the vault step could not run")
@@ -286,7 +287,7 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Deleted With Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Deleted With Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -299,7 +300,7 @@ func TestDeprovisionRemovesTheVault(t *testing.T) {
 	}
 	// A second project's vault, to prove the delete names one project only.
 	kept, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Kept With Its Vault", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Kept With Its Vault", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision the kept project: %v", err)
@@ -330,7 +331,7 @@ func TestProvisionRefusesWithoutAVaultBootstrapper(t *testing.T) {
 	before := projectIDs(ctx, t, pool)
 	provisioner := projectprovisioning.New(pool, migrate.New(pool, platformmigrations.Files), nil)
 	if _, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "No Vault Configured", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "No Vault Configured", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	}); err == nil {
 		t.Fatal("provisioning ran without a vault bootstrapper")
 	}
@@ -350,7 +351,7 @@ func TestProvisionWithoutAdministratorEmailsMakesTheOwnerAnAdministrator(t *test
 
 	// A real account for the owner to resolve to, distinct from the bootstrap
 	// user so the assertion cannot pass on a seeded row.
-	var ownerID int64
+	var ownerID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__user (email, name) VALUES ('maker@example.test', 'Maker')
 RETURNING id`).Scan(&ownerID); err != nil {
@@ -391,7 +392,7 @@ func TestProvisionRefusesAnOwnerWithNoAccount(t *testing.T) {
 	provisioner := newTestProvisioner(t, pool, migrate.New(pool, platformmigrations.Files))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
 		// No auth_core__user carries this id.
-		Name: "Ownerless", OwnerID: 987654, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Ownerless", OwnerID: objectids.UserIDFromTestNumber(987654), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if !errors.Is(err, projectprovisioning.ErrUnknownOwner) {
 		t.Fatalf("err = %v, want ErrUnknownOwner", err)

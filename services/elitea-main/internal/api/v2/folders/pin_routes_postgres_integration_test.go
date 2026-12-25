@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -80,17 +79,19 @@ func pinRouteRequest(t *testing.T, server *httptest.Server, method, route, actor
 	}
 }
 
-func assertPinRow(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, count, lastPinner int) int {
+func assertPinRow(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, count int, lastPinner objectids.UserID) string {
 	t.Helper()
-	var gotCount, gotID, gotPinner int
-	err := pool.QueryRow(t.Context(), `SELECT count(*), COALESCE(min(id),0), COALESCE(min(user_id),0)
+	var gotCount int
+	var gotID string
+	var gotPinner objectids.UserID
+	err := pool.QueryRow(t.Context(), `SELECT count(*), COALESCE(min(id::text),''), COALESCE((array_agg(user_id))[1], '00000000-0000-0000-0000-000000000000'::uuid)
 	 FROM centry.social_pins WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversationID, pinnedProject).
 		Scan(&gotCount, &gotID, &gotPinner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if gotCount != count || gotPinner != lastPinner {
-		t.Fatalf("pin rows=%d last pinner=%d, want rows=%d last pinner=%d", gotCount, gotPinner, count, lastPinner)
+		t.Fatalf("pin rows=%d last pinner=%s, want rows=%d last pinner=%s", gotCount, gotPinner, count, lastPinner)
 	}
 	return gotID
 }
@@ -128,43 +129,43 @@ func TestPublicPinRoutesShareCanonicalRowsAndEnforceChatAuthority(t *testing.T) 
 				t.Fatal(err)
 			}
 			// Conversation metadata is not a second pin authority.
-			assertHTTPPinned(t, server, "7", objectids.ConversationID{})
+			assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000007", objectids.ConversationID{})
 			var action struct {
 				OK bool `json:"ok"`
 			}
-			pinRouteRequest(t, server, http.MethodPost, route, "7", http.StatusOK, &action)
+			pinRouteRequest(t, server, http.MethodPost, route, "00000000-0000-0000-0000-000000000007", http.StatusOK, &action)
 			if !action.OK {
 				t.Fatal("the pin did not report success")
 			}
-			pinID := assertPinRow(t, pool, conversation, 1, 7)
-			for _, actor := range []string{"7", "8", "8"} {
+			pinID := assertPinRow(t, pool, conversation, 1, objectids.UserIDFromTestNumber(7))
+			for _, actor := range []string{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008", "00000000-0000-0000-0000-000000000008"} {
 				pinRouteRequest(t, server, http.MethodPost, route, actor, http.StatusOK, &action)
 				if id := assertPinRow(t, pool, conversation, 1, mustPinActor(t, actor)); id != pinID {
 					t.Fatal("a repeat pin changed the canonical row identity")
 				}
-				assertHTTPPinned(t, server, "7", conversation)
-				assertHTTPPinned(t, server, "8", conversation)
+				assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000007", conversation)
+				assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000008", conversation)
 			}
 			// Actor 7 can remove the shared pin last written by actor 8.
 			for repeat := 0; repeat < 2; repeat++ {
-				pinRouteRequest(t, server, http.MethodDelete, route, "7", http.StatusOK, &action)
-				assertPinRow(t, pool, conversation, 0, 0)
-				assertHTTPPinned(t, server, "7", objectids.ConversationID{})
-				assertHTTPPinned(t, server, "8", objectids.ConversationID{})
+				pinRouteRequest(t, server, http.MethodDelete, route, "00000000-0000-0000-0000-000000000007", http.StatusOK, &action)
+				assertPinRow(t, pool, conversation, 0, objectids.UserID{})
+				assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000007", objectids.ConversationID{})
+				assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000008", objectids.ConversationID{})
 			}
 
 			// A private chat is still inaccessible to another project member.
-			if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1 AND participant_id=8`, conversation); err != nil {
+			if _, err := pool.Exec(t.Context(), `DELETE FROM p_00000000000000000000000000000001.chat_participant_mapping WHERE conversation_id=$1 AND participant_id='00000000-0000-0000-0000-000000000008'`, conversation); err != nil {
 				t.Fatal(err)
 			}
-			pinRouteRequest(t, server, http.MethodPost, route, "7", http.StatusOK, nil)
+			pinRouteRequest(t, server, http.MethodPost, route, "00000000-0000-0000-0000-000000000007", http.StatusOK, nil)
 			for _, method := range []string{http.MethodPost, http.MethodDelete} {
-				pinRouteRequest(t, server, method, route, "8", http.StatusNotFound, nil)
-				assertPinRow(t, pool, conversation, 1, 7)
-				assertHTTPPinned(t, server, "8", objectids.ConversationID{})
+				pinRouteRequest(t, server, method, route, "00000000-0000-0000-0000-000000000008", http.StatusNotFound, nil)
+				assertPinRow(t, pool, conversation, 1, objectids.UserIDFromTestNumber(7))
+				assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000008", objectids.ConversationID{})
 				crossProject := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedOtherProject, conversation)
-				pinRouteRequest(t, server, method, crossProject, "7", http.StatusForbidden, nil)
-				assertPinRow(t, pool, conversation, 1, 7)
+				pinRouteRequest(t, server, method, crossProject, "00000000-0000-0000-0000-000000000007", http.StatusForbidden, nil)
+				assertPinRow(t, pool, conversation, 1, objectids.UserIDFromTestNumber(7))
 			}
 
 			// An id that is no GUID of a chat (a number, upper case, text, the
@@ -177,43 +178,43 @@ func TestPublicPinRoutesShareCanonicalRowsAndEnforceChatAuthority(t *testing.T) 
 			for _, entityID := range unknownIDs {
 				for _, method := range []string{http.MethodPost, http.MethodDelete} {
 					invalid := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedProject, entityID)
-					pinRouteRequest(t, server, method, invalid, "7", http.StatusNotFound, nil)
+					pinRouteRequest(t, server, method, invalid, "00000000-0000-0000-0000-000000000007", http.StatusNotFound, nil)
 				}
 			}
 			for _, method := range []string{http.MethodPost, http.MethodDelete} {
 				unknown := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/unknown/%s", family, pinnedProject, conversation)
-				pinRouteRequest(t, server, method, unknown, "7", http.StatusBadRequest, nil)
+				pinRouteRequest(t, server, method, unknown, "00000000-0000-0000-0000-000000000007", http.StatusBadRequest, nil)
 				// A project id that is no GUID of a project is a project nobody has:
 				// the gate refuses the caller as it refuses any non-member.
 				alias := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/01/conversation/%s", family, conversation)
-				pinRouteRequest(t, server, method, alias, "7", http.StatusForbidden, nil)
+				pinRouteRequest(t, server, method, alias, "00000000-0000-0000-0000-000000000007", http.StatusForbidden, nil)
 			}
-			assertPinRow(t, pool, conversation, 1, 7)
+			assertPinRow(t, pool, conversation, 1, objectids.UserIDFromTestNumber(7))
 
 			// Equal entity IDs in two tenants must remain separate shared pins.
 			other2 := dbtest.On(pool)
-			other2.SeedChat(t, pinnedOtherProject, dbtest.ChatSeed{ID: conversation, Name: "other tenant", AuthorID: 9})
-			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participants (id, entity_name, entity_meta) VALUES (9, 'user', '{"id":9}')`)
-			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, 9, now() AT TIME ZONE 'UTC')`, conversation)
+			other2.SeedChat(t, pinnedOtherProject, dbtest.ChatSeed{ID: conversation, Name: "other tenant", AuthorID: objectids.UserIDFromTestNumber(9)})
+			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participants (id, entity_name, entity_meta) VALUES ('00000000-0000-0000-0000-000000000009', 'user', '{"id":"00000000-0000-0000-0000-000000000009"}')`)
+			other2.Exec(t, `INSERT INTO `+other2.Schema(pinnedOtherProject)+`.chat_participant_mapping (conversation_id, participant_id, created_at) VALUES ($1, '00000000-0000-0000-0000-000000000009', now() AT TIME ZONE 'UTC')`, conversation)
 			other := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedOtherProject, conversation)
-			pinRouteRequest(t, server, http.MethodPost, other, "9", http.StatusOK, nil)
+			pinRouteRequest(t, server, http.MethodPost, other, "00000000-0000-0000-0000-000000000009", http.StatusOK, nil)
 			for _, method := range []string{http.MethodPost, http.MethodDelete} {
-				pinRouteRequest(t, server, method, route, "9", http.StatusForbidden, nil)
+				pinRouteRequest(t, server, method, route, "00000000-0000-0000-0000-000000000009", http.StatusForbidden, nil)
 			}
-			pinRouteRequest(t, server, http.MethodDelete, route, "7", http.StatusOK, nil)
-			assertPinRow(t, pool, conversation, 0, 0)
-			var lastPinner int
-			if err := pool.QueryRow(t.Context(), `SELECT user_id FROM centry.social_pins WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversation, pinnedOtherProject).Scan(&lastPinner); err != nil || lastPinner != 9 {
-				t.Fatalf("other project's pin: last pinner=%d error=%v", lastPinner, err)
+			pinRouteRequest(t, server, http.MethodDelete, route, "00000000-0000-0000-0000-000000000007", http.StatusOK, nil)
+			assertPinRow(t, pool, conversation, 0, objectids.UserID{})
+			var lastPinner objectids.UserID
+			if err := pool.QueryRow(t.Context(), `SELECT user_id FROM centry.social_pins WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversation, pinnedOtherProject).Scan(&lastPinner); err != nil || lastPinner != objectids.UserIDFromTestNumber(9) {
+				t.Fatalf("other project's pin: last pinner=%s error=%v", lastPinner, err)
 			}
-			pinRouteRequest(t, server, http.MethodDelete, other, "9", http.StatusOK, nil)
+			pinRouteRequest(t, server, http.MethodDelete, other, "00000000-0000-0000-0000-000000000009", http.StatusOK, nil)
 		})
 	}
 }
 
-func mustPinActor(t *testing.T, actor string) int {
+func mustPinActor(t *testing.T, actor string) objectids.UserID {
 	t.Helper()
-	id, err := strconv.Atoi(actor)
+	id, err := objectids.ParseUserID(actor)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +231,7 @@ func TestPublicPinRoutesReportStorageFailure(t *testing.T) {
 	for _, family := range []string{"social", "elitea_core"} {
 		for _, method := range []string{http.MethodPost, http.MethodDelete} {
 			route := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedProject, conversation)
-			pinRouteRequest(t, server, method, route, "7", http.StatusInternalServerError, nil)
+			pinRouteRequest(t, server, method, route, "00000000-0000-0000-0000-000000000007", http.StatusInternalServerError, nil)
 		}
 	}
 }
@@ -243,9 +244,9 @@ func TestPublicPinRoutesConcurrentUpsertsKeepOneSharedRow(t *testing.T) {
 	defer cancel()
 	results := make(chan error, 8)
 	for i := 0; i < cap(results); i++ {
-		family, actor := "social", "7"
+		family, actor := "social", "00000000-0000-0000-0000-000000000007"
 		if i%2 == 1 {
-			family, actor = "elitea_core", "8"
+			family, actor = "elitea_core", "00000000-0000-0000-0000-000000000008"
 		}
 		go func() {
 			route := fmt.Sprintf("/api/v2/%s/pin/prompt_lib/%s/conversation/%s", family, pinnedProject, conversation)
@@ -272,16 +273,17 @@ func TestPublicPinRoutesConcurrentUpsertsKeepOneSharedRow(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	var count, lastPinner int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*), min(user_id) FROM centry.social_pins
+	var count int
+	var lastPinner objectids.UserID
+	if err := pool.QueryRow(t.Context(), `SELECT count(*), (array_agg(user_id))[1] FROM centry.social_pins
 WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversation, pinnedProject).Scan(&count, &lastPinner); err != nil {
 		t.Fatal(err)
 	}
-	if count != 1 || (lastPinner != 7 && lastPinner != 8) {
-		t.Fatalf("concurrent pin rows=%d last pinner=%d", count, lastPinner)
+	if count != 1 || (lastPinner != objectids.UserIDFromTestNumber(7) && lastPinner != objectids.UserIDFromTestNumber(8)) {
+		t.Fatalf("concurrent pin rows=%d last pinner=%s", count, lastPinner)
 	}
-	assertHTTPPinned(t, server, "7", conversation)
-	assertHTTPPinned(t, server, "8", conversation)
+	assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000007", conversation)
+	assertHTTPPinned(t, server, "00000000-0000-0000-0000-000000000008", conversation)
 }
 
 // Concurrent first pins of one conversation must all succeed. The conversation
@@ -307,7 +309,7 @@ func TestPublicPinRoutesConcurrentFirstPinsDoNotDeadlock(t *testing.T) {
 					t.Error(err)
 					return
 				}
-				request.Header.Set("X-Test-Actor", "7")
+				request.Header.Set("X-Test-Actor", "00000000-0000-0000-0000-000000000007")
 				response, err := server.Client().Do(request)
 				if err != nil {
 					t.Error(err)

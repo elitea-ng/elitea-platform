@@ -39,7 +39,7 @@ func (s *mintResolverStub) ResolvePermissions(
 	if s.err != nil {
 		return identity.PermissionResolution{}, s.err
 	}
-	return identity.PermissionResolution{UserID: 7, Permissions: s.admin}, nil
+	return identity.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: s.admin}, nil
 }
 
 type mintCaller struct {
@@ -54,36 +54,36 @@ func boundProject[T ~int64 | ~[16]byte](id T) *T { return &id }
 var (
 	browserCaller = mintCaller{
 		name:   "browser session",
-		user:   identity.User{ID: "7", UserID: "7", AuthType: "session", BrowserSessionRef: 3},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session", BrowserSessionRef: 3},
 		source: identity.AuthenticationSourceSession,
 	}
 	formCaller = mintCaller{
 		// The Form session and the legacy signed cookie carry no session ref.
 		name:   "form or legacy cookie session",
-		user:   identity.User{ID: "7", UserID: "7", AuthType: "session"},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"},
 		source: identity.AuthenticationSourceSession,
 	}
 	patCaller = mintCaller{
 		name:   "personal access token (bearer)",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "42", AuthType: "token"},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000042", AuthType: "token"},
 		source: identity.AuthenticationSourceToken,
 		bearer: "eyJhbGciOiJIUzUxMiJ9.e30.sig",
 	}
 	apiKeyCaller = mintCaller{
 		name:   "personal access token (X-API-Key)",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "42", AuthType: "token"},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000042", AuthType: "token"},
 		source: identity.AuthenticationSourceAPIKey,
 	}
 	runTokenCaller = mintCaller{
 		// runtoken.Validator's principal: the actor and the actor's token row.
 		name:   "run token",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token", TokenProjectID: boundProject(objectids.ProjectIDFromTestNumber(5))},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000043", AuthType: "token", TokenProjectID: boundProject(objectids.ProjectIDFromTestNumber(5))},
 		source: identity.AuthenticationSourceToken,
 		bearer: "elrun_abc",
 	}
 	nativeCaller = mintCaller{
 		name:   "native device session",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "44", AuthType: "token", NativeClientID: "elitea-desktop"},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000044", AuthType: "token", NativeClientID: "elitea-desktop"},
 		source: identity.AuthenticationSourceToken,
 		bearer: "elnat_abc",
 	}
@@ -94,21 +94,21 @@ var (
 var unresolvedCallers = []mintCaller{
 	{
 		name: "principal without authentication provenance",
-		user: identity.User{ID: "7", UserID: "7"},
+		user: identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"},
 	},
 	{
 		name:   "token principal under the session source",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "42", AuthType: "token"},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000042", AuthType: "token"},
 		source: identity.AuthenticationSourceSession,
 	},
 	{
 		name:   "development provenance",
-		user:   identity.User{ID: "7", UserID: "7"},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"},
 		source: identity.AuthenticationSourceDevelopment,
 	},
 	{
 		name:   "native bearer whose principal names no native client",
-		user:   identity.User{ID: "7", UserID: "7", TokenID: "44", AuthType: "token"},
+		user:   identity.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000044", AuthType: "token"},
 		source: identity.AuthenticationSourceToken,
 		bearer: "elnat_abc",
 	},
@@ -132,7 +132,7 @@ func mint(t *testing.T, caller mintCaller, resolver identity.PermissionResolver,
 			createFunc: func(_ context.Context, input tokenCreateInput) (tokenRecord, error) {
 				copied := input
 				created = &copied
-				return tokenRecord{ID: 11, UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"),
+				return tokenRecord{ID: objectids.TokenIDFromTestNumber(11), UUID: stringAddress("8ce4be49-0d10-4f05-a63f-d6d46f99a3f0"),
 					UserID: input.OwnerID, Name: input.Name, ProjectID: input.ProjectID}, nil
 			},
 		},
@@ -185,7 +185,7 @@ func TestTokenMintAllowsBrowserSessions(t *testing.T) {
 		t.Run(caller.name, func(t *testing.T) {
 			resolver := &mintResolverStub{admin: []string{"admin.auth.users.super_admin"}}
 			got := mint(t, caller, resolver, `{"name":"ci"}`)
-			if got.status != http.StatusOK || got.created == nil || got.created.OwnerID != 7 {
+			if got.status != http.StatusOK || got.created == nil || got.created.OwnerID != objectids.UserIDFromTestNumber(7) {
 				t.Fatalf("status = %d created = %+v, want 200 and a token for user 7", got.status, got.created)
 			}
 			if resolver.calls != 0 {

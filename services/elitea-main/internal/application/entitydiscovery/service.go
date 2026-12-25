@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -51,14 +52,14 @@ func eligibility(s, kind string, f Filters, a foldervisibility.Access, p *predic
 		value := p.bind("%" + f.Query + "%")
 		where = append(where, "(e.name ILIKE "+value+" OR e.description ILIKE "+value+")")
 	}
-	if f.AuthorID > 0 {
+	if f.AuthorID.Valid() {
 		where = append(where, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.%s fv WHERE fv.%s=e.id AND fv.author_id=%s)", s, versions, key, p.bind(f.AuthorID)))
 	}
 	if len(f.Statuses) > 0 && kind != "skill" {
 		where = append(where, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.%s fv WHERE fv.%s=e.id AND fv.status=ANY(%s::text[]))", s, versions, key, p.bind(f.Statuses)))
 	}
 	if len(f.Tags) > 0 {
-		where = append(where, fmt.Sprintf("(SELECT COUNT(DISTINCT fa.tag_id) FROM %s.%s fv JOIN %s.%s fa ON fa.version_id=fv.id WHERE fv.%s=e.id AND fa.tag_id=ANY(%s::bigint[]))=%s", s, versions, s, association, key, p.bind(f.Tags), p.bind(len(f.Tags))))
+		where = append(where, fmt.Sprintf("(SELECT COUNT(DISTINCT fa.tag_id) FROM %s.%s fv JOIN %s.%s fa ON fa.version_id=fv.id WHERE fv.%s=e.id AND fa.tag_id=ANY(%s::uuid[]))=%s", s, versions, s, association, key, p.bind(f.Tags), p.bind(len(f.Tags))))
 	}
 	if a.FolderRestrictions {
 		where = append(where, foldervisibility.ExclusionSQL(s, "e.id", p.bind([]string{folder}), p.bind(a.ActorID)))
@@ -108,7 +109,7 @@ func (svc *Service) Tags(ctx context.Context, project string, f Filters) (Page[T
 		kinds = []string{"application", "pipeline", "skill"}
 	}
 	result := Page[Tag]{Rows: []Tag{}}
-	seen := map[int]bool{}
+	seen := map[objectids.ObjectID]bool{}
 	for _, kind := range kinds {
 		page, err := tagPage(ctx, tx, s, kind, f, a)
 		if err != nil {
@@ -144,7 +145,8 @@ func tagPage(ctx context.Context, tx pgx.Tx, s, kind string, f Filters, a folder
 	if kind == "skill" {
 		countName = "skill_count"
 	}
-	orderBy := countName + " DESC,id DESC"
+	// The order of the tags is the order they were made in (seq), never the GUID.
+	orderBy := countName + " DESC,seq DESC"
 	if f.tagSort != "" {
 		if f.tagSort != "id" && f.tagSort != "name" {
 			return Page[Tag]{}, apierr.BadRequest("invalid tag sort")
@@ -152,14 +154,18 @@ func tagPage(ctx context.Context, tx pgx.Tx, s, kind string, f Filters, a folder
 		if f.tagOrder != "asc" && f.tagOrder != "desc" {
 			return Page[Tag]{}, apierr.BadRequest("invalid tag order")
 		}
-		orderBy = f.tagSort + " " + f.tagOrder + ",id " + f.tagOrder
+		column := f.tagSort
+		if column == "id" {
+			column = "seq"
+		}
+		orderBy = column + " " + f.tagOrder + ",seq " + f.tagOrder
 	}
 	query := fmt.Sprintf(`WITH matching AS (
- SELECT t.id,t.name,t.data::jsonb AS data,COUNT(DISTINCT e.id)::integer AS %s
+ SELECT t.id,t.seq,t.name,t.data::jsonb AS data,COUNT(DISTINCT e.id)::integer AS %s
  FROM %s.tags t JOIN %s.%s a ON a.tag_id=t.id JOIN %s.%s v ON v.id=a.version_id
- JOIN %s.%s e ON e.id=v.%s WHERE %s GROUP BY t.id,t.name,t.data::jsonb),
+ JOIN %s.%s e ON e.id=v.%s WHERE %s GROUP BY t.id,t.seq,t.name,t.data::jsonb),
  page AS (SELECT * FROM matching ORDER BY %s LIMIT %s OFFSET %s)
- SELECT (SELECT COUNT(*) FROM matching),COALESCE((SELECT jsonb_agg(to_jsonb(page)) FROM page),'[]'::jsonb)`, countName, s, s, association, s, versions, s, table, key, where, orderBy, p.bind(f.Limit), p.bind(f.Offset))
+ SELECT (SELECT COUNT(*) FROM matching),COALESCE((SELECT jsonb_agg(to_jsonb(page)-'seq') FROM page),'[]'::jsonb)`, countName, s, s, association, s, versions, s, table, key, where, orderBy, p.bind(f.Limit), p.bind(f.Offset))
 	result := Page[Tag]{Rows: []Tag{}}
 	var raw []byte
 	if err := tx.QueryRow(ctx, query, p.args...).Scan(&result.Total, &raw); err != nil {
@@ -270,7 +276,7 @@ func (svc *Service) SearchOptions(ctx context.Context, project string, values ur
 	}
 	if requested["tag"] {
 		tags := []Tag{}
-		seen := map[int]bool{}
+		seen := map[objectids.ObjectID]bool{}
 		for _, kind := range []string{"application", "pipeline"} {
 			if !requested[kind] {
 				continue
@@ -335,7 +341,7 @@ func searchPage(ctx context.Context, tx pgx.Tx, s, kind string, f Filters, a fol
 	switch kind {
 	case "application", "pipeline", "skill":
 		if kind == "skill" {
-			f.AuthorID = 0
+			f.AuthorID = objectids.UserID{}
 			f.Statuses = nil
 			f.Tags = nil
 		}
@@ -397,7 +403,16 @@ func searchPage(ctx context.Context, tx pgx.Tx, s, kind string, f Filters, a fol
 	default:
 		return Page[map[string]any]{}, apierr.BadRequest("invalid sort")
 	}
+	// The id is a GUID and says nothing about the order. The order by id is the
+	// order the rows were made in: seq where the table has it, else the time.
+	created := "e.created_at"
+	if kind == "credential" {
+		created = "e.seq"
+	}
 	sortExpr := "e." + sort
+	if sort == "id" {
+		sortExpr = created
+	}
 	if sort == "name" {
 		sortExpr = name
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"strings"
@@ -12,6 +11,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -37,13 +38,13 @@ func (f *fakeStore) ForgetConversation(_ context.Context, _ objectids.ProjectID,
 	f.forgotten = append(f.forgotten, conversationUUID)
 }
 
-func (f *fakeStore) PrepareConversation(_ context.Context, _ objectids.ProjectID, _ int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, _ string) (string, int64, error) {
+func (f *fakeStore) PrepareConversation(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, _ string) (string, objectids.ParticipantID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.prepared = append(f.prepared, "app/version")
 	_ = applicationID
 	_ = versionID
-	return "conv-uuid", 5, nil
+	return "conv-uuid", objectids.ParticipantIDFromTestNumber(5), nil
 }
 
 func (f *fakeStore) DiscardConversation(_ context.Context, _ objectids.ProjectID, conversationUUID string) {
@@ -111,7 +112,7 @@ type fakeEvidence struct {
 
 type allowEvidence bool
 
-func (a allowEvidence) MayReadRunEvidence(context.Context, int64, objectids.ProjectID) (bool, error) {
+func (a allowEvidence) MayReadRunEvidence(context.Context, objectids.UserID, objectids.ProjectID) (bool, error) {
 	return bool(a), nil
 }
 
@@ -128,7 +129,7 @@ func (f *fakeEvidence) Steps(context.Context, objectids.ProjectID, string) ([]ru
 	return f.records, nil
 }
 
-func (f *fakeEvidence) RecordContentRead(_ context.Context, _ int64, _ objectids.ProjectID, _ string, stepID string, side runevidence.Side, _ string) error {
+func (f *fakeEvidence) RecordContentRead(_ context.Context, _ objectids.UserID, _ objectids.ProjectID, _ string, stepID string, side runevidence.Side, _ string) error {
 	if f.auditErr != nil {
 		return f.auditErr
 	}
@@ -158,7 +159,7 @@ func newRunner(store *fakeStore, starter *fakeStarter, canceller *fakeCanceller,
 
 func caseRequest() evaluation.AgentRunRequest {
 	return evaluation.AgentRunRequest{
-		ProjectID: "00000000-0000-0000-0000-000000000003", RunID: "8", CaseID: "21", ActorUserID: 7, ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(9),
+		ProjectID: "00000000-0000-0000-0000-000000000003", RunID: "8", CaseID: "21", ActorUserID: objectids.UserIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		Input: "what is Go?", TimeLimit: 5 * time.Second,
 	}
 }
@@ -194,8 +195,8 @@ func TestRunCaseAdmitsThroughTheChatStartAndReturnsTheFinalText(t *testing.T) {
 		t.Fatalf("result = %+v", result)
 	}
 	got := starter.request
-	if got.ProjectID != objectids.ProjectIDFromTestNumber(3) || got.ActorUserID != 7 || got.UserInput != "what is Go?" ||
-		got.ConversationUUID != "conv-uuid" || got.TargetParticipantID != 5 ||
+	if got.ProjectID != objectids.ProjectIDFromTestNumber(3) || got.ActorUserID != objectids.UserIDFromTestNumber(7) || got.UserInput != "what is Go?" ||
+		got.ConversationUUID != "conv-uuid" || got.TargetParticipantID != objectids.ParticipantIDFromTestNumber(5) ||
 		got.TriggerOrigin != executiondomain.TriggerOriginAPI || got.QuestionID == "" {
 		t.Errorf("the start request = %+v", got)
 	}
@@ -238,7 +239,7 @@ func TestRunCaseTimeLimitCancelsTheRun(t *testing.T) {
 	if err != nil || result.Outcome != evaluation.AgentOutcomeTimedOut {
 		t.Fatalf("outcome %q, err %v, want timed_out", result.Outcome, err)
 	}
-	if len(canceller.requests) != 1 || canceller.requests[0].ResponseMessageID != "resp-1" || canceller.requests[0].ActorUserID != 7 {
+	if len(canceller.requests) != 1 || canceller.requests[0].ResponseMessageID != "resp-1" || canceller.requests[0].ActorUserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("cancel requests = %+v", canceller.requests)
 	}
 }

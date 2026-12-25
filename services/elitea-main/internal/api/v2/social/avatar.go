@@ -37,8 +37,8 @@ var ErrInvalidCurrentAvatarRoute = errors.New("invalid current avatar route depe
 // avatar URL, scoped by user_id (centry.social_users.avatar is per-user, not
 // per-project — RBAC is still project-scoped like every other social route).
 type CurrentAvatarStore interface {
-	GetCurrentAvatar(ctx context.Context, userID int64) (*string, error)
-	SetCurrentAvatar(ctx context.Context, userID int64, avatarURL string) error
+	GetCurrentAvatar(ctx context.Context, userID objectids.UserID) (*string, error)
+	SetCurrentAvatar(ctx context.Context, userID objectids.UserID, avatarURL string) error
 }
 
 // CurrentAvatarRoute owns the current-user avatar GET/PUT endpoints. It
@@ -209,10 +209,10 @@ func DownloadAvatar(store storage.ObjectStore) http.HandlerFunc {
 	}
 }
 
-func currentAvatarUserID(r *http.Request) (int64, bool) {
+func currentAvatarUserID(r *http.Request) (objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return principal.OwningUserID()
 }

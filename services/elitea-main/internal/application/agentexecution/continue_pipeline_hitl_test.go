@@ -23,7 +23,7 @@ import (
 func pipelineHITLResolver(actions []string) *currentApplicationResolverStub {
 	return &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:           "review the release note",
 			ThreadID:            "thread-current-1",
@@ -72,7 +72,7 @@ func TestCurrentContinuationCarriesAPipelineNodeDecisionWithoutAToolCall(t *test
 			}
 
 			outcome, err := service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 				ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 				ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 				ThreadID:          "thread-current-1",
@@ -138,7 +138,7 @@ func TestCurrentContinuationRefusesARouteThePipelineCardDidNotOffer(t *testing.T
 		t.Fatal(err)
 	}
 	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1",

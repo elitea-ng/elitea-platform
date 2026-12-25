@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -87,7 +86,7 @@ func (r *RemoteAgentRuns) ReadRun(ctx context.Context, executionID string, gener
 			return remoteagent.Run{}, errors.New("remote agent runs: the security context names another project")
 		}
 	}
-	if _, err := strconv.ParseInt(run.ActorUserID, 10, 64); err != nil {
+	if actor, err := objectids.ParseUserID(run.ActorUserID); err != nil || !actor.Valid() {
 		run.ActorUserID = ""
 	}
 	return run, nil

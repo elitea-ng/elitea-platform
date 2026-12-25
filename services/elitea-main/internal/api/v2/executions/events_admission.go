@@ -3,7 +3,6 @@ package executions
 import (
 	"context"
 	"errors"
-	"strconv"
 	"sync"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -182,5 +181,5 @@ func sseOwningPrincipalID(ctx context.Context) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return strconv.FormatInt(ownerID, 10), true
+	return ownerID.String(), true
 }

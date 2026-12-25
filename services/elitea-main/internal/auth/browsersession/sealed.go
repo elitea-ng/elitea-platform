@@ -47,6 +47,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -61,7 +62,7 @@ const SealedCookieName = "__Host-elitea_sealed"
 // PostgresStore implements it; a store without it authenticates no sealed
 // session (fail closed).
 type SealedElevationReader interface {
-	SealedElevationActive(ctx context.Context, sessionRef, userID int64, now time.Time) (bool, error)
+	SealedElevationActive(ctx context.Context, sessionRef int64, userID objectids.UserID, now time.Time) (bool, error)
 }
 
 // ErrSealedUnavailable is ValidateSealed's answer when the store cannot tell
@@ -112,7 +113,7 @@ func (m *Manager) ValidateSealed(ctx context.Context, cookieValue string) (Sessi
 // SealedElevationActive reports whether the session reference holds an
 // active elevation on the sealed path of the person: the resolver's
 // predicate (approved, started, not ended, not expired at now).
-func (s *PostgresStore) SealedElevationActive(ctx context.Context, sessionRef, userID int64, now time.Time) (bool, error) {
+func (s *PostgresStore) SealedElevationActive(ctx context.Context, sessionRef int64, userID objectids.UserID, now time.Time) (bool, error) {
 	var active bool
 	err := s.pool.QueryRow(ctx, `
 SELECT EXISTS (
@@ -130,7 +131,7 @@ SELECT EXISTS (
 type SealedStart struct {
 	// UserID is the person: the credential's bound user, or the reserved
 	// account of an unbound credential (R2.6b).
-	UserID int64
+	UserID objectids.UserID
 	// Level is the level of the elevation: the credential's.
 	Level string
 	// ReasonCode and Reason are the elevation's reason (the sign-in page's).
@@ -175,8 +176,8 @@ func StartSealedSession(ctx context.Context, tx pgx.Tx, appender securityaudit.A
 	if appender == nil {
 		return SealedSession{}, adminaccess.ErrElevationNoAppender
 	}
-	if start.UserID <= 0 {
-		return SealedSession{}, fmt.Errorf("browsersession: user id %d is invalid", start.UserID)
+	if !start.UserID.Valid() {
+		return SealedSession{}, errors.New("browsersession: the user id is invalid")
 	}
 	if start.At.IsZero() {
 		return SealedSession{}, adminaccess.ErrElevationNoTimestamp

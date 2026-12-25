@@ -111,7 +111,7 @@ describe('token list — project binding column', () => {
     mount();
 
     expect(await screen.findByText('bound-unknown')).toBeInTheDocument();
-    expect(screen.getByText('Project 00000077-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(screen.getByText('Project 00000077…')).toBeInTheDocument();
   });
 
   it('reads an unbound token as "Not bound", not as an empty cell', async () => {

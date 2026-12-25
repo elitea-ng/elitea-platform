@@ -32,7 +32,8 @@ type Status struct {
 	// Stamped counts the points the passes wrote (copied, or given their GUID).
 	Stamped int64 `json:"stamped"`
 	// UnresolvedPoints counts the points whose toolkit, agent or wiki no longer
-	// exists (or whose memory label was changed). They are not moved.
+	// exists (or whose memory label was changed), and the memories whose owner is
+	// no person that exists. They are not moved.
 	UnresolvedPoints int64 `json:"unresolved_points"`
 	// OrphanProjects and OrphanPoints count the projects that no longer exist
 	// and still have points, and those points. They are not moved.

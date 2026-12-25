@@ -26,12 +26,12 @@ import (
 // is a change to this list and not a silent behaviour change somewhere else.
 //
 // user_email is not written (ADR-0058 E11.1b, issue 2709): a person is named
-// by user_id, and the readers resolve the account's current email. A caller
+// by user_guid, and the readers resolve the account's current email. A caller
 // that is not a user is named by actor_label (shared 0336), which the chain
 // form v3 hashes.
 const insertSQL = `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, actor_label, project_id, event_type, action,
+    (timestamp, user_guid, actor_label, project_id, event_type, action,
      http_method, http_route, status_code, duration_ms, is_error,
      entity_type, entity_id, entity_name, trace_id, span_id, parent_span_id,
      acting_roles, elevation_id, credential_kind, central_override,
@@ -47,7 +47,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 // in no canonical form of the chain.
 const insertWithCredentialFormatSQL = `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, actor_label, project_id, event_type, action,
+    (timestamp, user_guid, actor_label, project_id, event_type, action,
      http_method, http_route, status_code, duration_ms, is_error,
      entity_type, entity_id, entity_name, trace_id, span_id, parent_span_id,
      acting_roles, elevation_id, credential_kind, central_override,
@@ -65,7 +65,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 // row carries none), so there is one statement for a row of both kinds.
 const insertAgenticSQL = `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, actor_label, project_id, event_type, action,
+    (timestamp, user_guid, actor_label, project_id, event_type, action,
      http_method, http_route, status_code, duration_ms, is_error,
      entity_type, entity_id, entity_name, trace_id, span_id, parent_span_id,
      acting_roles, elevation_id, credential_kind, central_override,
@@ -83,7 +83,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $
 // columns of 0375, 0399 and 0432 are all named (NULL when the row has none).
 const insertGUIDSQL = `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, actor_label, project_guid, event_type, action,
+    (timestamp, user_guid, actor_label, project_guid, event_type, action,
      http_method, http_route, status_code, duration_ms, is_error,
      entity_type, entity_id, entity_name, trace_id, span_id, parent_span_id,
      acting_roles, elevation_id, credential_kind, central_override,
@@ -544,8 +544,12 @@ func (r *PostgresRecorder) write(events []Event) {
 
 // insertStatement is the INSERT of one normalized event and its arguments.
 func insertStatement(e Event) (string, []any) {
+	var userGUID any
+	if e.UserGUID != nil {
+		userGUID = [16]byte(*e.UserGUID)
+	}
 	arguments := []any{
-		e.Timestamp, e.UserID, nullable(e.ActorLabel), e.ProjectID,
+		e.Timestamp, userGUID, nullable(e.ActorLabel), e.ProjectID,
 		e.EventType, e.Action, nullable(e.HTTPMethod), nullable(e.HTTPRoute),
 		e.StatusCode, e.DurationMS, e.IsError,
 		nullable(e.EntityType), e.EntityID, nullable(e.EntityName),

@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/go-chi/chi/v5"
@@ -56,13 +57,13 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 		internalChatCreate:               {"POST", map[string]any{"name": "New chat", "participants": []any{}}},
 		internalChatGet:                  {"GET", map[string]any{"conversation_id": guidText(12)}},
 		internalChatUpdate:               {"PUT", map[string]any{"conversation_id": guidText(12), "instructions": "New instructions", "folder_id": nil}},
-		internalChatParticipantGet:       {"GET", map[string]any{"conversation_id": guidText(12), "participant_id": 13}},
-		internalChatParticipantDelete:    {"DELETE", map[string]any{"conversation_id": guidText(12), "participant_id": 13}},
+		internalChatParticipantGet:       {"GET", map[string]any{"conversation_id": guidText(12), "participant_id": guidText(13)}},
+		internalChatParticipantDelete:    {"DELETE", map[string]any{"conversation_id": guidText(12), "participant_id": guidText(13)}},
 		internalChatParticipantsAdd:      {"POST", map[string]any{"conversation_id": guidText(12), "participants": []any{map[string]any{"entity_name": "user", "entity_meta": map[string]any{"id": 41}}}}},
-		internalChatParticipantConfigure: {"PUT", map[string]any{"conversation_id": guidText(12), "participant_id": 13, "version_id": guidText(51)}},
+		internalChatParticipantConfigure: {"PUT", map[string]any{"conversation_id": guidText(12), "participant_id": guidText(13), "version_id": guidText(51)}},
 		internalChatFoldersList:          {"GET", map[string]any{"grouped": true}},
 		internalChatFolderCreate:         {"POST", map[string]any{"name": "Folder"}},
-		internalChatFolderUpdate:         {"PUT", map[string]any{"folder_id": 15, "name": "Rename", "position": 10}},
+		internalChatFolderUpdate:         {"PUT", map[string]any{"folder_id": guidText(15), "name": "Rename", "position": 10}},
 		internalChatTraceSteps:           {"GET", map[string]any{"conversation_id": guidText(12), "limit": 5}},
 	}
 	for _, tool := range tools {
@@ -80,13 +81,13 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 				folders:       probe,
 				traces:        stubChatTraceReader{},
 			}
-			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "99", TokenID: "99", UserID: "41", AuthType: "token"})
-			result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), 41, tool.internalChatOperation, f.args)
+			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000099", TokenID: "00000000-0000-0000-0000-000000000099", UserID: "00000000-0000-0000-0000-000000000041", AuthType: "token"})
+			result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), tool.internalChatOperation, f.args)
 			if err != nil || result.status != 200 || probe.calls != 1 {
 				t.Fatalf("execute: status %d, error %v, calls %d, body %s", result.status, err, probe.calls, result.body)
 			}
 			actor, _ := probe.user.OwningUserID()
-			if actor != 41 || probe.user.TokenID != "99" || probe.method != f.method || !strings.HasPrefix(probe.path, guidText(7)+"/") {
+			if actor != objectids.UserIDFromTestNumber(41) || probe.user.TokenID != "00000000-0000-0000-0000-000000000099" || probe.method != f.method || !strings.HasPrefix(probe.path, guidText(7)+"/") {
 				t.Fatalf("dispatch: %+v", probe)
 			}
 			if tool.internalChatOperation == internalChatParticipantsAdd && !strings.HasPrefix(probe.body, "[") {
@@ -114,7 +115,7 @@ func TestInternalChatSchemaRejectsForgedAuthorityAndMalformedArguments(t *testin
 	} {
 		probe := &chatHandlerProbe{}
 		executor := &handlerInternalChatExecutor{conversations: probe, folders: probe}
-		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalChatCreate, args)
+		result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalChatCreate, args)
 		if err != nil || result.status != 400 || probe.calls != 0 {
 			t.Fatalf("unsafe arguments reached handler: %+v %v", result, err)
 		}
@@ -125,14 +126,14 @@ func TestInternalChatProtocolUsesExactPermissionAndEndpointAuthority(t *testing.
 	for _, tool := range internalChatTools() {
 		t.Run(tool.Name, func(t *testing.T) {
 			probe := &chatHandlerProbe{}
-			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{tool.permission}}}
+			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{tool.permission}}}
 			h := NewHandler(nil, nil, nil, permissions)
 			h.source = staticSource(tool)
 			h.internalChat = &handlerInternalChatExecutor{conversations: probe, folders: probe}
 			router := chi.NewRouter()
 			router.Use(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41"})))
+					next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041"})))
 				})
 			})
 			router.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -156,14 +157,14 @@ func TestInternalChatProtocolUsesExactPermissionAndEndpointAuthority(t *testing.
 func TestInternalChatProtocolSuccessfulMutationUsesSharedHandler(t *testing.T) {
 	tool := internalChatTools()[1]
 	probe := &chatHandlerProbe{}
-	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{tool.permission}}}
+	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{tool.permission}}}
 	h := NewHandler(nil, nil, nil, permissions)
 	h.source = staticSource(tool)
 	h.internalChat = &handlerInternalChatExecutor{conversations: probe, folders: probe}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	router.Post("/app/{projectID}/mcp/*", h.Endpoint)

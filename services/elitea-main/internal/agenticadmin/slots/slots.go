@@ -26,6 +26,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialshape"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal"
@@ -117,13 +118,17 @@ func NewReference(name string) (Value, error) {
 type Binding struct {
 	PlanID   string
 	Step     int
-	PersonID int64
+	PersonID objectids.UserID
 	Sealer   string
 }
 
 // aad is the additional data of the entry. JSON keeps the fields apart.
-func (b Binding) aad(reference bool) []byte {
-	encoded, _ := json.Marshal([]any{"admin_plan_slot", KeyLabel, b.PlanID, b.Step, b.PersonID, b.Sealer, reference})
+func (b Binding) aad(reference bool) []byte { return b.aadFor(b.PersonID, reference) }
+
+// aadFor lays the additional data out with the given value for the person: the
+// number now, the GUID after the switch to GUIDs (ADR-0068).
+func (b Binding) aadFor(person any, reference bool) []byte {
+	encoded, _ := json.Marshal([]any{"admin_plan_slot", KeyLabel, b.PlanID, b.Step, person, b.Sealer, reference})
 	return encoded
 }
 
@@ -187,19 +192,25 @@ func Table() vaultseal.Table {
 		Key: "id", KeyType: vaultseal.KeyUUID, Live: "sealed IS NOT NULL",
 		Columns: []string{"sealed"},
 		Fields:  []string{"plan_id", "step_index", "person_id", "sealer", "is_reference"},
-		AAD: func(_ string, f []any) ([]byte, error) {
-			plan, err1 := vaultseal.String(f, 0)
-			step, err2 := vaultseal.Int64(f, 1)
-			person, err3 := vaultseal.Int64(f, 2)
-			sealer, err4 := vaultseal.String(f, 3)
-			if err := errors.Join(err1, err2, err3, err4); err != nil {
-				return nil, err
-			}
-			reference, ok := f[4].(bool)
-			if !ok {
-				return nil, vaultseal.ErrField
-			}
-			return Binding{PlanID: plan, Step: int(step), PersonID: person, Sealer: sealer}.aad(reference), nil
-		},
+		AAD:     func(_ string, f []any) ([]byte, error) { return slotsAAD(f, vaultseal.IntegerID) },
 	}
+}
+
+// TableAADAfterSwitch is the additional data of a staged entry after the switch
+// to GUIDs: the layout of the table's own, with the person as GUID text.
+func TableAADAfterSwitch(_ string, f []any) ([]byte, error) { return slotsAAD(f, vaultseal.GUIDText) }
+
+func slotsAAD(f []any, personOf vaultseal.IDField) ([]byte, error) {
+	plan, err1 := vaultseal.String(f, 0)
+	step, err2 := vaultseal.Int64(f, 1)
+	person, err3 := personOf(f, 2)
+	sealer, err4 := vaultseal.String(f, 3)
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		return nil, err
+	}
+	reference, ok := f[4].(bool)
+	if !ok {
+		return nil, vaultseal.ErrField
+	}
+	return Binding{PlanID: plan, Step: int(step), Sealer: sealer}.aadFor(person, reference), nil
 }

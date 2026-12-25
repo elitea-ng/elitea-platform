@@ -29,7 +29,7 @@ type currentAgentPrebuiltMCP struct {
 // the internal MCP toolkit's bearer (issue 2961). It never signs a stored
 // row again.
 type currentActorTokenIssuer interface {
-	MintActorToken(context.Context, int64) (string, error)
+	MintActorToken(context.Context, objectids.UserID) (string, error)
 }
 
 type currentAgentToolkitSettingsResolver struct {
@@ -97,10 +97,10 @@ func (resolver currentAgentToolkitSettingsResolver) Resolve(
 func (source *currentAgentPrebuiltMCP) FindCurrentActorVisibleToolkitSchema(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int32,
+	userID objectids.UserID,
 	toolkitType string,
 ) (configurationapp.CurrentToolkitSchema, bool, error) {
-	if ctx == nil || !projectID.Valid() || userID <= 0 ||
+	if ctx == nil || !projectID.Valid() || !userID.Valid() ||
 		!validCurrentToolkitSchemaIdentifier(toolkitType) {
 		return configurationapp.CurrentToolkitSchema{}, false, ErrCurrentToolkitSchemaLookupInvalid
 	}
@@ -133,7 +133,7 @@ func (source *currentAgentPrebuiltMCP) FindCurrentActorVisibleToolkitSchema(
 func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int32,
+	actorID objectids.UserID,
 	toolkitType string,
 	settings map[string]any,
 	materialize func(map[string]any) (map[string]any, error),
@@ -184,10 +184,10 @@ func (source *currentAgentPrebuiltMCP) ResolveCurrentAgentPrebuiltMCP(
 	if source.trustedInternalMCP(entry, projectID) {
 		parameters["project_id"] = projectID.String()
 		if prebuiltTemplateUses(entry, "personal_token") {
-			if actorID <= 0 || source.actorTokens == nil {
+			if !actorID.Valid() || source.actorTokens == nil {
 				return nil, false, errors.New("current agent internal MCP actor token issuer is unavailable")
 			}
-			token, issueErr := source.actorTokens.MintActorToken(ctx, int64(actorID))
+			token, issueErr := source.actorTokens.MintActorToken(ctx, actorID)
 			if issueErr != nil {
 				return nil, false, fmt.Errorf("issue current agent internal MCP actor token: %w", issueErr)
 			}

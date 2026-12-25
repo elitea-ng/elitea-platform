@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_PROJECT_NAME, PUBLIC_PROJECT_GUID, readRigFile, testGuid } from './test-guids.mjs';
+import { DEFAULT_PROJECT_NAME, PUBLIC_PROJECT_GUID, personalProjectGuid, readRigFile, testGuid } from './test-guids.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SHELL = join(HERE, '..', '..', '..', '..', 'deploy', 'scripts', 'lib', 'test-guids.sh');
@@ -20,7 +20,7 @@ describe('testGuid', () => {
   it('puts the number in the last twelve digits', () => {
     expect(testGuid(1)).toBe('00000000-0000-4000-8000-000000000001');
     expect(testGuid(99)).toBe('00000000-0000-4000-8000-000000000099');
-    expect(testGuid(90100 + 7)).toBe('00000000-0000-4000-8000-000000090107');
+    expect(testGuid(90001)).toBe('00000000-0000-4000-8000-000000090001');
     expect(testGuid(999999999999n)).toBe('00000000-0000-4000-8000-999999999999');
   });
 
@@ -35,6 +35,23 @@ describe('testGuid', () => {
 
   it('is the public project of the compose files', () => {
     expect(PUBLIC_PROJECT_GUID).toBe('00000000-0000-4000-8000-000000000099');
+  });
+});
+
+describe('personalProjectGuid', () => {
+  const USER = '9934bfd2-0b3d-4790-bb6f-091c68589e7e';
+
+  it('is the GUID of the user with the first eight digits 90100000', () => {
+    expect(personalProjectGuid(USER)).toBe('90100000-0b3d-4790-bb6f-091c68589e7e');
+    expect(personalProjectGuid(USER)).toMatch(ZOD_UUID);
+    expect(() => personalProjectGuid('7')).toThrow(RangeError);
+  });
+
+  it('is the same in the shell and in the SQL', () => {
+    const shell = (script) => spawnSync('bash', ['-c', `. "${SHELL}"; ${script}`], { encoding: 'utf8' });
+    expect(shell(`test_personal_project ${USER}`).stdout.trim()).toBe(personalProjectGuid(USER));
+    expect(shell('test_personal_project 7').status).not.toBe(0);
+    expect(readFileSync(PRELUDE, 'utf8')).toContain("SELECT ('90100000' || substr(u::text, 9))::uuid");
   });
 });
 

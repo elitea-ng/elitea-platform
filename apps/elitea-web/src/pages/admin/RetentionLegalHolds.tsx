@@ -29,6 +29,7 @@ import Typography from '@mui/material/Typography';
 
 import type { LegalHold, LegalHoldCreate } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { SHORT_ID_LENGTH, ShortIds } from '@/shared/ui/IdText';
 
 import { AdminDangerousActionDialog } from './AdminDangerousActionDialog';
 import { ADMIN_ACTION, ADMIN_ITEM } from './adminItemIds';
@@ -66,13 +67,6 @@ function objectIdOf(value: string): string | undefined {
   return parseObjectId(value.trim()) ?? undefined;
 }
 
-/** A user id as typed: a number above zero. */
-function userNumberOf(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
-  return Number(trimmed);
-}
-
 function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly onClose: () => void }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
   const locked = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
@@ -93,7 +87,7 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
     const body: LegalHoldCreate = { scope, reason: reason.trim() };
     const project = objectIdOf(projectId);
     const agent = objectIdOf(agentId);
-    const user = userNumberOf(userId);
+    const user = objectIdOf(userId);
     if (scope === 'project' || scope === 'agent') {
       if (project === undefined) {
         setError(t('pages.admin.retention.holds.error.project', 'Enter a project id.'));
@@ -195,6 +189,15 @@ function CreateHoldDialog({ open, onClose }: { readonly open: boolean; readonly 
   );
 }
 
+/**
+ * What the operator types to release a hold: the first 8 characters of the id that the hold is on,
+ * as the row shows them. The whole id is 36 characters, which nobody types.
+ */
+function typedTarget(hold: LegalHold): string {
+  const held = { project: hold.project_id, agent: hold.agent_id, user: hold.user_id }[hold.scope];
+  return (held ?? '').slice(0, SHORT_ID_LENGTH);
+}
+
 function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null; readonly onClose: () => void }) {
   const access = useAdminWritable(ADMIN_ITEM.dataRetention);
   const locked = useAdminActionControl(ADMIN_ACTION.legalHoldManage).disabled;
@@ -219,7 +222,7 @@ function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null;
         'Deletion of what this hold covers resumes on the next retention sweep. A released hold cannot be placed again; place a new one if you need it.',
       )}
       reach={hold.scope === 'user' ? { count: 1, unit: 'people' } : { count: 1, unit: 'projects' }}
-      target={subject(hold)}
+      target={typedTarget(hold)}
       confirmLabel={t('pages.admin.retention.holds.release', 'Release')}
       pending={release.isPending}
       locked={locked}
@@ -238,7 +241,9 @@ function ReleaseHoldDialog({ hold, onClose }: { readonly hold: LegalHold | null;
           },
         )
       }
-    />
+    >
+      <Typography variant="bodyMedium"><ShortIds text={subject(hold)} /></Typography>
+    </AdminDangerousActionDialog>
   );
 }
 
@@ -286,7 +291,7 @@ export function RetentionLegalHolds() {
           <TableBody>
             {holds.data.map((hold) => (
               <TableRow key={hold.id} data-testid={`admin-legal-hold-${hold.id}`}>
-                <TableCell>{subject(hold)}</TableCell>
+                <TableCell><ShortIds text={subject(hold)} /></TableCell>
                 <TableCell>{hold.reason}</TableCell>
                 <TableCell>{new Date(hold.created_at).toLocaleString()}</TableCell>
                 <TableCell>

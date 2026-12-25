@@ -264,13 +264,13 @@ func TestSwitchKeepsTheContentOfWikisAndGraphs(t *testing.T) {
 	require.ElementsMatch(t, []string{g.project1 + "/" + g.tool1p1 + "/" + g.tool2p1, g.project1 + "/" + g.tool2p1 + "/" + g.tool1p1, g.project2 + "/" + g.tool1p2 + "/" + g.tool1p2},
 		rows(t, pool, `SELECT project_id || '/' || toolkit_id || '/' || source_id FROM elitea_runtime.inventory_refresh_sources`))
 	require.Equal(t, 1, count(t, pool, "elitea_runtime.inventory_refresh_grants"))
-	require.Equal(t, strings.Repeat("b", 64)+"|"+strings.Repeat("c", 64)+"|7", scalar[string](t, pool,
+	require.Equal(t, strings.Repeat("b", 64)+"|"+strings.Repeat("c", 64)+"|"+guidswitch.NilGUID, scalar[string](t, pool,
 		`SELECT scope_hash || '|' || source_fingerprint || '|' || actor_user_id FROM elitea_runtime.inventory_refresh_grants WHERE project_id = $1`, g.project1), "a confirmation keeps its digests")
 	require.Equal(t, g.project2, scalar[string](t, pool, `SELECT cursor_project_id FROM elitea_runtime.inventory_refresh_scan`))
 	// The checks on the text ids accept a GUID and refuse a number.
 	_, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.inventory_refresh_grants (project_id, toolkit_id, source_id, actor_user_id, scope_hash) VALUES ('5', '6', '7', '1', repeat('d', 64))`)
 	require.Error(t, err)
-	exec(t, pool, `INSERT INTO elitea_runtime.inventory_refresh_grants (project_id, toolkit_id, source_id, actor_user_id, scope_hash) VALUES ($1, $2, $3, '1', repeat('d', 64))`, g.project1, g.tool2p1, g.tool1p1)
+	exec(t, pool, `INSERT INTO elitea_runtime.inventory_refresh_grants (project_id, toolkit_id, source_id, actor_user_id, scope_hash) VALUES ($1, $2, $3, '00000000-0000-4000-8000-000000000001', repeat('d', 64))`, g.project1, g.tool2p1, g.tool1p1)
 
 	// No number is left in any column of the services, and the catalog is a fresh
 	// install after the changes that the list allows: the tables of a service are

@@ -118,7 +118,7 @@ func route(t *testing.T, cfg facade.Config, granted ...string) *inventory.Route 
 func request(t *testing.T, handler http.Handler, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	r := httptest.NewRequest(method, path, nil)
-	authtest.SignIn(r, "11")
+	authtest.SignIn(r, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, r)
 	return response
@@ -299,9 +299,9 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	handler := route(t, cfg, inventory.ReadPermission)
 
 	r := httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", nil)
-	authtest.SignIn(r, "11")
+	authtest.SignIn(r, "00000000-0000-0000-0000-000000000011")
 	r.Header.Set(llmproxy.HeaderProjectID, "999")
-	r.Header.Set(llmproxy.HeaderUserID, "1")
+	r.Header.Set(llmproxy.HeaderUserID, "00000000-0000-0000-0000-000000000001")
 	r.Header.Set(llmproxy.HeaderSignature, "sha256=deadbeef")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, r)
@@ -313,7 +313,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	if got := arrived.Get(llmproxy.HeaderProjectID); got != "00000000-0000-0000-0000-000000000007" {
 		t.Errorf("project id %q — the client's 999 was not replaced by the path's 7", got)
 	}
-	if got := arrived.Get(llmproxy.HeaderUserID); got != "11" {
+	if got := arrived.Get(llmproxy.HeaderUserID); got != "00000000-0000-0000-0000-000000000011" {
 		t.Errorf("user id %q — the client's spoofed 1 survived", got)
 	}
 	if got := arrived.Get(llmproxy.HeaderSignature); got == "sha256=deadbeef" || got == "" {
@@ -329,7 +329,7 @@ func TestTheCallersCredentialsDoNotReachTheProvider(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodGet, "/api/v2/inventory/slots/00000000-0000-0000-0000-000000000007", nil)
 	// The caller's bearer authenticates it; the cookie rides along.
-	authtest.BearerToken(r, "11", "11")
+	authtest.BearerToken(r, "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000011")
 	r.Header.Set("Cookie", "elitea_session=secret")
 	r.Header.Set("X-Secret", "legacy-shared-secret")
 	response := httptest.NewRecorder()
@@ -510,7 +510,7 @@ func TestAdmissionGatesTheInvokeAndNotTheReads(t *testing.T) {
 	body := strings.NewReader(`{"parameters":{}}`)
 	r := httptest.NewRequest(http.MethodPost, "/api/v2/inventory/tools/00000000-0000-0000-0000-000000000007/inventory/get_stats/invoke", body)
 	r.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(r, "11")
+	authtest.SignIn(r, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, r)
 	if response.Code != http.StatusServiceUnavailable {

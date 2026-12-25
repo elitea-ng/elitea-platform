@@ -20,7 +20,7 @@ import (
 
 func TestDeriveAuthzDeniedSignal(t *testing.T) {
 	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
-		Kind: accesssignal.KindAuthzDenied, ProjectID: objectids.ProjectIDFromTestNumber(uint64(0)), UserID: 42,
+		Kind: accesssignal.KindAuthzDenied, ProjectID: objectids.ProjectIDFromTestNumber(uint64(0)), UserGUID: objectids.UserIDFromTestNumber(42),
 		Route: "/api/v2/admin/auth_users/{mode}", Mode: "administration",
 		Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held",
 		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736", ClientKey: "203.0.113.7",
@@ -29,7 +29,7 @@ func TestDeriveAuthzDeniedSignal(t *testing.T) {
 		t.Fatal("not derived")
 	}
 	if in.Type != TypeAuthzDenied || in.Disposition != DispositionRejected || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) ||
-		in.Actor != (InputActor{Type: "user", UserID: 42, Role: "subject"}) || in.EventID == "" ||
+		in.Actor != (InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(42), Role: "subject"}) || in.EventID == "" ||
 		in.API != "/api/v2/admin/auth_users/{mode}" || in.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" ||
 		in.ClientKey != "203.0.113.7" {
 		t.Fatalf("input = %+v", in)
@@ -42,7 +42,7 @@ func TestDeriveAuthzDeniedSignal(t *testing.T) {
 		t.Fatalf("labels fail their grammar: %v", drops)
 	}
 	// Two refusals are two events.
-	again, _ := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: 42})
+	again, _ := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserGUID: objectids.UserIDFromTestNumber(42)})
 	if again.EventID == in.EventID {
 		t.Fatal("two refusals share an event id")
 	}
@@ -52,7 +52,7 @@ func withoutAPI(in Input) Input { in.API = ""; return in }
 
 func TestDeriveEscalationRefusedSignal(t *testing.T) {
 	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
-		Kind: accesssignal.KindEscalationRefused, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), UserID: 3,
+		Kind: accesssignal.KindEscalationRefused, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), UserGUID: objectids.UserIDFromTestNumber(3),
 		Code: "role_permission_not_held", Role: "auditor",
 		Permissions: []string{"security.signals.reidentify"},
 	})
@@ -135,13 +135,13 @@ func TestAuthzRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 	var offered atomic.Int64
 	sink := countingSink{inner: AccessRefusalSignals{Buffer: b}, n: &offered}
 	resolver := resolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42)}, nil
 	})
 	router := chi.NewRouter()
 	router.Use(accesssignal.Middleware(sink, nil))
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "42", UserID: "42"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	router.With(middleware.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, "admin.auth.users.view")).
@@ -217,7 +217,7 @@ func TestCrossTenantRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 	router.Use(accesssignal.Middleware(sink, nil))
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "42", UserID: "42"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	router.With(middleware.RequireProjectAccessWith(standingQuerier{})).
@@ -250,7 +250,7 @@ func TestCrossTenantRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 
 func TestDeriveCrossTenant(t *testing.T) {
 	conv := "0193a1b2-c3d4-7e5f-8a9b-000000000001"
-	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(5)),
+	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserGUID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(uint64(5)),
 		Check: accesssignal.CheckEntityOwner, Reason: "foreign_entity", EntityKind: accesssignal.EntityConversation,
 		EntityID: conv, ClientKey: "203.0.113.7"})
 	if !ok || in.Type != TypeCrossTenant || in.crossTenant == nil || in.crossTenant.key != conv ||
@@ -261,15 +261,15 @@ func TestDeriveCrossTenant(t *testing.T) {
 		t.Fatalf("labels %v", in.Labels)
 	}
 	// CheckNone needs no check: its partition is final.
-	in, ok = DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Reason: "non_member"})
+	in, ok = DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserGUID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Reason: "non_member"})
 	if !ok || in.crossTenant != nil || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(9)) {
 		t.Fatalf("input %+v", in)
 	}
 	for name, r := range map[string]accesssignal.Refusal{
 		"no user":         {Kind: accesssignal.KindCrossTenant, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9))},
-		"no project":      {Kind: accesssignal.KindCrossTenant, UserID: 7},
-		"entity not uuid": {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Check: accesssignal.CheckEntityOwner, EntityKind: accesssignal.EntityConversation, EntityID: "42"},
-		"unknown kind":    {Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Check: accesssignal.CheckEntityOwner, EntityKind: "attachment", EntityID: conv},
+		"no project":      {Kind: accesssignal.KindCrossTenant, UserGUID: objectids.UserIDFromTestNumber(7)},
+		"entity not uuid": {Kind: accesssignal.KindCrossTenant, UserGUID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Check: accesssignal.CheckEntityOwner, EntityKind: accesssignal.EntityConversation, EntityID: "42"},
+		"unknown kind":    {Kind: accesssignal.KindCrossTenant, UserGUID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(uint64(9)), Check: accesssignal.CheckEntityOwner, EntityKind: "attachment", EntityID: conv},
 	} {
 		if _, ok := DeriveAccessRefusalSignal(r); ok {
 			t.Errorf("%s: derived a signal", name)
@@ -291,7 +291,7 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 	r := newCandidateRepeats()
 	r.now = func() time.Time { return now }
 	candidate := func(project int64) Input {
-		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserID: 7, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
+		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindCrossTenant, UserGUID: objectids.UserIDFromTestNumber(7), ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 			Check: accesssignal.CheckProjectNonMember, Reason: "selector_not_entitled"})
 		if !ok {
 			t.Fatal("not derived")
@@ -327,11 +327,11 @@ func TestRepeatedCandidatesAreOfferedOncePerWindow(t *testing.T) {
 }
 
 func TestDeriveAgentAdminRefused(t *testing.T) {
-	refusal := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminRefused, UserID: 7, Reason: "elevation_active",
+	refusal := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminRefused, UserGUID: objectids.UserIDFromTestNumber(7), Reason: "elevation_active",
 		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent", Route: "/mcp/admin"}
 	in, ok := DeriveAccessRefusalSignal(refusal)
 	if !ok || in.Type != TypeAgentAdminRefused || in.Disposition != DispositionBlocked || in.AttributeValue != "elevation_active" ||
-		in.Actor.UserID != 7 || in.Target == nil || in.Target.Type != TargetTypeMCPClient || in.Target.ID != "test.agent" ||
+		in.Actor.UserID != objectids.UserIDFromTestNumber(7) || in.Target == nil || in.Target.Type != TargetTypeMCPClient || in.Target.ID != "test.agent" ||
 		in.API != "/mcp/admin" || !slices.Contains(in.Labels, LabelReason+"elevation_active") {
 		t.Fatalf("input %+v", in)
 	}
@@ -348,12 +348,12 @@ func TestDeriveAgentAdminRefused(t *testing.T) {
 // signal that names the client as its target (ADR-0064 decision 5).
 func TestDeriveResourceRateLimited(t *testing.T) {
 	in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{
-		Kind: accesssignal.KindResourceRateLimited, UserID: 7, Reason: "rate_limited",
+		Kind: accesssignal.KindResourceRateLimited, UserGUID: objectids.UserIDFromTestNumber(7), Reason: "rate_limited",
 		EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent",
 	})
 	if !ok || in.Type != TypeResourceRateLimited || in.Disposition != DispositionThrottled ||
 		in.Target == nil || in.Target.ID != "test.agent" || in.Target.Type != TargetTypeMCPClient ||
-		!slices.Contains(in.Labels, LabelReason+"rate_limited") || in.Actor.UserID != 7 {
+		!slices.Contains(in.Labels, LabelReason+"rate_limited") || in.Actor.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("input = %+v", in)
 	}
 	if BudgetOfRefusal(accesssignal.Refusal{Kind: accesssignal.KindResourceRateLimited}) != BudgetAuthenticated {
@@ -362,7 +362,7 @@ func TestDeriveResourceRateLimited(t *testing.T) {
 }
 
 func TestDeriveAgentAdminClientAuthorized(t *testing.T) {
-	authorized := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserID: 7, Reason: ScopeClassWrite,
+	authorized := accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserGUID: objectids.UserIDFromTestNumber(7), Reason: ScopeClassWrite,
 		Scopes: []string{"admin:security:read", "admin:security:write"}, EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent"}
 	in, ok := DeriveAccessRefusalSignal(authorized)
 	if !ok || in.Type != TypeAgentAdminClientAuthorized || in.Disposition != DispositionObserved || in.AttributeValue != ScopeClassWrite ||

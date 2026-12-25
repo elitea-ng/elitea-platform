@@ -689,7 +689,7 @@ async function ensureParticipant(
     "POST",
     `/elitea_core/participants/prompt_lib/${PROJECT_ID}/${conversationId}`,
     [
-      { entity_name: "user", entity_meta: { id: Number(userId) } },
+      { entity_name: "user", entity_meta: { id: userId } },
       {
         entity_name: "application",
         entity_meta: { id: agentId, name: agentName, project_id: PROJECT_ID },
@@ -1101,7 +1101,7 @@ function createWikiToolkit(
     // requested code toolkit is not a repository configuration in this
     // project") for anything else, an `elitea_tools` id included — the
     // error name is the field name, not the table it actually reads.
-    code_toolkit: Number(codeToolkitConfigId),
+    code_toolkit: codeToolkitConfigId,
     ...(embeddingModel !== undefined ? { embedding_model: embeddingModel } : {}),
   });
   // `owner_id`/`author_id` are NOT NULL with no default (measured against a
@@ -1114,7 +1114,7 @@ function createWikiToolkit(
     INSERT INTO ${tenantSchema(projectId)}.elitea_tools (name, type, description, owner_id, author_id, settings)
     SELECT '${name.replace(/'/g, "''")}', 'wikis',
            'Seeded by scripts/docs-seed.ts (embedded-docs unit W4b)',
-           ${sqlId(projectId)}, ${Number(ownerUserId)},
+           ${sqlId(projectId)}, ${sqlId(ownerUserId)},
            '${settings.replace(/'/g, "''")}'::jsonb
     WHERE NOT EXISTS (
       SELECT 1 FROM ${tenantSchema(projectId)}.elitea_tools WHERE name = '${name.replace(/'/g, "''")}'

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -32,9 +33,9 @@ import (
 // plane is gone (#1359): the handler now reads the Form session itself, through
 // the same reader apimw.Auth uses.
 
-type emailFunc func(context.Context, int64) (string, error)
+type emailFunc func(context.Context, objectids.UserID) (string, error)
 
-func (f emailFunc) UserEmail(ctx context.Context, userID int64) (string, error) {
+func (f emailFunc) UserEmail(ctx context.Context, userID objectids.UserID) (string, error) {
 	return f(ctx, userID)
 }
 
@@ -88,22 +89,22 @@ func TestServeSPA_FormSessionGetsTheOperatorsAccess(t *testing.T) {
 			_ context.Context, principal auth.User, mode, _ string,
 		) (auth.PermissionResolution, error) {
 			seenPrincipal, seenMode = principal, mode
-			return auth.PermissionResolution{UserID: 42, Permissions: granted}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: granted}, nil
 		}),
-		Emails: emailFunc(func(_ context.Context, userID int64) (string, error) {
-			if userID != 42 {
-				t.Errorf("email lookup user = %d, want 42", userID)
+		Emails: emailFunc(func(_ context.Context, userID objectids.UserID) (string, error) {
+			if userID != objectids.UserIDFromTestNumber(42) {
+				t.Errorf("email lookup user = %s, want 42", userID)
 			}
 			return "operator@example.com", nil
 		}),
 	}
 
-	injected := serveFormSession(t, cfg, "42")
+	injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000042")
 
 	if injected.Access != accessGranted {
 		t.Fatalf("access = %q, want granted for a holder of %v", injected.Access, granted)
 	}
-	if injected.UserID != float64(42) {
+	if injected.UserID != objectids.UserIDFromTestNumber(42).String() {
 		t.Errorf("user_id = %v, want 42", injected.UserID)
 	}
 	// The footer fallback "Admin" appears only when both are empty.
@@ -114,7 +115,7 @@ func TestServeSPA_FormSessionGetsTheOperatorsAccess(t *testing.T) {
 	if seenMode != auth.PermissionModeAdministration {
 		t.Errorf("resolver mode = %q, want %q", seenMode, auth.PermissionModeAdministration)
 	}
-	if seenPrincipal.UserID != "42" || seenPrincipal.AuthType != "session" {
+	if seenPrincipal.UserID != objectids.UserIDFromTestNumber(42).String() || seenPrincipal.AuthType != "session" {
 		t.Errorf("resolver principal = %+v, want the Form session of user 42", seenPrincipal)
 	}
 }
@@ -130,7 +131,7 @@ func TestServeSPA_ForgedXAuthHeadersGetNothing(t *testing.T) {
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
 			t.Error("the resolver must not run for X-Auth-* headers")
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"admin.auth.users"}}, nil
 		}),
 	}
 	dir := t.TempDir()
@@ -142,8 +143,8 @@ func TestServeSPA_ForgedXAuthHeadersGetNothing(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
 	req.Header.Set("X-Auth-Type", "user")
-	req.Header.Set("X-Auth-ID", "1")
-	req.Header.Set("X-Auth-User-ID", "1")
+	req.Header.Set("X-Auth-ID", "00000000-0000-0000-0000-000000000001")
+	req.Header.Set("X-Auth-User-ID", "00000000-0000-0000-0000-000000000001")
 	rec := httptest.NewRecorder()
 	NewHandler(cfg).ServeSPA(rec, req)
 
@@ -168,10 +169,10 @@ func TestServeSPA_UnprovenFormSessionGetsNothing(t *testing.T) {
 				_ context.Context, _ auth.User, _, _ string,
 			) (auth.PermissionResolution, error) {
 				t.Error("the resolver must not run for an unproven Form session")
-				return auth.PermissionResolution{UserID: 1, Permissions: []string{"admin.auth.users"}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"admin.auth.users"}}, nil
 			})
 
-			injected := serveFormSession(t, cfg, "1")
+			injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000001")
 
 			if injected.Access == accessGranted {
 				t.Errorf("access = %q, want none", injected.Access)
@@ -195,13 +196,13 @@ func TestServeSPA_FormSessionRefusedByResolverInjectsNoIdentity(t *testing.T) {
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{}, errors.New("permission denied")
 		}),
-		Emails: emailFunc(func(context.Context, int64) (string, error) {
+		Emails: emailFunc(func(context.Context, objectids.UserID) (string, error) {
 			t.Error("no address may be read for a refused principal")
 			return "leaked@example.com", nil
 		}),
 	}
 
-	injected := serveFormSession(t, cfg, "42")
+	injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000042")
 
 	if injected.Access == accessGranted {
 		t.Errorf("access = %q, want none", injected.Access)
@@ -221,14 +222,14 @@ func TestServeSPA_FormSessionSurvivesAnEmailLookupFailure(t *testing.T) {
 		Resolver: resolverFunc(func(
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
-		Emails: emailFunc(func(context.Context, int64) (string, error) {
+		Emails: emailFunc(func(context.Context, objectids.UserID) (string, error) {
 			return "", errors.New("database unavailable")
 		}),
 	}
 
-	injected := serveFormSession(t, cfg, "42")
+	injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000042")
 
 	if injected.Access != accessGranted {
 		t.Errorf("access = %q, want [admin.auth.users]", injected.Access)
@@ -248,7 +249,7 @@ func TestServeSPA_SessionCookieStillResolvesWithoutAFormCookie(t *testing.T) {
 		Resolver: resolverFunc(func(
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
 	}
 
@@ -285,15 +286,15 @@ func TestServeSPA_PersonalisedPageIsNotCacheable(t *testing.T) {
 		Resolver: resolverFunc(func(
 			_ context.Context, _ auth.User, _, _ string,
 		) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 42, Permissions: []string{"admin.auth.users"}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{"admin.auth.users"}}, nil
 		}),
-		Emails: emailFunc(func(context.Context, int64) (string, error) {
+		Emails: emailFunc(func(context.Context, objectids.UserID) (string, error) {
 			return "operator@example.com", nil
 		}),
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
-	authtest.SignIn(req, "42")
+	authtest.SignIn(req, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	NewHandler(cfg).ServeSPA(rec, req)
 

@@ -56,7 +56,7 @@ export const AuditTrace = zod
     error_count: zod.int(),
     has_error: zod.boolean(),
     user_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The user of the trace's first span that names one."),
     user_email: zod

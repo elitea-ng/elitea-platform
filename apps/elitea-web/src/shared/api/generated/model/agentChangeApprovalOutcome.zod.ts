@@ -52,7 +52,7 @@ export const AgentChangeApprovalOutcome = zod
     published: zod
       .object({
         version_id: zod.uuid(),
-        release_id: zod.int().nullable(),
+        release_id: zod.uuid().nullable(),
         version_name: zod.string(),
       })
       .optional(),

@@ -29,8 +29,7 @@ var (
 // registry integrations. It is a compatibility value, not a new parallel
 // configuration domain model.
 type CurrentConfiguration struct {
-	ID          int32
-	UUID        string
+	ID          objectids.ConfigurationID
 	ProjectID   objectids.ProjectID
 	Label       *string
 	EliteaTitle string
@@ -42,7 +41,7 @@ type CurrentConfiguration struct {
 	StatusOK    bool
 	StatusLogs  *string
 	Source      string
-	AuthorID    *int32
+	AuthorID    *objectids.UserID
 	CreatedAt   time.Time
 	UpdatedAt   *time.Time
 	IsPinned    bool
@@ -50,7 +49,7 @@ type CurrentConfiguration struct {
 }
 
 type CurrentConfigurationCreate struct {
-	UUID        string
+	ID          objectids.ConfigurationID
 	ProjectID   objectids.ProjectID
 	Label       *string
 	EliteaTitle string
@@ -62,7 +61,7 @@ type CurrentConfigurationCreate struct {
 	StatusOK    bool
 	StatusLogs  *string
 	Source      string
-	AuthorID    *int32
+	AuthorID    *objectids.UserID
 }
 
 // CurrentConfigurationReplace is a fully resolved replacement for the mutable
@@ -71,7 +70,7 @@ type CurrentConfigurationCreate struct {
 // unmounted row-parity seam.
 type CurrentConfigurationReplace struct {
 	ProjectID       objectids.ProjectID
-	ConfigurationID int32
+	ConfigurationID objectids.ConfigurationID
 	Label           *string
 	EliteaTitle     string
 	Data            map[string]any
@@ -82,7 +81,7 @@ type CurrentConfigurationReplace struct {
 }
 
 type CurrentConfigurationListRequest struct {
-	IDs             []int32
+	IDs             []objectids.ConfigurationID
 	ProjectID       objectids.ProjectID
 	PublicProjectID objectids.ProjectID
 	Types           []string
@@ -99,7 +98,7 @@ type CurrentConfigurationListRequest struct {
 	// browser user (a service-internal read) and the project page is
 	// unrestricted; a value restricts the project page to rows the viewer may
 	// see — see CurrentConfigurationListFilter.ViewerID (#922).
-	ViewerID *int32
+	ViewerID *objectids.UserID
 }
 
 // CurrentConfigurationListFilter is a single tenant-schema query. SharedOnly
@@ -107,7 +106,7 @@ type CurrentConfigurationListRequest struct {
 // shared=false: the current project page includes every row owned by that
 // project, matching the current Python implementation.
 type CurrentConfigurationListFilter struct {
-	IDs        []int32
+	IDs        []objectids.ConfigurationID
 	ProjectID  objectids.ProjectID
 	Types      []string
 	Sections   []string
@@ -127,7 +126,7 @@ type CurrentConfigurationListFilter struct {
 	// service-internal read (expansion, admission, the model projection)
 	// needs: those resolve a row the platform itself owns, not a row a
 	// browser user is browsing.
-	ViewerID *int32
+	ViewerID *objectids.UserID
 }
 
 type CurrentConfigurationPage struct {
@@ -148,10 +147,10 @@ type CurrentConfigurationListResult struct {
 type CurrentConfigurationRepository interface {
 	Count(context.Context, CurrentConfigurationListFilter) (int64, error)
 	List(context.Context, CurrentConfigurationListFilter) ([]CurrentConfiguration, error)
-	Get(context.Context, objectids.ProjectID, int32) (CurrentConfiguration, error)
+	Get(context.Context, objectids.ProjectID, objectids.ConfigurationID) (CurrentConfiguration, error)
 	Create(context.Context, CurrentConfigurationCreate) (CurrentConfiguration, error)
 	Replace(context.Context, CurrentConfigurationReplace) (CurrentConfiguration, error)
-	Delete(context.Context, objectids.ProjectID, int32) error
+	Delete(context.Context, objectids.ProjectID, objectids.ConfigurationID) error
 }
 
 type CurrentCRUDService struct {
@@ -246,7 +245,7 @@ func (s *CurrentCRUDService) listPage(ctx context.Context, filter CurrentConfigu
 	}, nil
 }
 
-func (s *CurrentCRUDService) Get(ctx context.Context, projectID objectids.ProjectID, configurationID int32) (CurrentConfiguration, error) {
+func (s *CurrentCRUDService) Get(ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) (CurrentConfiguration, error) {
 	if err := validateCurrentConfigurationIdentity(ctx, projectID, configurationID); err != nil {
 		return CurrentConfiguration{}, err
 	}
@@ -282,7 +281,7 @@ func (s *CurrentCRUDService) Replace(ctx context.Context, input CurrentConfigura
 	return configuration, nil
 }
 
-func (s *CurrentCRUDService) Delete(ctx context.Context, projectID objectids.ProjectID, configurationID int32) error {
+func (s *CurrentCRUDService) Delete(ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) error {
 	if err := validateCurrentConfigurationIdentity(ctx, projectID, configurationID); err != nil {
 		return err
 	}
@@ -367,8 +366,8 @@ func normalizeCurrentConfigurationSortOrder(sortOrder string) string {
 	return "desc"
 }
 
-func validateCurrentConfigurationIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID int32) error {
-	if ctx == nil || !projectID.Valid() || configurationID <= 0 {
+func validateCurrentConfigurationIdentity(ctx context.Context, projectID objectids.ProjectID, configurationID objectids.ConfigurationID) error {
+	if ctx == nil || !projectID.Valid() || !configurationID.Valid() {
 		return ErrInvalidCurrentConfigurationRequest
 	}
 	return ctx.Err()

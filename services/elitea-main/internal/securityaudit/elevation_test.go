@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 const sampleElevationID = "0b7c2d4e-0000-4000-8000-000000000001"
@@ -17,7 +19,7 @@ const sampleElevationID = "0b7c2d4e-0000-4000-8000-000000000001"
 // sampleElevationChange is a valid step of each action.
 func sampleElevationChange(action ElevationAction) ElevationChange {
 	change := ElevationChange{
-		Action: action, Source: ElevationSourceConsole, ElevationID: sampleElevationID, UserID: 42,
+		Action: action, Source: ElevationSourceConsole, ElevationID: sampleElevationID, UserID: objectids.UserIDFromTestNumber(42),
 		Level: "admin", Path: "approved", ReasonCode: "incident",
 	}
 	switch action {
@@ -32,13 +34,13 @@ func sampleElevationChange(action ElevationAction) ElevationChange {
 	case ElevationCredentialUsed:
 		change.CredentialID, change.Path = "cred-3", "sealed"
 	case ElevationLocalAdminSignin:
-		change = ElevationChange{Action: action, Source: ElevationSourceConsole, UserID: 42}
+		change = ElevationChange{Action: action, Source: ElevationSourceConsole, UserID: objectids.UserIDFromTestNumber(42)}
 	}
 	return change
 }
 
 func sampleElevationEvent(change ElevationChange) SecurityEvent {
-	event := NewAdminElevation(AdminElevation{ActorUserID: 7, Change: change})
+	event := NewAdminElevation(AdminElevation{ActorUserID: objectids.UserIDFromTestNumber(7), Change: change})
 	event.ID = "0192f0c1-7b6e-7c3a-8f00-00000000000a"
 	event.Source = "elitea-main/test"
 	event.Time = time.Date(2026, 11, 24, 9, 0, 0, 0, time.UTC)

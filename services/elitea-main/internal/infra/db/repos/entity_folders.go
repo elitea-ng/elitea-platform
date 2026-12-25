@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -31,14 +30,14 @@ func NewEntityFoldersRepo(pool *pgxpool.Pool) *EntityFoldersRepo {
 
 // entityFolderOrder is the chat-folder order: highest position first, oldest
 // first among equals.
-const entityFolderOrder = `ORDER BY f.position DESC, f.created_at ASC, f.id ASC`
+const entityFolderOrder = `ORDER BY f.position DESC, f.created_at ASC, f.seq ASC`
 
 // entityFolderColumns selects a folder with the ids of the entities that are
 // STILL of the folder's kind: a deleted entity, or one whose kind changed (an
 // agent that gained a pipeline version), no longer counts as inside it.
 func entityFolderColumns(s string, kind entityfolders.Kind) string {
 	return fmt.Sprintf(`f.id::text, f.name, f.position, COALESCE(f.created_by::text, ''), f.created_at, f.updated_at,
-	COALESCE(ARRAY(SELECT i.entity_id FROM %[1]s.project_folder_items i WHERE i.folder_id = f.id AND %[2]s ORDER BY i.position DESC, i.entity_id), '{}')::uuid[]`,
+	COALESCE(ARRAY(SELECT i.entity_id FROM %[1]s.project_folder_items i WHERE i.folder_id = f.id AND %[2]s ORDER BY i.position DESC, i.created_at, i.entity_id), '{}')::uuid[]`,
 		s, entityLiveSQL(s, kind, "i.entity_id"))
 }
 
@@ -102,7 +101,8 @@ func (r *EntityFoldersRepo) Update(ctx context.Context, projectID string, kind e
 	if err != nil {
 		return entityfolders.Folder{}, err
 	}
-	if _, ok := int32RowID(folderID); !ok {
+	id, ok := folderRowID(folderID)
+	if !ok {
 		return entityfolders.Folder{}, apierr.NotFound("folder not found")
 	}
 	q := fmt.Sprintf(`
@@ -113,7 +113,7 @@ func (r *EntityFoldersRepo) Update(ctx context.Context, projectID string, kind e
 			RETURNING *
 		)
 		SELECT `+entityFolderColumns(s, kind)+` FROM upd f`, s)
-	f, err := scanEntityFolder(r.pool.QueryRow(ctx, q, name, position, folderID, string(kind)), kind)
+	f, err := scanEntityFolder(r.pool.QueryRow(ctx, q, name, position, id, string(kind)), kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return entityfolders.Folder{}, apierr.NotFound("folder not found")
 	}
@@ -148,10 +148,11 @@ func (r *EntityFoldersRepo) Delete(ctx context.Context, projectID string, kind e
 	if err != nil {
 		return err
 	}
-	if _, ok := int32RowID(folderID); !ok {
+	id, ok := folderRowID(folderID)
+	if !ok {
 		return apierr.NotFound("folder not found")
 	}
-	ct, err := r.pool.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.project_folders WHERE id = $1 AND entity_kind = $2`, s), folderID, string(kind))
+	ct, err := r.pool.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.project_folders WHERE id = $1 AND entity_kind = $2`, s), id, string(kind))
 	if err != nil {
 		return fmt.Errorf("entity folders: delete: %w", err)
 	}
@@ -200,19 +201,10 @@ func entityLiveSQL(s string, kind entityfolders.Kind, idExpr string) string {
 
 const mcpToolkitSQL = `(t.type = 'mcp' OR left(t.type, 4) = 'mcp_' OR COALESCE(t.meta->>'mcp', '') = 'true')`
 
-// int32RowID parses a folder id from a path or body. A value outside 32 bits cannot
-// name a row, so it is "not found" and never reaches the integer column.
-func int32RowID(raw string) (int, bool) {
-	// A folder keeps its integer id (ADR-0068 leaves project_folders alone), so
-	// the text must be digits only: isNumericRowID now means "a GUID".
-	if !isDecimalRowID(raw) {
-		return 0, false
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n <= 0 || n > math.MaxInt32 {
-		return 0, false
-	}
-	return n, true
+// folderRowID parses a folder id from a path or body. A text that is not a GUID
+// cannot name a row, so it is "not found".
+func folderRowID(raw string) (objectids.ObjectID, bool) {
+	return objectids.Param[objectids.ObjectID](raw)
 }
 
 func (r *EntityFoldersRepo) Move(ctx context.Context, projectID string, kind entityfolders.Kind, entityID objectids.ObjectID, folderID *string, place entityfolders.Placement) error {
@@ -239,7 +231,7 @@ func (r *EntityFoldersRepo) Move(ctx context.Context, projectID string, kind ent
 		}
 		return tx.Commit(ctx)
 	}
-	id, ok := int32RowID(*folderID)
+	id, ok := folderRowID(*folderID)
 	if !ok {
 		return apierr.NotFound("folder not found")
 	}
@@ -278,7 +270,7 @@ func (r *EntityFoldersRepo) Move(ctx context.Context, projectID string, kind ent
 // is ignored. When the neighbours are adjacent integers, or the new position
 // would leave a 32-bit integer, the folder's other items are respaced by one gap
 // first, inside the caller's transaction, keeping their order.
-func itemPosition(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID int, entityID objectids.ObjectID, place entityfolders.Placement) (int, error) {
+func itemPosition(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID objectids.ObjectID, entityID objectids.ObjectID, place entityfolders.Placement) (int, error) {
 	siblings, err := folderSiblings(ctx, tx, s, kind, folderID, entityID)
 	if err != nil {
 		return 0, err
@@ -297,7 +289,7 @@ func itemPosition(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.K
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		WITH ordered AS (
-			SELECT entity_id, ROW_NUMBER() OVER (ORDER BY position DESC, entity_id ASC) AS rn, COUNT(*) OVER () AS n
+			SELECT entity_id, ROW_NUMBER() OVER (ORDER BY position DESC, created_at ASC, entity_id ASC) AS rn, COUNT(*) OVER () AS n
 			FROM %[1]s.project_folder_items WHERE folder_id = $1 AND entity_kind = $2 AND entity_id <> $3
 		)
 		UPDATE %[1]s.project_folder_items i SET position = ((o.n - o.rn) + 1) * %[2]d
@@ -327,9 +319,9 @@ func placedPosition(siblings []folders.Folder, above, below string) (int, bool) 
 }
 
 // folderSiblings is the folder's other items, in display order.
-func folderSiblings(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID int, entityID objectids.ObjectID) ([]folders.Folder, error) {
+func folderSiblings(ctx context.Context, tx pgx.Tx, s string, kind entityfolders.Kind, folderID objectids.ObjectID, entityID objectids.ObjectID) ([]folders.Folder, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT entity_id, position FROM %s.project_folder_items
-		WHERE folder_id = $1 AND entity_kind = $2 AND entity_id <> $3 ORDER BY position DESC, entity_id ASC`, s),
+		WHERE folder_id = $1 AND entity_kind = $2 AND entity_id <> $3 ORDER BY position DESC, created_at ASC, entity_id ASC`, s),
 		folderID, string(kind), entityID)
 	if err != nil {
 		return nil, fmt.Errorf("entity folders: move: %w", err)
@@ -442,7 +434,7 @@ func (r *EntityFoldersRepo) SetPin(ctx context.Context, projectID string, kind e
 // overlay), a pin of an agent or pipeline the caller has no access to is neither
 // accepted nor counted, as the lists themselves apply it. `args` is `args` with
 // the placeholders of that predicate appended.
-func (r *EntityFoldersRepo) pinVisibility(ctx context.Context, s string, kind entityfolders.Kind, idExpr string, actor int64, args []any) (string, []any, error) {
+func (r *EntityFoldersRepo) pinVisibility(ctx context.Context, s string, kind entityfolders.Kind, idExpr string, actor objectids.UserID, args []any) (string, []any, error) {
 	if kind != entityfolders.KindAgent && kind != entityfolders.KindPipeline {
 		return "", args, nil
 	}
@@ -457,14 +449,14 @@ func (r *EntityFoldersRepo) pinVisibility(ctx context.Context, s string, kind en
 	return " AND " + foldervisibility.ExclusionSQL(s, idExpr, fmt.Sprintf("$%d", len(args)-1), fmt.Sprintf("$%d", len(args))), args, nil
 }
 
-func entityFolderActor(ctx context.Context) (int64, error) {
+func entityFolderActor(ctx context.Context) (objectids.UserID, error) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, apierr.Forbidden("folders require an authenticated user")
+		return objectids.UserID{}, apierr.Forbidden("folders require an authenticated user")
 	}
 	id, ok := user.OwningUserID()
 	if !ok {
-		return 0, apierr.Forbidden("folders require an authenticated user")
+		return objectids.UserID{}, apierr.Forbidden("folders require an authenticated user")
 	}
 	return id, nil
 }

@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 
 import { useNavigate, useRouteContext, useSearch } from '@tanstack/react-router';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import { toggleTagName } from './lib/railTags';
 
 /**
@@ -73,7 +74,7 @@ export interface RailFolderSelection {
 
 interface FolderSearch {
   /** A string once the route's `text()` schema has run; a router that parses the URL alone hands a numeric id back as a number. */
-  readonly entity_folder?: string | number;
+  readonly entity_folder?: string;
 }
 
 export function useRailFolderSelection(): RailFolderSelection {
@@ -105,7 +106,7 @@ export function useRailFolderSelection(): RailFolderSelection {
  */
 export interface RailViewer {
   /** `GetAuthorDetail` takes a numeric id; a non-numeric or absent user id resolves to `undefined` (query disabled) rather than to `0` (a request for author 0). */
-  readonly authorId: number | undefined;
+  readonly authorId: string | undefined;
   readonly personalProjectId: string | undefined;
 }
 
@@ -119,10 +120,8 @@ interface RailAuthContext {
 export function selectRailViewer(context: unknown, authorIdFromUrl?: string): RailViewer {
   const typed = typeof context === 'object' && context !== null ? (context as RailAuthContext) : undefined;
   const user = typed?.auth?.getUser?.();
-  const rawId = authorIdFromUrl ?? user?.id;
-  const parsed = rawId === undefined || rawId === '' ? Number.NaN : Number(rawId);
   return {
-    authorId: Number.isFinite(parsed) ? parsed : undefined,
+    authorId: idOrNone(authorIdFromUrl ?? user?.id),
     personalProjectId: user?.personal_project_id,
   };
 }

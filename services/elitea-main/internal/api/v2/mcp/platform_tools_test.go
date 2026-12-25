@@ -2,11 +2,12 @@ package mcp
 
 import (
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -17,7 +18,7 @@ import (
 func TestCallPlatformToolRunsTheCategoryOperationAsTheCaller(t *testing.T) {
 	const permission = "models.notifications.notifications.view"
 	executor := &recordingInternalNotificationExecutor{result: internalApplicationExecution{status: http.StatusOK, body: []byte(`{"rows":[]}`)}}
-	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{permission}}}
+	permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}}}
 	handler := NewHandler(nil, nil, nil, permissions)
 	var asked scope
 	handler.source = &funcSource{fn: func(_ string, s scope) ([]Tool, error) {
@@ -26,7 +27,7 @@ func TestCallPlatformToolRunsTheCategoryOperationAsTheCaller(t *testing.T) {
 	}}
 	handler.internalNotifications = executor
 	request := httptest.NewRequest(http.MethodPost, "/", nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "41", UserID: "41", AuthType: "token"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041", AuthType: "token"}))
 
 	outcome, err := handler.CallPlatformTool(request, objectids.ProjectIDFromTestNumber(7), "mcp_elitea_internal_notifications", "internal_notification_test", json.RawMessage(`{"limit":3}`))
 	if err != nil || outcome.IsError || outcome.Text != `{"rows":[]}` {
@@ -35,7 +36,7 @@ func TestCallPlatformToolRunsTheCategoryOperationAsTheCaller(t *testing.T) {
 	if asked.kind != scopeCategory || asked.category != "notifications" {
 		t.Fatalf("listed scope = %+v", asked)
 	}
-	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != 41 ||
+	if executor.calls != 1 || executor.projectID != objectids.ProjectIDFromTestNumber(7) || executor.actorID != objectids.UserIDFromTestNumber(41) ||
 		executor.arguments["project_id"] != guidText(7) || executor.arguments["limit"] != json.Number("3") {
 		t.Fatalf("executor = %+v", executor)
 	}

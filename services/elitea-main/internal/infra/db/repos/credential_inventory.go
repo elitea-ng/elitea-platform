@@ -60,6 +60,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialuse"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/credentialgrant"
@@ -97,7 +98,7 @@ type InventoryCredential struct {
 	Kind         credentialuse.Kind   `json:"kind"`
 	CredentialID string               `json:"credential_id"`
 	Name         string               `json:"name"`
-	OwnerID      *int64               `json:"owner_id"`
+	OwnerID      *objectids.UserID    `json:"owner_id"`
 	ProjectID    *objectids.ProjectID `json:"project_id"`
 	Scope        string               `json:"scope"`
 	State        string               `json:"state"`
@@ -364,21 +365,15 @@ func kindOrder(kind credentialuse.Kind) int {
 	return len(credentialuse.Kinds)
 }
 
-func derefInt(value *int64) int64 {
-	if value == nil {
-		return 0
-	}
-	return *value
-}
-
-func int64Ptr(value int64) *int64 {
-	if value <= 0 {
+// userPtr is nil for an id that names no person.
+func userPtr(value objectids.UserID) *objectids.UserID {
+	if !value.Valid() {
 		return nil
 	}
 	return &value
 }
 
-// projectPtr is int64Ptr for a project id: nil for an id that names none.
+// projectPtr is userPtr for a project id: nil for an id that names none.
 func projectPtr(value objectids.ProjectID) *objectids.ProjectID {
 	if !value.Valid() {
 		return nil
@@ -499,14 +494,15 @@ WHERE token.uuid IS NOT NULL
   -- credential to review.
   AND token.purpose IS NULL
   AND ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR binding.project_id = $1::uuid)
-ORDER BY token.id`, projectID)
+ORDER BY token.seq`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("credential review: read personal access tokens: %w", err)
 	}
 	defer rows.Close()
 	var out []InventoryCredential
 	for rows.Next() {
-		var id, userID int32
+		var id objectids.TokenID
+		var userID objectids.UserID
 		var name string
 		var project *objectids.ProjectID
 		var issued, expires *time.Time
@@ -514,8 +510,8 @@ ORDER BY token.id`, projectID)
 			return nil, err
 		}
 		credential := InventoryCredential{
-			Kind: credentialuse.KindPAT, CredentialID: strconv.FormatInt(int64(id), 10), Name: name,
-			OwnerID: int64Ptr(int64(userID)), CreatedAt: issued, ExpiresAt: expires, State: "active",
+			Kind: credentialuse.KindPAT, CredentialID: id.String(), Name: name,
+			OwnerID: userPtr(userID), CreatedAt: issued, ExpiresAt: expires, State: "active",
 			Scope: "all projects of the owner",
 		}
 		if project != nil && project.Valid() {
@@ -537,7 +533,7 @@ type tenantIndex struct {
 	// toolkitAgents[project][toolkit] = agents
 	toolkitAgents map[objectids.ProjectID]map[objectids.ToolkitID][]InventoryAgent
 	agentNames    map[objectids.ProjectID]map[objectids.ApplicationID]string
-	owners        map[objectids.ProjectID]int64
+	owners        map[objectids.ProjectID]objectids.UserID
 }
 
 var secretPlaceholder = regexp.MustCompile(`\{\{secret\.([A-Za-z0-9_]+)\}\}`)
@@ -550,7 +546,7 @@ func (s *CredentialReview) loadTenants(ctx context.Context, projectID objectids.
 	index := &tenantIndex{
 		toolkitAgents: map[objectids.ProjectID]map[objectids.ToolkitID][]InventoryAgent{},
 		agentNames:    map[objectids.ProjectID]map[objectids.ApplicationID]string{},
-		owners:        map[objectids.ProjectID]int64{},
+		owners:        map[objectids.ProjectID]objectids.UserID{},
 	}
 	projects, err := s.pool.Query(ctx, `
 SELECT p.id, p.owner_id FROM centry.project AS p
@@ -565,13 +561,13 @@ ORDER BY p.id`, projectID)
 	var ids []objectids.ProjectID
 	for projects.Next() {
 		var id objectids.ProjectID
-		var owner int32
+		var owner objectids.UserID
 		if err := projects.Scan(&id, &owner); err != nil {
 			projects.Close()
 			return nil, err
 		}
 		ids = append(ids, id)
-		index.owners[id] = int64(owner)
+		index.owners[id] = owner
 	}
 	projects.Close()
 	if err := projects.Err(); err != nil {
@@ -681,7 +677,7 @@ ORDER BY secret_name, toolkit_id`, schema, configurationJoin))
 			Kind:         credentialuse.KindToolkitSecret,
 			CredentialID: idforms.ToolkitSecretKey(projectID.String(), name),
 			Name:         name,
-			OwnerID:      int64Ptr(owner),
+			OwnerID:      userPtr(owner),
 			ProjectID:    &projectID,
 			Scope:        "toolkits: " + strings.Join(use.toolkits, ", "),
 			State:        "active",
@@ -737,7 +733,7 @@ ORDER BY project_id, id`, projectID)
 	for rows.Next() {
 		var id, resource string
 		var project objectids.ProjectID
-		var actor int32
+		var actor objectids.UserID
 		var toolkit objectids.ToolkitID
 		var expires time.Time
 		if err := rows.Scan(&id, &project, &actor, &toolkit, &resource, &expires); err != nil {
@@ -746,7 +742,7 @@ ORDER BY project_id, id`, projectID)
 		expiresAt := expires
 		credential := InventoryCredential{
 			Kind: credentialuse.KindMCPOAuthToken, CredentialID: id, Name: resource,
-			OwnerID: int64Ptr(int64(actor)), ProjectID: projectPtr(project),
+			OwnerID: userPtr(actor), ProjectID: projectPtr(project),
 			Scope: "toolkit " + toolkit.String() + ": " + resource, State: "active",
 			ExpiresAt: &expiresAt,
 		}
@@ -808,7 +804,7 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 	for rows.Next() {
 		var id, provider, state string
 		var project objectids.ProjectID
-		var subject int64
+		var subject objectids.UserID
 		var scopes []string
 		var created time.Time
 		var expires *time.Time
@@ -820,7 +816,7 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 		createdAt := created
 		read = append(read, row{credential: InventoryCredential{
 			Kind: credentialuse.KindProviderOAuthGrant, CredentialID: id, Name: provider,
-			OwnerID: int64Ptr(subject), ProjectID: projectPtr(project),
+			OwnerID: userPtr(subject), ProjectID: projectPtr(project),
 			Scope: provider + scopeSuffix(scopes), State: state, CreatedAt: &createdAt, ExpiresAt: expires,
 		}, app: app})
 	}
@@ -874,7 +870,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 	for rows.Next() {
 		var id, class, provider, state string
 		var project objectids.ProjectID
-		var staged *int64
+		var staged *objectids.UserID
 		var created time.Time
 		var agents []byte
 		if err := rows.Scan(&id, &project, &staged, &class, &provider, &state, &created, &agents); err != nil {
@@ -887,7 +883,7 @@ ORDER BY r.tenant_project_id, r.id`, projectID)
 			ProjectID: projectPtr(project), Scope: class + " " + provider, State: state, CreatedAt: &createdAt,
 		}
 		if staged != nil {
-			credential.OwnerID = int64Ptr(*staged)
+			credential.OwnerID = userPtr(*staged)
 		}
 		read = append(read, row{credential: credential, agents: agents})
 	}
@@ -951,8 +947,8 @@ ORDER BY g.tenant_project_id, g.id`, projectID)
 			Name: id, ProjectID: projectPtr(project), State: state, ExpiresAt: expires, CreatedAt: &createdAt,
 			Scope: "toolkit " + toolkit.String() + ", reference " + reference + scopeSuffix(scopes),
 		}
-		if owner, err := strconv.ParseInt(proposedBy, 10, 64); err == nil {
-			credential.OwnerID = int64Ptr(owner)
+		if owner, ok := objectids.Param[objectids.UserID](proposedBy); ok {
+			credential.OwnerID = userPtr(owner)
 		}
 		read = append(read, row{credential: credential, app: app})
 	}
@@ -996,7 +992,7 @@ type RevokeRequest struct {
 	Kind         credentialuse.Kind
 	CredentialID string
 	// ActorID is the administrator; 0 is the staleness routine.
-	ActorID int64
+	ActorID objectids.UserID
 	Reason  string
 }
 
@@ -1005,7 +1001,7 @@ type RevokeResult struct {
 	Kind         credentialuse.Kind   `json:"kind"`
 	CredentialID string               `json:"credential_id"`
 	ProjectID    *objectids.ProjectID `json:"project_id"`
-	OwnerID      *int64               `json:"owner_id"`
+	OwnerID      *objectids.UserID    `json:"owner_id"`
 	RevokedAt    time.Time            `json:"revoked_at"`
 }
 
@@ -1030,36 +1026,36 @@ func (s *CredentialReview) Revoke(ctx context.Context, request RevokeRequest) (R
 	}
 }
 
-func principalRef(actorID int64, system string) string {
-	if actorID > 0 {
-		return "user:" + strconv.FormatInt(actorID, 10)
+func principalRef(actorID objectids.UserID, system string) string {
+	if actorID.Valid() {
+		return userref.Ref(actorID)
 	}
 	return "system:" + system
 }
 
 func reviewReasons(request RevokeRequest) []string {
 	reasons := []string{"kind:" + string(request.Kind)}
-	if request.ActorID == 0 {
+	if request.ActorID.IsZero() {
 		reasons = append(reasons, "stale")
 	}
 	return reasons
 }
 
 func (s *CredentialReview) revokePAT(ctx context.Context, request RevokeRequest) (RevokeResult, error) {
-	id, err := strconv.ParseInt(request.CredentialID, 10, 32)
-	if err != nil || id <= 0 {
+	id, parsed := objectids.Param[objectids.TokenID](request.CredentialID)
+	if !parsed {
 		return RevokeResult{}, ErrCredentialNotFound
 	}
 	var result RevokeResult
-	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		var owner *int32
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
+		var owner *objectids.UserID
 		var project *objectids.ProjectID
 		err := tx.QueryRow(ctx, `
 SELECT token.user_id, binding.project_id
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding ON binding.token_id = token.id
 WHERE token.id = $1 AND token.uuid IS NOT NULL
-FOR UPDATE OF token`, int32(id)).Scan(&owner, &project)
+FOR UPDATE OF token`, id).Scan(&owner, &project)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrCredentialNotFound
 		}
@@ -1069,10 +1065,10 @@ FOR UPDATE OF token`, int32(id)).Scan(&owner, &project)
 		// The owner's own delete (auth tokens.go DeleteOwned): the binding
 		// explicitly, then the token, in one transaction.
 		queries := sqlcgen.New(tx)
-		if err := queries.DeleteTokenProjectBinding(ctx, int32(id)); err != nil {
+		if err := queries.DeleteTokenProjectBinding(ctx, id); err != nil {
 			return err
 		}
-		deleted, err := queries.DeletePATByID(ctx, int32(id))
+		deleted, err := queries.DeletePATByID(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -1081,7 +1077,7 @@ FOR UPDATE OF token`, int32(id)).Scan(&owner, &project)
 		}
 		result = RevokeResult{Kind: credentialuse.KindPAT, CredentialID: request.CredentialID}
 		if owner != nil {
-			result.OwnerID = int64Ptr(int64(*owner))
+			result.OwnerID = userPtr(*owner)
 		}
 		if project != nil {
 			result.ProjectID = projectPtr(*project)
@@ -1114,15 +1110,15 @@ WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_refer
 	// The grant service's actor is the plain user id, as its own routes
 	// pass it; the routine is "system:credential_staleness".
 	grantActor := "system:credential_staleness"
-	if request.ActorID > 0 {
-		grantActor = strconv.FormatInt(request.ActorID, 10)
+	if request.ActorID.Valid() {
+		grantActor = request.ActorID.String()
 	}
 	if err := s.grants(ctx, project, grantID, grantActor); err != nil {
 		return RevokeResult{}, fmt.Errorf("credential review: revoke the use grant: %w", err)
 	}
 	result := RevokeResult{Kind: credentialuse.KindCredentialGrant, CredentialID: request.CredentialID, ProjectID: projectPtr(project)}
-	if owner, err := strconv.ParseInt(proposedBy, 10, 64); err == nil {
-		result.OwnerID = int64Ptr(owner)
+	if owner, ok := objectids.Param[objectids.UserID](proposedBy); ok {
+		result.OwnerID = userPtr(owner)
 	}
 	err = pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		return s.recordRevoked(ctx, tx, request, &result)
@@ -1136,8 +1132,8 @@ WHERE agent_binding_id::text = $1 AND toolkit_id::text = $2 AND credential_refer
 // recordRevoked stamps the review state and appends the audit event in the
 // revoke's transaction.
 func (s *CredentialReview) recordRevoked(ctx context.Context, tx pgx.Tx, request RevokeRequest, result *RevokeResult) error {
-	var revokedBy *int64
-	if request.ActorID > 0 {
+	var revokedBy *objectids.UserID
+	if request.ActorID.Valid() {
 		revokedBy = &request.ActorID
 	}
 	if err := tx.QueryRow(ctx, `
@@ -1300,14 +1296,14 @@ func (s *CredentialReview) recordSeen(ctx context.Context, all []InventoryCreden
 	kinds := make([]string, len(all))
 	ids := make([]string, len(all))
 	projects := make([]*objectids.ProjectID, len(all))
-	owners := make([]*int64, len(all))
+	owners := make([]*objectids.UserID, len(all))
 	for i, credential := range all {
 		kinds[i], ids[i], projects[i], owners[i] = string(credential.Kind), credential.CredentialID, credential.ProjectID, credential.OwnerID
 	}
 	_, err := s.pool.Exec(ctx, `
 INSERT INTO elitea_identity.credential_review_state (kind, credential_id, project_id, owner_id, first_seen_at)
 SELECT u.kind, u.credential_id, u.project_id, u.owner_id, $5::timestamptz
-FROM unnest($1::text[], $2::text[], $3::uuid[], $4::bigint[]) AS u(kind, credential_id, project_id, owner_id)
+FROM unnest($1::text[], $2::text[], $3::uuid[], $4::uuid[]) AS u(kind, credential_id, project_id, owner_id)
 ON CONFLICT (kind, credential_id) DO UPDATE
 SET project_id = EXCLUDED.project_id, owner_id = EXCLUDED.owner_id,
     -- A revoked id that is listed again (a new grant on the same key) is
@@ -1353,12 +1349,15 @@ WHERE kind = $1 AND credential_id = $2`, string(credential.Kind), credential.Cre
 // credential's owner (else the project's owner). The uuid is derived from
 // the credential and the flag time, so a retried pass does not repeat it.
 func (s *CredentialReview) notifyCredential(ctx context.Context, credential InventoryCredential, at time.Time, eventType notifications.EventType, message string) bool {
-	recipient := derefInt(credential.OwnerID)
+	var recipient objectids.UserID
+	if credential.OwnerID != nil {
+		recipient = *credential.OwnerID
+	}
 	project := projectOf(credential.ProjectID)
-	if recipient == 0 && project.Valid() {
+	if !recipient.Valid() && project.Valid() {
 		_ = s.pool.QueryRow(ctx, `SELECT owner_id FROM centry.project WHERE id = $1`, project).Scan(&recipient)
 	}
-	if recipient <= 0 {
+	if !recipient.Valid() {
 		return false
 	}
 	meta := map[string]any{
@@ -1374,7 +1373,7 @@ func (s *CredentialReview) notifyCredential(ctx context.Context, credential Inve
 // insertReviewNotification writes one notification. The uuid is supplied
 // (gen_random_uuid() is not the column default on a legacy-created
 // database: chat_mention_notification.go).
-func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID objectids.ProjectID, userID int64, eventType notifications.EventType, meta map[string]any) error {
+func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key string, projectID objectids.ProjectID, userID objectids.UserID, eventType notifications.EventType, meta map[string]any) error {
 	encoded, err := json.Marshal(meta)
 	if err != nil {
 		return err
@@ -1386,9 +1385,9 @@ func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key strin
 		project = projectID
 	}
 	_, err = pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`, reviewNotificationUUID(key), project, userID, encoded, string(eventType))
+ON CONFLICT (id) DO NOTHING`, reviewNotificationUUID(key), project, userID, encoded, string(eventType))
 	return err
 }
 

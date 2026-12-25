@@ -26,7 +26,7 @@ func (f *turnFixture) asLink(index int) (root string) {
 	}
 	f.exec(`INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
   grant_id, grant_json, max_continuations, deadline, last_execution_id)
-VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, $2::uuid, 'cloud', gen_random_uuid(), '{}'::jsonb, 5, now() + interval '1 hour', $3)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', $2::uuid, 'cloud', gen_random_uuid(), '{}'::jsonb, 5, now() + interval '1 hour', $3)`,
 		root, f.conversation, f.execution)
 	f.exec(`INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind)
 VALUES ($1, $1, 0, 'root')`, root)
@@ -40,10 +40,10 @@ VALUES ($1, $2, $3, 'step_limit')`, f.execution, root, index)
 // writes gives the live answer a text, as a run that has written something.
 func (f *turnFixture) writes(text string) {
 	f.t.Helper()
-	var item int64
-	f.scan(&item, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+	var item objectids.ObjectID
+	f.scan(&item, `INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
 SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, id, now() AT TIME ZONE 'UTC'
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid RETURNING id`, f.response)
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid RETURNING id`, f.response)
 	f.exec(`INSERT INTO p_00000000000000000000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, text)
 }
 
@@ -77,7 +77,7 @@ func TestAPersonsMessageStopsAnAutomaticContinuation(t *testing.T) {
 				t.Fatalf("the continuation's run = %s", state)
 			}
 			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
-WHERE uuid = $1::uuid AND NOT is_streaming AND (meta ->> 'is_error')::boolean = FALSE`, f.response)
+WHERE id = $1::uuid AND NOT is_streaming AND (meta ->> 'is_error')::boolean = FALSE`, f.response)
 			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_messages_text WHERE content = 'Some of the work'`)
 			if end := f.chainEnd(root); end == nil || *end != "cancelled" {
 				t.Fatalf("chain end = %v", end)
@@ -99,8 +99,8 @@ func TestAnEmptyContinuationThatAMessageStopsLeavesNoBlankTurn(t *testing.T) {
 	if _, err := f.askAgent(ids); err != nil {
 		t.Fatal(err)
 	}
-	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, f.response)
-	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, f.question)
+	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, f.response)
+	assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, f.question)
 	f.turnsInOrder(ids)
 }
 
@@ -121,7 +121,7 @@ func TestAPersonsMessageDoesNotStopAnAnswerThePersonAskedFor(t *testing.T) {
 			if state := f.desiredState(); state != "RUNNING" {
 				t.Fatalf("the run = %s", state)
 			}
-			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND is_streaming`, f.response)
+			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid AND is_streaming`, f.response)
 			if index >= 0 {
 				if end := f.chainEnd(root); end != nil {
 					t.Fatalf("chain end = %v", *end)
@@ -159,7 +159,7 @@ func TestAPersonsMessageEndsAChainThatWaitsForItsNextLink(t *testing.T) {
 	f := newTurnFixture(t)
 	root := f.asLink(0)
 	f.answeredLater()
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.response)
 	closeOpen(t, f.interruptHarness, f.response, domain.StateCancelled, domain.Closer{ActorUserID: interruptOwner})
 	ids := f.newTurnIDs()
 	if _, err := f.askAgent(ids); err != nil {
@@ -196,7 +196,7 @@ func TestARefusalOtherThanTheStreamingAnswerStopsNothing(t *testing.T) {
 func TestAPersonsMessageClosesAPausedContinuationAndItsChain(t *testing.T) {
 	f := newTurnFixture(t)
 	root := f.asLink(1)
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.response)
 	ids := f.newTurnIDs()
 	if _, err := f.askAgent(ids); err != nil {
 		t.Fatal(err)

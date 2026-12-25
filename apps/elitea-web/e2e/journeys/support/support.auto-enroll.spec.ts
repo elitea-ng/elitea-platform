@@ -150,7 +150,7 @@ test('ELITEA-0602: a brand-new user is auto-enrolled as viewer on first contact 
     // onetest case's own expectation (it must NOT appear) does not hold here.
     const projectListResponse = await freshPage.request.get(`${API_BASE}/projects/project/default/00000001-0000-4000-8001-000000000000`);
     expect(projectListResponse.ok(), 'the current-project-list route must answer').toBe(true);
-    const projectList = (await projectListResponse.json()) as readonly { id?: number | string }[];
+    const projectList = (await projectListResponse.json()) as readonly { id?: string }[];
     expect(
       projectList.some((p) => String(p.id) === DEFAULT_PROJECT_ID),
       'PRODUCT GAP (no Provisioner wired anywhere in cmd/elitea-main/main.go): the support ' +

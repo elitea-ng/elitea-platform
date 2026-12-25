@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -31,7 +30,7 @@ type scheduledEvaluationFixture struct {
 	starter   *evaluation.RunStarter
 	clock     time.Time
 	newAgent  objectids.ApplicationVersionID // the version of agent 4
-	dataset4  int64
+	dataset4  objectids.ObjectID
 }
 
 func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
@@ -52,7 +51,7 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 	}
 	if err := fixture.pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, instructions, llm_settings, created_at)
-		VALUES ('00000000-0000-0000-0000-000000000004', 'base', 1, 'never published', '{"model_name":"qwen"}', (now() AT TIME ZONE 'utc')) RETURNING id`).Scan(&fixture.newAgent); err != nil {
+		VALUES ('00000000-0000-0000-0000-000000000004', 'base', '00000000-0000-0000-0000-000000000001', 'never published', '{"model_name":"qwen"}', (now() AT TIME ZONE 'utc')) RETURNING id`).Scan(&fixture.newAgent); err != nil {
 		t.Fatalf("seed version: %v", err)
 	}
 	if err := fixture.pool.QueryRow(ctx, `
@@ -72,9 +71,9 @@ func newScheduledEvaluationFixture(t *testing.T) *scheduledEvaluationFixture {
 }
 
 // suite marks a dataset as a gate suite; days 0 sets no period.
-func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, dataset int64, days int) {
+func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application int64, dataset objectids.ObjectID, days int) {
 	t.Helper()
-	actor, score := int64(11), 50.0
+	actor, score := objectids.UserIDFromTestNumber(11), 50.0
 	config := releasegate.SuiteConfig{ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(application)), DatasetID: dataset, UpdatedBy: &actor,
 		Criteria: []releasegate.Criterion{{DimensionID: f.dimension, Kind: releasegate.CriterionThreshold, MinScore: &score}}}
 	if days > 0 {
@@ -88,7 +87,7 @@ func (f *scheduledEvaluationFixture) suite(t *testing.T, project, application, d
 func (f *scheduledEvaluationFixture) scheduler(t *testing.T, store scheduledeval.Store) *scheduledeval.Scheduler {
 	t.Helper()
 	scheduler, err := scheduledeval.New(clockedStore{store, f}, f.starter, f.runs,
-		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil },
+		func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { return true, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +128,7 @@ func (f *scheduledEvaluationFixture) scheduledRuns(t *testing.T, application int
 
 func (f *scheduledEvaluationFixture) finishRun(t *testing.T, id string) {
 	t.Helper()
-	run, err := strconv.ParseInt(id, 10, 64)
+	run, err := objectids.ParseObjectID(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +158,7 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 	}
 	runs := f.scheduledRuns(t, 4)
 	if len(runs) != 1 || runs[0].TriggerType != evaluation.RunTriggerOfflineBatch ||
-		*runs[0].ApplicationVersionID != f.newAgent || runs[0].CreatedBy == nil || *runs[0].CreatedBy != 11 ||
+		*runs[0].ApplicationVersionID != f.newAgent || runs[0].CreatedBy == nil || *runs[0].CreatedBy != objectids.UserIDFromTestNumber(11) ||
 		runs[0].Snapshot.Agent == nil || runs[0].Snapshot.Agent.Instructions != "never published" {
 		t.Fatalf("runs = %+v", runs)
 	}
@@ -176,7 +175,7 @@ func TestScheduledEvaluationScoresNewChangedAndStalePostgres(t *testing.T) {
 	var next objectids.ApplicationVersionID
 	if err := f.pool.QueryRow(t.Context(), `
 		INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, instructions, llm_settings, created_at)
-		VALUES ('00000000-0000-0000-0000-000000000004', 'v2', 1, 'second', '{"model_name":"qwen"}', (now() AT TIME ZONE 'utc')) RETURNING id`).Scan(&next); err != nil {
+		VALUES ('00000000-0000-0000-0000-000000000004', 'v2', '00000000-0000-0000-0000-000000000001', 'second', '{"model_name":"qwen"}', (now() AT TIME ZONE 'utc')) RETURNING id`).Scan(&next); err != nil {
 		t.Fatal(err)
 	}
 	if result := f.pass(t, time.Minute); result.CarriedForward != 1 {
@@ -284,7 +283,7 @@ func TestScheduledEvaluationIsNoReleaseEvidencePostgres(t *testing.T) {
 	if *last.ApplicationVersionID != f.draft || last.TriggerType != evaluation.RunTriggerOfflineBatch {
 		t.Fatalf("scheduled run = %+v", last)
 	}
-	id, _ := strconv.ParseInt(last.ID, 10, 64)
+	id, _ := objectids.ParseObjectID(last.ID)
 	f.finish(t, id, map[string]float64{f.cases[0]: 1, f.cases[1]: 1})
 	f.pass(t, 5*time.Minute)
 
@@ -446,7 +445,7 @@ func TestScheduledEvaluationClockIsTheDatabasePostgres(t *testing.T) {
 	f := newScheduledEvaluationFixture(t)
 	f.suite(t, 1, 4, f.dataset4, 7)
 	scheduler, err := scheduledeval.New(f.scheduled, f.starter, f.runs,
-		func(context.Context, objectids.ProjectID, int64) (bool, error) { return true, nil },
+		func(context.Context, objectids.ProjectID, objectids.UserID) (bool, error) { return true, nil },
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -492,10 +491,10 @@ func TestScheduledEvaluationCanBeOffBeforeItsFirstPassPostgres(t *testing.T) {
 func TestScheduledEvaluationSlotsAreSharedPostgres(t *testing.T) {
 	f := newScheduledEvaluationFixture(t)
 	for application := int64(100); application < 130; application++ {
-		f.suite(t, 1, application, application, 1)
+		f.suite(t, 1, application, objectids.ObjectIDFromTestNumber(uint64(application)), 1)
 	}
 	for project := int64(2); project <= 7; project++ {
-		f.suite(t, project, 500, 1, 1)
+		f.suite(t, project, 500, objectids.ObjectIDFromTestNumber(1), 1)
 	}
 	now := time.Now()
 	// round claims as a pass does and ends every claim, one hour later.

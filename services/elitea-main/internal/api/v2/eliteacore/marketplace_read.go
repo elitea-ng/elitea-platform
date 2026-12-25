@@ -40,15 +40,15 @@ func writeMarketplaceParamError(w http.ResponseWriter, err error) {
 	writeJSON(w, http.StatusBadRequest, body)
 }
 
-// callerUserID is the caller's numeric user id, or 0 for a principal with none.
-func callerUserID(ctx context.Context) int64 {
+// callerUserID is the caller's user id, or the zero id for a principal with none.
+func callerUserID(ctx context.Context) objectids.UserID {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
-	parsed, err := strconv.ParseInt(user.ID, 10, 64)
-	if err != nil || parsed <= 0 {
-		return 0
+	parsed, err := objectids.ParseUserID(user.ID)
+	if err != nil || !parsed.Valid() {
+		return objectids.UserID{}
 	}
 	return parsed
 }
@@ -109,9 +109,9 @@ func (h *Handler) MarketplaceSearch(w http.ResponseWriter, r *http.Request) {
 		HiredHere: parseBoolParam(values.Get("hired_here")), FeaturedOnly: parseBoolParam(values.Get("featured")),
 	}
 	if raw := values.Get("publisher_id"); raw != "" {
-		parsed, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || parsed <= 0 {
-			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "publisher_id", Message: "must be a positive integer"})
+		parsed, err := objectids.ParseUserID(raw)
+		if err != nil || !parsed.Valid() {
+			writeMarketplaceParamError(w, &marketplace.ParamError{Param: "publisher_id", Message: "must be an id"})
 			return
 		}
 		params.PublisherID = parsed
@@ -172,8 +172,8 @@ func (h *Handler) MarketplaceListing(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	projectID := parseProjectID(chi.URLParam(r, "projectID"))
-	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	if !projectID.Valid() || err != nil || listingID <= 0 {
+	listingID, listingOK := objectids.Param[objectids.ListingID](chi.URLParam(r, "listingID"))
+	if !projectID.Valid() || !listingOK {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "listing not found"})
 		return
 	}

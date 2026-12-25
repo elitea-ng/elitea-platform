@@ -14,12 +14,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -110,7 +111,7 @@ func TestBackgroundJobs_ServesTheLegacyRowKeys(t *testing.T) {
 		Rows: []repos.BackgroundJobRow{{
 			TaskID: "exec-1", Kind: repos.BackgroundJobKindIndex, Name: "index.ingest.v1",
 			Status: "RUNNING", StartedAt: &started, ProjectID: new(projectID),
-			Principal: "42", Cancellable: true,
+			Principal: "00000000-0000-0000-0000-000000000042", Cancellable: true,
 		}},
 	}}
 	recorder := serve(t, newBackgroundJobsRouter(WithBackgroundJobs(store)),
@@ -127,7 +128,7 @@ func TestBackgroundJobs_ServesTheLegacyRowKeys(t *testing.T) {
 	// The four legacy keys, by name. A struct with different tags would still
 	// marshal successfully and break every existing operator script.
 	for key, want := range map[string]any{
-		"task_id": "exec-1", "status": "RUNNING", "user": "42",
+		"task_id": "exec-1", "status": "RUNNING", "user": "00000000-0000-0000-0000-000000000042",
 		"kind": "index", "name": "index.ingest.v1", "cancellable": true,
 	} {
 		if row[key] != want {

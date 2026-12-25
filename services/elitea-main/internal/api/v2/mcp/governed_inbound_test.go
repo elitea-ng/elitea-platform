@@ -43,7 +43,7 @@ func (f *fakeInboundUsers) ResolveInboundUser(_ *http.Request, token InboundToke
 	if token.UserClaim != "alice@example.com" {
 		return auth.User{}, auth.ErrPrincipalInactive
 	}
-	return auth.User{ID: "11", UserID: "11", Email: token.UserClaim}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", Email: token.UserClaim}, nil
 }
 
 func newInboundHarness(t *testing.T, oauthOnly bool) *inboundHarness {
@@ -107,7 +107,7 @@ func platformAuth(next http.Handler) http.Handler {
 			http.Error(w, `{"error":"unauthorized"}`, http.StatusUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(auth.ContextWithAuthenticatedUser(r.Context(), auth.User{ID: "11", UserID: "11"}, auth.AuthenticationSourceToken)))
+		next.ServeHTTP(w, r.WithContext(auth.ContextWithAuthenticatedUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, auth.AuthenticationSourceToken)))
 	})
 }
 
@@ -292,7 +292,7 @@ func TestInboundTokenIsNeverForwarded(t *testing.T) {
 	user, _ := auth.UserFromContext(r.Context())
 	source, _ := auth.AuthenticationSourceFromContext(r.Context())
 	application, _ := auth.CallingApplicationFromContext(r.Context())
-	if user.UserID != "11" || source != auth.AuthenticationSourceToken || application != CallingApplicationPrefix+"https://client.example/metadata.json" {
+	if user.UserID != "00000000-0000-0000-0000-000000000011" || source != auth.AuthenticationSourceToken || application != CallingApplicationPrefix+"https://client.example/metadata.json" {
 		t.Fatalf("user %+v source %v application %q", user, source, application)
 	}
 	principal, _ := json.Marshal(user)

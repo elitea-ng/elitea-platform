@@ -29,6 +29,7 @@ package repos
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 )
 
@@ -52,8 +53,8 @@ SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_conversatio
 // cannot pass by accident: with one shared id, a DeleteMessage that skipped the
 // author rule entirely would look identical to one that applied it.
 const (
-	conversationAuthorID = "7"
-	otherUserID          = "8"
+	conversationAuthorID = "00000000-0000-0000-0000-000000000007"
+	otherUserID          = "00000000-0000-0000-0000-000000000008"
 )
 
 // seedConversationWithParticipant writes a conversation, a participant mapped
@@ -67,15 +68,15 @@ func seedConversationWithParticipant(t *testing.T, repo *ConversationsRepo, cont
 
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'delete-me', 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'delete-me', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": 7}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000007"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
 	if _, err := repo.pool.Exec(ctx, `
@@ -88,11 +89,11 @@ VALUES ($1::uuid, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err
 		var groupUUID string
 		if err := repo.pool.QueryRow(ctx, `
 WITH grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC')
-    RETURNING id, uuid
+    RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 ), txt AS (
@@ -100,7 +101,7 @@ WITH grp AS (
     SELECT item.id, $3 FROM item
     RETURNING id
 )
-SELECT grp.uuid::text FROM grp, txt`, participantID, numericID, content).Scan(&groupUUID); err != nil {
+SELECT grp.id::text FROM grp, txt`, participantID, numericID, content).Scan(&groupUUID); err != nil {
 			t.Fatalf("seed message group %q: %v", content, err)
 		}
 		groupUUIDs = append(groupUUIDs, groupUUID)
@@ -126,14 +127,14 @@ func TestDeleteConversationRemovesTheWholeGraph(t *testing.T) {
 	}
 }
 
-// The numeric id reaches the same row; #599's resolver has to hold here too.
-func TestDeleteConversationAcceptsTheNumericID(t *testing.T) {
+// The id that the conversation's create answer carries deletes the row (#599).
+func TestDeleteConversationAcceptsTheID(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewConversationsRepo(pool)
 	numericID, _, _ := seedConversationWithParticipant(t, repo, "question")
 
 	if _, err := repo.Delete(context.Background(), "00000000-0000-0000-0000-000000000001", numericID); err != nil {
-		t.Fatalf("delete conversation by numeric id: %v", err)
+		t.Fatalf("delete conversation by id: %v", err)
 	}
 	if conversations, _, _, _, _ := countConversationRows(t, repo); conversations != 0 {
 		t.Fatalf("%d conversations survived, want 0", conversations)
@@ -201,8 +202,8 @@ func TestDeleteMessageDetachesReplyReferences(t *testing.T) {
 	_, _, groupUUIDs := seedConversationWithParticipant(t, repo, "question", "answer")
 
 	if _, err := repo.pool.Exec(ctx, `
-UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid)
-WHERE uuid = $2::uuid`, groupUUIDs[1], groupUUIDs[0]); err != nil {
+UPDATE p_00000000000000000000000000000001.chat_message_group SET reply_to_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid)
+WHERE id = $2::uuid`, groupUUIDs[1], groupUUIDs[0]); err != nil {
 		t.Fatalf("link reply: %v", err)
 	}
 
@@ -210,9 +211,9 @@ WHERE uuid = $2::uuid`, groupUUIDs[1], groupUUIDs[0]); err != nil {
 		t.Fatalf("delete the last group while another group points at it: %v", err)
 	}
 
-	var replyTo *int
+	var replyTo *objectids.MessageID
 	if err := repo.pool.QueryRow(ctx,
-		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[0]).
+		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, groupUUIDs[0]).
 		Scan(&replyTo); err != nil {
 		t.Fatalf("read the surviving group: %v", err)
 	}
@@ -258,15 +259,15 @@ func seedGroupAuthoredBy(t *testing.T, repo *ConversationsRepo, conversationID, 
 	var groupUUID string
 	if err := repo.pool.QueryRow(context.Background(), `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), $2, jsonb_build_object('id', $3::int))
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), $2, jsonb_build_object('id', $3::text))
     RETURNING id
 ), grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     SELECT gen_random_uuid(), participant.id, $1::uuid, now() AT TIME ZONE 'UTC' FROM participant
-    RETURNING uuid
+    RETURNING id
 )
-SELECT grp.uuid::text FROM grp`, conversationID, entityName, entityID).Scan(&groupUUID); err != nil {
+SELECT grp.id::text FROM grp`, conversationID, entityName, entityID).Scan(&groupUUID); err != nil {
 		t.Fatalf("seed group authored by %s %s: %v", entityName, entityID, err)
 	}
 	return groupUUID
@@ -333,7 +334,7 @@ func TestDeleteMessageRefusesASummarizedGroup(t *testing.T) {
 
 	if _, err := repo.pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = '{"context": {"included": false}}'::jsonb
-WHERE uuid = $1::uuid`, groupUUIDs[0]); err != nil {
+WHERE id = $1::uuid`, groupUUIDs[0]); err != nil {
 		t.Fatalf("mark summarized: %v", err)
 	}
 
@@ -354,7 +355,7 @@ func TestDeleteMessageTreatsAbsentContextMetaAsIncluded(t *testing.T) {
 
 	for _, meta := range []string{`{}`, `{"context": {}}`, `{"other": 1}`} {
 		if _, err := repo.pool.Exec(ctx,
-			`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = $2::jsonb WHERE uuid = $1::uuid`,
+			`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = $2::jsonb WHERE id = $1::uuid`,
 			groupUUIDs[0], meta); err != nil {
 			t.Fatalf("set meta %s: %v", meta, err)
 		}
@@ -421,8 +422,8 @@ func linkReply(t *testing.T, repo *ConversationsRepo, replyUUID, questionUUID st
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
 UPDATE p_00000000000000000000000000000001.chat_message_group
-SET reply_to_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $2::uuid)
-WHERE uuid = $1::uuid`, replyUUID, questionUUID); err != nil {
+SET reply_to_id = (SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $2::uuid)
+WHERE id = $1::uuid`, replyUUID, questionUUID); err != nil {
 		t.Fatalf("link reply: %v", err)
 	}
 }
@@ -513,7 +514,7 @@ func TestDeleteMessageRefusesWhenThePairedQuestionIsSummarized(t *testing.T) {
 
 	if _, err := repo.pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = '{"context": {"included": false}}'::jsonb
-WHERE uuid = $1::uuid`, groupUUIDs[0]); err != nil {
+WHERE id = $1::uuid`, groupUUIDs[0]); err != nil {
 		t.Fatalf("mark the question summarized: %v", err)
 	}
 
@@ -551,9 +552,9 @@ func TestDeleteMessagePairDetachesOutsideReferences(t *testing.T) {
 	}
 
 	// The answer group survives, and no longer points at the removed question.
-	var replyTo *int
+	var replyTo *objectids.MessageID
 	if err := repo.pool.QueryRow(ctx,
-		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groupUUIDs[1]).
+		`SELECT reply_to_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, groupUUIDs[1]).
 		Scan(&replyTo); err != nil {
 		t.Fatalf("read the surviving group: %v", err)
 	}
@@ -571,9 +572,9 @@ func seedAttachmentItem(t *testing.T, repo *ConversationsRepo, groupUUID, bucket
 	t.Helper()
 	if _, err := repo.pool.Exec(context.Background(), `
 WITH item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'attachment_message', 1, id, now() AT TIME ZONE 'UTC'
-    FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid
+    FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_messages_attachment (id, name, bucket, attachment_type, content)

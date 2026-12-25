@@ -54,6 +54,7 @@ import type { TypographyProps } from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import type { NotificationEventType } from '@/entities/notification';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import type { FullNotificationMeta } from '../api/normalize';
 import type { LegacyLinkInfo } from '../lib/legacyText';
@@ -136,7 +137,7 @@ function AgentUnpublishedMessage(props: AgentUnpublishedMessageProps): ReactElem
     >
       {t('notifications.legacy.agentUnpublished.leading', 'Unpublished agent version id: ')}
       {href === null ? (
-        sourceVersionId
+        <ShortIds text={sourceVersionId ?? ''} />
       ) : (
         <Link
           variant={textVariant}
@@ -146,13 +147,13 @@ function AgentUnpublishedMessage(props: AgentUnpublishedMessageProps): ReactElem
           target="_blank"
           rel="noopener noreferrer"
         >
-          {sourceVersionId}
+          <ShortIds text={sourceVersionId ?? ''} />
         </Link>
       )}
-      {t('notifications.legacy.agentUnpublished.trailing', ' from project id: {{projectId}}.{{reasonSuffix}}', {
+      <ShortIds text={t('notifications.legacy.agentUnpublished.trailing', ' from project id: {{projectId}}.{{reasonSuffix}}', {
         projectId: agentProjectId ?? '',
         reasonSuffix,
-      })}
+      })} />
     </Typography>
   );
 }

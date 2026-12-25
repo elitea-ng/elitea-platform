@@ -6,8 +6,8 @@ export function workforceAgent(overrides: Partial<AgentWorkforceAgent> = {}): Ag
     application_id: '00000041-0000-4000-8001-000000000000',
     application_name: 'Triage',
     risk_tier: 'low',
-    business_owner_id: 5,
-    technical_owner_id: 5,
+    business_owner_id: '00000005-0000-4000-8001-000000000000',
+    technical_owner_id: '00000005-0000-4000-8001-000000000000',
     under_review: false,
     under_review_since: null,
     lifecycle_state: 'active',
@@ -15,7 +15,7 @@ export function workforceAgent(overrides: Partial<AgentWorkforceAgent> = {}): Ag
     retired_by: null,
     reinstate_until: null,
     purge_after: null,
-    suspension_id: 0,
+    suspension_id: null,
     suspension_source: '',
     legal_hold: false,
     is_workforce_manager: false,
@@ -54,7 +54,7 @@ export function scorecard(overrides: Partial<AgentScorecard> = {}): AgentScoreca
 
 export function workforceProposal(overrides: Partial<AgentWorkforceProposal> = {}): AgentWorkforceProposal {
   return {
-    id: 7,
+    id: '00000007-0000-4000-8001-000000000000',
     project_id: '00000001-0000-4000-8001-000000000000',
     application_id: '00000041-0000-4000-8001-000000000000',
     application_name: 'Triage',

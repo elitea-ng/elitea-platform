@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -64,7 +65,7 @@ func (nopAppender) Append(context.Context, pgx.Tx, securityaudit.SecurityEvent) 
 
 func TestArmCriticalChange(t *testing.T) {
 	announcer := &adminaccess.CriticalAnnouncer{Appender: nopAppender{}, Now: time.Now}
-	elevated := adminaccess.ElevationCaller{Elevated: true, UserID: 7, SessionRef: 3,
+	elevated := adminaccess.ElevationCaller{Elevated: true, UserID: objectids.UserIDFromTestNumber(7), SessionRef: 3,
 		ElevationIDs: []string{"0b7c2d4e-0000-4000-8000-0000000e1e70"}, Announcer: announcer}
 	route := criticalEntry(t, "PUT /api/v2/admin/gateway/providers/{configID} route")
 	ctx := securityaudit.ContextWithTransactionHooks(context.Background())

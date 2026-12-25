@@ -396,7 +396,7 @@ func NewModelResolver(cfg ModelResolverConfig) *ModelResolver {
 // The admitted rows are the (section, type) pairs of addressableModelSections,
 // bound as two parallel arrays and joined WITH ORDINALITY. The ordinality is
 // load-bearing rather than decorative: it orders the result by the declared
-// section order first and by row id second. The chat models therefore keep the
+// section order first and by the order of creation (seq) second. The chat models therefore keep the
 // position they held when the `llm` section was the only one read, and a model
 // id that two sections both carry resolves to the same row on every call.
 //
@@ -409,7 +409,7 @@ const modelsSQL = `SELECT COALESCE(c.elitea_title, ''), c.data, c.shared
 	JOIN unnest($1::text[], $2::text[]) WITH ORDINALITY AS s(section, type, ord)
 	  ON c.section = s.section AND c.type = s.type
 	WHERE c.status_ok = true%s
-	ORDER BY s.ord, c.id`
+	ORDER BY s.ord, c.seq`
 
 // sharedModelPredicate restricts a cross-project read to published rows. It is
 // the only thing that makes reading a second schema safe, so it is a constant
@@ -427,15 +427,15 @@ const credentialSection = "section = 'ai_credentials'"
 // request.
 //
 // The id expression MUST match credentialsSQL in the account package
-// (COALESCE(uuid::text, id::text)). The model resolver pins a credential by the
+// (the id of the row). The model resolver pins a credential by the
 // id it reads here, and the account package matches on the id it reads there;
 // two different expressions would make every pin miss.
 //
 // The first %s is the quoted schema name, the second the scope predicate, exactly as in modelsSQL.
-const credentialRefsSQL = `SELECT COALESCE(c.uuid::text, c.id::text), COALESCE(c.type, ''), COALESCE(c.elitea_title, ''), COALESCE(c.data->>'api_base', '')
+const credentialRefsSQL = `SELECT c.id::text, COALESCE(c.type, ''), COALESCE(c.elitea_title, ''), COALESCE(c.data->>'api_base', '')
 	FROM %s.configuration AS c
 	WHERE c.` + credentialSection + ` AND c.status_ok = true%s
-	ORDER BY c.id`
+	ORDER BY c.seq`
 
 // credentialRefs reads one project scope's credential rows, keyed by
 // elitea_title. sharedOnly restricts a cross-project read to published rows.

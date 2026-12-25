@@ -48,8 +48,8 @@ export interface FolderListItem extends Omit<Folder, 'conversations'> {
    */
   readonly isPlayback?: boolean;
   readonly position?: number;
-  readonly neighbor_above_id?: string | number | null;
-  readonly neighbor_below_id?: string | number | null;
+  readonly neighbor_above_id?: string | null;
+  readonly neighbor_below_id?: string | null;
 }
 
 /**

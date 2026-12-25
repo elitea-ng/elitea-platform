@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MarketplaceTeamPublishResult = zod
   .object({
-    listing_id: zod.string(),
+    listing_id: zod.uuid(),
     version_id: zod.uuid(),
     version_name: zod.string(),
     digest: zod.string().describe("The SHA-256 of the team snapshot, in hex."),

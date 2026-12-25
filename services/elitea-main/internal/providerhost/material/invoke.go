@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -23,7 +22,7 @@ import (
 
 // Rewriter turns a reference-carrying body into a material-carrying one, and
 // reports the grant it minted so a failed hop can revoke it.
-type Rewriter func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error)
+type Rewriter func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID) ([]byte, Grant, error)
 
 // Forwarder is the facade's hop, as providerhost/proxy spells it.
 type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string)
@@ -36,7 +35,7 @@ type Forwarder func(w http.ResponseWriter, r *http.Request, providerPath, projec
 // consumer of these parses JSON and half a document is not a shorter one.
 type Served struct {
 	ProjectID   objectids.ProjectID
-	UserID      int64
+	UserID      objectids.UserID
 	ToolkitName string
 	ToolName    string
 	Request     []byte
@@ -158,7 +157,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID := OwnerID(r)
-	if userID <= 0 {
+	if !userID.Valid() {
 		// A machine principal with no owning user cannot be given a callback
 		// bearer: the token row must belong to somebody, and inventing an
 		// owner would put a credential under a user who did not ask for it.
@@ -223,7 +222,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		outcome.CaptureLimit = in.limit()
 	}
 	in.Forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)),
-		in.Path(r), projectID.String(), strconv.FormatInt(userID, 10))
+		in.Path(r), projectID.String(), userID.String())
 
 	// Zero means the provider never answered, which is a transport failure —
 	// it was never reached, so the invocation certainly did not start.
@@ -274,7 +273,7 @@ func ObservedForward(forward Forwarder) Forwarder {
 		forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)), providerPath, projectID, userID)
 
 		project, _ := objectids.ParseProjectID(projectID)
-		user, _ := strconv.ParseInt(userID, 10, 64)
+		user, _ := objectids.ParseUserID(userID)
 		response := outcome.Body
 		if outcome.Truncated {
 			response = nil
@@ -336,14 +335,14 @@ func PathProjectID(r *http.Request) (objectids.ProjectID, bool) {
 // server-derived provenance marker that only the authentication middleware
 // sets, so a context carrying a user placed there by some other path yields
 // nothing rather than an identity a facade would then sign.
-func OwnerID(r *http.Request) int64 {
+func OwnerID(r *http.Request) objectids.UserID {
 	principal, ok := auth.RuntimePrincipalFromContext(r.Context())
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
 	owner, ok := principal.OwningUserID()
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
 	return owner
 }

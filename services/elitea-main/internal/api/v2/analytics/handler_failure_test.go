@@ -32,6 +32,8 @@ import (
 	"time"
 
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // stubRepo answers every method with the same outcome, so one case covers the
@@ -57,7 +59,7 @@ func (s stubRepo) GetUserActivity(_ context.Context, _ domain.QueryParams) ([]do
 	return nil, false, s.err
 }
 
-func (s stubRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, _ int64) (domain.UserDetail, error) {
+func (s stubRepo) GetUserDetail(_ context.Context, _ domain.QueryParams, _ objectids.UserID) (domain.UserDetail, error) {
 	return domain.UserDetail{}, s.err
 }
 
@@ -91,7 +93,7 @@ func TestUsageSurfacesRepositoryFailure(t *testing.T) {
 		"/tools",                   // before consulting the repository at all
 		"/tools?toolkit_id=3",
 		"/users",
-		"/users?user_id=9",
+		"/users?user_id=00000000-0000-0000-0000-000000000009",
 	}
 
 	for _, route := range routes {
@@ -339,7 +341,7 @@ func TestEmptyCollectionsAreArraysNotNull(t *testing.T) {
 func TestDetailBranchesCarryNoZeroKpiBlock(t *testing.T) {
 	t.Parallel()
 
-	for _, route := range []string{"/agents?application_id=7", "/tools?toolkit_id=3", "/users?user_id=9"} {
+	for _, route := range []string{"/agents?application_id=7", "/tools?toolkit_id=3", "/users?user_id=00000000-0000-0000-0000-000000000009"} {
 		t.Run(route, func(t *testing.T) {
 			t.Parallel()
 			rec, body := do(t, stubRepo{}, route)
@@ -442,7 +444,7 @@ func (r recordingRepo) GetUserActivity(_ context.Context, params domain.QueryPar
 	return nil, false, nil
 }
 
-func (r recordingRepo) GetUserDetail(_ context.Context, params domain.QueryParams, _ int64) (domain.UserDetail, error) {
+func (r recordingRepo) GetUserDetail(_ context.Context, params domain.QueryParams, _ objectids.UserID) (domain.UserDetail, error) {
 	*r.seen = append(*r.seen, params)
 	return domain.UserDetail{}, nil
 }

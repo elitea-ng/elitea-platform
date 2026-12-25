@@ -17,8 +17,8 @@ function event(seq: number, rest: Omit<AgentEvent, 'turn_id' | 'seq'>): AgentEve
   return { turn_id: 't1', seq, ...rest } as AgentEvent;
 }
 
-const RUNNING = event(1, { kind: 'status', payload: { phase: 'running', floor: { position: 0, targets: 2, participant_id: 77, agent_name: 'Mira', executor: 'local', exchange: [] } } });
-const HANDED = event(5, { kind: 'floor_handed', payload: { from: 77, from_name: 'Mira', to: [{ participant_id: 88, name: 'CI Doctor' }], message_excerpt: 'Can you take lint-web?' } });
+const RUNNING = event(1, { kind: 'status', payload: { phase: 'running', floor: { position: 0, targets: 2, participant_id: '00000077-0000-4000-8001-000000000000', agent_name: 'Mira', executor: 'local', exchange: [] } } });
+const HANDED = event(5, { kind: 'floor_handed', payload: { from: '00000077-0000-4000-8001-000000000000', from_name: 'Mira', to: [{ participant_id: '00000088-0000-4000-8001-000000000000', name: 'CI Doctor' }], message_excerpt: 'Can you take lint-web?' } });
 
 function render(events: AgentEvent[]) {
   return renderWithTheme(<TurnTranscript view={replayView(events)} busy={false} sideTalk={TurnSideTalk} />);
@@ -45,18 +45,18 @@ describe('TurnSideTalk', () => {
   });
 
   it('renders a consult as the question and the reply, and the caller waits on the agent', () => {
-    const waiting = { participant_id: 77, state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: 88 } };
+    const waiting = { participant_id: '00000077-0000-4000-8001-000000000000', state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: '00000088-0000-4000-8001-000000000000' } };
     const events = [
       RUNNING,
-      event(2, { kind: 'consult_started', payload: { caller: 77, callee: 88, callee_name: 'CI Doctor', question_excerpt: 'Is lint-web flaky?', local: true } }),
+      event(2, { kind: 'consult_started', payload: { caller: '00000077-0000-4000-8001-000000000000', callee: '00000088-0000-4000-8001-000000000000', callee_name: 'CI Doctor', question_excerpt: 'Is lint-web flaky?', local: true } }),
       event(3, { kind: 'agent_state', payload: waiting }),
     ];
     const view = replayView(events);
     const { result } = renderHook(() => useAgentAvatarStates('thread-consult'));
     act(() => { if (view.agentState !== undefined) applyLocalAgentState('thread-consult', view.agentState); });
-    expect(result.current[77]).toMatchObject({ state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: 88 } });
+    expect(result.current['00000077-0000-4000-8001-000000000000']).toMatchObject({ state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: '00000088-0000-4000-8001-000000000000' } });
 
-    render([...events, event(4, { kind: 'consult_finished', payload: { caller: 77, callee: 88, callee_name: 'CI Doctor', reply_excerpt: 'Yes, since Tuesday.', ok: true, local: true } })]);
+    render([...events, event(4, { kind: 'consult_finished', payload: { caller: '00000077-0000-4000-8001-000000000000', callee: '00000088-0000-4000-8001-000000000000', callee_name: 'CI Doctor', reply_excerpt: 'Yes, since Tuesday.', ok: true, local: true } })]);
     expect(screen.getByTestId('chat-side-talk-chip')).toHaveTextContent('Side conversation (2)');
     const [question, reply] = expandSideTalk();
     expect(question).toHaveTextContent('Mira asked CI Doctor: Is lint-web flaky?');
@@ -67,8 +67,8 @@ describe('TurnSideTalk', () => {
   it('says a cloud consult ran without the folder, and a failed reply', () => {
     render([
       RUNNING,
-      event(2, { kind: 'consult_started', payload: { caller: 77, callee: 99, callee_name: 'Scribe', question_excerpt: 'Summarise', local: false } }),
-      event(3, { kind: 'consult_finished', payload: { caller: 77, callee: 99, callee_name: 'Scribe', reply_excerpt: 'refused', ok: false, local: false } }),
+      event(2, { kind: 'consult_started', payload: { caller: '00000077-0000-4000-8001-000000000000', callee: '00000099-0000-4000-8001-000000000000', callee_name: 'Scribe', question_excerpt: 'Summarise', local: false } }),
+      event(3, { kind: 'consult_finished', payload: { caller: '00000077-0000-4000-8001-000000000000', callee: '00000099-0000-4000-8001-000000000000', callee_name: 'Scribe', reply_excerpt: 'refused', ok: false, local: false } }),
     ]);
     const [question, reply] = expandSideTalk();
     expect(question).toHaveTextContent('(in the cloud, without the folder)');

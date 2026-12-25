@@ -195,7 +195,7 @@ test('a canvas carved out of an answer keeps the edit made to it', async ({ page
     const textItem = answer?.items.find((item) => item.itemType === 'text_message');
     expect(textItem, 'the stored answer must carry a text item').toBeDefined();
     const messageItemId = textItem?.id ?? '';
-    expect(messageItemId, 'the create route splits ONE item, named by its id').toMatch(/^\d+$/);
+    expect(messageItemId, 'the create route splits ONE item, named by its id').toMatch(/^[0-9a-f-]{36}$/);
     const storedText = typeof textItem?.details['content'] === 'string' ? String(textItem.details['content']) : '';
     const startsAt = storedText.indexOf(CODE_BODY);
     expect(startsAt, 'the mock model echoes the prompt, so the fenced code must be in the stored answer').toBeGreaterThan(-1);
@@ -206,8 +206,8 @@ test('a canvas carved out of an answer keeps the edit made to it', async ({ page
       `${BASE_URL}/api/v2/elitea_core/canvases/prompt_lib/${projectId}`,
       {
         data: {
-          message_group_id: Number(answer?.id),
-          message_item_id: Number(messageItemId),
+          message_group_id: answer?.id,
+          message_item_id: messageItemId,
           name: 'Edit code',
           canvas_type: 'code',
           code_language: 'python',
@@ -385,8 +385,8 @@ async function carveCanvas(
 
   const response = await page.request.post(`${BASE_URL}/api/v2/elitea_core/canvases/prompt_lib/${seed.projectId}`, {
     data: {
-      message_group_id: Number(seed.groupId),
-      message_item_id: Number(textItem?.id),
+      message_group_id: seed.groupId,
+      message_item_id: textItem?.id,
       name: canvas.name,
       canvas_type: canvas.canvasType,
       code_language: canvas.codeLanguage,

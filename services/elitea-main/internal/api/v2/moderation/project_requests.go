@@ -60,10 +60,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
@@ -90,7 +91,7 @@ type ProjectProvisioner interface {
 // the given user's personal project id. Satisfied by
 // internal/application/personalproject.Ensurer.
 type PersonalProjectEnsurer interface {
-	Ensure(ctx context.Context, userID int64) (objectids.ProjectID, error)
+	Ensure(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error)
 }
 
 // WithProjectProvisioner supplies the pipeline an APPROVED Project Request
@@ -263,7 +264,7 @@ ORDER BY m.created_at DESC, m.id DESC`, userID, ProjectRequestIssueType)
 // lookupIssueType reads the one immutable field AdministrationRequestUpdate
 // needs to route a decision, without taking the row lock
 // decideProjectRequest needs for the write itself.
-func (h *Handler) lookupIssueType(ctx context.Context, id int64) (string, error) {
+func (h *Handler) lookupIssueType(ctx context.Context, id objectids.ObjectID) (string, error) {
 	var issueType string
 	err := h.pool.QueryRow(ctx, `SELECT issue_type FROM centry.moderation_state WHERE id = $1`, id).
 		Scan(&issueType)
@@ -286,7 +287,7 @@ func (h *Handler) lookupIssueType(ctx context.Context, id int64) (string, error)
 // `pending`, so an operator sees an ordinary undecided request to retry
 // (or reject), never an "approved" row with no project behind it.
 func (h *Handler) decideProjectRequest(
-	ctx context.Context, id int64, status string, comment *string,
+	ctx context.Context, id objectids.ObjectID, status string, comment *string,
 ) (*requestRow, error) {
 	if status == statusApproved && h.provisioner == nil {
 		return nil, fmt.Errorf("%w: no project provisioner is configured", errProjectProvisioningFailed)

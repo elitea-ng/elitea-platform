@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func makeBenchTraceToolRow(groupID, rowID int64, runID, output string, started, finished time.Time) currentAgentTraceRow {
+func makeBenchTraceToolRow(groupID objectids.MessageID, rowID objectids.ObjectID, runID, output string, started, finished time.Time) currentAgentTraceRow {
 	out := output
 	return currentAgentTraceRow{
 		id:                rowID,
@@ -49,8 +49,8 @@ func TestReconcileCurrentAgentTraceRowsDiffSkipsUnchangedAndBatches(t *testing.T
 	desired := make([]currentAgentTraceRow, 0, count)
 	for i := 1; i <= count; i++ {
 		runID := fmt.Sprintf("run-%02d", i)
-		existing = append(existing, makeBenchTraceToolRow(9, int64(100+i), runID, "ok", started, finished))
-		row := makeBenchTraceToolRow(9, 0, runID, "ok", started, finished)
+		existing = append(existing, makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectIDFromTestNumber(uint64(100+i)), runID, "ok", started, finished))
+		row := makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectID{}, runID, "ok", started, finished)
 		// Verify json.Number from Postgres decode compares equal to int64 after JSON encoding.
 		existing[i-1].attrs["metadata"].(map[string]any)["toolkit_id"] = json.Number("7")
 		desired = append(desired, row)
@@ -58,7 +58,7 @@ func TestReconcileCurrentAgentTraceRowsDiffSkipsUnchangedAndBatches(t *testing.T
 
 	// 1. All 60 unchanged -> 0 SQL statements.
 	noopExec := &scriptedExecutor{}
-	changed, err := reconcileCurrentAgentTraceRowsDiff(t.Context(), noopExec, `"p_1"`, 9, existing, desired)
+	changed, err := reconcileCurrentAgentTraceRowsDiff(t.Context(), noopExec, `"p_1"`, objectids.MessageIDFromTestNumber(9), existing, desired)
 	if err != nil {
 		t.Fatalf("unchanged reconcile: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestReconcileCurrentAgentTraceRowsDiffSkipsUnchangedAndBatches(t *testing.T
 	updatedFin := finished.Add(time.Second)
 	updatedDesired[59].finishedAt = &updatedFin
 	for j := 61; j <= 65; j++ {
-		updatedDesired = append(updatedDesired, makeBenchTraceToolRow(9, 0, fmt.Sprintf("run-%02d", j), "new", started, finished))
+		updatedDesired = append(updatedDesired, makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectID{}, fmt.Sprintf("run-%02d", j), "new", started, finished))
 	}
 	batchExec := &scriptedExecutor{
 		execTags: []pgconn.CommandTag{
@@ -81,7 +81,7 @@ func TestReconcileCurrentAgentTraceRowsDiffSkipsUnchangedAndBatches(t *testing.T
 			pgconn.NewCommandTag("INSERT 0 5"),
 		},
 	}
-	changed, err = reconcileCurrentAgentTraceRowsDiff(t.Context(), batchExec, `"p_1"`, 9, existing, updatedDesired)
+	changed, err = reconcileCurrentAgentTraceRowsDiff(t.Context(), batchExec, `"p_1"`, objectids.MessageIDFromTestNumber(9), existing, updatedDesired)
 	if err != nil {
 		t.Fatalf("update+insert reconcile: %v", err)
 	}
@@ -111,14 +111,14 @@ func TestReconcileCurrentAgentTraceRowsDiffSkipsUnchangedAndBatches(t *testing.T
 			pgconn.NewCommandTag("UPDATE 3"),
 		},
 	}
-	if _, err := reconcileCurrentAgentTraceRowsDiff(t.Context(), multiExec, `"p_1"`, 9, existing, multiDesired); err != nil {
+	if _, err := reconcileCurrentAgentTraceRowsDiff(t.Context(), multiExec, `"p_1"`, objectids.MessageIDFromTestNumber(9), existing, multiDesired); err != nil {
 		t.Fatalf("batch delete+update reconcile: %v", err)
 	}
 	if len(multiExec.execCalls) != 2 {
 		t.Fatalf("expected 2 statements (1 batch delete + 1 batch update), got %d", len(multiExec.execCalls))
 	}
 	if !strings.Contains(multiExec.execCalls[0].sql, "DELETE FROM \"p_1\".chat_message_trace_step") ||
-		!strings.Contains(multiExec.execCalls[0].sql, "ANY($2::bigint[])") {
+		!strings.Contains(multiExec.execCalls[0].sql, "ANY($2::uuid[])") {
 		t.Fatalf("delete was not batched: %s", multiExec.execCalls[0].sql)
 	}
 	if !strings.Contains(multiExec.execCalls[1].sql, "FROM unnest(") {
@@ -138,18 +138,18 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 	desired := make([]currentAgentTraceRow, 0, 60)
 	for i := 1; i <= 60; i++ {
 		runID := fmt.Sprintf("run-%02d", i)
-		existing = append(existing, makeBenchTraceToolRow(9, int64(i), runID, "part-1", started, finished))
-		desired = append(desired, makeBenchTraceToolRow(9, 0, runID, "part-1", started, finished))
+		existing = append(existing, makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectIDFromTestNumber(uint64(i)), runID, "part-1", started, finished))
+		desired = append(desired, makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectID{}, runID, "part-1", started, finished))
 	}
 	chunkOut := "part-1part-2"
 	desired[0].toolOutput = &chunkOut
 
 	execNoToolWrite := &scriptedExecutor{execTags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1")}}
-	changed, err := reconcileCurrentAgentTraceRowsDiff(t.Context(), execNoToolWrite, `"p_1"`, 9, existing, desired)
+	changed, err := reconcileCurrentAgentTraceRowsDiff(t.Context(), execNoToolWrite, `"p_1"`, objectids.MessageIDFromTestNumber(9), existing, desired)
 	if err != nil {
 		t.Fatalf("chunk diff: %v", err)
 	}
-	if err := projector.recordAgentToolCalls(t.Context(), execNoToolWrite, objectids.ProjectIDFromTestNumber(1), 9, "exec-1", 1, changed, started); err != nil {
+	if err := projector.recordAgentToolCalls(t.Context(), execNoToolWrite, objectids.ProjectIDFromTestNumber(1), objectids.MessageIDFromTestNumber(9), "exec-1", 1, changed, started); err != nil {
 		t.Fatalf("recordAgentToolCalls chunk: %v", err)
 	}
 	if len(execNoToolWrite.execCalls) != 1 {
@@ -159,7 +159,7 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 	// 10 new tool calls -> 1 batched RecordToolCalls statement.
 	withNew := append([]currentAgentTraceRow(nil), existing...)
 	for i := 61; i <= 70; i++ {
-		withNew = append(withNew, makeBenchTraceToolRow(9, 0, fmt.Sprintf("run-%02d", i), "ok", started, finished))
+		withNew = append(withNew, makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectID{}, fmt.Sprintf("run-%02d", i), "ok", started, finished))
 	}
 	execBatch := &scriptedExecutor{
 		execTags: []pgconn.CommandTag{
@@ -167,13 +167,13 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 			pgconn.NewCommandTag("INSERT 0 10"),
 		},
 		// The person who started the turn (#3312): the job's actor id.
-		rowResults: []scriptedRow{{values: []any{"42"}}},
+		rowResults: []scriptedRow{{values: []any{"00000000-0000-0000-0000-000000000042"}}},
 	}
-	changed, err = reconcileCurrentAgentTraceRowsDiff(t.Context(), execBatch, `"p_1"`, 9, existing, withNew)
+	changed, err = reconcileCurrentAgentTraceRowsDiff(t.Context(), execBatch, `"p_1"`, objectids.MessageIDFromTestNumber(9), existing, withNew)
 	if err != nil {
 		t.Fatalf("new batch diff: %v", err)
 	}
-	if err := projector.recordAgentToolCalls(t.Context(), execBatch, objectids.ProjectIDFromTestNumber(1), 9, "exec-1", 1, changed, started); err != nil {
+	if err := projector.recordAgentToolCalls(t.Context(), execBatch, objectids.ProjectIDFromTestNumber(1), objectids.MessageIDFromTestNumber(9), "exec-1", 1, changed, started); err != nil {
 		t.Fatalf("recordAgentToolCalls batch: %v", err)
 	}
 	if len(execBatch.execCalls) != 2 {
@@ -187,12 +187,12 @@ func TestRecordAgentToolCallsOnlyWritesChangedAndBatches(t *testing.T) {
 		t.Fatalf("expected one actor lookup for the execution, got %+v", execBatch.rowCalls)
 	}
 	// Every call in the batch is attributed to the person who started the turn.
-	actors, _ := execBatch.execCalls[1].args[10].([]*int64)
+	actors, _ := execBatch.execCalls[1].args[10].([]*objectids.UserID)
 	if len(actors) != 10 {
 		t.Fatalf("expected 10 actor ids in the batch, got %d", len(actors))
 	}
 	for i, actor := range actors {
-		if actor == nil || *actor != 42 {
+		if actor == nil || *actor != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("tool call %d: actor = %v, want 42", i, actor)
 		}
 	}
@@ -232,13 +232,13 @@ func BenchmarkReconcileCurrentAgentTraceRowsDiff60Unchanged(b *testing.B) {
 	desired := make([]currentAgentTraceRow, 0, 60)
 	for i := 1; i <= 60; i++ {
 		runID := fmt.Sprintf("run-%02d", i)
-		existing = append(existing, makeBenchTraceToolRow(9, int64(i), runID, "ok", started, finished))
-		desired = append(desired, makeBenchTraceToolRow(9, 0, runID, "ok", started, finished))
+		existing = append(existing, makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectIDFromTestNumber(uint64(i)), runID, "ok", started, finished))
+		desired = append(desired, makeBenchTraceToolRow(objectids.MessageIDFromTestNumber(9), objectids.ObjectID{}, runID, "ok", started, finished))
 	}
 	exec := &scriptedExecutor{}
 	b.ReportAllocs()
 	for range b.N {
-		if _, err := reconcileCurrentAgentTraceRowsDiff(b.Context(), exec, `"p_1"`, 9, existing, desired); err != nil {
+		if _, err := reconcileCurrentAgentTraceRowsDiff(b.Context(), exec, `"p_1"`, objectids.MessageIDFromTestNumber(9), existing, desired); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -250,18 +250,18 @@ var _ = runtimedomain.Fence{}
 func TestAgentTurnActor(t *testing.T) {
 	for name, tc := range map[string]struct {
 		row  scriptedRow
-		want int64
+		want objectids.UserID
 	}{
-		"a person":        {scriptedRow{values: []any{"42"}}, 42},
-		"not a user id":   {scriptedRow{values: []any{"system"}}, 0},
-		"zero":            {scriptedRow{values: []any{"0"}}, 0},
-		"no admitted job": {scriptedRow{err: pgx.ErrNoRows}, 0},
+		"a person":        {scriptedRow{values: []any{"00000000-0000-0000-0000-000000000042"}}, objectids.UserIDFromTestNumber(42)},
+		"not a user id":   {scriptedRow{values: []any{"system"}}, objectids.UserID{}},
+		"zero":            {scriptedRow{values: []any{"0"}}, objectids.UserID{}},
+		"no admitted job": {scriptedRow{err: pgx.ErrNoRows}, objectids.UserID{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			exec := &scriptedExecutor{rowResults: []scriptedRow{tc.row}}
 			got, err := agentTurnActor(t.Context(), exec, objectids.ProjectIDFromTestNumber(1), "exec-1", 3)
 			if err != nil || got != tc.want {
-				t.Fatalf("agentTurnActor = %d, %v; want %d", got, err, tc.want)
+				t.Fatalf("agentTurnActor = %s, %v; want %s", got, err, tc.want)
 			}
 		})
 	}

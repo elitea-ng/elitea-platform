@@ -61,7 +61,7 @@ func securityRecord(t *testing.T, typ securityaudit.EventType, mutate func(*secu
 		Time:            time.Date(2026, 10, 28, 9, 30, 0, 123000000, time.UTC),
 		TenantProjectID: 42, Action: "credential.use", Effect: securityaudit.EffectAllow,
 		Reasons:      []string{"grant.matched"},
-		PrincipalRef: "user:7", ActorChain: []string{"agent:a1"}, ActorFidelity: securityaudit.FidelityNativeAct,
+		PrincipalRef: "user:00000000-0000-0000-0000-000000000007", ActorChain: []string{"agent:a1"}, ActorFidelity: securityaudit.FidelityNativeAct,
 		AgentBindingID: "binding-1", GrantRef: "grant-9", ExecutionID: "exec-3",
 		ResourceType: "credential", ResourceID: "cred-5", PolicyRevisionID: "rev-2",
 		AuthorizationEpoch: 4, RevocationEpoch: 1, Arrangement: securityaudit.ArrangementB, CorrelationID: "corr-1",
@@ -136,7 +136,7 @@ func TestSecurityMapperFields(t *testing.T) {
 	if event.Chain == nil || event.Chain.Sequence != 5 || event.Chain.Partition != "42" || len(event.Chain.Hash) != 64 {
 		t.Fatalf("chain = %+v", event.Chain)
 	}
-	if event.Actor.Type != "principal" || event.Actor.ID != "user:7" || event.Actor.Fidelity != "native_act" || len(event.Actor.Chain) != 1 {
+	if event.Actor.Type != "principal" || event.Actor.ID != "user:00000000-0000-0000-0000-000000000007" || event.Actor.Fidelity != "native_act" || len(event.Actor.Chain) != 1 {
 		t.Fatalf("actor = %+v", event.Actor)
 	}
 	if event.Target == nil || event.Target.Type != "credential" || event.Target.ID != "cred-5" {
@@ -163,12 +163,12 @@ func TestAuditRowMapperOutputConformsToSchema(t *testing.T) {
 	at := time.Date(2026, 10, 28, 9, 30, 0, 0, time.UTC)
 	rows := map[string]AuditRow{
 		"api request": {
-			ID: 1001, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectGUID: ptr(uuid.UUID(objectids.V4FromTestNumber[objectids.ProjectID](3))),
+			ID: 1001, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), UserEmail: "a@example.com", ProjectGUID: ptr(uuid.UUID(objectids.V4FromTestNumber[objectids.ProjectID](3))),
 			EventType: "api", Action: "POST /api/v2/applications", HTTPMethod: "POST", HTTPRoute: "/api/v2/applications",
 			StatusCode: ptr(int32(201)), DurationMS: ptr(12.5), EntityType: "application", EntityID: ptr(int64(9)), EntityName: "bot",
 			TraceID: "0af7651916cd43dd8448eb211c80319c", SpanID: "b7ad6b7169203331",
 		},
-		"failed request": {ID: 1002, Timestamp: at, UserID: ptr(int64(7)), EventType: "api", Action: "GET /x", IsError: true, StatusCode: ptr(int32(500))},
+		"failed request": {ID: 1002, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api", Action: "GET /x", IsError: true, StatusCode: ptr(int32(500))},
 		"scheduled task": {ID: 1003, Timestamp: at, EventType: "schedule", Action: "nightly"},
 		"minimal":        {ID: 1004, Timestamp: at, EventType: "tool", Action: ""},
 		"chained": {
@@ -188,8 +188,8 @@ func TestAuditRowMapperOutputConformsToSchema(t *testing.T) {
 
 func TestAuditRowMapperFields(t *testing.T) {
 	at := time.Date(2026, 10, 28, 9, 30, 0, 0, time.UTC)
-	event := FromAuditRow(AuditRow{ID: 7, Timestamp: at, UserID: ptr(int64(7)), EventType: "api", Action: " GET /x ", IsError: true})
-	if event.Outcome != OutcomeFailure || event.Actor.Type != "user" || event.Actor.ID != "7" || event.Action != "GET /x" {
+	event := FromAuditRow(AuditRow{ID: 7, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api", Action: " GET /x ", IsError: true})
+	if event.Outcome != OutcomeFailure || event.Actor.Type != "user" || event.Actor.ID != "00000000-0000-0000-0000-000000000007" || event.Action != "GET /x" {
 		t.Fatalf("event = %+v", event)
 	}
 	if event.OCSF == nil || event.OCSF.ClassUID != securityaudit.OCSFClassAPIActivity {
@@ -218,7 +218,7 @@ func TestAuditRowMapperFields(t *testing.T) {
 
 func TestSchemaRejectsMalformedEvents(t *testing.T) {
 	schema := compileSchema(t)
-	good := FromAuditRow(AuditRow{ID: 1, Timestamp: time.Now(), UserID: ptr(int64(1)), EventType: "api", Action: "GET /x"})
+	good := FromAuditRow(AuditRow{ID: 1, Timestamp: time.Now(), UserGUID: ptr(objectids.UserIDFromTestNumber(1)), EventType: "api", Action: "GET /x"})
 	raw, _ := json.Marshal(good)
 	var base map[string]any
 	_ = json.Unmarshal(raw, &base)
@@ -271,13 +271,13 @@ func adminAuditGoldenRows() map[string]AuditRow {
 	return map[string]AuditRow{
 		// A row from before shared 0268: no role-use field at all.
 		"admin_audit_before_role_use": chain(AuditRow{
-			ID: 41, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", EventType: "api",
+			ID: 41, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), UserEmail: "a@example.com", EventType: "api",
 			Action: "PUT /api/v2/admin/roles", HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/roles",
 			StatusCode: ptr(int32(200)), DurationMS: ptr(3.5),
 		}),
 		// An administration-mode write under an elevation, every field set.
 		"admin_audit_role_use": chain(AuditRow{
-			ID: 42, Timestamp: at, UserID: ptr(int64(7)), UserEmail: "a@example.com", ProjectGUID: ptr(uuid.MustParse("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f")),
+			ID: 42, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), UserEmail: "a@example.com", ProjectGUID: ptr(uuid.MustParse("6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f")),
 			EventType: "api", Action: "PUT /api/v2/admin/projects/{project_id}/members",
 			HTTPMethod: "PUT", HTTPRoute: "/api/v2/admin/projects/{project_id}/members",
 			StatusCode: ptr(int32(200)), DurationMS: ptr(12.25),
@@ -296,7 +296,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		// A step an agent made through an external MCP client (ADR-0064
 		// F.3): the credential kind mcp and the fields of shared 0399.
 		"admin_audit_agent_step": chain(AuditRow{
-			ID: 44, Timestamp: at, UserID: ptr(int64(7)), EventType: "api",
+			ID: 44, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api",
 			Action: "PUT /api/v2/admin/projects/{project_id}/members", HTTPMethod: "PUT",
 			HTTPRoute: "/api/v2/admin/projects/{project_id}/members", StatusCode: ptr(int32(200)),
 			ActingRoles: ptr([]string{"admin"}), CredentialKind: "mcp", CentralOverride: ptr(false),
@@ -306,7 +306,7 @@ func adminAuditGoldenRows() map[string]AuditRow {
 		}),
 		// The assistant: the conversation and turn instead of a client.
 		"admin_audit_assistant_step": chain(AuditRow{
-			ID: 45, Timestamp: at, UserID: ptr(int64(7)), EventType: "api",
+			ID: 45, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(7)), EventType: "api",
 			Action: "GET /api/v2/admin/users", HTTPMethod: "GET", HTTPRoute: "/api/v2/admin/users",
 			StatusCode: ptr(int32(200)), ActingRoles: ptr([]string{"admin"}), CredentialKind: "run",
 			Via: "assistant", Tool: "list_users", ConversationID: "c-17", TurnID: "t-3",
@@ -474,8 +474,8 @@ func TestAuditRowExportsAStoredEmailOnlyAsANonUserLabel(t *testing.T) {
 		row  AuditRow
 		want string
 	}{
-		{AuditRow{ID: 1, Timestamp: at, UserID: ptr(int64(42)), UserEmail: "ada@corp.example", EventType: "api"}, ""},
-		{AuditRow{ID: 2, Timestamp: at, UserID: ptr(int64(42)), ActorLabel: "token:9", EventType: "api"}, ""},
+		{AuditRow{ID: 1, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(42)), UserEmail: "ada@corp.example", EventType: "api"}, ""},
+		{AuditRow{ID: 2, Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(42)), ActorLabel: "token:9", EventType: "api"}, ""},
 		{AuditRow{ID: 3, Timestamp: at, ActorLabel: "scim:Entra ID", UserEmail: "old", EventType: "api"}, "scim:Entra ID"},
 		{AuditRow{ID: 4, Timestamp: at, UserEmail: "scim:legacy", EventType: "api"}, "scim:legacy"},
 	} {

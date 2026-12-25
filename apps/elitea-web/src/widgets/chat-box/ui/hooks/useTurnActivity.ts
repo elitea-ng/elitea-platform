@@ -12,7 +12,7 @@ import { useEffect, useRef } from 'react';
 type ChatBoxTurnPhase = 'sent' | 'settled';
 export type ChatBoxTurnSink = (phase: ChatBoxTurnPhase, conversationId: string) => void;
 
-export function useTurnActivity(isStreaming: boolean, rawId: string | number | undefined, onTurn: ChatBoxTurnSink | undefined): void {
+export function useTurnActivity(isStreaming: boolean, rawId: string | undefined, onTurn: ChatBoxTurnSink | undefined): void {
   const conversationId = rawId === undefined ? undefined : String(rawId);
   const previous = useRef<{ readonly id: string | undefined; readonly streaming: boolean }>({ id: conversationId, streaming: isStreaming });
   const sink = useRef(onTurn);

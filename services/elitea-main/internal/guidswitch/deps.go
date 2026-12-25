@@ -3,6 +3,7 @@ package guidswitch
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -29,7 +30,11 @@ type savedObject struct {
 // triggers that name a column, foreign keys on either side, checks, and indexes
 // with a predicate or an expression (a unique one too). Plain indexes and unique keys are rebuilt
 // by ALTER COLUMN TYPE. The saved rows are what restore reads.
-func captureAndDrop(ctx context.Context, tx pgx.Tx, schema, table string, columns []string) (int, error) {
+//
+// ownGUID is the column that holds the GUID of the objects of the table until the
+// switch, or "". The column goes, and id has the GUID then: a foreign key to it (the
+// feedback on a message names the message by its uuid) comes back as a key to id.
+func captureAndDrop(ctx context.Context, tx pgx.Tx, schema, table string, columns []string, ownGUID string) (int, error) {
 	qualified := pgx.Identifier{schema, table}.Sanitize()
 	var oid uint32
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1)::oid`, qualified).Scan(&oid); err != nil {
@@ -53,23 +58,29 @@ func captureAndDrop(ctx context.Context, tx pgx.Tx, schema, table string, column
 
 	rows, err := tx.Query(ctx, `
 SELECT n.nspname, c.relname, con.conname, con.contype::text, pg_get_constraintdef(con.oid),
-       con.contype = 'f' AND (SELECT relnamespace FROM pg_class WHERE oid = con.confrelid) <> c.relnamespace
+       con.contype = 'f' AND (SELECT relnamespace FROM pg_class WHERE oid = con.confrelid) <> c.relnamespace,
+       con.contype = 'f' AND con.confrelid = $1 AND con.confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = $1 AND attname = $3 AND NOT attisdropped)]
   FROM pg_constraint AS con
   JOIN pg_class AS c ON c.oid = con.conrelid
   JOIN pg_namespace AS n ON n.oid = c.relnamespace
  WHERE con.contype IN ('f', 'c')
    AND ((con.conrelid = $1 AND con.conkey && $2::int2[])
-     OR (con.contype = 'f' AND con.confrelid = $1 AND con.confkey && $2::int2[]))
- ORDER BY con.contype DESC, n.nspname, c.relname, con.conname`, oid, attnums)
+     OR (con.contype = 'f' AND con.confrelid = $1 AND con.confkey && $2::int2[])
+     OR (con.contype = 'f' AND con.confrelid = $1 AND con.confkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = $1 AND attname = $3 AND NOT attisdropped)]))
+ ORDER BY con.contype DESC, n.nspname, c.relname, con.conname`, oid, attnums, ownGUID)
 	if err != nil {
 		return 0, err
 	}
 	for rows.Next() {
 		var o savedObject
 		var contype, def string
-		if err := rows.Scan(&o.schema, &o.table, &o.name, &contype, &def, &o.cross); err != nil {
+		var toGUID bool
+		if err := rows.Scan(&o.schema, &o.table, &o.name, &contype, &def, &o.cross, &toGUID); err != nil {
 			rows.Close()
 			return 0, err
+		}
+		if toGUID {
+			def = keyToID(def, ownGUID)
 		}
 		o.kind, o.rank = "check", rankCheck
 		if contype == "f" {
@@ -166,6 +177,16 @@ ON CONFLICT (kind, schema_name, table_name, name) DO NOTHING`, o.rank, o.kind, o
 		}
 	}
 	return len(found), nil
+}
+
+// keyToID changes the referenced column of a foreign key definition from the GUID
+// column to id: "... REFERENCES p_7.chat_message_group(uuid) ON DELETE CASCADE".
+func keyToID(definition, guidColumn string) string {
+	head, tail, found := strings.Cut(definition, " REFERENCES ")
+	if !found {
+		return definition
+	}
+	return head + " REFERENCES " + strings.Replace(tail, "("+guidColumn+")", "(id)", 1)
 }
 
 // dependentViews finds the views that read the columns, and then the views that

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -23,9 +24,9 @@ func TestCurrentIndexScheduleNotificationRepositoryPersistsCurrentShape(t *testi
 		t.Fatal(err)
 	}
 	if queries.calls != 1 ||
-		queries.arg.NotificationUuid != scheduleFailureUUID(effect.EffectID) ||
+		queries.arg.NotificationID != scheduleFailureNotificationID(effect.EffectID) ||
 		queries.arg.ProjectID == nil || *queries.arg.ProjectID != g7Project(7) ||
-		queries.arg.UserID != 11 {
+		queries.arg.UserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("calls=%d arg=%+v", queries.calls, queries.arg)
 	}
 	var metadata map[string]any
@@ -64,8 +65,8 @@ func TestCurrentIndexScheduleNotificationRepositoryAcceptsIdempotentReplay(t *te
 }
 
 func TestScheduleFailureUUIDMatchesCurrentNotificationUUIDv4Contract(t *testing.T) {
-	first := scheduleFailureUUID("stable-notification-effect")
-	second := scheduleFailureUUID("stable-notification-effect")
+	first := scheduleFailureNotificationID("stable-notification-effect").String()
+	second := scheduleFailureNotificationID("stable-notification-effect").String()
 	if first != second {
 		t.Fatalf("notification UUID changed across replay: first=%q second=%q", first, second)
 	}
@@ -138,7 +139,7 @@ func validScheduleFailureEffect() indexscheduleapp.FailureEffect {
 	return indexscheduleapp.FailureEffect{
 		EffectID:    "index.schedule.scan.v1:7:19:docs:11:2026-07-30T00:00:00Z",
 		ProjectID:   g7Project(7),
-		UserID:      11,
+		UserID:      objectids.UserIDFromTestNumber(11),
 		ToolkitID:   g7Toolkit(19),
 		IndexMetaID: "docs",
 		SafeReason:  "dependency unavailable",

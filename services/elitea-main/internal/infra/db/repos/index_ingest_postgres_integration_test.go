@@ -103,7 +103,7 @@ GROUP BY j.generation, i.index_generation,
 		sioEvent != indexingapp.CurrentIndexSIOEvent ||
 		indexMetaInitialized || validationColumns != 0 || preparedBytes != 0 || inputBytes == 0 {
 		t.Fatalf(
-			"unexpected durable index binding: runtime_generation=%d index_generation=%d toolkit=%d index=%s initiator=%s stream=%s meta=%s correlation=%s initialized=%v validation=%d outbox_bytes=%d input_bytes=%d",
+			"unexpected durable index binding: runtime_generation=%d index_generation=%d toolkit=%s index=%s initiator=%s stream=%s meta=%s correlation=%s initialized=%v validation=%d outbox_bytes=%d input_bytes=%d",
 			runtimeGeneration,
 			indexGeneration,
 			toolkitID,
@@ -473,7 +473,7 @@ func postgresIndexSubmitRequest(idempotencyKey, indexName string) indexingapp.Su
 			TenantID:            "tenant-postgres",
 			ResourceProjectID:   objectids.ProjectIDFromTestNumber(1).String(),
 			ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(),
-			ActorID:             "7",
+			ActorID:             "00000000-0000-0000-0000-000000000007",
 		},
 		IdempotencyKey:  idempotencyKey,
 		CorrelationID:   "message-" + idempotencyKey,

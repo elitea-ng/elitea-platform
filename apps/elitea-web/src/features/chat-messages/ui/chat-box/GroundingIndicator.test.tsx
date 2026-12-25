@@ -28,7 +28,7 @@ describe('grounding indicator', () => {
 
   it('is restored from the persisted message after a reload', () => {
     const [restored] = convertMessagesToChatHistory([{
-      id: 1, uuid: base.id, role: 'assistant', content, is_streaming: false, created_at: '',
+      id: '00000001-0000-4000-8001-000000000000', uuid: base.id, role: 'assistant', content, is_streaming: false, created_at: '',
       meta: { grounding: { ...grounding, uncited_spans: 0, uncited: [] } },
     } as MessageGroupWire]);
     renderWithTheme(<ApplicationAnswer answer={restored!} messageId={base.id} />);

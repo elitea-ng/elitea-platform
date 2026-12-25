@@ -42,6 +42,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -49,7 +50,7 @@ import (
 // publishAttributionActor is the principal the publish requests below carry.
 // It is deliberately NOT the seeded author id (1), so an implementation that
 // stamped the row's author instead of the caller cannot pass by coincidence.
-const publishAttributionActor = 4242
+var publishAttributionActor = objectids.UserIDFromTestNumber(4242)
 
 // TestPublishResponseNamesTheSourceDraft pins defect 1.
 func TestPublishResponseNamesTheSourceDraft(t *testing.T) {
@@ -134,13 +135,13 @@ func TestPublishStampsThePublisher(t *testing.T) {
 
 	// The author's own clone…
 	if got := publishedByOf(t, ctx, pool, "p_00000000000000000000000000000002", response.PublicVersionID); got != publishAttributionActor {
-		t.Errorf("the author-side clone says published_by = %d, want %d", got, publishAttributionActor)
+		t.Errorf("the author-side clone says published_by = %s, want %s", got, publishAttributionActor)
 	}
 	// …and the catalogue twin, which is the row the dashboard reads. The twin
 	// copies the clone's meta, so a stamp on the clone alone would still leave
 	// the dashboard blank; this is the assertion that says it does not.
 	if got := publishedByOf(t, ctx, pool, "p_00000000000000000000000000000001", response.CatalogVersionID); got != publishAttributionActor {
-		t.Errorf("the catalogue twin says published_by = %d, want %d", got, publishAttributionActor)
+		t.Errorf("the catalogue twin says published_by = %s, want %s", got, publishAttributionActor)
 	}
 	// The category still rides along. The overlay grew a key; the two it
 	// already carried must survive the change.
@@ -166,12 +167,12 @@ SELECT meta->>'category' FROM p_00000000000000000000000000000001.application_ver
 		t.Fatalf("dashboard lists %d published versions, want 1: %v", len(versions), items[0])
 	}
 	version, _ := versions[0].(map[string]any)
-	publishedBy, ok := version["published_by"].(float64)
+	publishedBy, ok := version["published_by"].(string)
 	if !ok {
 		t.Fatalf("dashboard published_by = %#v, want the publisher's id", version["published_by"])
 	}
-	if int(publishedBy) != publishAttributionActor {
-		t.Errorf("dashboard published_by = %d, want %d", int(publishedBy), publishAttributionActor)
+	if publishedBy != publishAttributionActor.String() {
+		t.Errorf("dashboard published_by = %s, want %s", publishedBy, publishAttributionActor)
 	}
 }
 
@@ -188,7 +189,7 @@ func TestPublishWithoutAPrincipalAttributesTheDraftAuthor(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	var authorID int
+	var authorID objectids.UserID
 	if err := pool.QueryRow(ctx, `
 SELECT author_id FROM p_00000000000000000000000000000002.application_versions WHERE id = $1`, fixture.versionID).Scan(&authorID); err != nil {
 		t.Fatalf("read the seeded author: %v", err)
@@ -209,7 +210,7 @@ SELECT author_id FROM p_00000000000000000000000000000002.application_versions WH
 		t.Fatalf("decode publish response %q: %v", recorder.Body.String(), err)
 	}
 	if got := publishedByOf(t, ctx, pool, "p_00000000000000000000000000000002", response.PublicVersionID); got != authorID {
-		t.Errorf("published_by = %d, want the draft's author %d", got, authorID)
+		t.Errorf("published_by = %s, want the draft's author %s", got, authorID)
 	}
 }
 
@@ -229,7 +230,7 @@ func publishAttributionRouter(handler *eliteacore.Handler) chi.Router {
 // publishAttributionPublish issues a publish AS a user, the way the
 // authentication middleware presents one to a handler.
 func publishAttributionPublish(
-	t *testing.T, router chi.Router, fixture catalogMirrorFixture, userID int, body any,
+	t *testing.T, router chi.Router, fixture catalogMirrorFixture, userID objectids.UserID, body any,
 ) *httptest.ResponseRecorder {
 	t.Helper()
 	encoded, err := json.Marshal(body)
@@ -239,7 +240,7 @@ func publishAttributionPublish(
 	target := fmt.Sprintf("/elitea_core/publish/prompt_lib/%s/%s", projectOf(fixture.projectID), fixture.versionID)
 	request := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
-	principal := auth.User{ID: fmt.Sprintf("%d", userID), UserID: fmt.Sprintf("%d", userID)}
+	principal := auth.User{ID: userID.String(), UserID: userID.String()}
 	request = request.WithContext(auth.ContextWithUser(request.Context(), principal))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -250,10 +251,10 @@ func publishAttributionPublish(
 //
 // The pointer is the point: a row with no key scans as NULL, and reporting
 // that as 0 would let "nobody published this" pass for user 0.
-func publishedByOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema, versionID string) int {
+func publishedByOf(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema, versionID string) objectids.UserID {
 	t.Helper()
-	var stamped *int
-	query := fmt.Sprintf(`SELECT (meta->>'published_by')::int FROM %s.application_versions WHERE id = $1`, schema)
+	var stamped *objectids.UserID
+	query := fmt.Sprintf(`SELECT (meta->>'published_by')::uuid FROM %s.application_versions WHERE id = $1`, schema)
 	if err := pool.QueryRow(ctx, query, versionID).Scan(&stamped); err != nil {
 		t.Fatalf("read %s published_by: %v", schema, err)
 	}

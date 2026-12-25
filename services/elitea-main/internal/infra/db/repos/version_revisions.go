@@ -83,7 +83,7 @@ WHERE v.application_id = $1 AND v.id = $2`, schema)
 // state the save found (read under the row lock), after the state it left.
 // The caller holds the version's row lock in the same transaction, so two
 // saves of one version append their revisions one after the other.
-func appendVersionRevision(ctx context.Context, q relationReader, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, before, after map[string]any, actorID int64) error {
+func appendVersionRevision(ctx context.Context, q relationReader, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, before, after map[string]any, actorID objectids.UserID) error {
 	var (
 		last     int
 		snapshot string
@@ -102,7 +102,7 @@ LIMIT 1`, projectID, versionID).Scan(&last, &snapshot)
 		if encodeErr != nil {
 			return fmt.Errorf("version revision: encode the baseline: %w", encodeErr)
 		}
-		var id int64
+		var id objectids.ObjectID
 		if err := q.QueryRow(ctx, `
 INSERT INTO elitea_lifecycle.version_revisions
 	(tenant_project_id, application_id, application_version_id, revision, kind, snapshot, diff)
@@ -131,10 +131,10 @@ RETURNING id`, projectID, applicationID, versionID, string(baseline)).Scan(&id);
 		return fmt.Errorf("version revision: encode the diff: %w", err)
 	}
 	var actor any
-	if actorID > 0 {
+	if actorID.Valid() {
 		actor = actorID
 	}
-	var id int64
+	var id objectids.ObjectID
 	if err := q.QueryRow(ctx, `
 INSERT INTO elitea_lifecycle.version_revisions
 	(tenant_project_id, application_id, application_version_id, revision, kind, actor_id, snapshot, diff)

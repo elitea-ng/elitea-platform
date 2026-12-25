@@ -41,11 +41,11 @@ type conditionWaitToolkits struct {
 	settings toolkitexecutionapp.CurrentToolkitSettingsResolver
 }
 
-func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, toolkitID objectids.ToolkitID) (conditionwait.Toolkit, error) {
-	if !projectID.Valid() || actorUserID <= 0 || actorUserID > 1<<31-1 || !toolkitID.Valid() {
+func (t conditionWaitToolkits) Toolkit(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, toolkitID objectids.ToolkitID) (conditionwait.Toolkit, error) {
+	if !projectID.Valid() || !actorUserID.Valid() || !toolkitID.Valid() {
 		return conditionwait.Toolkit{}, conditionwait.ErrToolkitNotFound
 	}
-	actor := int32(actorUserID)
+	actor := actorUserID
 	toolkit, found, err := t.reader.GetCurrentMCPToolkit(ctx, projectID, actor, toolkitID)
 	if err != nil {
 		return conditionwait.Toolkit{}, err

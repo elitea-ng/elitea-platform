@@ -138,12 +138,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
@@ -173,8 +174,8 @@ const (
 // request whose author has since been deleted still lists — with an empty
 // address rather than vanishing.
 type requestRow struct {
-	ID               int64               `json:"id"`
-	UserID           int64               `json:"user_id"`
+	ID               objectids.ObjectID  `json:"id"`
+	UserID           objectids.UserID    `json:"user_id"`
 	UserEmail        string              `json:"user_email"`
 	ProjectID        objectids.ProjectID `json:"project_id"`
 	IssueType        string              `json:"issue_type"`
@@ -370,11 +371,11 @@ LEFT JOIN public.auth_core__user u ON u.id = m.user_id`+where, args...).Scan(&to
 // be refused explicitly. None of them is ever applied. See this file's header on
 // why the person answering a request may not edit what was asked.
 type requestDecisionBody struct {
-	ID               *int64               `json:"id"`
+	ID               *objectids.ObjectID  `json:"id"`
 	Status           *string              `json:"status"`
 	RejectionComment *string              `json:"rejection_comment"`
 	Meta             json.RawMessage      `json:"meta"`
-	UserID           *int64               `json:"user_id"`
+	UserID           *objectids.UserID    `json:"user_id"`
 	ProjectID        *objectids.ProjectID `json:"project_id"`
 	EntityID         *string              `json:"entity_id"`
 	IssueType        *string              `json:"issue_type"`
@@ -400,7 +401,7 @@ func (h *Handler) AdministrationRequestUpdate(w http.ResponseWriter, r *http.Req
 		writeModerationError(w, http.StatusBadRequest, reason)
 		return
 	}
-	if body.ID == nil || *body.ID <= 0 {
+	if body.ID == nil || !body.ID.Valid() {
 		writeModerationError(w, http.StatusBadRequest, "id is required")
 		return
 	}
@@ -579,7 +580,7 @@ func decisionFields(body requestDecisionBody) (status string, comment *string, e
 // event after committing and swallows any failure into a log line — can produce
 // exactly that.
 func (h *Handler) applyDecision(
-	ctx context.Context, id int64, status string, comment *string,
+	ctx context.Context, id objectids.ObjectID, status string, comment *string,
 ) (*requestRow, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -655,7 +656,7 @@ func insertDecisionNotification(ctx context.Context, tx pgx.Tx, row requestRow) 
 	// moderation_state row stays `pending`. Every generated notification query
 	// in internal/db/queries binds both columns for the same reason.
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::text::uuid, FALSE, $2, $3, $4, $5, now(), now())`,
 		uuid.NewString(), row.ProjectID, row.UserID, encoded, string(eventType),
 	); err != nil {
@@ -715,11 +716,11 @@ WHERE m.project_id = $1 AND m.entity_id = $2 AND m.user_id = $3`
 // `EntityID` are absent entirely: they come from the path, so a body carrying
 // them cannot disagree with the URL in the first place.
 type requestCreateBody struct {
-	IssueType   *string         `json:"issue_type"`
-	Description *string         `json:"description"`
-	Status      *string         `json:"status"`
-	UserID      *int64          `json:"user_id"`
-	Meta        json.RawMessage `json:"meta"`
+	IssueType   *string           `json:"issue_type"`
+	Description *string           `json:"description"`
+	Status      *string           `json:"status"`
+	UserID      *objectids.UserID `json:"user_id"`
+	Meta        json.RawMessage   `json:"meta"`
 }
 
 // RequestCreate serves `POST /admin/moderation_status/{mode}/{projectID}/{entityID}`.
@@ -911,7 +912,7 @@ func (h *Handler) RequestDelete(w http.ResponseWriter, r *http.Request) {
 // request that no longer exists, and the reverse would leave the row this
 // endpoint was called to remove.
 func (h *Handler) deleteOwnRequests(
-	ctx context.Context, projectID objectids.ProjectID, entityID string, userID int64,
+	ctx context.Context, projectID objectids.ProjectID, entityID string, userID objectids.UserID,
 ) ([]requestRow, int64, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -972,14 +973,14 @@ func pathProjectID(r *http.Request) (objectids.ProjectID, bool) {
 // `OwningUserID` refuses a token principal as an author, which is the behaviour
 // wanted here rather than an obstacle: a request filed by an API key has no
 // person to notify of the decision and no one for the operator to answer.
-func requesterID(r *http.Request) (int64, error) {
+func requesterID(r *http.Request) (objectids.UserID, error) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, errors.New("an app request requires an authenticated user")
+		return objectids.UserID{}, errors.New("an app request requires an authenticated user")
 	}
 	id, ok := user.OwningUserID()
 	if !ok {
-		return 0, errors.New("an app request must be filed by a user, not by a token principal")
+		return objectids.UserID{}, errors.New("an app request must be filed by a user, not by a token principal")
 	}
 	return id, nil
 }

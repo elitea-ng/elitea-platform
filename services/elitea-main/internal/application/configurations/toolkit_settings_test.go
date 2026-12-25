@@ -17,13 +17,8 @@ type currentToolkitSchemaCatalogStub struct {
 	calls   []string
 }
 
-func (s *currentToolkitSchemaCatalogStub) FindEffectiveToolkitSchema(
-	_ context.Context,
-	projectID objectids.ProjectID,
-	userID int32,
-	toolkitType string,
-) (CurrentToolkitSchema, bool, error) {
-	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != 42 {
+func (s *currentToolkitSchemaCatalogStub) FindEffectiveToolkitSchema(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitType string) (CurrentToolkitSchema, bool, error) {
+	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != objectids.UserIDFromTestNumber(42) {
 		return CurrentToolkitSchema{}, false, errors.New("unexpected schema scope")
 	}
 	s.calls = append(s.calls, toolkitType)
@@ -40,13 +35,8 @@ type currentNestedToolkitReaderStub struct {
 	calls    []objectids.ToolkitID
 }
 
-func (s *currentNestedToolkitReaderStub) GetCurrentNestedToolkit(
-	_ context.Context,
-	projectID objectids.ProjectID,
-	userID int32,
-	toolkitID objectids.ToolkitID,
-) (CurrentNestedToolkit, bool, error) {
-	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != 42 {
+func (s *currentNestedToolkitReaderStub) GetCurrentNestedToolkit(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitID objectids.ToolkitID) (CurrentNestedToolkit, bool, error) {
+	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != objectids.UserIDFromTestNumber(42) {
 		return CurrentNestedToolkit{}, false, errors.New("unexpected toolkit scope")
 	}
 	s.calls = append(s.calls, toolkitID)
@@ -119,7 +109,7 @@ func (s *currentToolkitUnsecreterStub) Unsecret(
 
 func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) {
 	createdAt := "2026-07-22T10:11:12+00:00"
-	authorID := int32(55)
+	authorID := objectids.UserIDFromTestNumber(55)
 	nestedSource := map[string]any{
 		"nested_credential": map[string]any{"elitea_title": "nested-title", "private": false},
 	}
@@ -176,7 +166,7 @@ func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) 
 		ToolkitType: "root",
 		Settings:    source,
 		ProjectID:   objectids.ProjectIDFromTestNumber(7),
-		UserID:      42,
+		UserID:      objectids.UserIDFromTestNumber(42),
 		Mode:        CurrentToolkitSettingsClaimMode,
 	})
 	if err != nil {
@@ -191,7 +181,7 @@ func TestCurrentToolkitSettingsResolverPortsSchemaDrivenExpansion(t *testing.T) 
 		t.Fatalf("configuration calls=%#v, want two claim-time expansions", configurations.calls)
 	}
 	for _, call := range configurations.calls {
-		if call.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || call.UserID == nil || *call.UserID != 42 {
+		if call.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || call.UserID == nil || *call.UserID != objectids.UserIDFromTestNumber(42) {
 			t.Fatalf("configuration call scope=%#v", call)
 		}
 	}
@@ -250,7 +240,7 @@ func TestCurrentToolkitSettingsResolverKeepsSecretsSealedOutsideClaimMode(t *tes
 			"token":      "{{secret.TOKEN}}",
 		},
 		ProjectID: objectids.ProjectIDFromTestNumber(7),
-		UserID:    42,
+		UserID:    objectids.UserIDFromTestNumber(42),
 		Mode:      CurrentToolkitSettingsReferenceMode,
 	})
 	if err != nil {
@@ -337,7 +327,7 @@ func TestCurrentToolkitSettingsResolverFreezesAnAbsentOpenApiCredentialAsAnEmpty
 					"selected_tools": []any{"readStatus"},
 				},
 				ProjectID: objectids.ProjectIDFromTestNumber(7),
-				UserID:    42,
+				UserID:    objectids.UserIDFromTestNumber(42),
 				Mode:      mode,
 			})
 			if err != nil {
@@ -403,7 +393,7 @@ func TestCurrentToolkitSettingsResolverDropsTheRetiredPgvectorConfiguration(t *t
 					ToolkitType: "memory",
 					Settings:    stored,
 					ProjectID:   objectids.ProjectIDFromTestNumber(7),
-					UserID:      42,
+					UserID:      objectids.UserIDFromTestNumber(42),
 					Mode:        mode,
 				})
 				if err != nil {
@@ -446,7 +436,7 @@ func TestCurrentToolkitSettingsResolverRejectsUnmigratedPlaintextSecretsInRefere
 		ToolkitType: "root",
 		Settings:    map[string]any{"api_key": "plaintext-that-must-not-be-frozen"},
 		ProjectID:   objectids.ProjectIDFromTestNumber(7),
-		UserID:      42,
+		UserID:      objectids.UserIDFromTestNumber(42),
 		Mode:        CurrentToolkitSettingsReferenceMode,
 	})
 	if result != nil {
@@ -494,7 +484,7 @@ func TestCurrentToolkitSettingsResolverAggregatesSafeFieldViolations(t *testing.
 			"references":     []any{"private-id", objectids.ToolkitIDFromTestNumber(404).String(), json.Number("9")},
 		},
 		ProjectID: objectids.ProjectIDFromTestNumber(7),
-		UserID:    42,
+		UserID:    objectids.UserIDFromTestNumber(42),
 		Mode:      CurrentToolkitSettingsClaimMode,
 	})
 	if result != nil || !errors.Is(err, ErrCurrentToolkitSettingsValidation) {
@@ -545,7 +535,7 @@ func TestCurrentToolkitSettingsResolverSupportsNestedScalarListAndExpandedValues
 	}
 
 	result, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
-		ToolkitType: "root", Settings: source, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42,
+		ToolkitType: "root", Settings: source, ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(42),
 		Mode: CurrentToolkitSettingsReferenceMode,
 	})
 	if err != nil {
@@ -761,7 +751,7 @@ func validCurrentToolkitSettingsRequest(settings map[string]any) CurrentToolkitS
 		ToolkitType: "root",
 		Settings:    settings,
 		ProjectID:   objectids.ProjectIDFromTestNumber(7),
-		UserID:      42,
+		UserID:      objectids.UserIDFromTestNumber(42),
 		Mode:        CurrentToolkitSettingsClaimMode,
 	}
 }

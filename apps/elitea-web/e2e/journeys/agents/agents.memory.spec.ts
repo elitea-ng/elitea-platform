@@ -24,18 +24,23 @@ import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 /** No tenant holds this id; the reads below are served for it. */
 const CONVERSATION_ID = testGuid(990161);
 const APPLICATION_ID = testGuid(990041);
-const ENTRY_ID = 7101;
-const STEP_ID = 88001;
+const ENTRY_ID = testGuid(7101);
+const STEP_ID = testGuid(88001);
+/** The two messages and the two participants of the served chat. */
+const QUESTION_ID = testGuid(990162);
+const ANSWER_ID = testGuid(990163);
+const READER = testGuid(1);
+const AGENT = testGuid(2);
 
 const CONVERSATION_UUID = CONVERSATION_ID;
-const routeFor = (resource: string): RegExp => chatPath({ number: CONVERSATION_ID, guid: CONVERSATION_UUID }, resource);
+const routeFor = (resource: string): RegExp => chatPath({ guid: CONVERSATION_UUID }, resource);
 const MEMORY_ENTRY = new RegExp(`/api/v2/elitea_core/agent_memory/prompt_lib/[^/?#]+/${APPLICATION_ID}/${ENTRY_ID}(?:[?#]|$)`);
 const MEMORY_LIST = new RegExp(`/api/v2/elitea_core/agent_memory/prompt_lib/[^/?#]+/${APPLICATION_ID}(?:[?#]|$)`);
 
 const PARTICIPANTS = [
-  { id: '1', entity_name: 'user', kind: 'human', entity_meta: { id: 1 }, meta: { user_name: 'Memory Reader' } },
+  { id: READER, entity_name: 'user', kind: 'human', entity_meta: { id: testGuid(1) }, meta: { user_name: 'Memory Reader' } },
   {
-    id: '2',
+    id: AGENT,
     entity_name: 'application',
     kind: 'agent',
     entity_meta: { id: APPLICATION_ID, name: 'release-bot' },
@@ -46,14 +51,14 @@ const PARTICIPANTS = [
 function messageRows(): Record<string, unknown>[] {
   const created = Date.now() - 60 * 60_000;
   return [
-    { id: 1, uid: 'memory-message-1', conversation_id: CONVERSATION_ID, role: 'user', content: 'Keep answers short, please.', created_at: new Date(created).toISOString(), author_participant_id: 1, author_kind: 'human', addressed_to: [], visibility: 'all' },
-    { id: 2, uid: 'memory-message-2', conversation_id: CONVERSATION_ID, role: 'assistant', content: 'Noted. I will keep them short.', created_at: new Date(created + 60_000).toISOString(), author_participant_id: 2, author_kind: 'agent', addressed_to: [1], visibility: 'all', reply_to_id: 1, question_id: 1 },
+    { id: QUESTION_ID, uid: QUESTION_ID, conversation_id: CONVERSATION_ID, role: 'user', content: 'Keep answers short, please.', created_at: new Date(created).toISOString(), author_participant_id: READER, author_kind: 'human', addressed_to: [], visibility: 'all' },
+    { id: ANSWER_ID, uid: ANSWER_ID, conversation_id: CONVERSATION_ID, role: 'assistant', content: 'Noted. I will keep them short.', created_at: new Date(created + 60_000).toISOString(), author_participant_id: AGENT, author_kind: 'agent', addressed_to: [READER], visibility: 'all', reply_to_id: QUESTION_ID, question_id: QUESTION_ID },
   ];
 }
 
 function entry(content: string, status: string): Record<string, unknown> {
   return {
-    id: ENTRY_ID, application_id: APPLICATION_ID, kind: 'preference', content, subject_user_id: 1, status, pinned: false, version: 1,
+    id: ENTRY_ID, application_id: APPLICATION_ID, kind: 'preference', content, subject_user_id: testGuid(1), status, pinned: false, version: 1,
     conversation_uuid: null, message_id: null, execution_id: null, written_by_kind: 'agent', written_by_user_id: null,
     created_at: '2026-11-01T10:00:00Z', updated_at: '2026-11-01T10:00:00Z',
   };
@@ -72,17 +77,17 @@ async function serveTranscript(page: Page): Promise<MemoryCalls> {
   await page.route(routeFor('conversation'), onlyGet(() => ({ id: CONVERSATION_ID, uuid: CONVERSATION_UUID, name: `${AUTOTEST_PREFIX}memory chip`, is_private: true, participants: PARTICIPANTS, meta: {} })));
   await page.route(routeFor('messages'), onlyGet(() => ({ items: messageRows(), total: 2, page: 0, page_size: 50, total_pages: 1 })));
   await page.route(routeFor('message_traces'), onlyGet(() => ({
-    rows: [{ id: STEP_ID, message_group_id: 2, kind: 'tool_call', tool_name: 'remember', started_at: '2026-11-01T10:00:00Z', finished_at: '2026-11-01T10:00:01Z', is_error: false, attrs: {} }],
+    rows: [{ id: STEP_ID, message_group_id: ANSWER_ID, kind: 'tool_call', tool_name: 'remember', started_at: '2026-11-01T10:00:00Z', finished_at: '2026-11-01T10:00:01Z', is_error: false, attrs: {} }],
     total: 1,
   })));
   // The step's heavy columns, fetched once by the chip.
   await page.route(new RegExp(`/api/v2/elitea_core/message_trace/prompt_lib/[^/?#]+/${STEP_ID}(?:[?#]|$)`), (route) => json(route, {
     tool_inputs: { kind: 'preference', content: 'Prefers short answers' },
-    tool_output: JSON.stringify({ status: 'pending', entry_id: String(ENTRY_ID), note: 'Saved; it waits for approval.' }),
+    tool_output: JSON.stringify({ status: 'pending', entry_id: ENTRY_ID, note: 'Saved; it waits for approval.' }),
   }));
 
   let current = entry('Prefers short answers', 'pending');
-  await page.route(MEMORY_LIST, (route) => json(route, { rows: [current], total: 1, people: [{ id: 1, name: 'Memory Reader' }], can_manage: true, can_delete: true, can_approve: true, opted_out: false }));
+  await page.route(MEMORY_LIST, (route) => json(route, { rows: [current], total: 1, people: [{ id: testGuid(1), name: 'Memory Reader' }], can_manage: true, can_delete: true, can_approve: true, opted_out: false }));
   await page.route(MEMORY_ENTRY, async (route) => {
     const method = route.request().method();
     if (method === 'PATCH') {

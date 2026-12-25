@@ -51,13 +51,13 @@ type Trust struct {
 
 // Pin is one skill pinned to a conversation.
 type Pin struct {
-	ID   int64  `json:"id"`
-	Kind string `json:"kind"`
+	ID   objectids.ObjectID `json:"id"`
+	Kind string             `json:"kind"`
 	// SkillID is the project skill, for kind `project`.
 	SkillID *objectids.SkillID `json:"skill_id,omitempty"`
 	// ListingID and ListingVersionID name the pinned Marketplace listing
 	// version, for kind `listing`.
-	ListingID        *int64                    `json:"listing_id,omitempty"`
+	ListingID        *objectids.ListingID      `json:"listing_id,omitempty"`
 	ListingVersionID *objectids.SkillVersionID `json:"listing_version_id,omitempty"`
 	Name             string                    `json:"name"`
 	Description      string                    `json:"description"`
@@ -69,8 +69,8 @@ type Pin struct {
 	// withdrawn or delisted. The Skills section says so (ADR-0050 amendment 1).
 	Available bool `json:"available"`
 	// PinnedBy is the user id of the person who pinned it.
-	PinnedBy int64     `json:"pinned_by"`
-	PinnedAt time.Time `json:"pinned_at"`
+	PinnedBy objectids.UserID `json:"pinned_by"`
+	PinnedAt time.Time        `json:"pinned_at"`
 }
 
 // Repository is the storage the handler needs, scoped to one project and one
@@ -83,8 +83,8 @@ type Repository interface {
 	PinSkill(ctx context.Context, projectID, conversationID string, skillID objectids.SkillID) (pin Pin, created bool, err error)
 	// PinListing pins a listing version of a skill listing that is listed and
 	// whose version is not yanked or withdrawn.
-	PinListing(ctx context.Context, projectID, conversationID string, listingID int64, versionID objectids.SkillVersionID) (pin Pin, created bool, err error)
-	Unpin(ctx context.Context, projectID, conversationID string, pinID int64) error
+	PinListing(ctx context.Context, projectID, conversationID string, listingID objectids.ListingID, versionID objectids.SkillVersionID) (pin Pin, created bool, err error)
+	Unpin(ctx context.Context, projectID, conversationID string, pinID objectids.ObjectID) error
 	// ModelSkills reads the conversation's "Let the model use project skills"
 	// (ADR-0050 amendment 3, decision 3); a conversation that never changed it
 	// answers true.
@@ -142,13 +142,13 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 type pinBody struct {
 	SkillID          *objectids.SkillID        `json:"skill_id"`
-	ListingID        *int64                    `json:"listing_id"`
+	ListingID        *objectids.ListingID      `json:"listing_id"`
 	ListingVersionID *objectids.SkillVersionID `json:"listing_version_id"`
 }
 
 func (b pinBody) valid() bool {
 	project := b.SkillID != nil && b.ListingID == nil && b.ListingVersionID == nil && (*b.SkillID).Valid()
-	listing := b.SkillID == nil && b.ListingID != nil && b.ListingVersionID != nil && *b.ListingID > 0 && (*b.ListingVersionID).Valid()
+	listing := b.SkillID == nil && b.ListingID != nil && b.ListingVersionID != nil && b.ListingID.Valid() && (*b.ListingVersionID).Valid()
 	return project || listing
 }
 
@@ -170,7 +170,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&body); err != nil || decoder.More() || !body.valid() {
-		apierr.Write(w, apierr.BadRequest("the body must be {\"skill_id\": GUID} or {\"listing_id\": n, \"listing_version_id\": GUID}"))
+		apierr.Write(w, apierr.BadRequest("the body must be {\"skill_id\": GUID} or {\"listing_id\": GUID, \"listing_version_id\": GUID}"))
 		return
 	}
 	var (
@@ -190,7 +190,7 @@ func (h *Handler) Pin(w http.ResponseWriter, r *http.Request) {
 	if created {
 		status = http.StatusCreated
 		audit.Annotate(r.Context(), audit.Annotation{
-			Action: "Pinned " + describe(pin) + " to a conversation", EntityType: "conversation_skill", EntityID: audit.ID(pin.ID),
+			Action: "Pinned " + describe(pin) + " to a conversation", EntityType: "conversation_skill", EntityGUID: audit.GUID(pin.ID),
 		})
 	}
 	writeJSON(w, status, pin)
@@ -203,9 +203,9 @@ func (h *Handler) Unpin(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	pinID, err := strconv.ParseInt(chi.URLParam(r, "pinID"), 10, 64)
-	if err != nil || pinID <= 0 {
-		apierr.Write(w, apierr.BadRequest("pin id must be a positive integer"))
+	pinID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "pinID"))
+	if !ok {
+		apierr.Write(w, apierr.NotFound("pin not found"))
 		return
 	}
 	if err := h.repo.Unpin(r.Context(), projectID, conversationID, pinID); err != nil {
@@ -213,7 +213,7 @@ func (h *Handler) Unpin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action: "Unpinned a skill from a conversation", EntityType: "conversation_skill", EntityID: audit.ID(pinID),
+		Action: "Unpinned a skill from a conversation", EntityType: "conversation_skill", EntityGUID: audit.GUID(pinID),
 	})
 	w.WriteHeader(http.StatusNoContent)
 }

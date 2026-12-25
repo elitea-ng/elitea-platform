@@ -83,7 +83,7 @@ JOIN chat_message_group AS question
   ON question.id = response.reply_to_id
  AND question.conversation_id = conversation.id
 JOIN elitea_runtime.agent_execution_jobs AS binding
-  ON binding.client_message_id = response.uuid::text
+  ON binding.client_message_id = response.id::text
  AND binding.execution_id = response.task_id
  AND binding.client_execution_generation = response.meta ->> 'execution_generation'
 JOIN elitea_runtime.execution_jobs AS job
@@ -104,7 +104,7 @@ LEFT JOIN application_versions AS target_version
      END
  AND target_mapping.entity_settings ->> 'version_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
  AND target_version.id = (target_mapping.entity_settings ->> 'version_id')::uuid
-WHERE response.uuid = $1::uuid
+WHERE response.id = $1::uuid
   AND job.tenant_id = $2::uuid::text
   AND job.resource_project_id = $2::uuid
   AND job.projection_project_id = $2::uuid
@@ -115,7 +115,7 @@ WHERE response.uuid = $1::uuid
       JOIN chat_participants AS caller
         ON caller.id = caller_mapping.participant_id
        AND caller.entity_name = 'user'
-       AND caller.entity_meta ->> 'id' = $3::bigint::text
+       AND caller.entity_meta ->> 'id' = $3::uuid::text
       WHERE caller_mapping.conversation_id = conversation.id
   )
 FOR SHARE OF job`
@@ -151,7 +151,7 @@ JOIN elitea_runtime.execution_jobs AS job
  AND job.generation = message.generation`
 
 type steeringRunningTarget struct {
-	responseGroupID  int64
+	responseGroupID  objectids.MessageID
 	executionID      string
 	generation       int64
 	running          bool
@@ -375,7 +375,7 @@ func (r *SteeringRepository) ListSteering(
 		// message that still waits; the answer is in queue order.
 		rows, err := tx.Query(ctx, `SELECT`+steeringColumns+steeringFrom+`
 JOIN chat_message_group AS response
-  ON response.uuid = message.response_message_id
+  ON response.id = message.response_message_id
 WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
   AND ($4 = '' OR message.target_call_id = $4)
   AND EXISTS (
@@ -384,7 +384,7 @@ WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
       JOIN chat_participants AS caller
         ON caller.id = caller_mapping.participant_id
        AND caller.entity_name = 'user'
-       AND caller.entity_meta ->> 'id' = $3::bigint::text
+       AND caller.entity_meta ->> 'id' = $3::uuid::text
       WHERE caller_mapping.conversation_id = response.conversation_id
   )
 ORDER BY (message.state IN ('pending', 'claimed')) DESC, message.queue_order DESC
@@ -415,15 +415,15 @@ LIMIT 64`, target.ProjectID, target.ResponseMessageID, target.ActorUserID, targe
 // lockOwnSteering locks one message of its author, with its execution's state.
 // A claimed message is in the worker's hands: it reads as pending but cannot
 // be edited, and it can be removed only after its turn ended.
-func lockOwnSteering(ctx context.Context, tx sqlExecutor, target agentexecutionapp.SteeringTarget, steeringID string) (agentexecutionapp.SteeringMessage, string, int64, int64, error) {
+func lockOwnSteering(ctx context.Context, tx sqlExecutor, target agentexecutionapp.SteeringTarget, steeringID string) (agentexecutionapp.SteeringMessage, string, int64, objectids.MessageID, error) {
 	var executionID string
 	var generation int64
-	var responseGroupID int64
+	var responseGroupID objectids.MessageID
 	var stored string
 	row := tx.QueryRow(ctx, `
 SELECT message.execution_id, message.generation, response.id, message.state,`+steeringColumns+steeringFrom+`
 JOIN chat_message_group AS response
-  ON response.uuid = message.response_message_id
+  ON response.id = message.response_message_id
 WHERE message.steering_id = $1::uuid AND message.project_id = $2
   AND message.response_message_id = $3::uuid AND message.author_user_id = $4
 FOR UPDATE OF message`, steeringID, target.ProjectID, target.ResponseMessageID, target.ActorUserID)
@@ -434,10 +434,10 @@ FOR UPDATE OF message`, steeringID, target.ProjectID, target.ResponseMessageID, 
 		&message.ID, &message.ResponseMessageID, &message.AuthorUserID, &message.TargetCallID, &message.Content,
 		&state, &message.Revision, &message.QueueOrder, &message.CreatedAt, &message.UpdatedAt, &injectedAt, &message.MessageID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return agentexecutionapp.SteeringMessage{}, "", 0, 0, agentexecutionapp.ErrSteeringNotFound
+		return agentexecutionapp.SteeringMessage{}, "", 0, objectids.MessageID{}, agentexecutionapp.ErrSteeringNotFound
 	}
 	if err != nil {
-		return agentexecutionapp.SteeringMessage{}, "", 0, 0, fmt.Errorf("lock steering message: %w", err)
+		return agentexecutionapp.SteeringMessage{}, "", 0, objectids.MessageID{}, fmt.Errorf("lock steering message: %w", err)
 	}
 	message.State = agentexecutionapp.SteeringState(state)
 	if stored == "claimed" && message.State == agentexecutionapp.SteeringPending {
@@ -624,7 +624,7 @@ WHERE execution_id = $1 AND generation = $2`, fence.ExecutionID, int64(fence.Gen
 type pendingSteering struct {
 	id                string
 	responseMessageID string
-	authorUserID      int64
+	authorUserID      objectids.UserID
 	targetCallID      string
 	content           string
 	revision          int32
@@ -749,15 +749,15 @@ WITH turn AS MATERIALIZED (
               ON author_mapping.participant_id = author.id
              AND author_mapping.conversation_id = question.conversation_id
             WHERE author.entity_name = 'user'
-              AND author.entity_meta ->> 'id' = $3::bigint::text
-            ORDER BY author.id
+              AND author.entity_meta ->> 'id' = $3::uuid::text
+            ORDER BY author.seq
             LIMIT 1) AS author_participant_id
     FROM chat_message_group AS response
     JOIN chat_message_group AS question ON question.id = response.reply_to_id
-    WHERE response.uuid = $2::uuid AND response.task_id = $6
+    WHERE response.id = $2::uuid AND response.task_id = $6
 ), steering_group AS (
     INSERT INTO chat_message_group (
-        uuid, author_participant_id, conversation_id, sent_to_id, meta,
+        id, author_participant_id, conversation_id, sent_to_id, meta,
         is_streaming, created_at
     )
     SELECT $1::uuid, turn.author_participant_id, turn.conversation_id, turn.sent_to_id,
@@ -768,7 +768,7 @@ WITH turn AS MATERIALIZED (
     WHERE turn.author_participant_id IS NOT NULL
     RETURNING id
 ), steering_item AS (
-    INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, steering_group.id, now() AT TIME ZONE 'UTC'
     FROM steering_group
     RETURNING id
@@ -931,7 +931,7 @@ RETURNING cursor`,
 // without creating a top-level root chat_message_group, and emits steer.injected
 // carrying the child's target_call_id and hierarchy metadata.
 func injectChildSteeringMessage(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, executionID string, generation int64, item pendingSteering) (agentexecutionapp.SteeringEffect, error) {
-	var responseGroupID int64
+	var responseGroupID objectids.MessageID
 	var injectedAt time.Time
 	err := tx.QueryRow(ctx, `
 WITH turn AS MATERIALIZED (
@@ -939,11 +939,11 @@ WITH turn AS MATERIALIZED (
     FROM chat_message_group AS response
     JOIN chat_participants AS author
       ON author.entity_name = 'user'
-     AND author.entity_meta ->> 'id' = $2::bigint::text
+     AND author.entity_meta ->> 'id' = $2::uuid::text
     JOIN chat_participant_mapping AS author_mapping
       ON author_mapping.participant_id = author.id
      AND author_mapping.conversation_id = response.conversation_id
-    WHERE response.uuid = $1::uuid AND response.task_id = $4
+    WHERE response.id = $1::uuid AND response.task_id = $4
     LIMIT 1
 )
 UPDATE elitea_runtime.execution_steering_messages AS message
@@ -984,7 +984,7 @@ WHERE steering_id = $1::uuid AND state = 'claimed'`, item.id); dropErr != nil {
 
 // validateSteeringChildTarget enforces fail-closed authorization and lifecycle
 // checks for child-targeted steering inside the same transaction as queuing.
-func validateSteeringChildTarget(ctx context.Context, tx sqlExecutor, responseGroupID int64, targetCallID string) error {
+func validateSteeringChildTarget(ctx context.Context, tx sqlExecutor, responseGroupID objectids.MessageID, targetCallID string) error {
 	// 1. Check ephemeral subagent lanes (spawn_agent).
 	var laneStatus, parentCallID string
 	err := tx.QueryRow(ctx, `
@@ -1027,7 +1027,7 @@ FROM chat_message_trace_step AS step
 WHERE step.message_group_id = $1
   AND step.kind = 'tool_call'
   AND step.run_id = $2
-ORDER BY step.id DESC
+ORDER BY step.seq DESC
 LIMIT 1`, responseGroupID, targetCallID).Scan(&running, &toolkitType, &agentType, &isPipeline, &parentAgentCallID, &parentPathJSON)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return agentexecutionapp.ErrSteeringTurnNotRunning
@@ -1071,7 +1071,7 @@ LIMIT 1`, responseGroupID, targetCallID).Scan(&running, &toolkitType, &agentType
 	return nil
 }
 
-func traceCallHasPipelineAncestor(ctx context.Context, tx sqlExecutor, responseGroupID int64, callID string) (bool, error) {
+func traceCallHasPipelineAncestor(ctx context.Context, tx sqlExecutor, responseGroupID objectids.MessageID, callID string) (bool, error) {
 	var isPipeline bool
 	err := tx.QueryRow(ctx, `
 SELECT EXISTS (
@@ -1103,8 +1103,8 @@ SELECT EXISTS (
 	return isPipeline, nil
 }
 
-func attachSteeringChildHierarchy(ctx context.Context, tx sqlExecutor, responseGroupID int64, message *agentexecutionapp.SteeringMessage) {
-	if message == nil || message.TargetCallID == "" || responseGroupID <= 0 {
+func attachSteeringChildHierarchy(ctx context.Context, tx sqlExecutor, responseGroupID objectids.MessageID, message *agentexecutionapp.SteeringMessage) {
+	if message == nil || message.TargetCallID == "" || responseGroupID.IsZero() {
 		return
 	}
 	var laneName string
@@ -1125,7 +1125,7 @@ SELECT COALESCE(tool_name, ''),
        COALESCE(attrs -> 'metadata' -> 'parent_agent_path', '[]'::jsonb)
 FROM chat_message_trace_step
 WHERE message_group_id = $1 AND kind = 'tool_call' AND run_id = $2
-ORDER BY id DESC
+ORDER BY seq DESC
 LIMIT 1`, responseGroupID, message.TargetCallID).Scan(&toolName, &originalName, &pathRaw); err == nil {
 		name := originalName
 		if name == "" {

@@ -46,9 +46,9 @@ func okGateway(t *testing.T) *gatewayStub {
 
 // savedRow is an llm_model row authored by user 42.
 func savedRow(model string, private bool) storedConfigurationRow {
-	author := 42
+	author := objectids.UserIDFromTestNumber(42)
 	return storedConfigurationRow{
-		id: 11, configType: llmModelConfigurationType, authorID: &author,
+		id: objectids.ConfigurationIDFromTestNumber(11), configType: llmModelConfigurationType, authorID: &author,
 		data: map[string]any{
 			"name":           model,
 			"ai_credentials": map[string]any{"elitea_title": "my_openai", "private": private},
@@ -57,8 +57,8 @@ func savedRow(model string, private bool) storedConfigurationRow {
 }
 
 func withRow(handler *Handler, row storedConfigurationRow, found bool) *Handler {
-	handler.llmModelRow = func(_ context.Context, projectID, configID string) (storedConfigurationRow, bool, error) {
-		if projectID != "00000000-0000-0000-0000-000000000007" || configID != "11" {
+	handler.llmModelRow = func(_ context.Context, projectID string, configID objectids.ConfigurationID) (storedConfigurationRow, bool, error) {
+		if projectID != "00000000-0000-0000-0000-000000000007" || configID != objectids.ConfigurationIDFromTestNumber(11) {
 			return storedConfigurationRow{}, false, nil
 		}
 		return row, found, nil
@@ -68,12 +68,12 @@ func withRow(handler *Handler, row storedConfigurationRow, found bool) *Handler 
 
 func TestLLMModelCheck_CreateResolvesAPrivateReferenceForTheCaller(t *testing.T) {
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
-	user := auth.User{ID: "9"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
 	recorder, body := postModelCheckAs(t, modelCheckHandler(okGateway(t), resolver), &user, privateModelForm)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
 	}
-	if got := resolver.requests[0].AuthorID; got == nil || *got != 9 {
+	if got := resolver.requests[0].AuthorID; got == nil || *got != objectids.UserIDFromTestNumber(9) {
 		t.Fatalf("AuthorID = %v, want the caller (9): on the create form the caller becomes the author", got)
 	}
 }
@@ -82,7 +82,7 @@ func TestLLMModelCheck_PrincipalWithoutOwningUserResolvesNoPrivateReference(t *t
 	// A token principal carries no owning user here, so no personal project
 	// can be named: the resolver gets no author and refuses the private ref.
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
-	user := auth.User{ID: "5", TokenID: "5", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000005", TokenID: "00000000-0000-0000-0000-000000000005", AuthType: "token"}
 	_, _ = postModelCheckAs(t, modelCheckHandler(okGateway(t), resolver), &user, privateModelForm)
 	if len(resolver.requests) != 1 || resolver.requests[0].AuthorID != nil {
 		t.Fatalf("requests = %+v, want one resolution with no author", resolver.requests)
@@ -95,13 +95,13 @@ func TestLLMModelCheck_EditResolvesAgainstTheRowAuthor(t *testing.T) {
 	// test must too, not in the caller's.
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), savedRow("gpt-5", true), true)
-	user := auth.User{ID: "9"}
-	form := `{"configuration_id":11,"name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
+	form := `{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
 	recorder, body := postModelCheckAs(t, handler, &user, form)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
 	}
-	if got := resolver.requests[0].AuthorID; got == nil || *got != 42 {
+	if got := resolver.requests[0].AuthorID; got == nil || *got != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("AuthorID = %v, want the row author (42)", got)
 	}
 }
@@ -109,13 +109,13 @@ func TestLLMModelCheck_EditResolvesAgainstTheRowAuthor(t *testing.T) {
 func TestLLMModelCheck_EditByTheAuthorMayChangeValues(t *testing.T) {
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), savedRow("gpt-4o", true), true)
-	user := auth.User{ID: "42"}
-	form := `{"configuration_id":"11","name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000042"}
+	form := `{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"gpt-5","ai_credentials":{"elitea_title":"my_openai","private":true}}`
 	recorder, body := postModelCheckAs(t, handler, &user, form)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d body %v", recorder.Code, body)
 	}
-	if got := resolver.requests[0].AuthorID; got == nil || *got != 42 {
+	if got := resolver.requests[0].AuthorID; got == nil || *got != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("AuthorID = %v, want 42", got)
 	}
 }
@@ -124,8 +124,8 @@ func TestLLMModelCheck_NonAuthorCannotSpendAPrivateCredentialOnOtherValues(t *te
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
 	stub := okGateway(t)
 	handler := withRow(modelCheckHandler(stub, resolver), savedRow("gpt-4o", true), true)
-	user := auth.User{ID: "9"}
-	form := `{"configuration_id":11,"name":"o3-pro","ai_credentials":{"elitea_title":"my_openai","private":true}}`
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
+	form := `{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"o3-pro","ai_credentials":{"elitea_title":"my_openai","private":true}}`
 	recorder, body := postModelCheckAs(t, handler, &user, form)
 	if recorder.Code != http.StatusBadRequest || !strings.Contains(body["message"].(string), "private AI credentials") {
 		t.Fatalf("status %d body %v, want the private-credential refusal", recorder.Code, body)
@@ -138,9 +138,9 @@ func TestLLMModelCheck_NonAuthorCannotSpendAPrivateCredentialOnOtherValues(t *te
 func TestLLMModelCheck_EditOfAnUnknownRowIsNotFound(t *testing.T) {
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), storedConfigurationRow{}, false)
-	user := auth.User{ID: "9"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
 	recorder, _ := postModelCheckAs(t, handler, &user,
-		`{"configuration_id":12,"name":"m","ai_credentials":{"elitea_title":"c","private":true}}`)
+		`{"configuration_id":"00000000-0000-0000-0000-000000000012","name":"m","ai_credentials":{"elitea_title":"c","private":true}}`)
 	if recorder.Code != http.StatusNotFound || len(resolver.requests) != 0 {
 		t.Fatalf("status %d, resolutions %d, want 404 and none", recorder.Code, len(resolver.requests))
 	}
@@ -151,9 +151,9 @@ func TestLLMModelCheck_EditOfAnotherTypeIsNotFound(t *testing.T) {
 	row.configType = "open_ai"
 	resolver := &recordingStoredResolver{resolved: resolvedOpenAICredential()}
 	handler := withRow(modelCheckHandler(okGateway(t), resolver), row, true)
-	user := auth.User{ID: "42"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000042"}
 	recorder, _ := postModelCheckAs(t, handler, &user,
-		`{"configuration_id":11,"name":"m","ai_credentials":{"elitea_title":"my_openai","private":true}}`)
+		`{"configuration_id":"00000000-0000-0000-0000-000000000011","name":"m","ai_credentials":{"elitea_title":"my_openai","private":true}}`)
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status %d, want 404", recorder.Code)
 	}
@@ -279,7 +279,7 @@ func TestLLMModelCheck_RateBoundPerProjectAndUser(t *testing.T) {
 	handler := modelCheckHandler(stub, &recordingStoredResolver{resolved: resolvedOpenAICredential()})
 	now := time.Unix(1_700_000_000, 0)
 	handler.modelProbes.now = func() time.Time { return now }
-	user := auth.User{ID: "9"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
 	for i := range modelProbeBurst {
 		if recorder, body := postModelCheckAs(t, handler, &user, modelCheckForm); recorder.Code != http.StatusOK {
 			t.Fatalf("test %d: status %d body %v", i, recorder.Code, body)
@@ -293,7 +293,7 @@ func TestLLMModelCheck_RateBoundPerProjectAndUser(t *testing.T) {
 		t.Fatalf("gateway hits = %d, want %d", stub.hits.Load(), modelProbeBurst)
 	}
 	// Another user of the same project has a bound of their own.
-	other := auth.User{ID: "10"}
+	other := auth.User{ID: "00000000-0000-0000-0000-000000000010"}
 	if recorder, _ := postModelCheckAs(t, handler, &other, modelCheckForm); recorder.Code != http.StatusOK {
 		t.Fatalf("status %d for another user", recorder.Code)
 	}
@@ -437,11 +437,11 @@ func TestLLMModelCheck_SignsTheCallerIntoTheGatewayIdentity(t *testing.T) {
 		userHeader = r.Header.Get("X-Elitea-User-Id")
 		_, _ = w.Write([]byte(`{"success":true,"probe":"completion"}`))
 	})
-	user := auth.User{ID: "9"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000009"}
 	if recorder, _ := postModelCheckAs(t, modelCheckHandler(stub, &recordingStoredResolver{resolved: resolvedOpenAICredential()}), &user, modelCheckForm); recorder.Code != http.StatusOK {
 		t.Fatalf("status %d", recorder.Code)
 	}
-	if userHeader != "9" {
+	if userHeader != "00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("user header = %q, want the caller", userHeader)
 	}
 }

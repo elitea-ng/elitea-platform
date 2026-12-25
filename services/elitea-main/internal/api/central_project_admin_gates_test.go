@@ -24,6 +24,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	v2configs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
@@ -105,12 +106,12 @@ func (m modeResolver) ResolvePermissions(
 	_ context.Context, _ auth.User, mode, _ string,
 ) (auth.PermissionResolution, error) {
 	if mode == auth.PermissionModeAdministration {
-		return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), m.central...)}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), m.central...)}, nil
 	}
 	if len(m.member) == 0 {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
-	return auth.PermissionResolution{UserID: 1, Permissions: append([]string(nil), m.member...)}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: append([]string(nil), m.member...)}, nil
 }
 
 func (m modeResolver) ResolveMembershipPermissions(

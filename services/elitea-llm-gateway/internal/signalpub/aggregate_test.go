@@ -33,7 +33,7 @@ func (c *fakeClock) advance(d time.Duration) { c.ns.Add(int64(d)) }
 
 // keyed gives a signal its own user, so it folds apart from another user's.
 func keyed(s Signal, user int) Signal {
-	s.UserID = int64(user) + 1
+	s.UserID = objectids.UserIDFromTestNumber(uint64(user) + 1)
 	return s
 }
 
@@ -43,7 +43,7 @@ func refusal(t *testing.T, n int, user, project int64) Signal {
 	t.Helper()
 	s := testSignal(t, n, "resource.rate_limited")
 	s.Disposition = "throttled"
-	s.UserID, s.ProjectID = user, objectids.ProjectIDFromTestNumber(uint64(project))
+	s.UserID, s.ProjectID = objectids.UserIDFromTestNumber(uint64(user)), objectids.ProjectIDFromTestNumber(uint64(project))
 	s.Labels = Labels{"code:rate_limit_exceeded", "limit:rate_limit"}
 	return s
 }
@@ -87,7 +87,7 @@ func TestAFloodOfOneUserPublishesOneMessageASecondWithCountsThatAddUp(t *testing
 	var sum int64
 	for _, m := range msgs {
 		s := decoded(t, m.Data)
-		if s.UserID != 8 || s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.Type != "resource.rate_limited" {
+		if s.UserID != objectids.UserIDFromTestNumber(8) || s.ProjectID != objectids.ProjectIDFromTestNumber(42) || s.Type != "resource.rate_limited" {
 			t.Fatalf("a folded message lost its key: %+v", s)
 		}
 		if s.LastSeen.Before(s.Time) {
@@ -140,9 +140,9 @@ func TestBucketsNeverCrossKeysOrSeconds(t *testing.T) {
 	base := refusal(t, 0, 8, 42)
 	variants := []func(Signal) Signal{
 		func(s Signal) Signal { return s },
-		func(s Signal) Signal { s.UserID = 9; return s },
+		func(s Signal) Signal { s.UserID = objectids.UserIDFromTestNumber(9); return s },
 		func(s Signal) Signal { s.ProjectID = objectids.ProjectIDFromTestNumber(43); return s },
-		func(s Signal) Signal { s.UserID = 0; return s },
+		func(s Signal) Signal { s.UserID = objectids.UserID{}; return s },
 		func(s Signal) Signal { s.Route = "/llm/v1/embeddings"; return s },
 		func(s Signal) Signal { s.Labels = Labels{"code:rate_limit_exceeded", "limit:loop_breaker"}; return s },
 		func(s Signal) Signal { s.Type = "resource.budget_exceeded"; s.Disposition = "blocked"; return s },
@@ -321,7 +321,7 @@ func TestAnOverflowedRefusalShowsNoReferenceAndNeverAnotherUsers(t *testing.T) {
 			overflow = &got[i]
 		}
 	}
-	if overflow == nil || overflow.Count != 2 || overflow.UserID != 0 || !overflow.ProjectID.IsZero() || overflow.NoticeReference != "" {
+	if overflow == nil || overflow.Count != 2 || !overflow.UserID.IsZero() || !overflow.ProjectID.IsZero() || overflow.NoticeReference != "" {
 		t.Fatalf("overflow message %+v, want count 2 with no user, project or reference", overflow)
 	}
 	if err := overflow.Validate(); err != nil {
@@ -443,11 +443,11 @@ func TestFieldsACallerVariesNeverFillTheKeyTable(t *testing.T) {
 	a.Flush()
 	for _, s := range got {
 		switch s.UserID {
-		case 8:
+		case objectids.UserIDFromTestNumber(8):
 			if s.Count != 5000 || s.ExecutionID != "" || !s.ApplicationID.IsZero() || s.Stage != "" {
 				t.Fatalf("the mixed bucket %+v, want count 5000 with no run, application or stage", s)
 			}
-		case 10:
+		case objectids.UserIDFromTestNumber(10):
 			if s.Count != 2 || s.ExecutionID != "exec-same" {
 				t.Fatalf("the agreeing bucket %+v, want count 2 that keeps its run", s)
 			}

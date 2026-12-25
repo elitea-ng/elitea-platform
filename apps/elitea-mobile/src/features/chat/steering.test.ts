@@ -27,7 +27,7 @@ const CONV = '9bb96505-d0fb-4473-be67-4884de5047d3';
 const EXAMPLE: SteeringMessage = {
   id: '7f0c3c9a-2d4e-4b8f-9a51-0d6c2f1e8b11',
   response_message_id: '3b9d2a40-7c55-4e1a-8f0b-6a2c9e4d1f20',
-  author_id: 1,
+  author_id: gid(1),
   content: 'Skip the tests for now and only fix the build.',
   state: 'pending',
   revision: 1,
@@ -78,7 +78,7 @@ function controller(steering: (method: string, path: string) => Response, sleep:
   const onLeftover = jest.fn();
   const onSteeringOffer = jest.fn<void, [SteeringOffer]>();
   const c = new TurnController(
-    prepareTurn({ projectId: P, conversationUuid: CONV, participantId: 3, userInput: 'build it', questionId: QID }),
+    prepareTurn({ projectId: P, conversationUuid: CONV, participantId: gid(3), userInput: 'build it', questionId: QID }),
     { client, transport: stream.transport, appState: null, sleep, random: () => 0.5, onSettle: async () => {}, onLeftover, onSteeringOffer },
   );
   return { c, stream, seen, onLeftover, onSteeringOffer };
@@ -155,7 +155,7 @@ describe('steer frames', () => {
   });
 
   it('draws pending and delivered messages, and hides a delivered one the transcript holds', () => {
-    const base = { responseMessageId: ANSWER, authorId: 1, revision: 1, queueOrder: null };
+    const base = { responseMessageId: ANSWER, authorId: gid(1), revision: 1, queueOrder: null };
     const rows = steeringRows(
       [
         { ...base, id: 'p', content: 'a', state: 'pending', messageId: null },
@@ -378,7 +378,7 @@ describe('TurnController steering', () => {
       const stream = fakeStreamTransport();
       const onLeftover = jest.fn();
       const c = new TurnController(
-        prepareTurn({ projectId: P, conversationUuid: CONV, participantId: 3, userInput: 'and now the docs', questionId: '5b1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1c' }),
+        prepareTurn({ projectId: P, conversationUuid: CONV, participantId: gid(3), userInput: 'and now the docs', questionId: '5b1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1c' }),
         { client: createApiClient({ origin: FAKE_ORIGIN, auth: { kind: 'session' }, fetch }), transport: stream.transport, appState: null, sleep: async () => {}, random: () => 0.5, onSettle: async () => {}, onLeftover },
       );
       void c.start();

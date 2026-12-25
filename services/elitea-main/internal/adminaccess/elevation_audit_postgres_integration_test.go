@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -61,7 +62,7 @@ ORDER BY seq`, string(securityaudit.TypeAdminElevation), elevationID)
 	return out
 }
 
-func countElevationsOf(t *testing.T, pool *pgxpool.Pool, userID int64) int {
+func countElevationsOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) int {
 	t.Helper()
 	var n int
 	if err := pool.QueryRow(t.Context(),
@@ -164,7 +165,7 @@ func TestStartAndEndWriteOneEventEach(t *testing.T) {
 	}
 
 	// The holder's end names the holder as the actor, though none was given.
-	if !strings.Contains(events[1].raw, fmt.Sprintf(`"principal_ref": "user:%d"`, start.UserID)) {
+	if !strings.Contains(events[1].raw, fmt.Sprintf(`"principal_ref": "user:%s"`, start.UserID)) {
 		t.Fatalf("the ended event lacks the holder as its actor: %s", events[1].raw)
 	}
 
@@ -183,7 +184,7 @@ func TestStartAndEndWriteOneEventEach(t *testing.T) {
 	if len(lateEvents) != 2 || lateEvents[1].action != "expired" ||
 		!strings.Contains(lateEvents[1].raw, "requested_end_reason:holder") ||
 		!strings.Contains(lateEvents[1].raw, `"source": "console"`) ||
-		!strings.Contains(lateEvents[1].raw, fmt.Sprintf(`"principal_ref": "user:%d"`, late.UserID)) {
+		!strings.Contains(lateEvents[1].raw, fmt.Sprintf(`"principal_ref": "user:%s"`, late.UserID)) {
 		t.Fatalf("late events = %+v", lateEvents)
 	}
 

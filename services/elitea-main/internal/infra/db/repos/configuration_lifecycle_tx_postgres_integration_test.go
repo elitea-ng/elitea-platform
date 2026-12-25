@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
 
@@ -21,7 +22,7 @@ import (
 type egressLifecycleEvent struct {
 	Revision int64
 	Op       string
-	Actor    int32
+	Actor    objectids.UserID
 	Before   []string
 	After    []string
 }
@@ -31,7 +32,7 @@ func workerEgressLifecycleEvents(t *testing.T, pool *pgxpool.Pool) []egressLifec
 	rows, err := pool.Query(t.Context(), `
 SELECT o.revision, o.operation, o.actor_id, o.sanitized_snapshot::text, o.snapshot_digest
 FROM elitea_runtime.configuration_lifecycle_outbox AS o
-JOIN p_00000000000040008000000000000001.configuration AS c ON c.uuid::text = o.configuration_uuid::text
+JOIN p_00000000000040008000000000000001.configuration AS c ON c.id = o.configuration_uuid::uuid
 WHERE o.resource_project_id = '00000000-0000-4000-8000-000000000001' AND c.type = 'worker_egress'
 ORDER BY o.revision`)
 	if err != nil {
@@ -105,11 +106,11 @@ func TestConnectorApproval_EgressWriteAppendsTheLifecycleEvent(t *testing.T) {
 	if len(events) != 2 {
 		t.Fatalf("events %+v, want created then updated", events)
 	}
-	if e := events[0]; e.Revision != 1 || e.Op != "configuration_created" || e.Actor != int32(connectorApprover) ||
+	if e := events[0]; e.Revision != 1 || e.Op != "configuration_created" || e.Actor != connectorApprover ||
 		e.Before != nil || !slices.Equal(e.After, []string{"jira.example.com"}) {
 		t.Fatalf("created event %+v", e)
 	}
-	if e := events[1]; e.Revision != 2 || e.Op != "configuration_updated" || e.Actor != int32(connectorApprover) ||
+	if e := events[1]; e.Revision != 2 || e.Op != "configuration_updated" || e.Actor != connectorApprover ||
 		!slices.Equal(e.Before, []string{"jira.example.com"}) ||
 		!slices.Equal(e.After, []string{"jira.example.com", "confluence.example.com"}) {
 		t.Fatalf("updated event %+v", e)
@@ -130,7 +131,7 @@ func TestPermissionTrimming_EgressRemovalAppendsTheLifecycleEvent(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	const remover int64 = 13
+	var remover = objectids.UserIDFromTestNumber(13)
 	// The entry has been listed longer than the window: a candidate.
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.permission_trimming_observed
@@ -146,7 +147,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-0000000
 	if len(events) != 2 {
 		t.Fatalf("events %+v, want the approval's then the removal's", events)
 	}
-	if e := events[1]; e.Revision != 2 || e.Op != "configuration_updated" || e.Actor != int32(remover) ||
+	if e := events[1]; e.Revision != 2 || e.Op != "configuration_updated" || e.Actor != remover ||
 		!slices.Equal(e.Before, []string{"api.atlassian.com", "jira.example.com"}) ||
 		!slices.Equal(e.After, []string{"api.atlassian.com"}) {
 		t.Fatalf("removal event %+v", e)
@@ -177,7 +178,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
-	if err := removeProjectEgressEntry(t.Context(), tx, auditedProject, "jira.example.com", 13); err != nil {
+	if err := removeProjectEgressEntry(t.Context(), tx, auditedProject, "jira.example.com", objectids.UserIDFromTestNumber(13)); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {

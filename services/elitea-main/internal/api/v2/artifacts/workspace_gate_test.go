@@ -1,10 +1,11 @@
 package artifacts_test
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -25,7 +26,7 @@ func TestWorkspaceBucketIsAbsentBeforeTheAccessListInOneLookup(t *testing.T) {
 		}
 	}
 	// Member 7 is denied both buckets by an exception.
-	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7, map[string][]string{
+	if err := repo.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), map[string][]string{
 		"elitea-workspaces-0a1b2c3d": {}, "reports": {},
 	}); err != nil {
 		t.Fatal(err)
@@ -44,7 +45,7 @@ func TestWorkspaceBucketIsAbsentBeforeTheAccessListInOneLookup(t *testing.T) {
 	} {
 		before := repo.gateCalls
 		rr := httptest.NewRecorder()
-		router.ServeHTTP(rr, withMember(httptest.NewRequest(tc.method, tc.path, nil), 7))
+		router.ServeHTTP(rr, withMember(httptest.NewRequest(tc.method, tc.path, nil), objectids.UserIDFromTestNumber(7)))
 		if rr.Code != tc.want {
 			t.Fatalf("%s %s = %d, want %d: %s", tc.method, tc.path, rr.Code, tc.want, rr.Body.String())
 		}

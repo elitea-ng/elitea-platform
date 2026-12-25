@@ -15,26 +15,22 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
-	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
-	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
 
 // The fixture's free text: none of it may leave in an export.
@@ -47,53 +43,7 @@ const (
 
 func newAccessReviewPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL service-integration test", environment)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatalf("parse %s: %v", environment, err)
-	}
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	if err != nil {
-		t.Fatalf("open PostgreSQL admin pool: %v", err)
-	}
-	databaseName := fmt.Sprintf("elitea_access_review_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+quoted); err != nil {
-		adminPool.Close()
-		t.Fatalf("create the integration database: %v", err)
-	}
-	config := adminConfig.Copy()
-	config.ConnConfig.Database = databaseName
-	config.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		adminPool.Close()
-		t.Fatalf("open the integration database: %v", err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop the integration database: %v", err)
-		}
-		adminPool.Close()
-	})
-	applied, err := migrate.Bootstrap(ctx, pool, bootstrapschema.Initial)
-	if err != nil || !applied {
-		t.Fatalf("bootstrap: applied=%v err=%v", applied, err)
-	}
-	if err := migrate.New(pool, platformmigrations.Files).ApplyShared(ctx); err != nil {
-		t.Fatalf("apply shared: %v", err)
-	}
-	return pool
+	return dbtest.New(t).Pool
 }
 
 // seedAccessReview writes:
@@ -109,28 +59,28 @@ func seedAccessReview(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{
 		`INSERT INTO auth_core__user (id, email, name, suspended) VALUES
-			(701, 'auditor@example.com', 'Auditor', false),
-			(702, 'holder@example.com', '=Holder', false),
-			(703, 'granter@example.com', 'Granter', false)`,
+			('00000000-0000-0000-0000-000000000701', 'auditor@example.com', 'Auditor', false),
+			('00000000-0000-0000-0000-000000000702', 'holder@example.com', '=Holder', false),
+			('00000000-0000-0000-0000-000000000703', 'granter@example.com', 'Granter', false)`,
 		`INSERT INTO auth_core__user_role (user_id, role_id)
-			SELECT 701, id FROM auth_core__role WHERE mode = 'administration' AND name = 'security_auditor'
+			SELECT '00000000-0000-0000-0000-000000000701'::uuid, id FROM auth_core__role WHERE mode = 'administration' AND name = 'security_auditor'
 			UNION ALL
-			SELECT 702, id FROM auth_core__role WHERE mode = 'administration' AND name = 'admin'`,
+			SELECT '00000000-0000-0000-0000-000000000702'::uuid, id FROM auth_core__role WHERE mode = 'administration' AND name = 'admin'`,
 		`INSERT INTO elitea_auth.admin_role_grants
 			(user_id, role_name, role_mode, action, actor_user_id, occurred_at, reason, source) VALUES
-			(702, 'admin', 'administration', 'granted', 703, '2025-06-01T00:00:00Z', NULL, 'console'),
-			(702, 'admin', 'administration', 'revoked', 703, '2025-07-01T00:00:00Z', NULL, 'console'),
-			(702, 'admin', 'administration', 'granted', 703, '2026-01-10T00:00:00Z', '` + reviewSecretGrant + `', 'console')`,
+			('00000000-0000-0000-0000-000000000702', 'admin', 'administration', 'granted', '00000000-0000-0000-0000-000000000703', '2025-06-01T00:00:00Z', NULL, 'console'),
+			('00000000-0000-0000-0000-000000000702', 'admin', 'administration', 'revoked', '00000000-0000-0000-0000-000000000703', '2025-07-01T00:00:00Z', NULL, 'console'),
+			('00000000-0000-0000-0000-000000000702', 'admin', 'administration', 'granted', '00000000-0000-0000-0000-000000000703', '2026-01-10T00:00:00Z', '` + reviewSecretGrant + `', 'console')`,
 		`INSERT INTO auth_core__token (uuid, user_id, name, admin_access, admin_scopes) VALUES
-			('` + reviewTokenUUID + `', 702, 'audit-reader', 'scoped', '{access.roles.view}'),
-			('00000000-0000-4000-8000-000000000002', 702, 'plain', 'none', '{}'),
-			(NULL, 702, 'device', 'none', '{}')`,
+			('` + reviewTokenUUID + `', '00000000-0000-0000-0000-000000000702', 'audit-reader', 'scoped', '{access.roles.view}'),
+			('00000000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000702', 'plain', 'none', '{}'),
+			(NULL, '00000000-0000-0000-0000-000000000702', 'device', 'none', '{}')`,
 		`INSERT INTO elitea_auth.admin_elevations
 			(id, user_id, browser_session_ref, level, path, reason_code, reason, ticket,
 			 requester_user_id, approver_user_id, requested_at, decision, decided_at,
 			 started_at, expires_at, ended_at, end_reason, review_state)
-			VALUES ('11111111-2222-4333-8444-555555555555', 702, 9, 'admin', 'approved', 'incident',
-			 '` + reviewSecretReason + `', 'INC-42', 702, 703,
+			VALUES ('11111111-2222-4333-8444-555555555555', '00000000-0000-0000-0000-000000000702', 9, 'admin', 'approved', 'incident',
+			 '` + reviewSecretReason + `', 'INC-42', '00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000703',
 			 '2026-01-15T10:00:00Z', 'approved', '2026-01-15T10:05:00Z',
 			 '2026-01-15T10:06:00Z', '2026-01-15T12:06:00Z', '2026-01-15T11:00:00Z', 'holder', 'review_pending')`,
 		`UPDATE elitea_auth.admin_elevations SET review_state = 'reviewed'
@@ -140,12 +90,12 @@ func seedAccessReview(t *testing.T, pool *pgxpool.Pool) {
 			(id, user_id, browser_session_ref, level, path, reason_code, reason, ticket,
 			 requester_user_id, approver_user_id, requested_at, decision, decided_at,
 			 started_at, expires_at)
-			VALUES ('22222222-2222-4333-8444-555555555555', 702, 10, 'admin', 'approved', 'incident',
-			 'expired without an end', 'INC-43', 702, 703,
+			VALUES ('22222222-2222-4333-8444-555555555555', '00000000-0000-0000-0000-000000000702', 10, 'admin', 'approved', 'incident',
+			 'expired without an end', 'INC-43', '00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000703',
 			 '2026-02-10T10:00:00Z', 'approved', '2026-02-10T10:05:00Z',
 			 '2026-02-10T10:06:00Z', '2026-02-10T12:06:00Z')`,
 		`INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, outcome, note, created_at)
-			VALUES ('11111111-2222-4333-8444-555555555555', 'review', 701, 'justified',
+			VALUES ('11111111-2222-4333-8444-555555555555', 'review', '00000000-0000-0000-0000-000000000701', 'justified',
 			 '` + reviewSecretNote + `', '2026-01-16T09:00:00Z')`,
 	} {
 		if _, err := pool.Exec(context.Background(), statement); err != nil {
@@ -173,7 +123,7 @@ func sourceCounts(t *testing.T, pool *pgxpool.Pool) map[string]int {
 
 // reviewRouter mounts the route behind its production gate for one caller,
 // with the audit slot the audit middleware would give the request.
-func reviewRouter(pool *pgxpool.Pool, userID int) chi.Router {
+func reviewRouter(pool *pgxpool.Pool, userID objectids.UserID) chi.Router {
 	id := fmt.Sprint(userID)
 	principal := auth.User{ID: id, UserID: id, Email: "auditor@example.com", CredentialKind: auth.CredentialKindSession}
 	router := chi.NewRouter()
@@ -204,7 +154,7 @@ func getReview(router chi.Router, target string) *httptest.ResponseRecorder {
 func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 	pool := newAccessReviewPool(t)
 	seedAccessReview(t, pool)
-	router := reviewRouter(pool, 701)
+	router := reviewRouter(pool, objectids.UserIDFromTestNumber(701))
 	before := sourceCounts(t, pool)
 	var auditsBefore int
 	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.audit_events`).Scan(&auditsBefore); err != nil {
@@ -226,30 +176,30 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode %s: %v", recorder.Body.String(), err)
 	}
-	holder := findHolder(body.RoleHolders, 702, "admin")
+	holder := findHolder(body.RoleHolders, objectids.UserIDFromTestNumber(702), "admin")
 	if holder == nil || holder.Since == nil || !holder.Since.Equal(time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)) ||
-		holder.GrantedByID == nil || *holder.GrantedByID != 703 {
+		holder.GrantedByID == nil || *holder.GrantedByID != objectids.UserIDFromTestNumber(703) {
 		t.Fatalf("holder 702 = %+v, want admin since 2026-01-10 granted by 703 (holders %+v)", holder, body.RoleHolders)
 	}
-	if findHolder(body.RoleHolders, 701, "security_auditor") == nil {
+	if findHolder(body.RoleHolders, objectids.UserIDFromTestNumber(701), "security_auditor") == nil {
 		t.Fatalf("the auditor's own role is not listed: %+v", body.RoleHolders)
 	}
-	if len(body.RoleHistory) != 1 || body.RoleHistory[0].Action != "granted" || body.RoleHistory[0].UserID != 702 {
+	if len(body.RoleHistory) != 1 || body.RoleHistory[0].Action != "granted" || body.RoleHistory[0].UserID != objectids.UserIDFromTestNumber(702) {
 		t.Fatalf("history of January = %+v, want the one grant", body.RoleHistory)
 	}
 	if len(body.Tokens) != 1 || body.Tokens[0].Name == nil || *body.Tokens[0].Name != "audit-reader" ||
-		body.Tokens[0].AdminAccess != "scoped" || len(body.Tokens[0].AdminScopes) != 1 {
+		body.Tokens[0].ID.String() != reviewTokenUUID || body.Tokens[0].AdminAccess != "scoped" || len(body.Tokens[0].AdminScopes) != 1 {
 		t.Fatalf("tokens = %+v, want only the scoped one", body.Tokens)
 	}
 	if len(body.Elevations) != 1 || body.Elevations[0].ReasonCode != "incident" ||
 		body.Elevations[0].ReviewOutcome == nil || *body.Elevations[0].ReviewOutcome != "justified" ||
-		body.Elevations[0].ReviewedByUserID == nil || *body.Elevations[0].ReviewedByUserID != 701 {
+		body.Elevations[0].ReviewedByUserID == nil || *body.Elevations[0].ReviewedByUserID != objectids.UserIDFromTestNumber(701) {
 		t.Fatalf("elevations = %+v", body.Elevations)
 	}
 	if body.Counts[domain.SetRoleHistory] != 1 || body.Counts[domain.SetTokens] != 1 || body.Counts[domain.SetElevations] != 1 {
 		t.Fatalf("counts = %v", body.Counts)
 	}
-	for _, secret := range []string{reviewSecretReason, reviewSecretNote, reviewSecretGrant, reviewTokenUUID} {
+	for _, secret := range []string{reviewSecretReason, reviewSecretNote, reviewSecretGrant, `"uuid"`} {
 		if strings.Contains(recorder.Body.String(), secret) {
 			t.Fatalf("the export carries %q", secret)
 		}
@@ -283,7 +233,7 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 		t.Fatalf("source counts moved: %v, was %v", after, before)
 	}
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id, entity_type, action, acting_roles, credential_kind FROM centry.audit_events
+SELECT user_guid, entity_type, action, acting_roles, credential_kind FROM centry.audit_events
 ORDER BY id DESC LIMIT 5`)
 	if err != nil {
 		t.Fatalf("read audit rows: %v", err)
@@ -291,16 +241,16 @@ ORDER BY id DESC LIMIT 5`)
 	defer rows.Close()
 	var audits int
 	for rows.Next() {
-		var userID int
+		var userID objectids.UserID
 		var entity, action string
 		var roles []string
 		var kind *string
 		if err := rows.Scan(&userID, &entity, &action, &roles, &kind); err != nil {
 			t.Fatalf("scan audit row: %v", err)
 		}
-		if userID != 701 || entity != "access_review" || !strings.HasPrefix(action, "export access review ") ||
+		if userID != objectids.UserIDFromTestNumber(701) || entity != "access_review" || !strings.HasPrefix(action, "export access review ") ||
 			fmt.Sprint(roles) != "[security_auditor]" || kind == nil || *kind != "session" {
-			t.Fatalf("audit row = %d %s %q %v %v", userID, entity, action, roles, kind)
+			t.Fatalf("audit row = %s %s %q %v %v", userID, entity, action, roles, kind)
 		}
 		audits++
 	}
@@ -320,12 +270,12 @@ func TestACallerWithoutTheAccessReadsIsRefusedTheAccessReview(t *testing.T) {
 	pool := newAccessReviewPool(t)
 	seedAccessReview(t, pool)
 	// 703 holds no administration role.
-	if recorder := getReview(reviewRouter(pool, 703), AccessReviewPath); recorder.Code != http.StatusForbidden {
+	if recorder := getReview(reviewRouter(pool, objectids.UserIDFromTestNumber(703)), AccessReviewPath); recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 (body %s)", recorder.Code, recorder.Body.String())
 	}
 }
 
-func findHolder(holders []domain.RoleHolder, userID int64, role string) *domain.RoleHolder {
+func findHolder(holders []domain.RoleHolder, userID objectids.UserID, role string) *domain.RoleHolder {
 	for i := range holders {
 		if holders[i].UserID == userID && holders[i].RoleName == role {
 			return &holders[i]

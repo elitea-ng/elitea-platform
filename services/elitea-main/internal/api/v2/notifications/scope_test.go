@@ -9,12 +9,13 @@ package notifications
 import (
 	"encoding/json"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
@@ -23,12 +24,12 @@ func scopeFixtures() []notificationapp.Notification {
 	createdAt := time.Date(2026, time.December, 6, 9, 0, 0, 0, time.UTC)
 	return []notificationapp.Notification{
 		{
-			ID: 21, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e21", UserID: 42,
+			ID: objectids.V4FromTestNumber[objectids.NotificationID](21), UserID: objectids.UserIDFromTestNumber(42),
 			Meta: json.RawMessage(`{"message":"Your token expires"}`), EventType: "personal_access_token_expiring",
 			CreatedAt: createdAt,
 		},
 		{
-			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(9)),
+			ID: objectids.V4FromTestNumber[objectids.NotificationID](22), UserID: objectids.UserIDFromTestNumber(42), ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(9)),
 			Meta: json.RawMessage(`{"message":"Run finished"}`), EventType: "run_finished",
 			CreatedAt: createdAt,
 		},
@@ -36,18 +37,18 @@ func scopeFixtures() []notificationapp.Notification {
 }
 
 type scopedRow struct {
-	ID        int32                `json:"id"`
-	ProjectID *objectids.ProjectID `json:"project_id"`
-	Scope     *string              `json:"scope"`
+	ID        objectids.NotificationID `json:"id"`
+	ProjectID *objectids.ProjectID     `json:"project_id"`
+	Scope     *string                  `json:"scope"`
 }
 
 func assertScope(t *testing.T, row scopedRow, project *objectids.ProjectID, scope string) {
 	t.Helper()
 	if (row.ProjectID == nil) != (project == nil) || (project != nil && *row.ProjectID != *project) {
-		t.Fatalf("row %d: project_id = %v, want %v", row.ID, row.ProjectID, project)
+		t.Fatalf("row %s: project_id = %v, want %v", row.ID, row.ProjectID, project)
 	}
 	if row.Scope == nil || *row.Scope != scope {
-		t.Fatalf("row %d: scope = %v, want %q", row.ID, row.Scope, scope)
+		t.Fatalf("row %s: scope = %v, want %q", row.ID, row.Scope, scope)
 	}
 }
 
@@ -85,9 +86,9 @@ func TestAPlatformNotificationIsMarkedSeenThroughTheCallersProject(t *testing.T)
 	} {
 		t.Run(name, func(t *testing.T) {
 			response := httptest.NewRecorder()
-			call(response, currentNotificationAPIRequest(http.MethodPut, "/", nil, "21"))
-			if response.Code != http.StatusOK || store.userID != 42 || store.notificationID != 21 {
-				t.Fatalf("status=%d user/id=%d/%d body=%s", response.Code, store.userID, store.notificationID, response.Body.String())
+			call(response, currentNotificationAPIRequest(http.MethodPut, "/", nil, "00000000-0000-4000-8000-000000000021"))
+			if response.Code != http.StatusOK || store.userID != objectids.UserIDFromTestNumber(42) || store.notificationID != objectids.V4FromTestNumber[objectids.NotificationID](21) {
+				t.Fatalf("status=%d user/id=%s/%s body=%s", response.Code, store.userID, store.notificationID, response.Body.String())
 			}
 			var row scopedRow
 			if err := json.Unmarshal(response.Body.Bytes(), &row); err != nil {
@@ -99,14 +100,14 @@ func TestAPlatformNotificationIsMarkedSeenThroughTheCallersProject(t *testing.T)
 }
 
 func TestPlatformNotificationEventCarriesNullProjectAndScope(t *testing.T) {
-	for _, fixture := range scopeFixtures() {
+	for index, fixture := range scopeFixtures() {
 		recorder := httptest.NewRecorder()
 		event := notificationapp.Event{
-			Cursor: int64(fixture.ID), UUID: fixture.UUID, ProjectID: fixture.ProjectID, UserID: fixture.UserID,
+			Cursor: int64(index + 1), ID: fixture.ID, ProjectID: fixture.ProjectID, UserID: fixture.UserID,
 			Meta: fixture.Meta, EventType: fixture.EventType, CreatedAt: fixture.CreatedAt,
 		}
 		if err := writeCurrentNotificationEvent(recorder, event); err != nil {
-			t.Fatalf("event %d: %v", fixture.ID, err)
+			t.Fatalf("event %s: %v", fixture.ID, err)
 		}
 		body := recorder.Body.String()
 		start := strings.Index(body, "data: ")

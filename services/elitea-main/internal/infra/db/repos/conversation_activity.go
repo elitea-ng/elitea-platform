@@ -39,7 +39,7 @@ func NewConversationActivityRepo(pool *pgxpool.Pool) *ConversationActivityRepo {
 // ConversationByUUID reads the conversation with that GUID (the chat has one
 // identifier; the name stays for the callers).
 func (r *ConversationActivityRepo) ConversationByUUID(ctx context.Context, projectID objectids.ProjectID, conversationUUID string) (conversationactivity.Snapshot, bool, error) {
-	if !validUUIDText(conversationUUID) {
+	if _, ok := objectids.Param[objectids.ConversationID](conversationUUID); !ok {
 		return conversationactivity.Snapshot{}, false, nil
 	}
 	return r.snapshot(ctx, projectID, "c.id = $1::uuid", conversationUUID)
@@ -47,7 +47,7 @@ func (r *ConversationActivityRepo) ConversationByUUID(ctx context.Context, proje
 
 // ConversationByMessage reads the conversation that holds the message group.
 func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, projectID objectids.ProjectID, messageUUID string) (conversationactivity.Snapshot, bool, error) {
-	if !validUUIDText(messageUUID) {
+	if _, ok := objectids.Param[objectids.MessageID](messageUUID); !ok {
 		return conversationactivity.Snapshot{}, false, nil
 	}
 	s, err := tenantschema.Quote(projectID.String())
@@ -55,7 +55,7 @@ func (r *ConversationActivityRepo) ConversationByMessage(ctx context.Context, pr
 		return conversationactivity.Snapshot{}, false, err
 	}
 	return r.snapshot(ctx, projectID, fmt.Sprintf(
-		"c.id = (SELECT g.conversation_id FROM %s.chat_message_group g WHERE g.uuid = $1::uuid)", s), messageUUID)
+		"c.id = (SELECT g.conversation_id FROM %s.chat_message_group g WHERE g.id = $1::uuid)", s), messageUUID)
 }
 
 // ConversationByExecution reads the conversation an agent execution answers
@@ -92,16 +92,16 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 		uuid, source  string
 		private       bool
 		hidden        bool
-		users         []int64
+		users         []objectids.UserID
 		hasUserMember bool
 	)
 	err = r.pool.QueryRow(ctx, fmt.Sprintf(`SELECT c.id, c.id::text, COALESCE(c.source, ''), c.is_private,
 		COALESCE(c.meta->>'is_hidden', '') = 'true',
-		ARRAY(SELECT DISTINCT (p.entity_meta->>'id')::bigint
+		ARRAY(SELECT DISTINCT (p.entity_meta->>'id')::uuid
 		        FROM %[1]s.chat_participant_mapping m
 		        JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 		       WHERE m.conversation_id = c.id AND p.entity_name = 'user'
-		         AND p.entity_meta->>'id' ~ '^[0-9]{1,18}$'),
+		         AND p.entity_meta->>'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
 		EXISTS (SELECT 1 FROM %[1]s.chat_participant_mapping m
 		        JOIN %[1]s.chat_participants p ON p.id = m.participant_id
 		       WHERE m.conversation_id = c.id AND p.entity_name = 'user')
@@ -124,7 +124,7 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 			audience.Users = mergeUserIDs(audience.Users, admins)
 		}
 	}
-	activity, err := chatactivity.Load(ctx, r.pool, s, 0, []objectids.ConversationID{id})
+	activity, err := chatactivity.Load(ctx, r.pool, s, objectids.UserID{}, []objectids.ConversationID{id})
 	if err != nil {
 		return conversationactivity.Snapshot{}, false, err
 	}
@@ -149,7 +149,7 @@ func (r *ConversationActivityRepo) snapshot(ctx context.Context, projectID objec
 
 // projectAdmins reads the project's admins, by the role rule chatauthority
 // applies. An absent role projection has no admins.
-func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID objectids.ProjectID) ([]int64, error) {
+func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID objectids.ProjectID) ([]objectids.UserID, error) {
 	var present bool
 	if err := r.pool.QueryRow(ctx, `SELECT to_regclass('public.auth_core__project_user_role') IS NOT NULL
 		AND to_regclass('public.auth_core__project_role') IS NOT NULL`).Scan(&present); err != nil {
@@ -158,22 +158,22 @@ func (r *ConversationActivityRepo) projectAdmins(ctx context.Context, projectID 
 	if !present {
 		return nil, nil
 	}
-	rows, err := r.pool.Query(ctx, `SELECT DISTINCT assignment.user_id::bigint
+	rows, err := r.pool.Query(ctx, `SELECT DISTINCT assignment.user_id
 		FROM public.auth_core__project_user_role assignment
 		JOIN public.auth_core__project_role role ON role.id = assignment.role_id AND role.project_id = assignment.project_id
 		WHERE assignment.project_id = $1 AND lower(role.name) IN ('admin', 'super_admin')`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("conversation activity: admins: %w", err)
 	}
-	return pgx.CollectRows(rows, pgx.RowTo[int64])
+	return pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 }
 
-func mergeUserIDs(a, b []int64) []int64 {
-	seen := map[int64]bool{}
-	out := make([]int64, 0, len(a)+len(b))
-	for _, list := range [][]int64{a, b} {
+func mergeUserIDs(a, b []objectids.UserID) []objectids.UserID {
+	seen := map[objectids.UserID]bool{}
+	out := make([]objectids.UserID, 0, len(a)+len(b))
+	for _, list := range [][]objectids.UserID{a, b} {
 		for _, id := range list {
-			if id > 0 && !seen[id] {
+			if id.Valid() && !seen[id] {
 				seen[id] = true
 				out = append(out, id)
 			}

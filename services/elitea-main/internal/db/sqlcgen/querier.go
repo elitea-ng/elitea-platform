@@ -85,7 +85,7 @@ type Querier interface {
 	// counts share a snapshot. Used by materialize to re-check the cap under the
 	// policy row lock when its reservation was reaped before it committed.
 	CountAgentAdmissionSlots(ctx context.Context, capabilityID string) (int64, error)
-	CountArtifactBucketObjects(ctx context.Context, bucketID int64) (int64, error)
+	CountArtifactBucketObjects(ctx context.Context, bucketID objectids.BucketID) (int64, error)
 	CountAttachmentChunks(ctx context.Context, arg CountAttachmentChunksParams) (int64, error)
 	CountAuthUserRolesInMode(ctx context.Context, arg CountAuthUserRolesInModeParams) (int64, error)
 	//
@@ -112,7 +112,7 @@ type Querier interface {
 	// upload_id (S16) is set only when CreateTransferGrant started a native
 	// multipart upload; a normal single-shot grant passes it as NULL.
 	CreateArtifactTransferGrant(ctx context.Context, arg CreateArtifactTransferGrantParams) (CreateArtifactTransferGrantRow, error)
-	CreateAuthUserByEmailIfMissing(ctx context.Context, arg CreateAuthUserByEmailIfMissingParams) (AuthCoreUser, error)
+	CreateAuthUserByEmailIfMissing(ctx context.Context, arg CreateAuthUserByEmailIfMissingParams) (CreateAuthUserByEmailIfMissingRow, error)
 	// admin_access and admin_scopes (shared 0265, ADR-0059 R1.1) are returned here
 	// and by the list, get and principal queries for the resolver (R1.2a) and the
 	// token handlers (R1.3a). The INSERT names neither column ON PURPOSE: a new
@@ -161,7 +161,7 @@ type Querier interface {
 	// the complete access projection exists. Return -1 when overrides exist
 	// without their dependencies, which the repository refuses.
 	CurrentFolderAccessState(ctx context.Context) (int32, error)
-	CurrentNotificationHighWater(ctx context.Context, userID int32) (int64, error)
+	CurrentNotificationHighWater(ctx context.Context, userID objectids.UserID) (int64, error)
 	// The database clock a `changes_since` page is computed against (ADR-0025
 	// WP6): the stamps are written by triggers on this clock, so the settle
 	// bound and the expiry check must read it too, not the application's.
@@ -169,13 +169,13 @@ type Querier interface {
 	// entity_skill_mapping is polymorphic and has no version FK. Remove only the
 	// bindings of the version actually deleted, including on create compensation.
 	DeleteApplicationVersionWithSkills(ctx context.Context, arg DeleteApplicationVersionWithSkillsParams) (int64, error)
-	DeleteArtifactObjectRows(ctx context.Context, ids []int64) (int64, error)
+	DeleteArtifactObjectRows(ctx context.Context, ids []pgtype.UUID) (int64, error)
 	DeleteArtifactObjects(ctx context.Context, arg DeleteArtifactObjectsParams) (int64, error)
 	DeleteAttachmentChunks(ctx context.Context, arg DeleteAttachmentChunksParams) (int64, error)
 	DeleteCurrentAgentProvisionalText(ctx context.Context, arg DeleteCurrentAgentProvisionalTextParams) error
-	DeleteCurrentConfiguration(ctx context.Context, arg DeleteCurrentConfigurationParams) (int32, error)
+	DeleteCurrentConfiguration(ctx context.Context, arg DeleteCurrentConfigurationParams) (objectids.ConfigurationID, error)
 	DeleteCurrentNotification(ctx context.Context, arg DeleteCurrentNotificationParams) (int64, error)
-	DeletePATByID(ctx context.Context, id int32) (int64, error)
+	DeletePATByID(ctx context.Context, id objectids.TokenID) (int64, error)
 	// Reclaims chunk rows for a chunked upload that was abandoned before its
 	// final chunk arrived (browser tab closed, connection lost) — the only
 	// other path that deletes these rows is the completed-merge path
@@ -193,7 +193,7 @@ type Querier interface {
 	// migration is still ledgered as applied and no later run adds the constraint,
 	// so that database has no cascade for its whole life. The constraint stays as
 	// the second of two independent guarantees; this query is the first.
-	DeleteTokenProjectBinding(ctx context.Context, tokenID int32) error
+	DeleteTokenProjectBinding(ctx context.Context, tokenID objectids.TokenID) error
 	EnsureRuntimeAdmissionPolicy(ctx context.Context, arg EnsureRuntimeAdmissionPolicyParams) error
 	FinalizeCurrentAgentAuthorizationPause(ctx context.Context, arg FinalizeCurrentAgentAuthorizationPauseParams) (int64, error)
 	FinalizeCurrentAgentFullMessage(ctx context.Context, arg FinalizeCurrentAgentFullMessageParams) (int64, error)
@@ -216,12 +216,13 @@ type Querier interface {
 	// The project binding is reloaded with the principal, exactly as
 	// GetActivePATPrincipalByUUID reads it, so a token re-validated by row ID keeps
 	// the binding its bearer form carries.
-	GetActivePATPrincipalByID(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDRow, error)
+	GetActivePATPrincipalByID(ctx context.Context, tokenID objectids.TokenID) (GetActivePATPrincipalByIDRow, error)
 	// The v2 validator's single query (issue 2960): the same principal row as
-	// GetActivePATPrincipalByUUID, found by the token id the bearer names, with
+	// GetActivePATPrincipalByUUID, found by the lookup number the bearer names (the
+	// digits of elitea_pat_<digits>_<secret>: an opaque handle, not the id), with
 	// the secret hash the validator compares in constant time. A legacy row has
 	// no hash and is refused by the validator, never by a comparison with NULL.
-	GetActivePATPrincipalByIDForSecret(ctx context.Context, tokenID int32) (GetActivePATPrincipalByIDForSecretRow, error)
+	GetActivePATPrincipalByIDForSecret(ctx context.Context, lookupNo int64) (GetActivePATPrincipalByIDForSecretRow, error)
 	// This is the single query the credential validator runs for every request.
 	// The token binding rides along on the row the validator already reads, so a
 	// bound token costs no additional round trip on the request path
@@ -242,7 +243,7 @@ type Querier interface {
 	// reads a token: authsvc.PurposeTokenMinter mints a new short-lived token
 	// for the identity it answers, so no stored row is signed again.
 	GetActiveProjectSystemIdentity(ctx context.Context, projectID objectids.ProjectID) (GetActiveProjectSystemIdentityRow, error)
-	GetActiveUserPrincipalByID(ctx context.Context, userID int32) (GetActiveUserPrincipalByIDRow, error)
+	GetActiveUserPrincipalByID(ctx context.Context, userID objectids.UserID) (GetActiveUserPrincipalByIDRow, error)
 	GetAgentExecutionAdmissionByIdempotency(ctx context.Context, arg GetAgentExecutionAdmissionByIdempotencyParams) (GetAgentExecutionAdmissionByIdempotencyRow, error)
 	GetAgentExecutionTerminalNodeEvent(ctx context.Context, arg GetAgentExecutionTerminalNodeEventParams) (GetAgentExecutionTerminalNodeEventRow, error)
 	GetArtifactBucket(ctx context.Context, arg GetArtifactBucketParams) (EliteaStorageBucket, error)
@@ -251,13 +252,13 @@ type Querier interface {
 	// bucket_id, not project_id/name. The retention sweeper (S14) uses this to
 	// resolve the (project_id, bucket name) a physical ObjectRef needs before it
 	// can delete an expired object's bytes from the ObjectStore backend.
-	GetArtifactBucketByID(ctx context.Context, id int64) (EliteaStorageBucket, error)
+	GetArtifactBucketByID(ctx context.Context, id objectids.BucketID) (EliteaStorageBucket, error)
 	// elitea_storage.buckets has no user-identifying column of its own (S8 never
 	// captured a creating user) — the retention sweeper (S14) resolves a
 	// notification recipient via centry.project.owner_id instead, the only
 	// existing project->user mapping that needs no new schema. See
 	// docs/plans/storage-migration-plan.md S14's note on this open question.
-	GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (int32, error)
+	GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (objectids.UserID, error)
 	GetArtifactProjectStoragePolicy(ctx context.Context, projectID objectids.ProjectID) (EliteaStorageProjectStoragePolicy, error)
 	// Scoped by project_id, not just id: grant IDs are unguessable UUIDs, but
 	// every other artifact route requires a matching {projectID}, and this one
@@ -274,10 +275,10 @@ type Querier interface {
 	// nonexistent id both return zero rows. See handler.go's
 	// requireOwnedMultipartGrant for where the 403 decision actually happens.
 	GetArtifactTransferGrantByID(ctx context.Context, id string) (GetArtifactTransferGrantByIDRow, error)
-	GetAuthUserByEmailForProvisioning(ctx context.Context, email string) (AuthCoreUser, error)
-	GetAuthUserByProviderForProvisioning(ctx context.Context, providerRef string) (AuthCoreUser, error)
-	GetCurrentActiveAuthUser(ctx context.Context, userID int32) (AuthCoreUser, error)
-	GetCurrentAgentInvokedSkills(ctx context.Context, messageGroupID int64) (string, error)
+	GetAuthUserByEmailForProvisioning(ctx context.Context, email string) (GetAuthUserByEmailForProvisioningRow, error)
+	GetAuthUserByProviderForProvisioning(ctx context.Context, providerRef string) (GetAuthUserByProviderForProvisioningRow, error)
+	GetCurrentActiveAuthUser(ctx context.Context, userID objectids.UserID) (GetCurrentActiveAuthUserRow, error)
+	GetCurrentAgentInvokedSkills(ctx context.Context, messageGroupID pgtype.UUID) (string, error)
 	// The read half of the legacy `application_task` surface. It resolves the
 	// durable execution from the RESPONSE MESSAGE, exactly the way
 	// CancelCurrentAgentExecution does, so a caller can never name a foreign
@@ -296,8 +297,8 @@ type Querier interface {
 	// visible. A no_access override hides both toolkit and MCP folder item kinds.
 	GetCurrentMCPToolkitVisibleToActor(ctx context.Context, arg GetCurrentMCPToolkitVisibleToActorParams) (EliteaTool, error)
 	// Raw data is intentional: the Go adapter performs type-safe, redacted
-	// decoding before applying section-specific response shaping. ID order gives
-	// duplicate candidates a deterministic baseline order.
+	// decoding before applying section-specific response shaping. The order of
+	// creation gives duplicate candidates a deterministic baseline order.
 	GetCurrentModelCatalogBounds(ctx context.Context, arg GetCurrentModelCatalogBoundsParams) (GetCurrentModelCatalogBoundsRow, error)
 	GetCurrentNotification(ctx context.Context, arg GetCurrentNotificationParams) (GetCurrentNotificationRow, error)
 	GetCurrentTenantSchema(ctx context.Context) (string, error)
@@ -366,7 +367,7 @@ type Querier interface {
 	GetToolkitCallToolInputEntries(ctx context.Context, arg GetToolkitCallToolInputEntriesParams) ([]GetToolkitCallToolInputEntriesRow, error)
 	GetToolkitExecuteReadAdmissionByIdempotency(ctx context.Context, arg GetToolkitExecuteReadAdmissionByIdempotencyParams) (GetToolkitExecuteReadAdmissionByIdempotencyRow, error)
 	GetToolkitExecuteReadCompletion(ctx context.Context, arg GetToolkitExecuteReadCompletionParams) (GetToolkitExecuteReadCompletionRow, error)
-	HasAuthAdministrationAdminRole(ctx context.Context, userID int32) (bool, error)
+	HasAuthAdministrationAdminRole(ctx context.Context, userID objectids.UserID) (bool, error)
 	InsertAgentExecutionBinding(ctx context.Context, arg InsertAgentExecutionBindingParams) error
 	InsertAgentExecutionJob(ctx context.Context, arg InsertAgentExecutionJobParams) (string, error)
 	InsertArtifactBucketExpiryNotification(ctx context.Context, arg InsertArtifactBucketExpiryNotificationParams) (int64, error)
@@ -396,7 +397,7 @@ type Querier interface {
 	// key reordering and whitespace normalisation would change the stored bytes).
 	InsertCurrentAgentAttachmentItem(ctx context.Context, arg InsertCurrentAgentAttachmentItemParams) error
 	InsertCurrentAgentTextContent(ctx context.Context, arg InsertCurrentAgentTextContentParams) error
-	InsertCurrentAgentTextItem(ctx context.Context, messageGroupID int64) (int32, error)
+	InsertCurrentAgentTextItem(ctx context.Context, messageGroupID pgtype.UUID) (objectids.ObjectID, error)
 	InsertCurrentApplicationTurn(ctx context.Context, arg InsertCurrentApplicationTurnParams) (InsertCurrentApplicationTurnRow, error)
 	InsertCurrentConfiguration(ctx context.Context, arg InsertCurrentConfigurationParams) (InsertCurrentConfigurationRow, error)
 	InsertCurrentIndexScheduleNotification(ctx context.Context, arg InsertCurrentIndexScheduleNotificationParams) (int64, error)
@@ -470,6 +471,8 @@ type Querier interface {
 	// handler passes 'infinity' for the first page), and `from_time`/`to_time`
 	// bound the period (from inclusive, to exclusive; -infinity and infinity when
 	// open). Each count takes the same filters without the position.
+	// A role grant has a GUID; the rows of one instant are in the order they were
+	// written (seq). No before_id takes every row of the instant.
 	ListAccessHistoryRoleGrants(ctx context.Context, arg ListAccessHistoryRoleGrantsParams) ([]ListAccessHistoryRoleGrantsRow, error)
 	ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]objectids.ProjectID, error)
 	ListActiveIndexIngestTarget(ctx context.Context, arg ListActiveIndexIngestTargetParams) ([]string, error)
@@ -512,6 +515,7 @@ type Querier interface {
 	ListCurrentNotificationEventsAfter(ctx context.Context, arg ListCurrentNotificationEventsAfterParams) ([]ListCurrentNotificationEventsAfterRow, error)
 	// The caller's notification deletions after the cursor position.
 	ListCurrentNotificationTombstones(ctx context.Context, arg ListCurrentNotificationTombstonesParams) ([]ListCurrentNotificationTombstonesRow, error)
+	// A sort by id is a sort by the order in which the rows were written (seq).
 	ListCurrentNotifications(ctx context.Context, arg ListCurrentNotificationsParams) ([]ListCurrentNotificationsRow, error)
 	ListCurrentProjectAuthors(ctx context.Context, projectID objectids.ProjectID) ([]ListCurrentProjectAuthorsRow, error)
 	ListCurrentSharedConfigurations(ctx context.Context, arg ListCurrentSharedConfigurationsParams) ([]ListCurrentSharedConfigurationsRow, error)
@@ -545,7 +549,7 @@ type Querier interface {
 	// Native device sessions (ADR-0025, shared 0141) anchor on exactly such rows,
 	// so the filter keeps a signed-in phone from showing up in Settings > Tokens
 	// as a key named `native:<client>`. The device registry lists those instead.
-	ListOwnedPATs(ctx context.Context, userID int32) ([]ListOwnedPATsRow, error)
+	ListOwnedPATs(ctx context.Context, userID *objectids.UserID) ([]ListOwnedPATsRow, error)
 	ListPendingAgentExecutionIDs(ctx context.Context, arg ListPendingAgentExecutionIDsParams) ([]string, error)
 	ListPendingToolkitExecuteReadIDs(ctx context.Context, arg ListPendingToolkitExecuteReadIDsParams) ([]string, error)
 	// The ONE definition of "the buckets project deletion owns": every live bucket
@@ -563,7 +567,7 @@ type Querier interface {
 	LockCancelledNoAuthorityAgentExecutions(ctx context.Context, arg LockCancelledNoAuthorityAgentExecutionsParams) ([]LockCancelledNoAuthorityAgentExecutionsRow, error)
 	LockCancelledNoAuthorityToolkitExecuteReads(ctx context.Context, arg LockCancelledNoAuthorityToolkitExecuteReadsParams) ([]LockCancelledNoAuthorityToolkitExecuteReadsRow, error)
 	LockCurrentAgentConversation(ctx context.Context, conversationID objectids.ConversationID) (objectids.ConversationID, error)
-	LockCurrentAgentResponseForTerminal(ctx context.Context, arg LockCurrentAgentResponseForTerminalParams) (int32, error)
+	LockCurrentAgentResponseForTerminal(ctx context.Context, arg LockCurrentAgentResponseForTerminalParams) (objectids.MessageID, error)
 	// The unqualified configuration relation is intentional. These queries run
 	// only inside a tenant transaction whose local search_path was derived from an
 	// already authorized positive project identity.
@@ -579,7 +583,7 @@ type Querier interface {
 	//
 	LockExpiredNoAuthorityToolkitCallToolExecutions(ctx context.Context, arg LockExpiredNoAuthorityToolkitCallToolExecutionsParams) ([]LockExpiredNoAuthorityToolkitCallToolExecutionsRow, error)
 	LockExpiredNoAuthorityToolkitExecuteReads(ctx context.Context, arg LockExpiredNoAuthorityToolkitExecuteReadsParams) ([]LockExpiredNoAuthorityToolkitExecuteReadsRow, error)
-	LockPATByUUID(ctx context.Context, uuid string) (LockPATByUUIDRow, error)
+	LockPATByID(ctx context.Context, id objectids.TokenID) (LockPATByIDRow, error)
 	LockRuntimeAdmissionPolicy(ctx context.Context, capabilityID string) (int64, error)
 	LockToolkitAvailableToolsEnvelope(ctx context.Context, arg LockToolkitAvailableToolsEnvelopeParams) (LockToolkitAvailableToolsEnvelopeRow, error)
 	LockToolkitAvailableToolsPublication(ctx context.Context, arg LockToolkitAvailableToolsPublicationParams) (LockToolkitAvailableToolsPublicationRow, error)
@@ -590,7 +594,7 @@ type Querier interface {
 	MarkAgentAdmissionMaterialized(ctx context.Context, arg MarkAgentAdmissionMaterializedParams) (int64, error)
 	MarkAgentExecutionDispatched(ctx context.Context, arg MarkAgentExecutionDispatchedParams) (int64, error)
 	MarkAgentExecutionPublished(ctx context.Context, arg MarkAgentExecutionPublishedParams) (int64, error)
-	MarkArtifactBucketNotified(ctx context.Context, id int64) (int64, error)
+	MarkArtifactBucketNotified(ctx context.Context, id objectids.BucketID) (int64, error)
 	// consumed_at IS NULL in the WHERE clause, not just the SET, is the actual
 	// single-use enforcement: 0 rows affected means either the grant does not
 	// exist or was already consumed. The caller (commitTransferGrant) has
@@ -615,7 +619,7 @@ type Querier interface {
 	// answer as an error: the pause keys go, as for a stop, and `is_error` with
 	// the safe reason replaces them. Unlike a stop it never deletes the turn: the
 	// question was answered up to the pause, and the reason is the answer.
-	ProjectGovernedContinuationRefusal(ctx context.Context, arg ProjectGovernedContinuationRefusalParams) (int32, error)
+	ProjectGovernedContinuationRefusal(ctx context.Context, arg ProjectGovernedContinuationRefusalParams) (objectids.MessageID, error)
 	PruneMCPOAuthClients(ctx context.Context) error
 	QuarantineExpiredTerminalIndexMetaInitializations(ctx context.Context, quarantineLimit int32) (int64, error)
 	QuarantineIndexMetaInitialization(ctx context.Context, arg QuarantineIndexMetaInitializationParams) (string, error)
@@ -805,7 +809,7 @@ type Querier interface {
 	// a named personal project wins only when the user has any project-role
 	// assignment; the system-user email fallback is considered only when that
 	// named project does not exist.
-	ResolveCurrentPersonalProjectID(ctx context.Context, userID int32) (pgtype.UUID, error)
+	ResolveCurrentPersonalProjectID(ctx context.Context, arg ResolveCurrentPersonalProjectIDParams) (pgtype.UUID, error)
 	ResolveCurrentRegeneration(ctx context.Context, arg ResolveCurrentRegenerationParams) (ResolveCurrentRegenerationRow, error)
 	// Static pauses use the original command input and exact persisted response.
 	// Checkpoint state stays in the worker; this query carries only its public proof.
@@ -844,7 +848,7 @@ type Querier interface {
 	// stored item", the ordinary shape of a question the browser is still holding
 	// from the send that created it), the group's FIRST text item is rewritten,
 	// which is the one `ListMessages` renders as the question.
-	RewriteCurrentAgentQuestionText(ctx context.Context, arg RewriteCurrentAgentQuestionTextParams) (int32, error)
+	RewriteCurrentAgentQuestionText(ctx context.Context, arg RewriteCurrentAgentQuestionTextParams) (pgtype.UUID, error)
 	ScheduledDatabaseNow(ctx context.Context) (pgtype.Timestamptz, error)
 	// The admission transaction already locks the conversation and consumes the
 	// exact pending decision with ResumeCurrentAgentHITL. The repository rechecks
@@ -855,18 +859,18 @@ type Querier interface {
 	// intentional: every such statement runs inside an authorized project
 	// transaction whose local search_path is p_<project_id>.
 	SetCurrentConfigurationLifecycleStatus(ctx context.Context, arg SetCurrentConfigurationLifecycleStatusParams) (int64, error)
-	SoftDeleteArtifactBucket(ctx context.Context, id int64) (int64, error)
+	SoftDeleteArtifactBucket(ctx context.Context, id objectids.BucketID) (int64, error)
 	StorePreparedAgentExecutionEnvelope(ctx context.Context, arg StorePreparedAgentExecutionEnvelopeParams) (int64, error)
 	StorePreparedToolkitAvailableToolsEnvelope(ctx context.Context, arg StorePreparedToolkitAvailableToolsEnvelopeParams) (int64, error)
 	StorePreparedToolkitCallToolEnvelope(ctx context.Context, arg StorePreparedToolkitCallToolEnvelopeParams) (int64, error)
 	StorePreparedToolkitExecuteReadEnvelope(ctx context.Context, arg StorePreparedToolkitExecuteReadEnvelopeParams) (int64, error)
-	SumArtifactBucketBytes(ctx context.Context, bucketID int64) (int64, error)
+	SumArtifactBucketBytes(ctx context.Context, bucketID objectids.BucketID) (int64, error)
 	// The workspace bucket does not count against the artifact quota (ADR-0034
 	// decision 3): its size is bounded by max_project_workspace_gb instead.
 	SumArtifactProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)
 	SupersedePendingScheduledJobOccurrences(ctx context.Context, arg SupersedePendingScheduledJobOccurrencesParams) error
 	SupersedeScheduledJobRevision(ctx context.Context, arg SupersedeScheduledJobRevisionParams) error
-	TouchProvisionedAuthUser(ctx context.Context, arg TouchProvisionedAuthUserParams) (AuthCoreUser, error)
+	TouchProvisionedAuthUser(ctx context.Context, arg TouchProvisionedAuthUserParams) (TouchProvisionedAuthUserRow, error)
 	// notified_at resets to NULL on every retention change: a bucket already
 	// notified once for an earlier expires_at must be eligible for a fresh
 	// notification against whatever new expires_at this update just set,
@@ -885,7 +889,7 @@ type Querier interface {
 	// back across a protocol (AgentExecutionResultV1.attachment_contents) and lands
 	// here, on the terminal path elitea-main already owns.
 	//
-	// MATCHED ON item.uuid, NOT ON (bucket, name). Attaching the same file twice in
+	// MATCHED ON item.id, NOT ON (bucket, name). Attaching the same file twice in
 	// one conversation is an ordinary thing to do and produces two rows with
 	// identical bucket and name; a (bucket, name) match would write one file's text
 	// onto the other's row. `chat_message_items.uuid` is UNIQUE (0123), so this

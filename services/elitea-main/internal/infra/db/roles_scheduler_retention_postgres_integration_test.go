@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
@@ -90,8 +91,8 @@ func TestTheAppRoleCannotShortenAuditRetentionOrRunTheSweep(t *testing.T) {
 	// The administrator's saved window: a year.
 	if _, err := d.owner.Exec(ctx, `
 INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
-VALUES ('admin_audit', 'platform', 365, 1)
-ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 365, updated_by = 1`); err != nil {
+VALUES ('admin_audit', 'platform', 365, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 365, updated_by = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatalf("save the policy as the owner: %v", err)
 	}
 
@@ -112,7 +113,7 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 3
 			"remove": `DELETE FROM elitea_runtime.retention_policy
 			            WHERE scope = 'platform' AND data_class = 'admin_audit'`,
 			"upsert": `INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
-			            VALUES ('admin_audit', 'platform', 7, 1)
+			            VALUES ('admin_audit', 'platform', 7, '00000000-0000-0000-0000-000000000001')
 			            ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 7`,
 		} {
 			_, err := d.app.Exec(ctx, statement)
@@ -128,7 +129,7 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 3
 		// Every other row stays the app role's to write.
 		requireAllowed(t, ctx, d.app, `
 INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
-VALUES ('conversation', 'platform', 90, 1)
+VALUES ('conversation', 'platform', 90, '00000000-0000-0000-0000-000000000001')
 ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 90`)
 	})
 
@@ -162,12 +163,12 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 9
 	t.Run("elitea-main saves the admin_audit row on the owner pool", func(t *testing.T) {
 		maxDays := 400
 		policy := retention.Policy{Class: retention.ClassAdminAudit, MaxAgeDays: &maxDays}
-		_, err := repos.NewRetentionPolicyRepo(d.app).SetPlatformPolicy(ctx, policy, 1, nil)
+		_, err := repos.NewRetentionPolicyRepo(d.app).SetPlatformPolicy(ctx, policy, objectids.UserIDFromTestNumber(1), nil)
 		var apiErr *apierr.APIError
 		if !errors.As(err, &apiErr) || apiErr.Code != "conflict" {
 			t.Errorf("save on the app pool alone: err = %v; want the owner-only conflict", err)
 		}
-		saved, err := repos.NewRetentionPolicyRepo(d.app).WithAuditPolicyOwner(d.owner).SetPlatformPolicy(ctx, policy, 1, nil)
+		saved, err := repos.NewRetentionPolicyRepo(d.app).WithAuditPolicyOwner(d.owner).SetPlatformPolicy(ctx, policy, objectids.UserIDFromTestNumber(1), nil)
 		if err != nil || saved.MaxAgeDays == nil || *saved.MaxAgeDays != 400 {
 			t.Fatalf("save on the owner pool: %+v, %v; want 400 days", saved, err)
 		}
@@ -237,7 +238,7 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	migrateAsOwner(t, ctx, d)
 
 	email := "living-person@example.test"
-	var userID int64
+	var userID objectids.UserID
 	if err := d.app.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 		email).Scan(&userID); err != nil {
 		t.Fatalf("create the account: %v", err)
@@ -274,7 +275,7 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	// A made-up deleted id with the living person's address: the address is
 	// a living account's, so it is not matched (0345), and nothing changes.
 	if err := erase(false, func(tx audit.ErasureDB) error {
-		_, err := audit.ErasePerson(ctx, tx, userID+100000, email)
+		_, err := audit.ErasePerson(ctx, tx, objectids.UserIDFromTestNumber(987651), email)
 		return err
 	}); err != nil {
 		t.Fatalf("erase another id with the living address: %v", err)
@@ -294,7 +295,7 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 		if _, err := audit.ErasePerson(ctx, tx, userID, email); err != nil {
 			return err
 		}
-		var back int64
+		var back objectids.UserID
 		return tx.QueryRow(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) RETURNING id`,
 			userID, email).Scan(&back)
 	})
@@ -305,8 +306,8 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	if stored == nil || *stored != email {
 		t.Fatalf("after the refused delete-erase-insert the email is %v; want it kept", stored)
 	}
-	requireRefused(t, ctx, d.app, "DELETE FROM elitea_runtime.audit_deleted_accounts")
-	requireRefused(t, ctx, d.app, "INSERT INTO elitea_runtime.audit_deleted_accounts (user_id) VALUES (424242)")
+	requireRefused(t, ctx, d.app, "DELETE FROM elitea_runtime.audit_deleted_account_guids")
+	requireRefused(t, ctx, d.app, "INSERT INTO elitea_runtime.audit_deleted_account_guids (user_guid) VALUES ('00000000-0000-0000-0000-000000424242')")
 
 	if err := erase(true, func(tx audit.ErasureDB) error {
 		_, err := audit.ErasePerson(ctx, tx, userID, email)
@@ -324,6 +325,10 @@ func TestTheErasureRunsOnlyForADeletedAccount(t *testing.T) {
 	// account.
 	_, err = d.app.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'x@example.test', 'x')`, userID)
 	requireSQLState(t, "an insert with the deleted id", err, insufficientPrivilege)
-	_, err = d.app.Exec(ctx, `UPDATE public.auth_core__user SET id = $1 WHERE id = 1`, userID)
+	var other objectids.UserID
+	if err := d.app.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('other@example.test', 'other') RETURNING id`).Scan(&other); err != nil {
+		t.Fatalf("create another account: %v", err)
+	}
+	_, err = d.app.Exec(ctx, `UPDATE public.auth_core__user SET id = $1 WHERE id = $2`, userID, other)
 	requireSQLState(t, "a renumbering to the deleted id", err, insufficientPrivilege)
 }

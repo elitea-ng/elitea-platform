@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -45,7 +44,7 @@ WHERE j.execution_id=$1 AND j.generation=1
  AND j.capability_id='toolkit.call_tool.v1'
  AND j.resource_project_id=$2 AND j.projection_project_id=$2
  AND j.actor_id=$3 AND j.tenant_id=$4
- AND e.semantic_role='toolkit.call_tool.settings'`, request.ExecutionID, request.ProjectID, strconv.FormatInt(request.ActorUserID, 10), request.ProjectID.String()).Scan(&content, &state)
+ AND e.semantic_role='toolkit.call_tool.settings'`, request.ExecutionID, request.ProjectID, request.ActorUserID.String(), request.ProjectID.String()).Scan(&content, &state)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return executiondomain.ToolkitCallToolBinding{}, "", toolkitcalltoolapp.ErrToolRunNotFound
 	}
@@ -80,7 +79,7 @@ JOIN elitea_runtime.command_outbox o ON o.execution_id=j.execution_id AND o.gene
 JOIN elitea_runtime.input_bundle_entries e ON e.input_bundle_id=j.input_bundle_id
 WHERE j.execution_id=$1 AND j.generation=1 AND j.capability_id='toolkit.call_tool.v1'
  AND j.resource_project_id=$2 AND j.projection_project_id=$2 AND j.actor_id=$3 AND j.tenant_id=$4
- AND e.semantic_role='toolkit.call_tool.arguments'`, request.ExecutionID, request.ProjectID, strconv.FormatInt(request.ActorUserID, 10), request.ProjectID.String()).Scan(&envelopeBytes, &arguments)
+ AND e.semantic_role='toolkit.call_tool.arguments'`, request.ExecutionID, request.ProjectID, request.ActorUserID.String(), request.ProjectID.String()).Scan(&envelopeBytes, &arguments)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return toolkitcalltoolapp.AuthorizationRetry{}, toolkitcalltoolapp.ErrToolRunNotFound
 	}

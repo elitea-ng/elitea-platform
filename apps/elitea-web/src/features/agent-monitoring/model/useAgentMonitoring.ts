@@ -48,7 +48,7 @@ export function useMonitoringNotice(projectId: string | undefined) {
 }
 
 /** One run as figures. */
-export function useMonitoringRun(projectId: string, applicationId: AgentId, runId: number) {
+export function useMonitoringRun(projectId: string, applicationId: AgentId, runId: string) {
   return useQuery<MonitoringRunFigures>({
     queryKey: getGetMonitoringRunQueryKey(projectId, applicationId, runId),
     queryFn: () => fetchRun(projectId, applicationId, runId),
@@ -60,7 +60,7 @@ export function useMonitoringRun(projectId: string, applicationId: AgentId, runI
  * The masked reading of one turn. Not kept after it is closed: an agreement
  * that is withdrawn stops the next opening, and a cached copy would not.
  */
-export function useMonitoringTurn(projectId: string, applicationId: AgentId, runId: number, turnId: number) {
+export function useMonitoringTurn(projectId: string, applicationId: AgentId, runId: string, turnId: string) {
   return useQuery<MonitoringTurnReading>({
     queryKey: getGetMonitoringTurnQueryKey(projectId, applicationId, runId, turnId),
     queryFn: () => fetchTurn(projectId, applicationId, runId, turnId),

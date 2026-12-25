@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { advice, areaOf, BLOCKING, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
+import { advice, areaOf, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-numeric-ids.mjs', import.meta.url));
 const ROOT = path.resolve(path.dirname(SCRIPT), '../..');
@@ -113,18 +113,18 @@ test('an entry added by the same pull request covers its column', () => {
 
 test('grouped parameters, pointers, slices and null types count in Go', () => {
   const go = 'package a\n\ntype A struct {\n\tToolkitIDs []int64\n\tAgentID *int64\n\tSkillID sql.NullInt64\n}\n\nfunc f(projectID, userID int64) {}\n';
-  assert.deepEqual(names(GO, go), ['ToolkitIDs', 'AgentID', 'SkillID', 'projectID']);
+  assert.deepEqual(names(GO, go), ['ToolkitIDs', 'AgentID', 'SkillID', 'projectID', 'userID']);
 });
 
 test('id types, text ids and ids of other objects pass', () => {
-  assert.deepEqual(names(GO, 'package a\n\ntype ProjectID int64\n\nfunc f(p ProjectID, projectID string, userID, messageID, folderID int64) {}\n'), []);
-  assert.deepEqual(names('apps/elitea-web/src/a.ts', 'const a: { projectId: string; userId: number } = b;\n'), []);
-  assert.deepEqual(names('libs/proto/a/v1/a.proto', 'message A {\n  string project_id = 1;\n  int64 user_id = 2;\n}\n'), []);
+  assert.deepEqual(names(GO, 'package a\n\ntype ProjectID int64\n\nfunc f(p ProjectID, projectID string, objectID, rowCount int64) {}\n'), []);
+  assert.deepEqual(names('apps/elitea-web/src/a.ts', 'const a: { projectId: string; rowCount: number } = b;\n'), []);
+  assert.deepEqual(names('libs/proto/a/v1/a.proto', 'message A {\n  string project_id = 1;\n  int64 row_count = 2;\n}\n'), []);
   assert.deepEqual(names(OPENAPI, '        project_id:\n          type: string\n        size:\n          type: integer\n'), []);
 });
 
 test('the name of a qualified id type in a parameter list is not a parameter name', () => {
-  assert.deepEqual(names(GO, 'package a\n\nfunc f(projectID objectids.ProjectID, actorUserID int64) {}\n'), []);
+  assert.deepEqual(names(GO, 'package a\n\nfunc f(projectID objectids.ProjectID, rowNumber int64) {}\n'), []);
   assert.deepEqual(names(GO, 'package a\n\nfunc f(a objectids.ProjectID, toolkitID int64) {}\n'), ['toolkitID']);
 });
 
@@ -138,10 +138,8 @@ test('an id of another product passes when its name says so', () => {
   assert.equal(isObjectID('jiraProjectID'), false);
   assert.equal(isObjectID('qtest_project_id'), false);
   assert.equal(isObjectID('model_project_id'), true);
-  assert.equal(isObjectID('user_id'), false);
-  // A listing and its versions keep their numbers (ADR-0068).
-  assert.equal(isObjectID('listing_version_id'), false);
-  assert.equal(isObjectID('listingVersionId'), false);
+  assert.equal(isObjectID('user_id'), true);
+  assert.equal(isObjectID('listing_version_id'), true);
   assert.equal(isObjectID('version_id'), true);
   assert.equal(isObjectID('listing_agent_id'), true);
   assert.equal(isObjectID('listingApplicationId'), true);
@@ -295,7 +293,6 @@ test('a plain id in a closed Rust crate is refused anywhere below it, and a crat
 });
 
 test('the command exits 1 for a closed Rust crate, and the kind of Rust is blocking', () => {
-  assert.equal(BLOCKING.rust, true);
   withRepository(({ git, write, run }) => {
     const dir = CLOSED_RUST[0];
     write(`${dir}/src/lib.rs`, 'pub fn f(conversation_id: u64) {}\n');
@@ -349,18 +346,6 @@ const PROTO = 'libs/proto/a/v1/a.proto';
 const PROTO_ID = 'message A {\n  int64 skill_id = 1;\n}\n';
 const NEW_COLUMN = 'CREATE TABLE elitea_x.runs (project_id bigint);\n';
 
-test('a kind that warns prints the annotation and exits 0', () => {
-  withRepository(({ git, write, run }) => {
-    write(PROTO, PROTO_ID);
-    git('add', '-A');
-    git('commit', '-qm', 'change', '--no-verify');
-    const result = run();
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /^::warning file=libs\/proto\/a\/v1\/a\.proto,line=2::/m);
-    assert.doesNotMatch(result.stderr, /::error/);
-  });
-});
-
 test('a new plain id in Go fails the command', () => {
   withRepository(({ git, write, run }) => {
     write(GO, GO_ID);
@@ -368,11 +353,21 @@ test('a new plain id in Go fails the command', () => {
     const result = run();
     assert.equal(result.status, 1);
     assert.match(result.stderr, /^::error file=services\/elitea-main\/internal\/a\/a\.go,line=3::/m);
-    assert.doesNotMatch(result.stderr, /::warning/);
   });
 });
 
-test('a kind that blocks exits 1', () => {
+test('a number id in a proto file fails the command', () => {
+  withRepository(({ git, write, run }) => {
+    write(PROTO, PROTO_ID);
+    git('add', '-A');
+    git('commit', '-qm', 'change', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^::error file=libs\/proto\/a\/v1\/a\.proto,line=2::/m);
+  });
+});
+
+test('a new number column fails the command', () => {
   withRepository(({ git, write, run }) => {
     write(SHARED, NEW_COLUMN);
     git('add', '-A');
@@ -380,30 +375,7 @@ test('a kind that blocks exits 1', () => {
     const result = run();
     assert.equal(result.status, 1);
     assert.match(result.stderr, /^::error file=services\/elitea-main\/migrations\/shared\/0900_x\.sql,line=1::/m);
-    assert.doesNotMatch(result.stderr, /::warning/);
   });
-});
-
-test('a warning together with a blocking kind exits 1 and prints both', () => {
-  withRepository(({ git, write, run }) => {
-    write(PROTO, PROTO_ID);
-    write(SHARED, NEW_COLUMN);
-    git('add', '-A');
-    git('commit', '-qm', 'change', '--no-verify');
-    const result = run();
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /^::warning file=.*a\.proto,line=2::/m);
-    assert.match(result.stderr, /^::error file=.*0900_x\.sql,line=1::/m);
-  });
-});
-
-test('every kind says whether it blocks, and columns and schema names do', () => {
-  assert.deepEqual(Object.keys(BLOCKING).sort(), ['column', 'go', 'openapi', 'proto', 'rust', 'schema', 'ts', 'tsparse']);
-  assert.equal(BLOCKING.column, true);
-  assert.equal(BLOCKING.schema, true);
-  assert.equal(BLOCKING.go, true);
-  assert.equal(BLOCKING.ts, true);
-  assert.equal(BLOCKING.tsparse, true);
 });
 
 test('the command compares the merge commit with its first parent', () => {
@@ -478,15 +450,14 @@ test('typeof id === "number" and a positive-number helper on an id fail; a guard
     "const user = typeof row.user_id === 'number' ? row.user_id : 0;",
     "const count = readNumber(record['max_tokens']);",
   ].join('\n');
-  assert.deepEqual(parsed(WEB, code), ['version_id', 'application_id', 'model_project_id', 'project_id']);
+  assert.deepEqual(parsed(WEB, code), ['version_id', 'user_id', 'application_id', 'model_project_id', 'project_id']);
 });
 
-test('text, comparison, a user id and another product are not read as an id parsed', () => {
+test('text, comparison and another product are not read as an id parsed', () => {
   const code = [
     'const path = `/p/${projectId}/x` + projectId + "/";',
     'const same = projectId === agentId;',
     'const rank = Number(set.has(agentId)) - Number(a.agentId === b);',
-    'const user = Number(userId) + messageId + 1;',
     'const other = Number(jiraProjectId);',
     'const t = Number(timeoutSeconds);',
   ].join('\n');
@@ -506,4 +477,22 @@ test('scanTsParse names the line of the use', () => {
 
 test('a number type of an id in the TypeScript clients fails (ts is blocking)', () => {
   assert.deepEqual(grows('apps/elitea-mobile/src/a.ts', '', 'export interface A {\n  agentId: number;\n}\n'), ['ts']);
+});
+
+test('every object of the platform is known by name, and a new number for it fails', () => {
+  for (const name of ['user_id', 'userId', 'token_id', 'message_group_id', 'run_id', 'release_id', 'bucket_id', 'signal_id']) {
+    assert.equal(isObjectID(name), true, name);
+  }
+  // Ids of other products and names that are too general stay out.
+  for (const name of ['jira_user_id', 'object_id']) assert.equal(isObjectID(name), false, name);
+
+  assert.deepEqual(names(GO, 'func f(userID int64, projectID int64) {}\n'), ['userID', 'projectID']);
+  assert.deepEqual(names('services/elitea-main/internal/a/a.rs', 'fn f(token_id: i64) {}\n'), ['token_id']);
+  assert.deepEqual(names('apps/elitea-web/src/a.ts', 'type A = { userId: number };\n'), ['userId']);
+  const [group] = compare([{ file: GO, base: '', head: 'func f(userID int64) {}\n' }]);
+  assert.match(render([group]), /^FAILS, go/);
+});
+
+test('a new column that names a person keeps the rule of the list', () => {
+  assert.deepEqual(scan(SHARED, 'CREATE TABLE elitea_x.t (id bigserial, user_id integer);\n', LISTED).map((use) => use.name), ['user_id']);
 });

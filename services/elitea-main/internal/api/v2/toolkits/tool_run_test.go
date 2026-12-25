@@ -48,7 +48,7 @@ func newToolRunRequest(t *testing.T, path, projectID, toolID, body string) *http
 		routeContext.URLParams.Add("toolID", guidOfNumber(toolID))
 	}
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", UserID: "7", AuthType: "user"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"})
 	return request.WithContext(ctx)
 }
 
@@ -98,7 +98,7 @@ func TestTestToolRunsTheToolAndAnswersTheResult(t *testing.T) {
 	}
 	// The ROUTE's toolkit id wins: it is what the permission gate resolved.
 	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
-		runs.captured.ActorUserID != 7 || runs.captured.ToolName != "list_issues" {
+		runs.captured.ActorUserID != objectids.UserIDFromTestNumber(7) || runs.captured.ToolName != "list_issues" {
 		t.Fatalf("request %+v", runs.captured)
 	}
 	var body map[string]any
@@ -123,7 +123,7 @@ func TestTestToolkitToolTakesTheToolkitFromTheBody(t *testing.T) {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 	}
 	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) {
-		t.Fatalf("toolkit id %d", runs.captured.ToolkitID)
+		t.Fatalf("toolkit id %s", runs.captured.ToolkitID)
 	}
 }
 

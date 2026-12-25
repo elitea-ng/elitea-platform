@@ -29,7 +29,7 @@ function buildLiveActions(toolCalls: readonly ToolCallStepWire[]) {
   return buildToolActions([], toolCalls, AT, undefined, undefined) as unknown as ChatMessage['toolActions'];
 }
 
-function buildActionsFromRows(rows: readonly TraceStepRow[], groupId: number) {
+function buildActionsFromRows(rows: readonly TraceStepRow[], groupId: string) {
   const grouped = groupTraceStepsByMessageGroup(rows).get(String(groupId))!;
   return buildToolActions(grouped.thinkingSteps, grouped.toolCalls, AT, undefined, undefined) as unknown as ChatMessage['toolActions'];
 }
@@ -229,8 +229,8 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     const user = userEvent.setup();
     const restoredSteps: TraceStepRow[] = [
       {
-        id: 201,
-        message_group_id: 80,
+        id: '00000201-0000-4000-8001-000000000000',
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'saved-analyst',
         parent_agent_name: 'saved-analyst',
@@ -245,8 +245,8 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 202,
-        message_group_id: 80,
+        id: '00000202-0000-4000-8001-000000000000',
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'saved-analyst',
         parent_agent_name: 'saved-analyst',
@@ -262,8 +262,8 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 203,
-        message_group_id: 80,
+        id: '00000203-0000-4000-8001-000000000000',
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'empty-code-branch / result',
         parent_agent_name: 'empty-code-branch',
@@ -291,8 +291,8 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 204,
-        message_group_id: 80,
+        id: '00000204-0000-4000-8001-000000000000',
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'empty-analyst',
         parent_agent_name: 'empty-analyst',
@@ -308,8 +308,8 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
         },
       },
       {
-        id: 205,
-        message_group_id: 80,
+        id: '00000205-0000-4000-8001-000000000000',
+        message_group_id: '00000080-0000-4000-8001-000000000000',
         kind: 'tool_call',
         tool_name: 'reverse',
         parent_agent_name: 'empty-analyst',
@@ -331,7 +331,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       content: 'Done',
       createdAt: AT,
       isPipeline: true,
-      toolActions: buildActionsFromRows(restoredSteps, 80),
+      toolActions: buildActionsFromRows(restoredSteps, '00000080-0000-4000-8001-000000000000'),
     };
 
     const runs = buildTranscriptRuns([msg], { isPipelineConversation: true });
@@ -339,15 +339,15 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     const codeBranch = runs.find((r) => r.name === 'empty-code-branch');
     const emptyAnalyst = runs.find((r) => r.name === 'empty-analyst');
     expect(analyst?.brief).toBe('');
-    expect(analyst?.briefTraceStep).toEqual({ traceStepId: 202, traceMessageGroupId: 80 });
+    expect(analyst?.briefTraceStep).toEqual({ traceStepId: '00000202-0000-4000-8001-000000000000', traceMessageGroupId: '00000080-0000-4000-8001-000000000000' });
     expect(codeBranch?.brief).toBe('');
     expect(codeBranch?.briefTraceStep).toBeUndefined();
-    expect(emptyAnalyst?.briefTraceStep).toEqual({ traceStepId: 204, traceMessageGroupId: 80 });
+    expect(emptyAnalyst?.briefTraceStep).toEqual({ traceStepId: '00000204-0000-4000-8001-000000000000', traceMessageGroupId: '00000080-0000-4000-8001-000000000000' });
 
     const loader = vi.fn<TraceStepLoader>(async (stepId) => {
-      if (stepId === 202) return { toolInputs: { task: '<script>x</script>Inspect Gold table' }, output: '' };
-      if (stepId === 203) return { toolInputs: { code_arg: 'must-not-become-brief' }, output: '{"out":1}' };
-      if (stepId === 205) return { toolInputs: { text: 'mcp-arg' }, output: 'gra-pcm' };
+      if (stepId === '00000202-0000-4000-8001-000000000000') return { toolInputs: { task: '<script>x</script>Inspect Gold table' }, output: '' };
+      if (stepId === '00000203-0000-4000-8001-000000000000') return { toolInputs: { code_arg: 'must-not-become-brief' }, output: '{"out":1}' };
+      if (stepId === '00000205-0000-4000-8001-000000000000') return { toolInputs: { text: 'mcp-arg' }, output: 'gra-pcm' };
       return { toolInputs: {}, output: '' };
     });
 
@@ -360,7 +360,7 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
     );
 
     const toggle = await within(analystView.container).findByTestId('chat-transcript-task-brief-toggle');
-    expect(loader).toHaveBeenCalledWith(202, 80);
+    expect(loader).toHaveBeenCalledWith('00000202-0000-4000-8001-000000000000', '00000080-0000-4000-8001-000000000000');
     await user.click(toggle);
     const body = within(analystView.container).getByTestId('chat-transcript-task-brief-body');
     expect(body).toHaveTextContent('<script>x</script>Inspect Gold table');
@@ -376,8 +376,8 @@ describe('Real Task brief resolution, lazy hydration, and Parallel CodeNode scop
       </TraceStepDetailContext>,
     );
     await within(emptyAnalystView.container).findByText('reverse');
-    expect(loader).toHaveBeenCalledWith(204, 80);
-    expect(loader).not.toHaveBeenCalledWith(205, 80);
+    expect(loader).toHaveBeenCalledWith('00000204-0000-4000-8001-000000000000', '00000080-0000-4000-8001-000000000000');
+    expect(loader).not.toHaveBeenCalledWith('00000205-0000-4000-8001-000000000000', '00000080-0000-4000-8001-000000000000');
     expect(within(emptyAnalystView.container).queryByTestId('chat-transcript-task-brief-toggle')).toBeNull();
     emptyAnalystView.unmount();
 

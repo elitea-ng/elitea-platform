@@ -84,7 +84,7 @@ func appendAddressed(t *testing.T, pool *pgxpool.Pool, s addressedSignal) string
 	return e.EventID
 }
 
-func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var surrogate string
 	if err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
@@ -92,7 +92,7 @@ func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
 		surrogate, err = securitysignal.SurrogateFor(context.Background(), tx, userID)
 		return err
 	}); err != nil {
-		t.Fatalf("surrogate of %d: %v", userID, err)
+		t.Fatalf("surrogate of %s: %v", userID, err)
 	}
 	return surrogate
 }
@@ -137,9 +137,9 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 		t.Fatal(err)
 	}
 
-	person := securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, 101), Role: "subject"}
-	erased := securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, 102), Role: "subject"}
-	pending := securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, 103), Role: "subject"}
+	person := securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, objectids.UserIDFromTestNumber(101)), Role: "subject"}
+	erased := securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, objectids.UserIDFromTestNumber(102)), Role: "subject"}
+	pending := securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, objectids.UserIDFromTestNumber(103)), Role: "subject"}
 	denied := func(actor securitysignal.Actor, key string) addressedSignal {
 		return addressedSignal{"access.authz_denied", "rejected", "access", actor, key}
 	}
@@ -165,10 +165,10 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 	// Erasure clears the person's clear keys (securitysignal.Delete); a
 	// person pending erasure keeps them for the hold, and the export must
 	// still carry none.
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return securitysignal.Delete(ctx, tx, 102) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return securitysignal.Delete(ctx, tx, objectids.UserIDFromTestNumber(102)) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 103`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000103'`); err != nil {
 		t.Fatal(err)
 	}
 	var pendingKey string
@@ -222,15 +222,15 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('security_signals', 'address_truncation', '"full"', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = false WHERE user_id = 103`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = false WHERE user_id = '00000000-0000-0000-0000-000000000103'`); err != nil {
 		t.Fatal(err)
 	}
-	erased = securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, 104), Role: "subject"}
+	erased = securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, objectids.UserIDFromTestNumber(104)), Role: "subject"}
 	full := appendSet()
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return securitysignal.Delete(ctx, tx, 104) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return securitysignal.Delete(ctx, tx, objectids.UserIDFromTestNumber(104)) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 103`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000103'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := relay.Drain(ctx); err != nil {

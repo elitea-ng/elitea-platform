@@ -170,7 +170,7 @@ async function seedImageGenerationModel(
     credential.status(),
     `the image-generation credential must be created: ${(await credential.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const credentialBody = (await credential.json()) as { id?: string | number; status_ok?: boolean };
+  const credentialBody = (await credential.json()) as { id?: string; status_ok?: boolean };
   const credentialId = String(credentialBody.id ?? '');
   expect(credentialId, 'the credential must carry an id').not.toBe('');
 
@@ -188,7 +188,7 @@ async function seedImageGenerationModel(
     modelRow.status(),
     `the image-generation model row must be created: ${(await modelRow.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const modelBody = (await modelRow.json()) as { id?: string | number; status_ok?: boolean };
+  const modelBody = (await modelRow.json()) as { id?: string; status_ok?: boolean };
   expect(
     modelBody.status_ok,
     'the model row must be admitted (status_ok) — every reader of an image_generation row, ' +
@@ -224,7 +224,7 @@ async function createImageGenToolkit(
     created.status(),
     `the imagegen toolkit must be created: ${(await created.text()).slice(0, 300)}`,
   ).toBe(201);
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   expect(toolkitId, 'the created toolkit must carry an id').not.toBe('');
   return toolkitId;
 }
@@ -307,7 +307,7 @@ test('a generate_image call is dispatched by the model and the artifact lands in
     );
     const frozenTools =
       ((await withTools.json()) as {
-        version_details?: { tools?: readonly { tool_id?: number; type?: string }[] };
+        version_details?: { tools?: readonly { tool_id?: string; type?: string }[] };
       }).version_details?.tools ?? [];
     const attached = frozenTools.find((tool) => String(tool.tool_id ?? '') === toolkitId);
     expect(
@@ -340,7 +340,7 @@ test('a generate_image call is dispatched by the model and the artifact lands in
       { timeout: 45_000 },
     );
     await page.getByTestId('chat-with-agent-button').click();
-    const conversation = (await (await conversationCreated).json()) as { id?: string | number };
+    const conversation = (await (await conversationCreated).json()) as { id?: string };
     const conversationId = String(conversation.id ?? '');
     expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
     await expectChatAddress(page, conversationId, { timeout: 45_000 });

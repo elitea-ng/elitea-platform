@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/clientversion"
@@ -113,7 +114,7 @@ func TestDisablingOneBrandRefusesOnlyItsSignIn(t *testing.T) {
 
 	disabled := acmeApp.client("Acme Assistant")
 	disabled.Enabled = false
-	revoked, err := s.store.UpsertClient(context.Background(), disabled, 0)
+	revoked, err := s.store.UpsertClient(context.Background(), disabled, objectids.UserIDFromTestNumber(0))
 	if err != nil {
 		t.Fatalf("disable acme: %v", err)
 	}
@@ -144,7 +145,7 @@ func TestPerBrandMinimumVersionHoldsOnlyThatBrandBack(t *testing.T) {
 	userID := s.seedUser("brand-minimum@example.test")
 	raised := acmeApp.client("Acme Assistant")
 	raised.MinClientVersion = "2.5.0"
-	if _, err := s.store.UpsertClient(context.Background(), raised, 0); err != nil {
+	if _, err := s.store.UpsertClient(context.Background(), raised, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("raise acme minimum: %v", err)
 	}
 	s.registry.Invalidate()

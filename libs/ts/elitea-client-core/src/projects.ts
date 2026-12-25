@@ -49,7 +49,7 @@ function parseProject(entry: unknown): ProjectInfo | null {
   if (id === null) return null;
   const name = typeof record.name === "string" && record.name.trim().length > 0
     ? safeLine(record.name, 120)
-    : `Project ${id}`;
+    : `Project ${id.slice(0, 8)}…`;
   const suspended = record.suspended === true;
   return { id, name, suspended };
 }
@@ -198,7 +198,7 @@ export class ProjectResolver {
     const list = await this.listProjects(client, signal);
     const profile = await this.waitForPersonalProject(client, signal);
     const personalProjectId = personalIdOf(profile);
-    const userId = isNonEmptyString(profile?.id) ? profile.id : null;
+    const userId = parseObjectId(profile?.id);
     const persisted = await loadStateFile(this.stateDir);
 
     const found = (project: ProjectInfo, source: ProjectSource, selected: boolean): Resolution => {
@@ -220,7 +220,8 @@ export class ProjectResolver {
     }
 
     // A saved choice from a version that used numbers cannot be used. Another project must not stand in for it.
-    if (persisted?.staleSelection && persisted.origin === this.origin && persisted.userId === userId) {
+    // Such a version saved the person under an old number too, so that number is not compared with the person of now.
+    if (persisted?.staleSelection && persisted.origin === this.origin && (persisted.userId === userId || isOldNumberId(persisted.userId))) {
       throw new ApiError("bad-input", `Your saved project choice names a project by an old number, which the platform no longer accepts. ${this.chooseAgain}`, undefined, OVERRIDE_CODE);
     }
 
@@ -271,7 +272,7 @@ export class ProjectResolver {
     const match = list.find((p) => p.id === projectId);
     if (!match || match.suspended) return null;
     const profile = await this.fetchProfile(client, signal);
-    const userId = isNonEmptyString(profile?.id) ? profile.id : null;
+    const userId = parseObjectId(profile?.id);
     // Without the account id the choice cannot be saved for the right person; it still applies to this session.
     // A flag or a binding is in force: the switch is for this session, and the choice that other terminals share is left alone.
     const forced = await this.hasOverride();

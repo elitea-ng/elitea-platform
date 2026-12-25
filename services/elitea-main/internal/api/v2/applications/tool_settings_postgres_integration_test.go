@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -20,8 +21,8 @@ import (
 // migrated tenant keeps in application_tools (`settings`).
 func TestHandlerPostgres_VersionReadFollowsTheSettingsSchema(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 7, "reader@example.test")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "7", Email: "reader@example.test"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(7), "reader@example.test")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000007", Email: "reader@example.test"})
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("settings read"))
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("create = %d: %s", recorder.Code, recorder.Body.String())
@@ -32,7 +33,7 @@ func TestHandlerPostgres_VersionReadFollowsTheSettingsSchema(t *testing.T) {
 WITH tool AS (
 	INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
 	VALUES (gen_random_uuid(), 'mcp', 'mcp', '', jsonb_build_object('url', 'https://mcp.example.test/mcp', 'headers', jsonb_build_object('X-Anything', $2::text)),
-		'{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC') RETURNING id)
+		'{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 SELECT version.id, 'agent', tool.id, version.application_id, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.application_versions AS version, tool WHERE version.id::text = $1`, fmt.Sprint(details["id"]), marker); err != nil {

@@ -89,11 +89,8 @@ export const GetSearchOptionsParams = zod.object({
     .min(getSearchOptionsParamsOffsetMin)
     .max(getSearchOptionsParamsOffsetMax)
     .optional(),
-  author_id: zod.int().min(1).optional(),
-  "tags[]": zod
-    .array(zod.int().min(1))
-    .max(getSearchOptionsParamsTagsMax)
-    .optional(),
+  author_id: zod.uuid().optional(),
+  "tags[]": zod.array(zod.uuid()).max(getSearchOptionsParamsTagsMax).optional(),
   "statuses[]": zod
     .array(zod.string().max(getSearchOptionsParamsStatusesItemMax))
     .max(getSearchOptionsParamsStatusesMax)

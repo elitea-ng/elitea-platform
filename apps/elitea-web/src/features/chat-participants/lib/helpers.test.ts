@@ -148,18 +148,18 @@ describe('transformParticipant version resolution', () => {
     id: 'a1',
     name: 'RustProbe',
     project_id: 'p1',
-    version_details: { id: 34, name: 'latest', variables: [{ name: 'topic' }] },
-    versions: [{ id: 33, name: 'v1' }, { id: 34, name: 'latest' }],
+    version_details: { id: '00000034-0000-4000-8001-000000000000', name: 'latest', variables: [{ name: 'topic' }] },
+    versions: [{ id: '00000033-0000-4000-8001-000000000000', name: 'v1' }, { id: '00000034-0000-4000-8001-000000000000', name: 'latest' }],
   };
 
   it('takes version_id from the detail row version_details for an application', () => {
     const result = transformParticipant(ChatParticipantType.Applications, detailRow);
-    expect(result.entity_settings?.version_id).toBe(34);
+    expect(result.entity_settings?.version_id).toBe('00000034-0000-4000-8001-000000000000');
   });
 
   it('takes version_id from the detail row version_details for a pipeline', () => {
     const result = transformParticipant(ChatParticipantType.Pipelines, { ...detailRow, agent_type: 'pipeline' });
-    expect(result.entity_settings?.version_id).toBe(34);
+    expect(result.entity_settings?.version_id).toBe('00000034-0000-4000-8001-000000000000');
   });
 
   it('prefers an explicit entity_settings.version_id over version_details', () => {

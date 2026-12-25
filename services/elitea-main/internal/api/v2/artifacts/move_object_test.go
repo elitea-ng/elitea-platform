@@ -30,7 +30,7 @@ func postMove(r http.Handler, body string) *httptest.ResponseRecorder {
 	return rr
 }
 
-func newObjectInput(bucketID int64, key string, size int64) repos.NewObjectInput {
+func newObjectInput(bucketID objectids.BucketID, key string, size int64) repos.NewObjectInput {
 	return repos.NewObjectInput{BucketID: bucketID, Key: key, ByteLength: size, MediaType: "application/octet-stream"}
 }
 
@@ -134,7 +134,7 @@ func TestMoveObject_UnknownBucketIs404(t *testing.T) {
 	}
 }
 
-func seedMovable(t *testing.T, repo *fakeRepo, store *fakeStore, key string, data []byte) int64 {
+func seedMovable(t *testing.T, repo *fakeRepo, store *fakeStore, key string, data []byte) objectids.BucketID {
 	t.Helper()
 	store.seedContent("00000000-0000-0000-0000-000000000001", "reports", key, data, "text/plain")
 	row, _ := repo.GetBucket(t.Context(), objectids.ProjectIDFromTestNumber(1), "reports")

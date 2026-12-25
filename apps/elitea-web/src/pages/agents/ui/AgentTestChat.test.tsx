@@ -28,9 +28,9 @@ const IDENTITY = {
   agentName: 'My Agent',
   versionId: '00000007-0000-4000-8001-000000000000',
   agentType: 'openai',
-  userId: '6',
+  userId: '00000006-0000-4000-8001-000000000000',
 };
-const USER = { id: '6', name: 'E2E Chat Driver', avatar: '' };
+const USER = { id: '00000006-0000-4000-8001-000000000000', name: 'E2E Chat Driver', avatar: '' };
 
 interface ParticipantRow {
   readonly entity_name?: string;
@@ -77,7 +77,7 @@ function installRoutes(): Routes {
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) => {
       reads.push(String(params['id']));
       return HttpResponse.json({
-        id: 501,
+        id: '00000501-0000-4000-8001-000000000000',
         uuid: '00000000-0000-4000-8000-000000000abc',
         name: 'My Agent',
         source: 'editor_test',
@@ -95,7 +95,7 @@ function installRoutes(): Routes {
     http.post('*/elitea_core/conversations/prompt_lib/:projectId', async ({ request }) => {
       bodies.push((await request.json()) as CreateBody);
       return HttpResponse.json({
-        id: 501,
+        id: '00000501-0000-4000-8001-000000000000',
         uuid: '00000000-0000-4000-8000-000000000abc',
         name: 'My Agent',
         source: 'editor_test',
@@ -104,14 +104,14 @@ function installRoutes(): Routes {
           is_hidden: true,
           editor_test: {
             revision: 1,
-            actor_id: '6',
+            actor_id: '00000006-0000-4000-8001-000000000000',
             project_id: '00000009-0000-4000-8001-000000000000',
             application_id: '00000042-0000-4000-8001-000000000000',
             application_version_id: '00000007-0000-4000-8001-000000000000',
           },
         },
         participants: [
-          { id: '900', entity_name: 'user', entity_meta: { id: 6 } },
+          { id: '900', entity_name: 'user', entity_meta: { id: '00000006-0000-4000-8001-000000000000' } },
           {
             id: '901',
             entity_name: 'application',
@@ -262,7 +262,7 @@ describe('AgentTestChat', () => {
 
     await user.click(clear);
 
-    await waitFor(() => expect(deleted).toEqual(['501']));
+    await waitFor(() => expect(deleted).toEqual(['00000501-0000-4000-8001-000000000000']));
     expect(bodies, 'Clear itself creates nothing').toHaveLength(1);
     await waitFor(() => expect(screen.getByTestId('agent-test-chat-clear')).toBeDisabled());
     // The next use starts a fresh conversation.
@@ -284,7 +284,7 @@ describe('AgentTestChat', () => {
 
     renderPane(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} />);
 
-    await waitFor(() => expect(reads).toEqual(['501']));
+    await waitFor(() => expect(reads).toEqual(['00000501-0000-4000-8001-000000000000']));
     await user.click(await screen.findByTestId('chat-message-input'));
     expect(bodies, 'one conversation for this user, agent and version').toHaveLength(1);
   });

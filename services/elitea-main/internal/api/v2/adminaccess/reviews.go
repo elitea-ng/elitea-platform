@@ -23,11 +23,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -61,14 +62,14 @@ const defaultChangesLimit = 50
 // ReviewStore runs the review. *PostgresReviews is the production one.
 type ReviewStore interface {
 	Elevation(ctx context.Context, id uuid.UUID) (registry.ElevationRecord, error)
-	Reviewers(ctx context.Context, id uuid.UUID) ([]int64, error)
+	Reviewers(ctx context.Context, id uuid.UUID) ([]objectids.UserID, error)
 	Items(ctx context.Context, id uuid.UUID) ([]registry.ReviewItem, error)
 	Changes(ctx context.Context, id uuid.UUID, limit, offset int) ([]registry.ElevationAuditRow, int, error)
 	ProvisionalGrants(ctx context.Context, id uuid.UUID) ([]registry.ProvisionalGrant, error)
 	Review(ctx context.Context, review registry.ElevationReview) (registry.ReviewResult, error)
 	Reverts(ctx context.Context, open bool, limit, offset int) ([]registry.RevertEntry, int, error)
-	MarkHandled(ctx context.Context, id uuid.UUID, by int64, at time.Time) (bool, error)
-	People(ctx context.Context, ids []int64) (map[int64]Person, error)
+	MarkHandled(ctx context.Context, id uuid.UUID, by objectids.UserID, at time.Time) (bool, error)
+	People(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]Person, error)
 }
 
 // PostgresReviews is the ReviewStore over the ledger and its items.
@@ -88,7 +89,7 @@ func (p *PostgresReviews) Elevation(ctx context.Context, id uuid.UUID) (registry
 }
 
 // Reviewers implements ReviewStore.
-func (p *PostgresReviews) Reviewers(ctx context.Context, id uuid.UUID) ([]int64, error) {
+func (p *PostgresReviews) Reviewers(ctx context.Context, id uuid.UUID) ([]objectids.UserID, error) {
 	return registry.ElevationReviewerIDs(ctx, p.pool, id)
 }
 
@@ -124,7 +125,7 @@ func (p *PostgresReviews) Reverts(ctx context.Context, open bool, limit, offset 
 }
 
 // MarkHandled implements ReviewStore.
-func (p *PostgresReviews) MarkHandled(ctx context.Context, id uuid.UUID, by int64, at time.Time) (bool, error) {
+func (p *PostgresReviews) MarkHandled(ctx context.Context, id uuid.UUID, by objectids.UserID, at time.Time) (bool, error) {
 	var changed bool
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		var err error
@@ -212,17 +213,17 @@ type reviewerChangeView struct {
 }
 
 type changeView struct {
-	ID         int64     `json:"id"`
-	At         time.Time `json:"at"`
-	UserID     int64     `json:"user_id"`
-	Action     string    `json:"action"`
-	Method     string    `json:"method"`
-	Route      string    `json:"route"`
-	Status     int       `json:"status"`
-	EntityType *string   `json:"entity_type"`
-	EntityID   *string   `json:"entity_id"`
-	EntityName *string   `json:"entity_name"`
-	Flagged    bool      `json:"flagged"`
+	ID         int64            `json:"id"`
+	At         time.Time        `json:"at"`
+	UserID     objectids.UserID `json:"user_id"`
+	Action     string           `json:"action"`
+	Method     string           `json:"method"`
+	Route      string           `json:"route"`
+	Status     int              `json:"status"`
+	EntityType *string          `json:"entity_type"`
+	EntityID   *string          `json:"entity_id"`
+	EntityName *string          `json:"entity_name"`
+	Flagged    bool             `json:"flagged"`
 }
 
 type changesView struct {
@@ -359,7 +360,7 @@ func (h *ReviewsHandler) Reverts(w http.ResponseWriter, r *http.Request) {
 		h.writeReviewError(w, r, err)
 		return
 	}
-	ids := []int64{}
+	ids := []objectids.UserID{}
 	for _, e := range entries {
 		ids = append(ids, e.HolderUserID, e.HandledBy)
 	}
@@ -395,25 +396,25 @@ func (h *ReviewsHandler) MarkHandled(w http.ResponseWriter, r *http.Request) {
 
 /* ── helpers ───────────────────────────────────────────────────────────── */
 
-func (h *ReviewsHandler) caller(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *ReviewsHandler) caller(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	if !ElevationCredentialAdmitted(principal.Credential()) {
 		writeElevationRefusal(w, http.StatusForbidden, CodeElevationCredentialRefused,
 			"a review route takes a browser session only")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	actor, ok := principal.OwningUserID()
-	if !ok || actor <= 0 {
+	if !ok || !actor.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	if h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the elevation reviews are not configured")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return actor, true
 }
@@ -432,7 +433,7 @@ func (h *ReviewsHandler) recordedReviewerOr(gate func(http.Handler) http.Handler
 				principal, ok := auth.UserFromContext(r.Context())
 				actor, owned := principal.OwningUserID()
 				id, err := uuid.Parse(chi.URLParam(r, "elevationID"))
-				if ok && owned && actor > 0 && err == nil {
+				if ok && owned && actor.Valid() && err == nil {
 					reviewers, err := h.store.Reviewers(r.Context(), id)
 					if err == nil && slices.Contains(reviewers, actor) {
 						next.ServeHTTP(w, r)
@@ -445,21 +446,21 @@ func (h *ReviewsHandler) recordedReviewerOr(gate func(http.Handler) http.Handler
 	}
 }
 
-func (h *ReviewsHandler) reviewCaller(w http.ResponseWriter, r *http.Request) (int64, uuid.UUID, bool) {
+func (h *ReviewsHandler) reviewCaller(w http.ResponseWriter, r *http.Request) (objectids.UserID, uuid.UUID, bool) {
 	actor, ok := h.caller(w, r)
 	if !ok {
-		return 0, uuid.Nil, false
+		return objectids.UserID{}, uuid.Nil, false
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "elevationID"))
 	if err != nil {
 		writeElevationRefusal(w, http.StatusNotFound, CodeElevationNotFound, "no such elevation")
-		return 0, uuid.Nil, false
+		return objectids.UserID{}, uuid.Nil, false
 	}
 	return actor, id, true
 }
 
 // involvedRefused reads the elevation and refuses a person involved in it.
-func (h *ReviewsHandler) involvedRefused(w http.ResponseWriter, r *http.Request, id uuid.UUID, actor int64) (registry.ElevationRecord, bool) {
+func (h *ReviewsHandler) involvedRefused(w http.ResponseWriter, r *http.Request, id uuid.UUID, actor objectids.UserID) (registry.ElevationRecord, bool) {
 	elevation, err := h.store.Elevation(r.Context(), id)
 	if err != nil {
 		h.writeReviewError(w, r, err)
@@ -473,7 +474,7 @@ func (h *ReviewsHandler) involvedRefused(w http.ResponseWriter, r *http.Request,
 }
 
 func (h *ReviewsHandler) writeReview(w http.ResponseWriter, r *http.Request, elevation registry.ElevationRecord,
-	actor int64, limit, offset, status int,
+	actor objectids.UserID, limit, offset, status int,
 ) {
 	ctx := r.Context()
 	reviewers, err := h.store.Reviewers(ctx, elevation.ID)
@@ -496,7 +497,7 @@ func (h *ReviewsHandler) writeReview(w http.ResponseWriter, r *http.Request, ele
 		h.writeReviewError(w, r, err)
 		return
 	}
-	ids := append([]int64{elevation.UserID, elevation.ApproverUserID}, reviewers...)
+	ids := append([]objectids.UserID{elevation.UserID, elevation.ApproverUserID}, reviewers...)
 	for _, item := range items {
 		ids = append(ids, item.UserID, item.ActorUserID, item.HandledBy)
 	}
@@ -548,10 +549,9 @@ func (h *ReviewsHandler) writeReview(w http.ResponseWriter, r *http.Request, ele
 	writeElevationJSON(w, status, view)
 }
 
-func (h *ReviewsHandler) people(w http.ResponseWriter, r *http.Request, ids []int64) (map[int64]Person, bool) {
-	ids = slices.DeleteFunc(slices.Clone(ids), func(id int64) bool { return id <= 0 })
-	slices.Sort(ids)
-	people, err := h.store.People(r.Context(), slices.Compact(ids))
+func (h *ReviewsHandler) people(w http.ResponseWriter, r *http.Request, ids []objectids.UserID) (map[objectids.UserID]Person, bool) {
+	ids = slices.DeleteFunc(slices.Clone(ids), func(id objectids.UserID) bool { return !id.Valid() })
+	people, err := h.store.People(r.Context(), uniqueUsers(ids))
 	if err != nil {
 		h.writeReviewError(w, r, err)
 		return nil, false
@@ -559,7 +559,7 @@ func (h *ReviewsHandler) people(w http.ResponseWriter, r *http.Request, ids []in
 	return people, true
 }
 
-func personOf(id int64, people map[int64]Person) personBody {
+func personOf(id objectids.UserID, people map[objectids.UserID]Person) personBody {
 	person := people[id]
 	return personBody{ID: id, Name: person.Name, Email: person.Email}
 }
@@ -573,7 +573,7 @@ func changeViewOf(c registry.ElevationAuditRow) changeView {
 	return view
 }
 
-func provisionalGrantViewOf(grant registry.ProvisionalGrant, people map[int64]Person) provisionalGrantView {
+func provisionalGrantViewOf(grant registry.ProvisionalGrant, people map[objectids.UserID]Person) provisionalGrantView {
 	view := provisionalGrantView{
 		ID: grant.ID.String(), Kind: grant.Kind, Person: personOf(grant.UserID, people),
 		GrantedBy: personOf(grant.GrantedBy, people), Role: optionalString(grant.RoleName),
@@ -584,19 +584,19 @@ func provisionalGrantViewOf(grant registry.ProvisionalGrant, people map[int64]Pe
 		project := grant.ProjectID
 		view.ProjectID = &project
 	}
-	if grant.ConfirmedBy > 0 {
+	if grant.ConfirmedBy.Valid() {
 		by := personOf(grant.ConfirmedBy, people)
 		view.ConfirmedBy = &by
 	}
 	return view
 }
 
-func revertViewOf(e registry.RevertEntry, people map[int64]Person) revertView {
+func revertViewOf(e registry.RevertEntry, people map[objectids.UserID]Person) revertView {
 	view := revertView{
 		ID: e.ID.String(), ElevationID: e.ElevationID.String(), Holder: personOf(e.HolderUserID, people),
 		Change: changeViewOf(e.Change), OpenedAt: e.CreatedAt, HandledAt: optionalTime(e.HandledAt),
 	}
-	if e.HandledBy > 0 {
+	if e.HandledBy.Valid() {
 		by := personOf(e.HandledBy, people)
 		view.HandledBy = &by
 	}

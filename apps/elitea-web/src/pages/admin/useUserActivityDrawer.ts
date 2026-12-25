@@ -16,7 +16,7 @@ import { useMemo } from 'react';
 
 import { useAuditDrawer, type AuditDrawerState } from './useAuditDrawer';
 
-export function useUserActivityDrawer(userId: number): AuditDrawerState {
+export function useUserActivityDrawer(userId: string): AuditDrawerState {
   const pin = useMemo(() => ({ userId: String(userId) }), [userId]);
   return useAuditDrawer(pin);
 }

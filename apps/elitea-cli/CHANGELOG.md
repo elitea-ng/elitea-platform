@@ -4,6 +4,10 @@ Each release of the `elitea` command line has one entry. The newest entry must b
 for the version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs`, run
 for this package, fails the pull request otherwise).
 
+## 2.0.1 - 2026-12-25
+
+- `elitea whoami` shows your own id as a GUID, in the text and in `--json`.
+
 ## 2.0.0 - 2026-12-23
 
 - The version number is 2.0.0 because a server of client contract 2.0 refuses an older command line with "upgrade required". It is a plain release number now; `npm install -g @elitea-ng/cli@latest` installs it.

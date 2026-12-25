@@ -63,7 +63,7 @@ func (v desktopVector) sign(t *testing.T, body, kinds string) string {
 // desktop tuple, the device and key, the signature and the kinds.
 func (v desktopVector) headers(signature, kinds string) http.Header {
 	h := http.Header{}
-	SignIdentityHeadersWithAssembler(h, trustSecret, "42", "7", "", v.ExecutionID, AssemblerDesktopPrefix+v.DeviceID)
+	SignIdentityHeadersWithAssembler(h, trustSecret, "42", "00000000-0000-0000-0000-000000000007", "", v.ExecutionID, AssemblerDesktopPrefix+v.DeviceID)
 	h.Set(headerAssemblerDevice, v.DeviceID)
 	h.Set(headerAssemblerKey, v.PublicKey)
 	if signature != "" {
@@ -147,7 +147,7 @@ func TestASignatureBindsTheBodyThePartKindsAndTheDevice(t *testing.T) {
 func TestOnlyAVerifiedDesktopTupleIsChecked(t *testing.T) {
 	v := readDesktopVector(t)
 	h := v.headers(v.Signature, v.PartKindsHeader)
-	SignIdentityHeaders(h, trustSecret, "00000000-0000-0000-0000-000000000042", "7", "", v.ExecutionID)
+	SignIdentityHeaders(h, trustSecret, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "", v.ExecutionID)
 	h.Set(headerAssembler, AssemblerDesktopPrefix+v.DeviceID)
 	if _, _, ok := VerifyDesktopRequest(h, trustSecret, []byte(v.Body)); ok {
 		t.Fatal("a v2 tuple with a desktop header was checked as a desktop request")
@@ -210,7 +210,7 @@ func TestTheChatHandlerCountsAndAttests(t *testing.T) {
 	}
 	// A request that is not a desktop's is not counted and has no attestation.
 	plain := http.Header{}
-	SignIdentityHeadersWithAssembler(plain, trustSecret, "42", "7", "", v.ExecutionID, "worker")
+	SignIdentityHeadersWithAssembler(plain, trustSecret, "42", "00000000-0000-0000-0000-000000000007", "", v.ExecutionID, "worker")
 	before := metrics.AssemblerSignature.Value(signatureMissing)
 	if a := serve(plain, v.Body); a.Verified || a.Device != "" || metrics.AssemblerSignature.Value(signatureMissing) != before {
 		t.Fatalf("a worker request: %+v", a)

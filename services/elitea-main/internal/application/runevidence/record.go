@@ -122,12 +122,20 @@ type Record struct {
 	// Conflict is set by the reader, never hashed or stored: the row holds the ids
 	// of both forms, or the ids of a new row name another project or agent than
 	// its run's head. The verifier reports it as a break.
-	Conflict         string
-	ReleaseID        *int64
+	Conflict  string
+	ReleaseID *objectids.ReleaseID
+	// ReleaseNumber is the old number of the release of a row written before
+	// releases became GUIDs. The row was hashed over it, so it is read and never
+	// written; the ReleaseID of such a row is looked up and not hashed.
+	ReleaseNumber    *int64
 	DefinitionDigest []byte
 	Kind             Kind
 	Actor            string
-	ActorUserID      *int64
+	ActorUserID      *objectids.UserID
+	// ActorUserNumber is the old number of the person of a row written before
+	// users became GUIDs. The row was hashed over it, so it is read and never
+	// written; such a row has no ActorUserID.
+	ActorUserNumber  *int64
 	ConversationUUID string
 	NodeID           string
 	Name             string
@@ -215,11 +223,11 @@ func Canonical(r Record) ([]byte, error) {
 		{"generation", r.Generation},
 		{"project_id", project},
 		{"application_id", application},
-		{"release_id", r.ReleaseID},
+		{"release_id", releaseField(r)},
 		{"definition_digest", hexOrNil(r.DefinitionDigest)},
 		{"kind", string(r.Kind)},
 		{"actor", r.Actor},
-		{"actor_user_id", r.ActorUserID},
+		{"actor_user_id", actorUserField(r)},
 		{"conversation_uuid", r.ConversationUUID},
 		{"node_id", r.NodeID},
 		{"name", r.Name},
@@ -355,6 +363,33 @@ func contentFields(m ContentMeta) []field {
 		{"truncated", m.Truncated},
 		{"filtered", m.Filtered},
 		{"media_type", m.MediaType},
+	}
+}
+
+// actorUserField is the person as the chain hashes them: the GUID text, the old
+// number of a row that was hashed with it, or null. A number and a string never
+// encode alike, so the version of the form does not change.
+func actorUserField(r Record) any {
+	switch {
+	case r.ActorUserNumber != nil:
+		return *r.ActorUserNumber
+	case r.ActorUserID != nil:
+		return r.ActorUserID.String()
+	default:
+		return nil
+	}
+}
+
+// releaseField is the release as the chain hashes it: the GUID text, the old
+// number of a row that was hashed with it, or null.
+func releaseField(r Record) any {
+	switch {
+	case r.ReleaseNumber != nil:
+		return *r.ReleaseNumber
+	case r.ReleaseID != nil:
+		return r.ReleaseID.String()
+	default:
+		return nil
 	}
 }
 

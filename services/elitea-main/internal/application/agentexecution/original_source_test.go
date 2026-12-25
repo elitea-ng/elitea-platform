@@ -115,7 +115,7 @@ func TestOriginalSourceStartCapturesAdmittedRawBeforeFreezeAndRuntimeAdditions(t
 	if len(owner.captures) != 1 || len(admissions.requests) != 1 || len(events) != 2 || events[0] != "capture" || events[1] != "freeze" {
 		t.Fatalf("events=%v admissions=%d", events, len(admissions.requests))
 	}
-	if !bytes.Equal(owner.captures[0].VersionDetails, target.SourceVersionDetails) || owner.captures[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || owner.captures[0].ActorID != 11 {
+	if !bytes.Equal(owner.captures[0].VersionDetails, target.SourceVersionDetails) || owner.captures[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || owner.captures[0].ActorID != objectids.UserIDFromTestNumber(11) {
 		t.Fatal("raw admitted source was replaced by runtime projection")
 	}
 	ref, fields := submittedSource(t, admissions.requests[0].Input)
@@ -170,7 +170,7 @@ func TestOriginalSourceEnabledProducerRefusesMissingRawBeforeCredentials(t *test
 	}
 }
 func TestOriginalSourceEphemeralAdhocStartCapturesMainResolvedDeclaration(t *testing.T) {
-	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{TargetParticipantID: 21, LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false}`), Instructions: "Unsaved ephemeral declaration", Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)}}
+	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), LLMSettings: json.RawMessage(`{"model_name":"test","model_project_id":"00000000-0000-0000-0000-000000000007","openai_compatible":false}`), Instructions: "Unsaved ephemeral declaration", Tools: json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(`{}`)}}
 	owner := &originalSourceOwnerFixture{}
 	service, admissions := sourceService(t, resolver, owner, &sourceRecordingFreezer{})
 	if _, err := service.StartCurrentAdhoc(t.Context(), validCurrentAdhocStartRequest()); err != nil {
@@ -183,14 +183,14 @@ func TestOriginalSourceEphemeralAdhocStartCapturesMainResolvedDeclaration(t *tes
 	// This exercises the admitted ad hoc producer, not an unsaved editor UI route.
 }
 func sourceContinueFixture() (*currentApplicationResolverStub, CurrentContinuationRequest) {
-	resolver := &currentApplicationResolverStub{target: rootSourceTarget(), continuationTarget: CurrentContinuationTarget{Kind: CurrentRegenerationApplication, TargetParticipantID: 21, QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original question", ThreadID: "thread-original-source", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010", InterruptID: "source-review", AvailableActions: []string{"approve"}, HITLInterrupts: []CurrentHITLInterrupt{{InterruptID: "source-review", AvailableActions: []string{"approve"}}}}}
-	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: "thread-original-source", Action: "approve"}
+	resolver := &currentApplicationResolverStub{target: rootSourceTarget(), continuationTarget: CurrentContinuationTarget{Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e", UserInput: "original question", ThreadID: "thread-original-source", ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010", InterruptID: "source-review", AvailableActions: []string{"approve"}, HITLInterrupts: []CurrentHITLInterrupt{{InterruptID: "source-review", AvailableActions: []string{"approve"}}}}}
+	request := CurrentContinuationRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0", ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a", ThreadID: "thread-original-source", Action: "approve"}
 	return resolver, request
 }
 func TestOriginalSourceContinueRestoresExactOriginalAndRegenerateCapturesNewSource(t *testing.T) {
 	resolver, request := sourceContinueFixture()
 	owner := &originalSourceOwnerFixture{}
-	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), resolver.target.SourceVersionDetails}); err != nil {
+	if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), resolver.target.SourceVersionDetails}); err != nil {
 		t.Fatal(err)
 	}
 	original := owner.source
@@ -207,7 +207,7 @@ func TestOriginalSourceContinueRestoresExactOriginalAndRegenerateCapturesNewSour
 		t.Fatal("continue recaptured an edited source")
 	}
 	regeneration := validCurrentRegenerationRequest()
-	resolver.regenerationTarget = CurrentRegenerationTarget{Kind: CurrentRegenerationApplication, ConversationUUID: regeneration.ConversationUUID, TargetParticipantID: 21, QuestionID: regeneration.QuestionID, UserInput: "original question"}
+	resolver.regenerationTarget = CurrentRegenerationTarget{Kind: CurrentRegenerationApplication, ConversationUUID: regeneration.ConversationUUID, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21), QuestionID: regeneration.QuestionID, UserInput: "original question"}
 	if _, err := service.RegenerateCurrentAgent(t.Context(), regeneration); err != nil {
 		t.Fatal(err)
 	}
@@ -221,12 +221,12 @@ func TestOriginalSourceContinueRefusesForeignActorProjectReferenceAndDrift(t *te
 		t.Run(name, func(t *testing.T) {
 			resolver, request := sourceContinueFixture()
 			owner := &originalSourceOwnerFixture{}
-			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), resolver.target.SourceVersionDetails}); err != nil {
+			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), resolver.target.SourceVersionDetails}); err != nil {
 				t.Fatal(err)
 			}
 			switch name {
 			case "actor":
-				owner.source.ActorID = 12
+				owner.source.ActorID = objectids.UserIDFromTestNumber(12)
 			case "project":
 				owner.source.ResourceProjectID = objectids.ProjectIDFromTestNumber(8)
 			case "reference":

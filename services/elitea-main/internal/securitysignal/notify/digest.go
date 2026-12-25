@@ -317,7 +317,7 @@ UPDATE elitea_runtime.security_signal_notification_digests
 // claimDigestDelivery claims the digest delivery of one (route, signal,
 // recipient), due at the route's next digest hour; false when an earlier
 // pass did.
-func claimDigestDelivery(ctx context.Context, tx pgx.Tx, route Route, row committed, user int64, now time.Time) (bool, error) {
+func claimDigestDelivery(ctx context.Context, tx pgx.Tx, route Route, row committed, user objectids.UserID, now time.Time) (bool, error) {
 	sig := row.canonical.Signal
 	body, err := json.Marshal(digestItem{Type: sig.Type, Severity: string(sig.Severity)})
 	if err != nil {
@@ -341,11 +341,18 @@ func (d *Dispatcher) digests(ctx context.Context) (DigestResult, error) {
 	return res, errors.Join(foldErr, sendErr)
 }
 
+// digestPairKey names a pair: one route and one person.
+type digestPairKey struct {
+	route objectids.ObjectID
+	user  objectids.UserID
+}
+
 // digestPair is the due deliveries of one (route, recipient).
 type digestPair struct {
-	route, user int64
-	events      []string
-	items       []digestItem
+	route  objectids.ObjectID
+	user   objectids.UserID
+	events []string
+	items  []digestItem
 }
 
 // foldDigests records one digest per (route, recipient) with due
@@ -384,8 +391,8 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 		if err != nil {
 			return err
 		}
-		recipients := map[int64][]int64{}
-		central := map[int64]bool{}
+		recipients := map[objectids.ObjectID][]objectids.UserID{}
+		central := map[objectids.UserID]bool{}
 		for _, u := range holders {
 			central[u] = true
 		}
@@ -450,7 +457,7 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 // digestRefusal is why a pair gets no digest now, or "": its route is gone,
 // disabled or no longer lists email_digest (route_changed), or the person
 // no longer resolves as the route's recipient (not_recipient).
-func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients map[int64][]int64, p *digestPair) (string, error) {
+func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients map[objectids.ObjectID][]objectids.UserID, p *digestPair) (string, error) {
 	i := slices.IndexFunc(routes, func(r Route) bool { return r.ID == p.route })
 	if i < 0 || !routes[i].Enabled || !slices.Contains(routes[i].Channels, ChannelEmailDigest) {
 		return SuppressedRouteChanged, nil
@@ -477,7 +484,7 @@ SELECT s.event_id::text, ` + securitysignal.RowProjectSQL("s") + `
 
 // digestProjects reads the project of every due signal of a pair whose
 // recipient does not hold the central view (the others are not checked).
-func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central map[int64]bool) (map[string]objectids.ProjectID, error) {
+func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central map[objectids.UserID]bool) (map[string]objectids.ProjectID, error) {
 	var events []string
 	for _, p := range pairs {
 		if !central[p.user] {
@@ -541,13 +548,14 @@ func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPai
 		return nil, fmt.Errorf("read the due digest deliveries: %w", err)
 	}
 	defer rows.Close()
-	byPair := map[[2]int64]*digestPair{}
+	byPair := map[digestPairKey]*digestPair{}
 	var pairs []*digestPair
 	for rows.Next() {
 		var (
-			route, user int64
-			event       string
-			body        []byte
+			route objectids.ObjectID
+			user  objectids.UserID
+			event string
+			body  []byte
 		)
 		if err := rows.Scan(&route, &user, &event, &body); err != nil {
 			return nil, fmt.Errorf("read the due digest deliveries: %w", err)
@@ -562,7 +570,7 @@ func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPai
 		if !securitysignal.Severity(it.Severity).Valid() {
 			it.Severity = string(securitysignal.SeverityInfo)
 		}
-		key := [2]int64{route, user}
+		key := digestPairKey{route: route, user: user}
 		p, ok := byPair[key]
 		if !ok {
 			p = &digestPair{route: route, user: user}
@@ -580,7 +588,7 @@ func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPai
 
 // leasedDigest is one digest a pass holds.
 type leasedDigest struct {
-	id       int64
+	id       objectids.ObjectID
 	attempts int
 	payload  []byte
 	address  *string

@@ -88,7 +88,7 @@ var ErrNoMappingFile = errors.New("guidswitch: no file for the old numbers and t
 // ensureState creates the state tables and records the list. A run that exists
 // must have started with the same list.
 func ensureState(ctx context.Context, pool *pgxpool.Pool, listHash string) error {
-	if _, err := pool.Exec(ctx, stateDDL); err != nil {
+	if _, err := pool.Exec(ctx, stateDDL+lookupDDL); err != nil {
 		return fmt.Errorf("guidswitch: create the state tables: %w", err)
 	}
 	var have string

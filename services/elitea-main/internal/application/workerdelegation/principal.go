@@ -77,7 +77,7 @@ type Principal struct {
 	// the mandate (a delegated background run). 0 for an autonomous mandate
 	// and for a command that names no readable user: the bound then holds
 	// the project's toolkits with no per-user overlay.
-	UserID int64
+	UserID objectids.UserID
 	// MandateID is the mandate an unattended governed run acts under.
 	MandateID string
 	// Governed is a run under the credential governance profile.
@@ -118,7 +118,7 @@ type PrincipalReader interface {
 	ReachableToolkits(ctx context.Context, projectID objectids.ProjectID, seeds ClosureSeeds) ([]objectids.ToolkitID, error)
 	// HiddenToolkits answers which of toolkitIDs the project's access rules
 	// hide from userID. userID 0 hides none.
-	HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error)
+	HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error)
 	// UsableCredentialReferences answers the credential references an
 	// active, unexpired use grant of the project lets a toolkit of
 	// toolkitIDs use.

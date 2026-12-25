@@ -23,7 +23,7 @@ const BASE = '/api/v2';
 const CONVERSATION = '00000000-0000-4000-8000-0000000000ff';
 const RESPONSE = '11111111-1111-4111-8111-111111111111';
 const GENERATION = '00000000-0000-4000-8000-000000000001';
-const PARTICIPANT = { id: 42, entity_name: 'application', entity_settings: { agent_type: 'pipeline' } };
+const PARTICIPANT = { id: '00000042-0000-4000-8001-000000000000', entity_name: 'application', entity_settings: { agent_type: 'pipeline' } };
 const YAML = { nodes: [{ id: 'delay' }] };
 let registry: TestEventSourceRegistry;
 const stopRequest = vi.fn();
@@ -73,7 +73,7 @@ it.each([
   }
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>);
-  await act(async () => { await live.send.startStreamedExecution({ conversationUuid: CONVERSATION, payload: { question: 'run', question_id: 'q-1', participant_id: 42 } }); });
+  await act(async () => { await live.send.startStreamedExecution({ conversationUuid: CONVERSATION, payload: { question: 'run', question_id: 'q-1', participant_id: '00000042-0000-4000-8001-000000000000' } }); });
   await waitFor(() => expect(registry.getOpen()).toHaveLength(1));
   const progress = (payload: Record<string, unknown>) => JSON.stringify({ message_id: RESPONSE, execution_generation: GENERATION, response_metadata: {}, ...payload });
   act(() => { registry.emit('execution.node_event', progress({ type: 'agent_start' })); });

@@ -43,8 +43,8 @@ interface RecordedRequest {
 }
 
 interface AppRequestFixture {
-  readonly id: number;
-  readonly user_id: number;
+  readonly id: string;
+  readonly user_id: string;
   readonly user_email: string;
   readonly project_id: string;
   readonly issue_type: string;
@@ -61,8 +61,8 @@ let recorded: RecordedRequest[] = [];
 
 const REQUESTS: AppRequestFixture[] = [
   {
-    id: 501,
-    user_id: 4001,
+    id: '00000501-0000-4000-8001-000000000000',
+    user_id: '00004001-0000-4000-8001-000000000000',
     user_email: 'ada@example.com',
     project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Wikis',
@@ -74,8 +74,8 @@ const REQUESTS: AppRequestFixture[] = [
     updated_at: '2026-08-01 09:00:00',
   },
   {
-    id: 502,
-    user_id: 4001,
+    id: '00000502-0000-4000-8001-000000000000',
+    user_id: '00004001-0000-4000-8001-000000000000',
     user_email: 'ada@example.com',
     project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Inventory',
@@ -89,8 +89,8 @@ const REQUESTS: AppRequestFixture[] = [
   {
     // Carries a reason on purpose: the reference page has no column for it, so
     // the operator's own words vanish the moment the reject dialog closes.
-    id: 503,
-    user_id: 4002,
+    id: '00000503-0000-4000-8001-000000000000',
+    user_id: '00004002-0000-4000-8001-000000000000',
     user_email: 'grace@example.com',
     project_id: '00000002-0000-4000-8001-000000000000',
     issue_type: 'Wikis',
@@ -105,8 +105,8 @@ const REQUESTS: AppRequestFixture[] = [
     // #871: approving a "Project Request" row provisions a real project,
     // unlike every issue type above — the queue is the only place an
     // operator can see WHICH project one of their approvals created.
-    id: 504,
-    user_id: 4003,
+    id: '00000504-0000-4000-8001-000000000000',
+    user_id: '00004003-0000-4000-8001-000000000000',
     user_email: 'alice@example.com',
     project_id: '00000003-0000-4000-8001-000000000000',
     issue_type: 'Project Request',
@@ -122,7 +122,7 @@ const REQUESTS: AppRequestFixture[] = [
 
 let listBody: () => Response = () =>
   HttpResponse.json({ rows: REQUESTS, total: REQUESTS.length });
-let decisionBody: () => Response = () => HttpResponse.json({ id: 501 });
+let decisionBody: () => Response = () => HttpResponse.json({ id: '00000501-0000-4000-8001-000000000000' });
 
 function useAppRequestHandlers(): void {
   server.use(
@@ -171,7 +171,7 @@ async function waitForQueue(): Promise<void> {
 beforeEach(() => {
   recorded = [];
   listBody = () => HttpResponse.json({ rows: REQUESTS, total: REQUESTS.length });
-  decisionBody = () => HttpResponse.json({ id: 501 });
+  decisionBody = () => HttpResponse.json({ id: '00000501-0000-4000-8001-000000000000' });
   configureGeneratedClient({ baseUrl: '/api/v2' });
   useAppRequestHandlers();
 });
@@ -289,8 +289,8 @@ describe('AdminAppRequests — the queue', () => {
       HttpResponse.json({
         rows: [
           {
-            id: 601,
-            user_id: 4010,
+            id: '00000601-0000-4000-8001-000000000000',
+            user_id: '00004010-0000-4000-8001-000000000000',
             user_email: 'grace2@example.com',
             project_id: '00000005-0000-4000-8001-000000000000',
             issue_type: 'Model Connection Request',
@@ -302,8 +302,8 @@ describe('AdminAppRequests — the queue', () => {
             updated_at: '2026-08-20 09:00:00',
           },
           {
-            id: 602,
-            user_id: 4011,
+            id: '00000602-0000-4000-8001-000000000000',
+            user_id: '00004011-0000-4000-8001-000000000000',
             user_email: 'hank@example.com',
             project_id: '00000005-0000-4000-8001-000000000000',
             issue_type: 'Model Connection Request',
@@ -357,7 +357,7 @@ describe('AdminAppRequests — the decision', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
 
     const body = writes()[0]!.body as Record<string, unknown>;
-    expect(body['id']).toBe(501);
+    expect(body['id']).toBe('00000501-0000-4000-8001-000000000000');
     expect(body['status']).toBe('approved');
     // The server refuses a body carrying any of these with a 400, because the
     // moderator may not rewrite what was asked. Sending them would turn every
@@ -377,7 +377,7 @@ describe('AdminAppRequests — the decision', () => {
 
   it('asks before approving a project request, and says what it creates', async () => {
     const user = userEvent.setup();
-    const pending = { ...REQUESTS[3]!, id: 505, status: 'pending', created_project_id: undefined };
+    const pending = { ...REQUESTS[3]!, id: '00000505-0000-4000-8001-000000000000', status: 'pending', created_project_id: undefined };
     listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
@@ -390,12 +390,12 @@ describe('AdminAppRequests — the decision', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Approve and create project' }));
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0]!.body).toMatchObject({ id: 505, status: 'approved' });
+    expect(writes()[0]!.body).toMatchObject({ id: '00000505-0000-4000-8001-000000000000', status: 'approved' });
   });
 
   it('cancelling the project request confirmation sends nothing', async () => {
     const user = userEvent.setup();
-    const pending = { ...REQUESTS[3]!, id: 505, status: 'pending', created_project_id: undefined };
+    const pending = { ...REQUESTS[3]!, id: '00000505-0000-4000-8001-000000000000', status: 'pending', created_project_id: undefined };
     listBody = () => HttpResponse.json({ rows: [REQUESTS[0], pending], total: 2 });
     renderAdminRoute(<AdminAppRequests />);
     await waitForQueue();
@@ -453,7 +453,7 @@ describe('AdminAppRequests — the decision', () => {
     await waitFor(() => expect(writes()).toHaveLength(1));
     const body = writes()[0]!.body as Record<string, unknown>;
     expect(body).toEqual({
-      id: 501,
+      id: '00000501-0000-4000-8001-000000000000',
       status: 'rejected',
       rejection_comment: 'Not licensed for this tenant.',
     });

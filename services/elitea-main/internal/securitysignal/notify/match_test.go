@@ -12,7 +12,7 @@ import (
 // defaultRoute is the route shared 0338 seeds, as the store reads it.
 func defaultRoute() Route {
 	return Route{
-		ID: 1, Name: "Default security route", Enabled: true,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Name: "Default security route", Enabled: true,
 		MinSeverity: securitysignal.SeverityHigh, MinConfidence: securitysignal.ConfidenceMedium,
 		IncludeFloorTypes: true, IncludeDerived: true,
 		Recipients:     Recipients{Kind: RecipientPermission, Permission: DefaultRecipientPermission},
@@ -45,13 +45,13 @@ func categoryOf(typ string) string {
 // signals outside its categories or projects.
 func TestMatchTable(t *testing.T) {
 	narrowCategory := defaultRoute()
-	narrowCategory.ID, narrowCategory.IsDefault, narrowCategory.Categories = 2, false, []string{"prompt"}
+	narrowCategory.ID, narrowCategory.IsDefault, narrowCategory.Categories = objectids.V4FromTestNumber[objectids.ObjectID](2), false, []string{"prompt"}
 	narrowProject := defaultRoute()
-	narrowProject.ID, narrowProject.IsDefault, narrowProject.ProjectIDs = 3, false, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}
+	narrowProject.ID, narrowProject.IsDefault, narrowProject.ProjectIDs = objectids.V4FromTestNumber[objectids.ObjectID](3), false, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(7)}
 	disabled := defaultRoute()
-	disabled.ID, disabled.IsDefault, disabled.Enabled = 4, false, false
+	disabled.ID, disabled.IsDefault, disabled.Enabled = objectids.V4FromTestNumber[objectids.ObjectID](4), false, false
 	noFloor := defaultRoute()
-	noFloor.ID, noFloor.IsDefault, noFloor.IncludeFloorTypes, noFloor.IncludeDerived = 5, false, false, false
+	noFloor.ID, noFloor.IsDefault, noFloor.IncludeFloorTypes, noFloor.IncludeDerived = objectids.V4FromTestNumber[objectids.ObjectID](5), false, false, false
 
 	cases := []struct {
 		name   string
@@ -100,9 +100,9 @@ func TestMatchTable(t *testing.T) {
 // Match keeps the order of the routes and drops the ones that do not match.
 func TestMatchReturnsTheMatchingRoutesInOrder(t *testing.T) {
 	narrow := defaultRoute()
-	narrow.ID, narrow.IsDefault, narrow.Categories = 2, false, []string{"access"}
+	narrow.ID, narrow.IsDefault, narrow.Categories = objectids.V4FromTestNumber[objectids.ObjectID](2), false, []string{"access"}
 	got := Match([]Route{defaultRoute(), narrow}, view("prompt.injection", "high", "medium", 7))
-	if len(got) != 1 || got[0].ID != 1 {
+	if len(got) != 1 || got[0].ID != objectids.V4FromTestNumber[objectids.ObjectID](1) {
 		t.Fatalf("Match = %+v, want the default route only", got)
 	}
 	if got := Match([]Route{defaultRoute(), narrow}, view("prompt.injection", "high", "low", 7)); len(got) != 0 {
@@ -137,8 +137,8 @@ func TestValidateRefusesARouteThatDoesNotFitTheTable(t *testing.T) {
 		"zero cap":              func(r *Route) { r.RateCapPerHour = 0 },
 		"cap above the bound":   func(r *Route) { r.RateCapPerHour = MaxRateCapPerHour + 1 },
 		"category with a dot":   func(r *Route) { r.Categories = []string{"prompt.injection"} },
-		"permission and users":  func(r *Route) { r.Recipients.UserIDs = []int64{4} },
-		"users with a zero id":  func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []int64{0}} },
+		"permission and users":  func(r *Route) { r.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(4)} },
+		"users with a zero id":  func(r *Route) { r.Recipients = Recipients{Kind: RecipientUsers, UserIDs: []objectids.UserID{{}}} },
 		"roles with a permission": func(r *Route) {
 			r.Recipients = Recipients{Kind: RecipientRoles, Roles: []string{"admin"}, Permission: "x"}
 		},

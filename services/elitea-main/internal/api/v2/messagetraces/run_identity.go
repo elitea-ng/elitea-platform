@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/chatauthority"
@@ -57,7 +56,7 @@ func (identity *runIdentity) bindActor(r *http.Request) error {
 	if !ok {
 		return errors.New("invalid trace project")
 	}
-	identity.actorID = strconv.FormatInt(actor, 10)
+	identity.actorID = actor.String()
 	identity.projectID = project
 	return nil
 }
@@ -72,7 +71,7 @@ func runIdentityConditions(schema string, identity *runIdentity, args *argList) 
 	actorID := args.add(identity.actorID)
 	projectID := args.add(identity.projectID.String())
 	return fmt.Sprintf(`message_group.task_id=%[1]s AND message_group.meta->>'execution_generation'=%[2]s
- AND message_group.uuid::text=%[3]s AND EXISTS (
+ AND message_group.id::text=%[3]s AND EXISTS (
  SELECT 1 FROM elitea_runtime.agent_execution_jobs binding
  JOIN elitea_runtime.execution_jobs job ON job.execution_id=binding.execution_id AND job.generation=binding.generation
   AND job.capability_id=binding.capability_id AND job.input_bundle_id=binding.input_bundle_id

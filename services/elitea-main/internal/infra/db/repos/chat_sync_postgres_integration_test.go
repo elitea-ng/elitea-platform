@@ -68,10 +68,10 @@ func tombstoneCounts(t *testing.T, pool *pgxpool.Pool) map[string]int {
 	return counts
 }
 
-func groupIDByUUID(t *testing.T, pool *pgxpool.Pool, uuid string) int64 {
+func groupIDByUUID(t *testing.T, pool *pgxpool.Pool, uuid string) objectids.MessageID {
 	t.Helper()
-	var id int64
-	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, uuid).Scan(&id); err != nil {
+	var id objectids.MessageID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, uuid).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -89,13 +89,13 @@ func TestChatSyncTriggersStampAndBumpWithThrottle(t *testing.T) {
 	// message in it.
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_conversations", conversationID, time.Minute)
 	before := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", conversationID)
-	var participantID int64
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, groupID).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
-	insertGroup := func() int64 {
-		var id int64
-		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+	insertGroup := func() objectids.MessageID {
+		var id objectids.MessageID
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, participantID, conversationID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -227,9 +227,7 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 	}
 	found := map[string]bool{}
 	for _, tomb := range next.Tombstones {
-		if tomb.UUID != nil {
-			found[*tomb.UUID] = tomb.Reason == changesync.ReasonDeleted
-		}
+		found[tomb.Message.String()] = tomb.Reason == changesync.ReasonDeleted
 	}
 	for _, uuid := range deleted.Deleted {
 		if !found[uuid] {
@@ -249,12 +247,12 @@ func TestChatSyncMessageDeltaSurvivesAnOutOfOrderCommit(t *testing.T) {
 	ctx := context.Background()
 	numericID, conversationUUID, groups := seedConversationWithParticipant(t, repo, "seed")
 	backdate(t, pool, "p_00000000000000000000000000000001.chat_message_group", groupIDByUUID(t, pool, groups[0]), time.Hour)
-	var participantID int64
-	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, groups[0]).Scan(&participantID); err != nil {
+	var participantID objectids.ParticipantID
+	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, groups[0]).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
-	insert := `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-		VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC') RETURNING uuid::text`
+	insert := `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
+		VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC') RETURNING id::text`
 
 	// A stamps first and commits last.
 	txA, err := pool.Begin(ctx)
@@ -314,10 +312,9 @@ func TestChatSyncMessageCursorRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The numeric id and the uuid name the same transcript, so its cursor
-	// works under either spelling of the path.
+	// The cursor works for its own conversation.
 	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", numericID, page.NextCursor, 10); err != nil {
-		t.Fatalf("cursor under the numeric id: %v", err)
+		t.Fatalf("cursor of the same conversation: %v", err)
 	}
 	if _, err := repo.ListMessageChanges(ctx, "00000000-0000-0000-0000-000000000001", other, page.NextCursor, 10); !errors.Is(err, changesync.ErrInvalidCursor) {
 		t.Fatalf("another conversation's cursor: err = %v, want ErrInvalidCursor", err)
@@ -348,12 +345,12 @@ func TestChatSyncMessageDeltaCarriesCanvasAndAttachmentEdits(t *testing.T) {
 	ctx := context.Background()
 	_, conversationUUID, groups := seedConversationWithParticipant(t, repo, "before CANVAS BODY after")
 	groupID := groupIDByUUID(t, pool, groups[0])
-	var itemID int64
+	var itemID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `SELECT id FROM p_00000000000000000000000000000001.chat_message_items WHERE message_group_id = $1`, groupID).Scan(&itemID); err != nil {
 		t.Fatal(err)
 	}
 	canvas, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id": int(groupID), "message_item_id": int(itemID),
+		"message_group_id": groupID.String(), "message_item_id": itemID.String(),
 		"name": "snippet", "canvas_type": "code", "code_language": "python",
 		"canvas_content_starts_at": 7, "canvas_content_ends_at": 18,
 	})
@@ -448,15 +445,15 @@ func TestChatNewMessageMovesTheConversationsUpdatedAt(t *testing.T) {
 	syncBefore := syncAt(t, pool, "p_00000000000000000000000000000001.chat_conversations", older)
 	tombstonesBefore := tombstoneCounts(t, pool)
 
-	var participantID int64
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `SELECT author_participant_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`,
 		groupIDByUUID(t, pool, groups[0])).Scan(&participantID); err != nil {
 		t.Fatal(err)
 	}
-	insertGroup := func() int64 {
+	insertGroup := func() objectids.MessageID {
 		t.Helper()
-		var id int64
-		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+		var id objectids.MessageID
+		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, now() AT TIME ZONE 'UTC') RETURNING id`, participantID, older).Scan(&id); err != nil {
 			t.Fatal(err)
 		}

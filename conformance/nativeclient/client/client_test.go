@@ -133,9 +133,9 @@ func TestSyncDrainsPagesAndUpsertsByID(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch cursor {
 		case "0":
-			_, _ = io.WriteString(w, `{"total":2,"rows":[{"id":1,"v":"a"}],"next_cursor":"c1","has_more":true}`)
+			_, _ = io.WriteString(w, `{"total":2,"rows":[{"id":"1","v":"a"}],"next_cursor":"c1","has_more":true}`)
 		case "c1":
-			_, _ = io.WriteString(w, `{"total":2,"items":[{"id":"1","v":"b"},{"id":2}],"tombstones":[{"id":3,"uuid":null,"reason":"deleted","deleted_at":"2026-01-01T00:00:00Z"}],"next_cursor":"c2","has_more":false}`)
+			_, _ = io.WriteString(w, `{"total":2,"items":[{"id":"1","v":"b"},{"id":"2"}],"tombstones":[{"id":"3","uuid":null,"reason":"deleted","deleted_at":"2026-01-01T00:00:00Z"}],"next_cursor":"c2","has_more":false}`)
 		default:
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"error":"invalid_sync_cursor","message":"no"}`)

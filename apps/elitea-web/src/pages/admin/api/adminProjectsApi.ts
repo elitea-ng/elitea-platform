@@ -80,7 +80,7 @@ export type ProjectStatus = 'active' | 'suspended' | 'failed';
 export interface AdminProjectRow {
   readonly id: string;
   readonly name: string;
-  readonly owner_id: number;
+  readonly owner_id: string;
   /** The owner's display name, falling back to their email. `''` if unknown. */
   readonly owner_name: string;
   /** Project admins OTHER than the owner. Empty, never null. */
@@ -352,7 +352,7 @@ export function useRemoveProjectMember(): UseMutationResult<
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ projectId, userId }) => {
-      await administrationUserDelete(String(projectId), { 'id[]': [Number(userId)] });
+      await administrationUserDelete(String(projectId), { 'id[]': [userId] });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminProjectsKeys.all }),
   });

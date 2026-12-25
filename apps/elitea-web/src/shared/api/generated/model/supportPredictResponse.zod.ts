@@ -46,7 +46,7 @@ export const SupportPredictResponse = zod.object({
   task_id: zod.string().optional(),
   execution_id: zod.string(),
   command_id: zod.string().optional(),
-  response_message_id: zod.string().optional(),
+  response_message_id: zod.uuid().optional(),
   events_url: zod
     .string()
     .describe(

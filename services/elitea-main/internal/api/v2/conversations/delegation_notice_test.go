@@ -20,11 +20,11 @@ type reviewerFake struct {
 
 type reviewAsk struct {
 	project objectids.ProjectID
-	user    int64
+	user    objectids.UserID
 	caller  objectids.ApplicationID
 }
 
-func (r *reviewerFake) DelegationReview(_ context.Context, project objectids.ProjectID, user int64, caller objectids.ApplicationID) (delegationnotice.Review, error) {
+func (r *reviewerFake) DelegationReview(_ context.Context, project objectids.ProjectID, user objectids.UserID, caller objectids.ApplicationID) (delegationnotice.Review, error) {
 	r.asked = append(r.asked, reviewAsk{project, user, caller})
 	return r.review, nil
 }
@@ -66,7 +66,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 			reviewer := &reviewerFake{review: c.review}
 			router := newRouter(conversations.NewHandler(repo).WithDelegationReviewer(reviewer))
 			request := httptest.NewRequest(http.MethodGet, "/projects/00000000-0000-0000-0000-000000000011/conversations/conv-1/messages", nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
 			if response.Code != http.StatusOK {
@@ -87,7 +87,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 					t.Fatalf("notice = %v", got)
 				}
 			}
-			if len(reviewer.asked) != 1 || reviewer.asked[0] != (reviewAsk{objectids.ProjectIDFromTestNumber(11), 7, objectids.ApplicationIDFromTestNumber(2)}) {
+			if len(reviewer.asked) != 1 || reviewer.asked[0] != (reviewAsk{objectids.ProjectIDFromTestNumber(11), objectids.UserIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(2)}) {
 				t.Fatalf("asked = %v", reviewer.asked)
 			}
 			if body.Items[1].Metadata["grounding"] != true || body.Items[2].Metadata != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -59,7 +60,7 @@ func entitledResolver() permissionResolverFunc {
 		_ string,
 		_ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: allConfigurationPermissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: allConfigurationPermissions}, nil
 	}
 }
 
@@ -68,7 +69,7 @@ func entitledResolver() permissionResolverFunc {
 // would otherwise measure the missing credential instead of the handler.
 func withTestUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"})))
 	})
 }
 
@@ -167,12 +168,12 @@ var configurationRoutes = []configurationRoute{
 	{http.MethodGet, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
 	{http.MethodPost, "/api/v2/configurations/configurations/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationCreatePermission},
 	{http.MethodPost, "/api/v2/configurations/configurations/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationCreatePermission},
-	{http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationGetPermission},
-	{http.MethodGet, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationGetPermission},
-	{http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPut, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationDeletePermission},
-	{http.MethodDelete, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationDeletePermission},
+	{http.MethodGet, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationGetPermission},
+	{http.MethodGet, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationGetPermission},
+	{http.MethodPut, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPut, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationDeletePermission},
+	{http.MethodDelete, "/api/v2/configurations/configuration/administration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationDeletePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connection/00000000-0000-0000-0000-000000000007/open_ai", handler.CurrentConfigurationCreatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connection/administration/00000000-0000-0000-0000-000000000007/open_ai", handler.CurrentConfigurationCreatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_connections/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationCreatePermission},
@@ -181,12 +182,12 @@ var configurationRoutes = []configurationRoute{
 	// exists, so they gate on the UPDATE string — the same string every other
 	// write to an existing row uses. See the comment beside their registration
 	// in Routes().
-	{http.MethodPost, "/api/v2/configurations/check_stored_connection/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connection/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/check_stored_connection/administration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_stored_connections/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationUpdatePermission},
 	{http.MethodPost, "/api/v2/configurations/check_stored_connections/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
-	{http.MethodPost, "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000007/11", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/revalidate/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationUpdatePermission},
+	{http.MethodPost, "/api/v2/configurations/revalidate/administration/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000011", handler.CurrentConfigurationUpdatePermission},
 	{http.MethodGet, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
 	{http.MethodGet, "/api/v2/configurations/models/administration/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationListPermission},
 	{http.MethodPost, "/api/v2/configurations/models/00000000-0000-0000-0000-000000000007", handler.CurrentConfigurationUpdatePermission},
@@ -251,13 +252,13 @@ func TestEveryConfigurationRouteIsGated(t *testing.T) {
 		// reviewed allowlist, never a credential
 		// (project_settings_central_test.go).
 		if mode == auth.PermissionModeAdministration && projectID == "" {
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 		}
 		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Errorf("resolver called with mode=%q project=%q, want %q and \"7\"",
 				mode, projectID, auth.PermissionModeDefault)
 		}
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 	})
 	router := gatedConfigurationRouter(t, resolver)
 
@@ -343,7 +344,7 @@ func TestEveryConfigurationRoutePassesWithItsOwnPermission(t *testing.T) {
 				_ string,
 			) (auth.PermissionResolution, error) {
 				return auth.PermissionResolution{
-					UserID:      1,
+					UserID:      objectids.UserIDFromTestNumber(1),
 					Permissions: []string{route.permission},
 				}, nil
 			})
@@ -379,7 +380,7 @@ func TestAConfigurationRouteRefusesTheWrongPermission(t *testing.T) {
 					_ string,
 					_ string,
 				) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 1, Permissions: []string{other}}, nil
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{other}}, nil
 				})
 				router := gatedConfigurationRouter(t, resolver)
 
@@ -420,7 +421,7 @@ func TestTheLLMModelConnectionTestNeedsCreateAndUpdate(t *testing.T) {
 				resolver := permissionResolverFunc(func(
 					_ context.Context, _ auth.User, _ string, _ string,
 				) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 1, Permissions: tc.permissions}, nil
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: tc.permissions}, nil
 				})
 				rec := httptest.NewRecorder()
 				gatedConfigurationRouter(t, resolver).ServeHTTP(rec,
@@ -437,9 +438,9 @@ func TestTheLLMModelConnectionTestNeedsCreateAndUpdate(t *testing.T) {
 		_ context.Context, _ auth.User, _ string, projectID string,
 	) (auth.PermissionResolution, error) {
 		if projectID != "00000000-0000-0000-0000-000000000008" {
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 		}
-		return auth.PermissionResolution{UserID: 1, Permissions: allConfigurationPermissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: allConfigurationPermissions}, nil
 	})
 	rec := httptest.NewRecorder()
 	gatedConfigurationRouter(t, resolver).ServeHTTP(rec,
@@ -452,7 +453,7 @@ func TestTheLLMModelConnectionTestNeedsCreateAndUpdate(t *testing.T) {
 	createOnly := permissionResolverFunc(func(
 		_ context.Context, _ auth.User, _ string, _ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{handler.CurrentConfigurationCreatePermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{handler.CurrentConfigurationCreatePermission}}, nil
 	})
 	rec = httptest.NewRecorder()
 	gatedConfigurationRouter(t, createOnly).ServeHTTP(rec,
@@ -519,7 +520,7 @@ func TestTheAvailableCatalogueIsTheOnlyUngatedConfigurationRoute(t *testing.T) {
 		_ string,
 		_ string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 	})
 	router := gatedConfigurationRouter(t, resolver)
 

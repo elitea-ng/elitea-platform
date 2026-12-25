@@ -72,18 +72,17 @@ function isMcpTool(tool: Record<string, unknown>, type: string): boolean {
   return meta !== null && typeof meta === 'object' && (meta as Record<string, unknown>)['mcp'] === true;
 }
 
-/** An id arrives as a string on some rows and a number on others; anything else is not an id. */
+/** An id is a string; anything else is not an id. */
 function idText(value: unknown): string {
-  if (typeof value === 'string') return value;
-  return typeof value === 'number' ? String(value) : '';
+  return typeof value === 'string' ? value : '';
 }
 
 /**
  * What the attachment points at, so the same dependency on two versions
  * pairs into one row. An `application` tool is the APPLICATION
  * (`settings.application_id`); a toolkit is the toolkit INSTANCE
- * (`tool_id`), not the mapping row (`id`), which differs per version
- * (issue 3467). The row id is the fallback for a row that carries neither.
+ * (`tool_id`; issue 3467). The row id is the fallback for a row that carries
+ * neither.
  */
 function resolveToolId(tool: Record<string, unknown>): string {
   if (tool['type'] === 'application') {

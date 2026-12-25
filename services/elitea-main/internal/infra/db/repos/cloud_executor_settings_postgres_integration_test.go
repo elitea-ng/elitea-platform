@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -76,7 +77,7 @@ VALUES ('cloud_executor', 'project_default_enabled', 'false'::jsonb, now() AT TI
 		t.Fatalf("platform only = %+v, %v", got, err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Cloud executor', 'cloud_executor', 'cloud_executor', 'project_settings',
         '{"shell": false, "network_allowlist": ["pypi.org"], "max_segment_mb": 500, "max_project_workspace_gb": 3,
           "exclusions_add": ["secrets/**"], "allow_user_include": false, "env_harvest": true, "env_deny_add": ["AWS_*"]}'::jsonb,
@@ -157,7 +158,7 @@ CREATE TABLE IF NOT EXISTS centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA)
 	// A row of another type already holds the plain title `cloud_executor`,
 	// and elitea_title is UNIQUE across the table.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'cloud_executor', 'project_icon', 'project_settings', '{"url": "x"}'::jsonb,
         '{}'::jsonb, false, true, 'user', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
@@ -166,7 +167,7 @@ VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'clou
 	if err != nil {
 		t.Fatal(err)
 	}
-	const actor = 77
+	var actor = objectids.UserIDFromTestNumber(77)
 	on, off := true, false
 	// nil without a row writes nothing, not even an event.
 	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), actor, nil); err != nil {
@@ -176,7 +177,7 @@ VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'clou
 		t.Fatalf("nil created a row: found %v, %v", found, err)
 	}
 	// No acting user, no write.
-	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), 0, &on); err == nil {
+	if err := repo.SetCloudExecutorProjectEnabled(ctx, g7Project(1), objectids.UserID{}, &on); err == nil {
 		t.Fatal("a write without an actor was accepted")
 	}
 	// Concurrent first writes create exactly one row.
@@ -191,7 +192,7 @@ VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 'Icon', 'clou
 	}
 	var rows int
 	var title, rowUUID, source string
-	if err := pool.QueryRow(ctx, `SELECT count(*) OVER (), elitea_title, uuid::text, source FROM p_00000000000000000000000000000001.configuration
+	if err := pool.QueryRow(ctx, `SELECT count(*) OVER (), elitea_title, id::text, source FROM p_00000000000000000000000000000001.configuration
 WHERE type = 'cloud_executor'`).Scan(&rows, &title, &rowUUID, &source); err != nil || rows != 1 {
 		t.Fatalf("rows = %d, %v; want one", rows, err)
 	}
@@ -209,14 +210,15 @@ WHERE resource_project_id = '00000000-0000-0000-0000-000000000001' AND configura
 		}
 		defer result.Close()
 		for result.Next() {
-			var revision, actorID int64
+			var revision int64
+			var actorID objectids.UserID
 			var operation string
 			if err := result.Scan(&revision, &operation, &actorID); err != nil {
 				t.Fatal(err)
 			}
 			count++
 			if revision != int64(count) || actorID != actor {
-				t.Fatalf("event %d: revision %d, actor %d; want %d and %d", count, revision, actorID, count, actor)
+				t.Fatalf("event %d: revision %d, actor %s; want %d and %s", count, revision, actorID, count, actor)
 			}
 			maxRevision = revision
 			operations = append(operations, operation)

@@ -199,8 +199,21 @@ func explainCreate(name, template string, err error) error {
 }
 
 // dropDatabase drops a database and ends the sessions on it (PostgreSQL 13+).
+//
+// FORCE is refused when the admin role may not end one of the processes on the
+// database, and the autovacuum of the server is such a process: it can come to
+// a new database at any moment. The plain form ends an autovacuum itself and
+// waits up to five seconds for the other sessions. When it does not succeed
+// either, the first refusal is the one that says what is wrong.
 func dropDatabase(ctx context.Context, conn *pgx.Conn, name string) error {
-	if _, err := conn.Exec(ctx, "DROP DATABASE IF EXISTS "+ident(name)+" WITH (FORCE)"); err != nil {
+	statement := "DROP DATABASE IF EXISTS " + ident(name)
+	_, err := conn.Exec(ctx, statement+" WITH (FORCE)")
+	if isCode(err, "42501") { // insufficient_privilege
+		if _, plain := conn.Exec(ctx, statement); plain == nil {
+			return nil
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("drop database %q: %w", name, err)
 	}
 	return nil

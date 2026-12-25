@@ -51,7 +51,7 @@ export async function openAgentConversation(
     projectId: input.projectId,
     conversationId,
     participants: [
-      { entity_name: 'user', entity_meta: { id: Number(input.userId) } },
+      { entity_name: 'user', entity_meta: { id: input.userId } },
       applicationParticipant({
         applicationId: input.applicationId,
         projectId: input.projectId,

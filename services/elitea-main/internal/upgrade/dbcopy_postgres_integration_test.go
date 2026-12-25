@@ -273,6 +273,30 @@ func TestProbeRefusesWhenTheAdminRoleCannotEndTheSessionsThatHoldTheDatabaseNow(
 	require.Contains(t, err.Error(), w.app)
 }
 
+// A process that the admin role may not end (here a superuser's session, on a
+// server an autovacuum) stops DROP DATABASE WITH (FORCE). When it goes away, the
+// drop succeeds; when it stays, the message of the refusal is kept.
+func TestADropWaitsForAProcessThatTheAdminRoleCannotEnd(t *testing.T) {
+	w := newPGWorld(t)
+	ctx := pgCtx(t)
+	admin, err := pgx.Connect(ctx, w.dsnAs(w.admin, w.control))
+	require.NoError(t, err)
+	defer func() { _ = admin.Close(ctx) }()
+	name := "elitea_upg_drop_" + w.id
+	_, err = admin.Exec(ctx, "CREATE DATABASE "+name)
+	require.NoError(t, err)
+
+	stays := w.connect(ctx, name)
+	err = upgrade.DropDatabase(ctx, admin, name)
+	require.ErrorContains(t, err, "permission denied to terminate process")
+
+	time.AfterFunc(time.Second, func() { _ = stays.Close(context.Background()) })
+	require.NoError(t, upgrade.DropDatabase(ctx, admin, name))
+	var left int
+	require.NoError(t, admin.QueryRow(ctx, `SELECT count(*) FROM pg_database WHERE datname = $1`, name).Scan(&left))
+	require.Zero(t, left)
+}
+
 func TestProbeRefusesAStaleOldName(t *testing.T) {
 	w := newPGWorld(t)
 	env := w.env(t)
@@ -499,15 +523,17 @@ func TestReturnEndsACopyThatIsStillBeingMade(t *testing.T) {
 		_, err := admin.Exec(ctx, fmt.Sprintf("CREATE DATABASE %s TEMPLATE %s OWNER %s", pgx.Identifier{w.main + "_guid_new"}.Sanitize(), pgx.Identifier{w.main}.Sanitize(), w.owner))
 		created <- err
 	}()
+	// Other test packages make databases on the same server.
+	const ownCreates = `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%' AND strpos(query, $1) > 0`
 	require.Eventually(t, func() bool {
 		var n int
-		require.NoError(t, blocker.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%'`).Scan(&n))
+		require.NoError(t, blocker.QueryRow(ctx, ownCreates, w.main+"_guid_new").Scan(&n))
 		return n == 1
 	}, 5*time.Second, 20*time.Millisecond, "the CREATE DATABASE is running")
 
 	require.NoError(t, c.Allow(ctx, env()))
 	var running int
-	require.NoError(t, blocker.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE state = 'active' AND query ILIKE 'CREATE DATABASE%'`).Scan(&running))
+	require.NoError(t, blocker.QueryRow(ctx, ownCreates, w.main+"_guid_new").Scan(&running))
 	require.Zero(t, running, "the statement was ended before the original was opened")
 	select {
 	case err := <-created:

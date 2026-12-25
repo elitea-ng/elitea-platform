@@ -25,7 +25,7 @@ const steeringEndedSQL = `NOT (job.desired_state = 'RUNNING'
      AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING'))`
 
 // handOffRows reads the rows of one hand-off in queue order.
-func handOffRows(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID int64, key string) ([]agentexecutionapp.SteeringMessage, error) {
+func handOffRows(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID objectids.UserID, key string) ([]agentexecutionapp.SteeringMessage, error) {
 	rows, err := tx.Query(ctx, `SELECT`+steeringColumns+steeringFrom+`
 WHERE message.project_id = $1 AND message.response_message_id = $2::uuid
   AND message.author_user_id = $3 AND message.handoff_key = $4
@@ -48,7 +48,7 @@ ORDER BY message.queue_order`, projectID, responseMessageID, authorUserID, key)
 
 // takeTurnEnded moves the author's waiting rows of an ended answer to
 // handed_off and answers how many it took.
-func takeTurnEnded(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID int64, key, by string, questionID *string) (int64, error) {
+func takeTurnEnded(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, responseMessageID string, authorUserID objectids.UserID, key, by string, questionID *string) (int64, error) {
 	// The rows are locked in queue order first, so two concurrent takes wait
 	// on the same first row and the second one finds every row taken: a
 	// group is never split between a client and the server.
@@ -129,7 +129,7 @@ func (r *SteeringRepository) HandOffSteering(
 type handOffCandidate struct {
 	projectID         objectids.ProjectID
 	responseMessageID string
-	authorUserID      int64
+	authorUserID      objectids.UserID
 	// key is set for a hand-off whose turn has not started yet: the
 	// server's own (its start was not confirmed), or a client's whose send
 	// never came.
@@ -250,7 +250,7 @@ JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = message.execution_id
  AND job.generation = message.generation
 JOIN chat_message_group AS response
-  ON response.uuid = message.response_message_id
+  ON response.id = message.response_message_id
 JOIN chat_conversations AS conversation
   ON conversation.id = response.conversation_id
 JOIN chat_message_group AS question
@@ -274,7 +274,7 @@ LIMIT 1`, candidate.projectID, candidate.responseMessageID, candidate.authorUser
 			// A hand-off taken before: when its question exists, its turn
 			// started (the client sent, or an earlier start committed).
 			var started bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_message_group WHERE uuid = $1::uuid)`,
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_message_group WHERE id = $1::uuid)`,
 				handOff.QuestionID).Scan(&started); err != nil {
 				return fmt.Errorf("read the hand-off question: %w", err)
 			}
@@ -317,22 +317,22 @@ JOIN chat_participant_mapping AS author_mapping
 JOIN chat_participants AS author
   ON author.id = author_mapping.participant_id
  AND author.entity_name = 'user'
- AND author.entity_meta ->> 'id' = $2::bigint::text
+ AND author.entity_meta ->> 'id' = $2::uuid::text
 JOIN chat_message_group AS newer
   ON newer.conversation_id = response.conversation_id
  AND newer.author_participant_id = author.id
- AND newer.id > response.id
+ AND newer.seq > response.seq
  AND newer.reply_to_id IS NULL
  AND NOT (COALESCE(newer.meta, '{}'::jsonb) ? 'steering')
 LEFT JOIN LATERAL (
-    SELECT newer_response.uuid::text AS response_uuid,
+    SELECT newer_response.id::text AS response_uuid,
            job_binding.execution_id,
            job_binding.generation,
            (job.desired_state = 'RUNNING'
             AND job.state IN ('PENDING', 'DISPATCHED', 'CLAIMED', 'RUNNING')) AS running
     FROM chat_message_group AS newer_response
     JOIN elitea_runtime.agent_execution_jobs AS job_binding
-      ON job_binding.client_message_id = newer_response.uuid::text
+      ON job_binding.client_message_id = newer_response.id::text
      AND job_binding.execution_id = newer_response.task_id
      AND job_binding.client_execution_generation = newer_response.meta ->> 'execution_generation'
     JOIN elitea_runtime.execution_jobs AS job
@@ -340,11 +340,11 @@ LEFT JOIN LATERAL (
      AND job.generation = job_binding.generation
     WHERE newer_response.reply_to_id = newer.id
       AND newer_response.conversation_id = newer.conversation_id
-    ORDER BY newer_response.id DESC
+    ORDER BY newer_response.seq DESC
     LIMIT 1
 ) AS binding ON TRUE
-WHERE response.uuid = $1::uuid
-ORDER BY newer.id DESC
+WHERE response.id = $1::uuid
+ORDER BY newer.seq DESC
 LIMIT 1`
 
 // carryWaitForAnswer is how long a newer message may have no answer yet (its

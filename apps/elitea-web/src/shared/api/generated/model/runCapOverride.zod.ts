@@ -47,7 +47,7 @@ export const runCapOverrideCapMax = 64;
 export const runCapOverrideSourceExecutionIdMax = 128;
 
 export const RunCapOverride = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   cap: zod
     .string()
     .max(runCapOverrideCapMax)

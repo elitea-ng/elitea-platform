@@ -59,7 +59,7 @@ INSERT INTO p_00000000000000000000000000000001.applications (id, name, descripti
 	refused := `{"id":"call-1","kind":"refused","reason":"no_grant","code":"DELEGATION_GRANT_MISSING","secret":"hunter2",
 "edge":{"caller_id":"00000000-0000-0000-0000-000000000002","caller_name":"elitea-agent","callee_id":"00000000-0000-0000-0000-000000000001","callee_name":"Agent1","kind":"agent_tool"},
 "missing":[{"kind":"toolkit","name":"Git"}]}`
-	narrowed := `{"id":"call-2","kind":"narrowed","reason":"stale","grant_id":5,"missing_total":1,
+	narrowed := `{"id":"call-2","kind":"narrowed","reason":"stale","grant_id":"00000000-0000-0000-0000-000000000005","missing_total":1,
 "edge":{"caller_id":"00000000-0000-0000-0000-000000000002","callee_id":"00000000-0000-0000-0000-000000000003","callee_name":"Agent3","kind":"pipeline_child"},
 "missing":[{"kind":"toolkit","name":"Database"}]}`
 	for _, step := range []struct{ frameType, notice string }{
@@ -85,7 +85,7 @@ SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_000000000
 	if len(notices) != 2 || notices[0].ID != "call-1" || notices[1].ID != "call-2" {
 		t.Fatalf("notices = %+v (%s)", notices, meta)
 	}
-	if notices[0].Reason != "no_grant" || notices[0].Missing[0].Name != "Git" || notices[1].Reason != "stale" || notices[1].GrantID != 5 {
+	if notices[0].Reason != "no_grant" || notices[0].Missing[0].Name != "Git" || notices[1].Reason != "stale" || notices[1].GrantID.String() != "00000000-0000-0000-0000-000000000005" {
 		t.Fatalf("notices = %+v", notices)
 	}
 	if notices[0].Edge.CallerName != "Real Agent2" || notices[1].Edge.CallerName != "Real Agent2" {
@@ -120,10 +120,10 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(), name VARCHAR(128) NOT NULL, description VARCHAR(2304), owner_id UUID NOT NULL)`)); err != nil {
 		t.Fatal(err)
 	}
-	var ada, grace, nameless int64
+	var ada, grace, nameless objectids.UserID
 	for _, user := range []struct {
 		email, name string
-		id          *int64
+		id          *objectids.UserID
 	}{
 		{"ada-2161@autotest.local", "Ada", &ada},
 		{"grace-2161@autotest.local", "Grace", &grace},
@@ -136,7 +136,7 @@ func TestPostgresDelegationEditorsNameTheAgentsOwners(t *testing.T) {
 	}
 	for _, app := range []struct {
 		id    objectids.ApplicationID
-		owner int64
+		owner objectids.UserID
 	}{{na(216101), ada}, {na(216102), ada}, {na(216103), nameless}} {
 		if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ($1, 'Fixture', 'fixture', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`),
 			app.id, pn(1)); err != nil {

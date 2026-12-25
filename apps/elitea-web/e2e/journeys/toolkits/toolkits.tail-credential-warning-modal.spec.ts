@@ -81,7 +81,7 @@ async function seedReportPortalCredential(request: APIRequestContext, projectId:
     },
   });
   expect(response.ok(), `seeding a report_portal credential: ${await response.text()}`).toBe(true);
-  const body = (await response.json()) as { id?: string | number };
+  const body = (await response.json()) as { id?: string };
   return String(body.id ?? '');
 }
 
@@ -96,7 +96,7 @@ async function createReportPortalToolkit(request: APIRequestContext, projectId: 
     },
   });
   expect(created.status(), `createReportPortalToolkit: ${await created.text()}`).toBe(201);
-  const body = (await created.json()) as { id?: string | number };
+  const body = (await created.json()) as { id?: string };
   const toolkitId = String(body.id ?? '');
   expect(toolkitId, 'createReportPortalToolkit must answer an id').not.toBe('');
   return { toolkitId, credentialId };

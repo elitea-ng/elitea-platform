@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 	"mime/multipart"
 	"net/http"
@@ -532,7 +533,7 @@ func (m *mockPackageFilesRepo) DeleteVersionFile(_ context.Context, _, _, _, pat
 	return nil
 }
 
-func (m *mockPackageFilesRepo) ImportSkillPackage(_ context.Context, projectID string, _ int64, pkg handler.SkillPackageImport) (handler.Skill, error) {
+func (m *mockPackageFilesRepo) ImportSkillPackage(_ context.Context, projectID string, _ objectids.UserID, pkg handler.SkillPackageImport) (handler.Skill, error) {
 	for _, f := range pkg.Files {
 		m.entries[f.Entry.PathLower] = f
 	}
@@ -559,7 +560,7 @@ func (m *mockPackageFilesRepo) ImportSkillPackage(_ context.Context, projectID s
 	}, nil
 }
 
-func (m *mockPackageFilesRepo) ImportPluginPackages(ctx context.Context, projectID string, authorID int64, pkgs []handler.SkillPackageImport) ([]handler.Skill, error) {
+func (m *mockPackageFilesRepo) ImportPluginPackages(ctx context.Context, projectID string, authorID objectids.UserID, pkgs []handler.SkillPackageImport) ([]handler.Skill, error) {
 	out := make([]handler.Skill, 0, len(pkgs))
 	for i, p := range pkgs {
 		sk, err := m.ImportSkillPackage(ctx, projectID, authorID, p)
@@ -596,7 +597,7 @@ func mountPackageFileRouter(h *handler.Handler) chi.Router {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7", Email: "u@example.com"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.com"})))
 		})
 	})
 	r.Get("/elitea_core/skill_files/{mode}/{projectID}/{skillID}/{versionID}", h.ListFiles)
@@ -980,7 +981,7 @@ func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7", Email: "u@example.com"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.com"})))
 		})
 	})
 	r.Post("/elitea_core/skills/prompt_lib/{projectID}", h.Create)

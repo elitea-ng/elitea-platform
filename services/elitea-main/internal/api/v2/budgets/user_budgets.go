@@ -28,6 +28,8 @@ package budgets
 import (
 	"context"
 	"fmt"
+	"github.com/go-chi/chi/v5"
+
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 )
@@ -46,12 +48,12 @@ const userLimitJoin = `LEFT JOIN (
     SELECT project_id, user_id, hard_limit_usd, enabled, soft_alert_pct,
            (hard_limit_usd IS NULL OR NOT enabled) AS is_unlimited
     FROM gateway.user_budget
-) AS limits ON limits.project_id = $5::uuid AND limits.user_id = $6::integer`
+) AS limits ON limits.project_id = $5::uuid AND limits.user_id = $6::uuid`
 
 // userBudgetState is one member's budget within a project.
 type userBudgetState struct {
 	ProjectID objectids.ProjectID `json:"project_id"`
-	UserID    int64               `json:"user_id"`
+	UserID    objectids.UserID    `json:"user_id"`
 	// Enforced reports whether the gateway holds calls to this cap. It is a
 	// field rather than a comment so a client renders what is true of the
 	// deployment it is talking to, not what was true when the client shipped.
@@ -62,7 +64,7 @@ type userBudgetState struct {
 // userBudgetRow is one row of the members listing.
 type userBudgetRow struct {
 	ProjectID objectids.ProjectID `json:"project_id"`
-	UserID    int64               `json:"user_id"`
+	UserID    objectids.UserID    `json:"user_id"`
 	Name      string              `json:"name"`
 	Email     string              `json:"email"`
 	Roles     []string            `json:"roles"`
@@ -127,21 +129,21 @@ func (h *Handler) GetUserBudgetAdmin(w http.ResponseWriter, r *http.Request) {
 	h.writeUserBudget(w, r, projectID, userID)
 }
 
-func (h *Handler) memberPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, int64, bool) {
+func (h *Handler) memberPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.UserID, bool) {
 	projectID, ok := projectPath(r)
 	if !ok {
 		writeError(w, http.StatusNotFound, "project not found")
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
-	userID, ok := pathID(r, "userID")
+	userID, ok := objectids.Param[objectids.UserID](chi.URLParam(r, "userID"))
 	if !ok {
-		writeError(w, http.StatusBadRequest, "user id must be a positive integer")
-		return objectids.ProjectID{}, 0, false
+		writeError(w, http.StatusBadRequest, "user id must be a GUID")
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	return projectID, userID, true
 }
 
-func (h *Handler) writeUserBudget(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID int64) {
+func (h *Handler) writeUserBudget(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, userID objectids.UserID) {
 	state, err := h.userBudget(r.Context(), projectID, userID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to read member budget")
@@ -150,7 +152,7 @@ func (h *Handler) writeUserBudget(w http.ResponseWriter, r *http.Request, projec
 	writeJSON(w, http.StatusOK, state)
 }
 
-func (h *Handler) userBudget(ctx context.Context, projectID objectids.ProjectID, userID int64) (userBudgetState, error) {
+func (h *Handler) userBudget(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (userBudgetState, error) {
 	period := periodFor(h.clock())
 	state, err := h.readBudgetState(
 		ctx, userLimitJoin, budgetScopeUser, userBudgetScopeID(projectID, userID), period,
@@ -192,9 +194,9 @@ func (h *Handler) PutUserBudget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
-	userID, ok := pathID(r, "userID")
+	userID, ok := objectids.Param[objectids.UserID](chi.URLParam(r, "userID"))
 	if !ok {
-		writeError(w, http.StatusBadRequest, "user id must be a positive integer")
+		writeError(w, http.StatusBadRequest, "user id must be a GUID")
 		return
 	}
 	parsed, ok := decodeBudgetWrite(w, r)
@@ -251,9 +253,9 @@ func (h *Handler) DeleteUserBudget(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
-	userID, ok := pathID(r, "userID")
+	userID, ok := objectids.Param[objectids.UserID](chi.URLParam(r, "userID"))
 	if !ok {
-		writeError(w, http.StatusBadRequest, "user id must be a positive integer")
+		writeError(w, http.StatusBadRequest, "user id must be a GUID")
 		return
 	}
 

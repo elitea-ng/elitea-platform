@@ -33,8 +33,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -43,6 +41,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -164,7 +165,7 @@ func fullAdministrator() []string {
 func newConfigEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	t.Helper()
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	return pool, configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver(fullAdministrator()...))), &principal)
 }
@@ -566,7 +567,7 @@ func TestUnavailableSectionsRefuseWithAReason(t *testing.T) {
 // go.
 func TestGovernanceIsWithheldWithItsOwnReason(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("llm.policy.view"),
 	))
@@ -607,7 +608,7 @@ func TestUnknownSectionIs404(t *testing.T) {
 // information about the deployment.
 func TestSectionPermissionFailsClosedWithoutAResolver(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool), &principal)
 
 	for _, section := range []string{"service_descriptors", "governance"} {
@@ -624,7 +625,7 @@ func TestSectionPermissionFailsClosedWithoutAResolver(t *testing.T) {
 // resolver that grants something else.
 func TestSectionPermissionRefusesACallerWithoutIt(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("platform.config.manage"),
 	))
@@ -1147,13 +1148,13 @@ func newConfigPool(t *testing.T) *pgxpool.Pool {
 // refused rather than stored, and the section needs `entitlements.export`.
 func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	const target = "/admin/plugin_config_values/administration/entitlement_export"
 
 	denied := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("platform.config.manage"))), &principal)
 	if recorder := configDo(t, denied, http.MethodPut, target,
-		map[string]any{"values": map[string]any{"scim_client_ids": []any{3}}}); recorder.Code != http.StatusForbidden {
+		map[string]any{"values": map[string]any{"scim_client_ids": []any{"00000000-0000-0000-0000-000000000003"}}}); recorder.Code != http.StatusForbidden {
 		t.Fatalf("PUT without entitlements.export = %d, want 403 (body %s)", recorder.Code, recorder.Body.String())
 	}
 
@@ -1165,14 +1166,14 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 	}
 	if recorder := configDo(t, router, http.MethodPut, target,
 		map[string]any{"values": map[string]any{"scim_client_ids": []any{"3"}}}); recorder.Code != http.StatusBadRequest {
-		t.Fatalf("PUT of a string id = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
+		t.Fatalf("PUT of an old number = %d, want 400 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	if recorder := configDo(t, router, http.MethodPut, target,
-		map[string]any{"values": map[string]any{"scim_client_ids": []any{3, 11}}}); recorder.Code != http.StatusOK {
+		map[string]any{"values": map[string]any{"scim_client_ids": []any{"00000000-0000-0000-0000-000000000003", "00000000-0000-0000-0000-000000000011"}}}); recorder.Code != http.StatusOK {
 		t.Fatalf("PUT = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
 	}
 	settings, err = platformconfig.LoadEntitlementExportSettings(context.Background(), pool)
-	if err != nil || !settings.AllowsSCIMClient(3) || !settings.AllowsSCIMClient(11) || settings.AllowsSCIMClient(4) {
+	if err != nil || !settings.AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(3)) || !settings.AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(11)) || settings.AllowsSCIMClient(objectids.ScimClientIDFromTestNumber(4)) {
 		t.Fatalf("stored = %v, %v; want [3 11]", settings, err)
 	}
 }
@@ -1184,7 +1185,7 @@ func TestEntitlementExportSCIMClientsRoundTrip(t *testing.T) {
 // default values still counts as saved.
 func TestDelegationSectionIsStoredOnlyOnceSaved(t *testing.T) {
 	pool := newConfigPool(t)
-	principal := auth.User{ID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	const target = "/admin/plugin_config_values/administration/delegation"
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("agents.governance.manage"))), &principal)
@@ -1232,7 +1233,7 @@ INSERT INTO elitea_lifecycle.permission_trimming_observed VALUES
     ($1, '00000000-0000-0000-0000-000000000000', 'egress_host', 'project:dropped.example', now() - interval '40 days', now());`, projectOf(4)); err != nil {
 		t.Fatal(err)
 	}
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool, admin.WithPermissionResolver(
 		grantingResolver("agents.governance.manage"))), &principal)
 	if recorder := configDo(t, router, http.MethodPut, "/admin/plugin_config_values/administration/worker_egress",
@@ -1269,7 +1270,7 @@ func securitySignalsEnvironment(t *testing.T, withOutbox bool) (*pgxpool.Pool, c
 		applySecurityAuditOutbox(t, context.Background(), pool)
 	}
 	spy := &invalidationSpy{}
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	// One spy for both caches a save drops: the severity overrides and the
 	// blocked notice settings (ADR-0058 E6.1b), so a save counts 2.
 	return pool, configRouter(admin.NewHandler(pool,
@@ -1328,7 +1329,7 @@ func TestSecuritySignalsSaveStoresValuesWithOneConfigChangedEvent(t *testing.T) 
 	events := securitySignalsConfigEvents(t, pool)
 	// The changed keys, then each override set (registry names and
 	// severities, never free text), by the author's user id.
-	want := "platform_config:security_signals 7 key:content_level_ceiling,key:severity_overrides," +
+	want := "platform_config:security_signals 00000000-0000-0000-0000-000000000007 key:content_level_ceiling,key:severity_overrides," +
 		"override:critical:access.escalation_refused:rejected:role_self_escalation,override:high:access.authz_denied"
 	if len(events) != 1 || events[0] != want {
 		t.Fatalf("events = %q, want exactly [%q]", events, want)
@@ -1354,7 +1355,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 		t.Fatalf("second PUT status = %d", recorder.Code)
 	}
 	if events := securitySignalsConfigEvents(t, pool); len(events) != 2 ||
-		events[1] != "platform_config:security_signals 7 key:content_level_ceiling" {
+		events[1] != "platform_config:security_signals 00000000-0000-0000-0000-000000000007 key:content_level_ceiling" {
 		t.Fatalf("events after the second save = %q", events)
 	}
 
@@ -1369,7 +1370,7 @@ WHERE event->'data'->>'action' = 'config.security_signals.changed'`).Scan(&event
 		t.Fatalf("third PUT status = %d", recorder.Code)
 	}
 	if events := securitySignalsConfigEvents(t, pool); len(events) != 3 || events[2] !=
-		"platform_config:security_signals 7 key:severity_overrides,override:info:access.authz_denied,"+
+		"platform_config:security_signals 00000000-0000-0000-0000-000000000007 key:severity_overrides,override:info:access.authz_denied,"+
 			"override_removed:access.escalation_refused:rejected:role_self_escalation,control_disabled:severity_lowered" {
 		t.Fatalf("events after the third save = %q", events)
 	}

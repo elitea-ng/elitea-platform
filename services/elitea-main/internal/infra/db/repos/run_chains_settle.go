@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -33,7 +34,7 @@ type ChainSettleView struct {
 	// ParticipantID is the agent the run answered as (shared 0227); 0 when
 	// not recorded. A chain of a multi-agent message has links of several
 	// agents (ADR-0050 decision 7c): a continuation goes to this one.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 }
 
 // ChainSettleView reads a settled run's chain and response. It answers
@@ -51,7 +52,7 @@ SELECT last_execution_id FROM elitea_runtime.run_chains WHERE root_execution_id 
 		return ChainSettleView{}, false, fmt.Errorf("unattended chain: read the latest run: %w", err)
 	}
 	view.Latest = last == nil || *last == executionID
-	var participant *int32
+	var participant *objectids.ParticipantID
 	if err := r.pool.QueryRow(ctx, `
 SELECT participant_id FROM elitea_runtime.agent_execution_jobs
 WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&participant); err != nil &&
@@ -59,7 +60,7 @@ WHERE execution_id = $1 ORDER BY generation DESC LIMIT 1`, executionID).Scan(&pa
 		return ChainSettleView{}, false, fmt.Errorf("unattended chain: read the run's participant: %w", err)
 	}
 	if participant != nil {
-		view.ParticipantID = int64(*participant)
+		view.ParticipantID = *participant
 	}
 	facts, err := readResponseFacts(ctx, r.pool, chain.ProjectID, chain.ResponseMessageID, executionID)
 	if err != nil {

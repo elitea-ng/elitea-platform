@@ -29,8 +29,8 @@ function renderTrace(ui: ReactElement) {
 }
 
 const BASE_STEP = {
-  id: 7,
-  message_group_id: 1,
+  id: '00000007-0000-4000-8001-000000000000',
+  message_group_id: '00000001-0000-4000-8001-000000000000',
   kind: 'tool_call' as const,
   tool_name: 'get_issue',
   parent_agent_name: null,
@@ -58,7 +58,7 @@ describe('RunHistoryTrace', () => {
     const detail: MessageTraceStepDetail = {
       ...BASE_STEP,
       attrs: { metadata: { toolkit_name: 'GitHub' } },
-      tool_inputs: { issue_id: 42 },
+      tool_inputs: { issue_id: '00000042-0000-4000-8001-000000000000' },
       tool_output: '{"title": "A bug"}',
       text: null,
       thinking: 'Deciding which issue to fetch',

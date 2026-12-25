@@ -59,7 +59,7 @@ type DelegationAAD struct {
 func (a DelegationAAD) bytes() []byte { return a.bytesFor(a.TenantProjectID) }
 
 // bytesFor lays the additional data out with the given value for the tenant
-// project: its number now, its GUID after the switch to GUIDs (ADR-0068).
+// project: its GUID, or its old number when the upgrade opens a stored value (ADR-0068).
 func (a DelegationAAD) bytesFor(project any) []byte {
 	encoded, _ := json.Marshal([]any{
 		"delegation", KeyLabel, project, a.DelegationID, a.TenantID, a.ObjectID,
@@ -72,16 +72,20 @@ func (a DelegationAAD) bytesFor(project any) []byte {
 type SignInAAD struct {
 	AssertionID   string
 	SessionDigest [32]byte
-	UserID        int64
+	UserID        objectids.UserID
 	TenantID      string
 	ObjectID      string
 	Audience      string
 	ExpiresAt     time.Time
 }
 
-func (a SignInAAD) bytes() []byte {
+func (a SignInAAD) bytes() []byte { return a.bytesFor(a.UserID) }
+
+// bytesFor lays the additional data out with the given value for the person: the
+// GUID, or the old number when the upgrade opens a stored value (ADR-0068).
+func (a SignInAAD) bytesFor(user any) []byte {
 	encoded, _ := json.Marshal([]any{
-		"signin", KeyLabel, a.AssertionID, a.SessionDigest[:], a.UserID, a.TenantID, a.ObjectID,
+		"signin", KeyLabel, a.AssertionID, a.SessionDigest[:], user, a.TenantID, a.ObjectID,
 		a.Audience, a.ExpiresAt.UTC().UnixMicro(),
 	})
 	return encoded
@@ -166,20 +170,30 @@ func SignInsTable() vaultseal.Table {
 		Fields: []string{"id::text", "browser_session_digest", "user_id", "tenant_id", "subject_object_id",
 			"audience", "assertion_expires_at"},
 		AAD: func(_ string, f []any) ([]byte, error) {
-			id, err1 := vaultseal.String(f, 0)
-			digest, err2 := vaultseal.Digest(f, 1)
-			user, err3 := vaultseal.Int64(f, 2)
-			tid, err4 := vaultseal.String(f, 3)
-			oid, err5 := vaultseal.String(f, 4)
-			audience, err6 := vaultseal.String(f, 5)
-			expires, err7 := vaultseal.Time(f, 6)
-			if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
-				return nil, err
-			}
-			return SignInAAD{AssertionID: id, SessionDigest: digest, UserID: user, TenantID: tid, ObjectID: oid,
-				Audience: audience, ExpiresAt: expires}.bytes(), nil
+			return signInsAAD(f, vaultseal.IntegerID)
 		},
 	}
+}
+
+// SignInsAADAfterSwitch is the additional data of a sign-in assertion after the
+// switch to GUIDs: the layout of the table's own, with the person as GUID text.
+func SignInsAADAfterSwitch(_ string, f []any) ([]byte, error) {
+	return signInsAAD(f, vaultseal.GUIDText)
+}
+
+func signInsAAD(f []any, userOf vaultseal.IDField) ([]byte, error) {
+	id, err1 := vaultseal.String(f, 0)
+	digest, err2 := vaultseal.Digest(f, 1)
+	user, err3 := userOf(f, 2)
+	tid, err4 := vaultseal.String(f, 3)
+	oid, err5 := vaultseal.String(f, 4)
+	audience, err6 := vaultseal.String(f, 5)
+	expires, err7 := vaultseal.Time(f, 6)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
+		return nil, err
+	}
+	return SignInAAD{AssertionID: id, SessionDigest: digest, TenantID: tid, ObjectID: oid,
+		Audience: audience, ExpiresAt: expires}.bytesFor(user), nil
 }
 
 // SessionDigest is the stored form of a browser session id.

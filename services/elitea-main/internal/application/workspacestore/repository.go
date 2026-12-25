@@ -10,7 +10,7 @@ import (
 type ThreadRow struct {
 	State              State
 	Epoch              int64
-	OwnerUserID        int64
+	OwnerUserID        objectids.UserID
 	RunningExecutionID string
 	HasUpstream        bool
 	LastSeq            int64
@@ -27,7 +27,7 @@ type PublishPrecheck struct {
 
 // WorkspaceBucket is the project's hidden workspace bucket row.
 type WorkspaceBucket struct {
-	ID   int64
+	ID   objectids.BucketID
 	Name string
 }
 
@@ -53,7 +53,7 @@ type SegmentRow struct {
 type GrantRecord struct {
 	ID          string
 	ProjectID   objectids.ProjectID
-	BucketID    int64
+	BucketID    objectids.BucketID
 	Key         string
 	MaxBytes    int64
 	Digest      []byte
@@ -207,7 +207,7 @@ type AuditEvent struct {
 	Kind          string
 	Prerequisites int
 	Thread        Thread
-	UserID        int64
+	UserID        objectids.UserID
 	Writer        Writer
 	Epoch         int64
 	Seq           int64

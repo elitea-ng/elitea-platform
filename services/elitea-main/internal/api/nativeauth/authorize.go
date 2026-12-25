@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/browserauth"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -352,7 +352,7 @@ func (h *Handler) renderConsent(w http.ResponseWriter, r *http.Request, authoriz
 
 // consentPage is the part of the page that both kinds share.
 func (h *Handler) consentPage(
-	client domain.Client, authorization domain.Authorization, handle string, user auth.User, userID int64,
+	client domain.Client, authorization domain.Authorization, handle string, user auth.User, userID objectids.UserID,
 ) browserauth.NativeConsent {
 	name := client.DisplayName
 	if name == "" {
@@ -368,7 +368,7 @@ func (h *Handler) consentPage(
 		Origin:           h.cfg.PublicOrigin,
 		Action:           DecisionPath,
 		Request:          handle,
-		UserID:           strconv.FormatInt(userID, 10),
+		UserID:           userID.String(),
 		SwitchAccountURL: "/auth/logout?" + url.Values{"target_to": {target}}.Encode(),
 		FormAction:       domain.FormActionSource(authorization.RedirectURI),
 	}
@@ -417,7 +417,7 @@ func (h *Handler) decision(w http.ResponseWriter, r *http.Request) {
 	page := func(w http.ResponseWriter, r *http.Request) {
 		user, _ := auth.UserFromContext(r.Context())
 		userID, resolved := user.OwningUserID()
-		if !resolved || strconv.FormatInt(userID, 10) != form.Get("uid") {
+		if !resolved || userID.String() != form.Get("uid") {
 			h.errorPage(w, r, http.StatusConflict,
 				"The signed-in account changed after this page was shown. No sign-in was approved.")
 			return

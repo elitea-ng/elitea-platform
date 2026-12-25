@@ -14,7 +14,7 @@ import (
 // id the ring does not hold is refused with the typed error.
 func TestSignInSealKeyIDs(t *testing.T) {
 	raw := vaultsealtest.Raw(0x42)
-	aad := stateAAD{redirectURI: "https://x/cb", expiresAt: time.Unix(5, 0), binding: binding{userID: 1, projectID: objectids.ProjectIDFromTestNumber(2)}}
+	aad := stateAAD{redirectURI: "https://x/cb", expiresAt: time.Unix(5, 0), binding: binding{userID: objectids.UserIDFromTestNumber(1), projectID: objectids.ProjectIDFromTestNumber(2)}}
 	s, err := newSealer(vaultsealtest.Ring(raw))
 	if err != nil {
 		t.Fatal(err)

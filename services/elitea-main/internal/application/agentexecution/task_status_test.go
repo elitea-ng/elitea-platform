@@ -134,7 +134,7 @@ func TestCurrentAgentTaskStatusServiceValidatesBeforeReadingAndKeepsNotFoundDist
 	}{
 		"no project": {
 			request: CurrentAgentTaskStatusRequest{
-				ActorUserID: 11, ResponseMessageID: "10000000-0000-4000-8000-000000000061"},
+				ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "10000000-0000-4000-8000-000000000061"},
 			wantErr: ErrInvalidCurrentAgentTaskStatus,
 		},
 		"no actor": {
@@ -144,7 +144,7 @@ func TestCurrentAgentTaskStatusServiceValidatesBeforeReadingAndKeepsNotFoundDist
 		},
 		"malformed response id": {
 			request: CurrentAgentTaskStatusRequest{
-				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ResponseMessageID: "10000000"},
+				ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ResponseMessageID: "10000000"},
 			wantErr: ErrInvalidCurrentAgentTaskStatus,
 		},
 		"not found stays not found": {
@@ -198,7 +198,7 @@ func newCurrentAgentTaskStatusService(
 
 func validCurrentAgentTaskStatusRequest() CurrentAgentTaskStatusRequest {
 	return CurrentAgentTaskStatusRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000061",
 	}
 }

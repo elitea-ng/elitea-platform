@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -26,7 +27,7 @@ type sealedFixture struct {
 	manager  *Manager
 	dial     *clock
 	appender securityaudit.Appender
-	userID   int64
+	userID   objectids.UserID
 }
 
 func newSealedFixture(t *testing.T) sealedFixture {
@@ -45,7 +46,7 @@ func newSealedFixture(t *testing.T) sealedFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ('sealed@example.test', 'Sealed') RETURNING id`).Scan(&userID); err != nil {
 		t.Fatalf("seed a person: %v", err)

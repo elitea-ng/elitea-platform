@@ -31,8 +31,8 @@ type Repository interface {
 	GetBucket(ctx context.Context, projectID objectids.ProjectID, name string) (repos.BucketRow, error)
 	ListBucketsForTeardown(ctx context.Context, projectID objectids.ProjectID) ([]repos.BucketRow, error)
 	CreateBucket(ctx context.Context, input repos.NewBucketInput) (repos.BucketRow, error)
-	SoftDeleteBucket(ctx context.Context, id int64) error
-	DeleteObjects(ctx context.Context, bucketID int64, keys []string) error
+	SoftDeleteBucket(ctx context.Context, id objectids.BucketID) error
+	DeleteObjects(ctx context.Context, bucketID objectids.BucketID, keys []string) error
 }
 
 // Bootstrapper creates and removes a project's system buckets. See
@@ -136,7 +136,7 @@ func (b *Bootstrapper) teardownBucket(ctx context.Context, projectID string, row
 // metadata cleanup that function is documented as deliberately deferring
 // (see S12's note on the same gap) — closing it here since this is new
 // code with no existing behavior to preserve.
-func (b *Bootstrapper) purgeObjects(ctx context.Context, bucketRef storage.ObjectRef, bucketID int64) error {
+func (b *Bootstrapper) purgeObjects(ctx context.Context, bucketRef storage.ObjectRef, bucketID objectids.BucketID) error {
 	var token string
 	for {
 		page, err := b.store.List(ctx, storage.ListQuery{Bucket: bucketRef, ContinuationToken: token})

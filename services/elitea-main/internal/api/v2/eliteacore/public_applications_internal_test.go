@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestParsePublicApplicationsFilterDefaults(t *testing.T) {
@@ -145,7 +147,7 @@ func TestPublicApplicationsWhereBindsEveryCallerValue(t *testing.T) {
 		AgentsType: "classic",
 		MyLiked:    true,
 	}
-	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, filter, 42, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, filter, objectids.UserIDFromTestNumber(42), args)
 
 	for _, forbidden := range []string{"Devel'opment", "100% sure"} {
 		if strings.Contains(where, forbidden) {
@@ -158,7 +160,7 @@ func TestPublicApplicationsWhereBindsEveryCallerValue(t *testing.T) {
 	if args.values[2] != "%100% sure%" {
 		t.Errorf("search pattern = %v", args.values[2])
 	}
-	if args.values[3] != 42 {
+	if args.values[3] != objectids.UserIDFromTestNumber(42) {
 		t.Errorf("my_liked bound %v, want the caller's user id", args.values[3])
 	}
 	if !strings.Contains(where, `COALESCE(av.agent_type, '') != 'pipeline'`) {
@@ -168,7 +170,7 @@ func TestPublicApplicationsWhereBindsEveryCallerValue(t *testing.T) {
 
 func TestPublicApplicationsWhereOtherCategoryTakesInTheUncategorised(t *testing.T) {
 	args := &argList{}
-	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{Category: "Other"}, 0, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{Category: "Other"}, objectids.UserID{}, args)
 	if len(args.values) != 0 {
 		t.Errorf("the Other bucket bound %v; it is a fixed predicate", args.values)
 	}
@@ -182,7 +184,7 @@ func TestPublicApplicationsWhereOtherCategoryTakesInTheUncategorised(t *testing.
 // gets no rows, not the whole catalogue under a personal label.
 func TestPublicApplicationsWhereMyLikedWithoutAnIdentityAnswersNothing(t *testing.T) {
 	args := &argList{}
-	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{MyLiked: true}, 0, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{MyLiked: true}, objectids.UserID{}, args)
 	if !strings.Contains(where, "AND FALSE") {
 		t.Errorf("my_liked with no user identity did not empty the result:\n%s", where)
 	}
@@ -193,7 +195,7 @@ func TestPublicApplicationsWhereMyLikedWithoutAnIdentityAnswersNothing(t *testin
 
 func TestPublicApplicationsWherePipelineOnly(t *testing.T) {
 	args := &argList{}
-	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{AgentsType: "pipeline"}, 0, args)
+	where := publicApplicationsWhere(`"p_00000000000000000000000000000001"`, publicApplicationsFilter{AgentsType: "pipeline"}, objectids.UserID{}, args)
 	if !strings.Contains(where, `av.agent_type = 'pipeline'`) {
 		t.Errorf("agents_type=pipeline did not narrow the set:\n%s", where)
 	}

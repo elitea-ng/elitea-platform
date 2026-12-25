@@ -38,7 +38,7 @@ func onPolicy(t *testing.T, store *AgentWorkforce, mutate func(*agentworkforce.P
 
 // seedHireProposal writes an open agent proposal by policyProposer with the
 // given tool keys, and `completed` + `failed` spawns of its spec.
-func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, completed, failed int) int64 {
+func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, completed, failed int) objectids.ObjectID {
 	t.Helper()
 	digest := fmt.Sprintf("%064x", 0x1617000+n)
 	toolJSON := "["
@@ -51,7 +51,7 @@ func seedHireProposal(t *testing.T, pool *pgxpool.Pool, n int, tools []string, c
 	toolJSON += "]"
 	draft := fmt.Sprintf(`{"name":"Hired %d","description":"Reads code.","instructions":"Read and summarise.","risk_tier":"low","avatar":"default:fox",
 "soul":{"schema":"elitea.soul/v1","display_name":"Ada","body":"Calm."},"tools":%s}`, n, toolJSON)
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_lifecycle.agent_proposals
     (project_id, proposer_application_id, proposed_for_user_id, execution_id, ephemeral_agent_id, spec_digest, rationale, draft)
@@ -78,7 +78,7 @@ VALUES ($1, $2, 'cmd', 1, '00000000-0000-4000-8000-000000000001', $3, 'call', 1,
 // a probe of it: the policy retires through the ladder, which stops it.
 func seedHeartbeat(t *testing.T, pool *pgxpool.Pool, app objectids.ApplicationID) func() bool {
 	t.Helper()
-	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, app)
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, '00000000-0000-0000-0000-000000000004')`, app)
 	return func() bool {
 		t.Helper()
 		var enabled bool
@@ -101,10 +101,10 @@ func actionsOf(t *testing.T, store *AgentWorkforce, filter ActionFilter) []Autom
 // wfMember makes the person a member of the workforce project (the user, the
 // project's viewer role, and the membership). An agent whose owners are not
 // members is an orphan; the converted catalogue has the membership tables.
-func wfMember(t *testing.T, pool *pgxpool.Pool, user int64) {
+func wfMember(t *testing.T, pool *pgxpool.Pool, user objectids.UserID) {
 	t.Helper()
 	wfExec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, 'Member')
-ON CONFLICT (id) DO NOTHING`, user, fmt.Sprintf("wf-member-%d@example.test", user))
+ON CONFLICT (id) DO NOTHING`, user, fmt.Sprintf("wf-member-%s@example.test", user))
 	wfExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'viewer') ON CONFLICT DO NOTHING`, wfProject)
 	wfExec(t, pool, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'viewer'`, wfProject, user)
@@ -193,11 +193,11 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 	if err != nil || summary.Hired != 2 {
 		t.Fatalf("pass: %+v %v", summary, err)
 	}
-	statuses := map[int64]string{}
-	created := map[int64]objectids.ApplicationID{}
+	statuses := map[objectids.ObjectID]string{}
+	created := map[objectids.ObjectID]objectids.ApplicationID{}
 	rows, _ := pool.Query(ctx, `SELECT id, status, created_application_id FROM elitea_lifecycle.agent_proposals`)
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		var app *objectids.ApplicationID
 		var status string
 		_ = rows.Scan(&id, &status, &app)
@@ -207,9 +207,9 @@ func TestWorkforceAutoHireInvariantsProbationUndoAndMax(t *testing.T) {
 		}
 	}
 	rows.Close()
-	for _, id := range []int64{writer, wildcard, few, capped} {
+	for _, id := range []objectids.ObjectID{writer, wildcard, few, capped} {
 		if statuses[id] != "proposed" {
-			t.Errorf("proposal %d (not eligible) became %s", id, statuses[id])
+			t.Errorf("proposal %s (not eligible) became %s", id, statuses[id])
 		}
 	}
 	if statuses[eligible] != "created" || statuses[second] != "created" || statuses[third] != "proposed" {
@@ -327,7 +327,7 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		seedWorkforceAgent(t, pool, app, "medium", `{}`)
 	}
 	seedWorkforceAgent(t, pool, critical, "critical", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', 1)`, wfApp(held))
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', '00000000-0000-0000-0000-000000000001')`, wfApp(held))
 	card := func(app int64, set string) {
 		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-4000-8000-000000000001', $1, current_date, now())`, wfApp(app))
 		wfExec(t, pool, `UPDATE elitea_lifecycle.agent_scorecards SET `+set+` WHERE application_id = $1`, wfApp(app))
@@ -345,11 +345,11 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		t.Fatalf("first pass: %+v %v", summary, err)
 	}
 	a, _ := store.Agent(ctx, wfProject, wfApp(tripping))
-	if a.SuspensionID == 0 || a.SuspensionSource != "dismissal" {
+	if a.SuspensionID == nil || a.SuspensionSource != "dismissal" {
 		t.Fatalf("suspended: %+v", a)
 	}
 	a, _ = store.Agent(ctx, wfProject, wfApp(failing))
-	if !a.UnderReview || a.SuspensionID != 0 {
+	if !a.UnderReview || a.SuspensionID != nil {
 		t.Fatalf("watched: %+v", a)
 	}
 	for _, app := range []int64{unused, objected} {
@@ -363,7 +363,7 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 	}
 	for _, app := range []int64{critical, held} {
 		a, _ = store.Agent(ctx, wfProject, wfApp(app))
-		if a.SuspensionID != 0 || a.State != agentworkforce.StateActive {
+		if a.SuspensionID != nil || a.State != agentworkforce.StateActive {
 			t.Fatalf("an exempt agent was touched: %+v", a)
 		}
 		if rows := actionsOf(t, store, ActionFilter{ApplicationID: wfApp(app)}); len(rows) != 0 {
@@ -387,7 +387,7 @@ WHERE source <> 'policy' OR stage NOT IN ('watch', 'suspend', 'retire') OR decid
 	if !notice.CanObject || notice.DueAt == nil || notice.DueAt.Sub(now).Round(time.Hour) != 7*24*time.Hour {
 		t.Fatalf("notice: %+v", notice)
 	}
-	if _, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: 99}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: objectids.UserIDFromTestNumber(99)}, ""); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a stranger objected: %v", err)
 	}
 	if obj, err := store.ObjectToAction(ctx, wfProject, notice.ID, WorkforceActor{UserID: wfOwner}, "Seasonal agent."); err != nil || obj.Status != agentworkforce.ActionObjected {
@@ -533,8 +533,8 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 	seedWorkforceAgent(t, pool, orphan, "medium", `{}`)
 	seedWorkforceAgent(t, pool, owned, "medium", `{}`)
 	// Person 4 owns both; only 991771's owner is a member: give it owner 5.
-	wfMember(t, pool, 5)
-	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = 5, technical_owner_id = 5 WHERE application_id = $1`, wfApp(owned))
+	wfMember(t, pool, objectids.UserIDFromTestNumber(5))
+	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = '00000000-0000-0000-0000-000000000005', technical_owner_id = '00000000-0000-0000-0000-000000000005' WHERE application_id = $1`, wfApp(owned))
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Orphans != 1 {
@@ -552,7 +552,7 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 		t.Fatalf("watch after 30 days: %+v %v", summary, err)
 	}
 	a, _ = store.Agent(ctx, wfProject, wfApp(orphan))
-	if !a.UnderReview || a.State != agentworkforce.StateActive || a.SuspensionID != 0 {
+	if !a.UnderReview || a.State != agentworkforce.StateActive || a.SuspensionID != nil {
 		t.Fatalf("watched, not retired: %+v", a)
 	}
 	now = now.Add(365 * 24 * time.Hour)
@@ -607,7 +607,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 		t.Fatalf("a held notice is open: %+v", open)
 	}
 	// A person rejects it in the inbox: the held action follows.
-	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'rejected', decided_by_user_id = 3, decided_at = now() WHERE id = $1`, *notice.ProposalID)
+	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'rejected', decided_by_user_id = '00000000-0000-0000-0000-000000000003', decided_at = now() WHERE id = $1`, *notice.ProposalID)
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -620,7 +620,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 	if summary, err := store.WorkforcePolicyPass(ctx); err != nil || summary.Applied != 1 {
 		t.Fatalf("suspend under a suppressed retire: %+v %v", summary, err)
 	}
-	if a, _ := store.Agent(ctx, wfProject, wfApp(agent)); a.SuspensionID == 0 || a.State != agentworkforce.StateActive {
+	if a, _ := store.Agent(ctx, wfProject, wfApp(agent)); a.SuspensionID == nil || a.State != agentworkforce.StateActive {
 		t.Fatalf("suspended, not retired: %+v", a)
 	}
 }

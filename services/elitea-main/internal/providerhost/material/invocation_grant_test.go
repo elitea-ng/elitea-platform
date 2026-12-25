@@ -22,13 +22,13 @@ type revokingMinter struct {
 	minted, revoked []string
 }
 
-func (m *revokingMinter) Mint(_ context.Context, _ int64, _ objectids.ProjectID, _ string, _ time.Duration) (material.Grant, error) {
+func (m *revokingMinter) Mint(_ context.Context, _ objectids.UserID, _ objectids.ProjectID, _ string, _ time.Duration) (material.Grant, error) {
 	uuid := "u-" + string(rune('a'+len(m.minted)))
 	m.minted = append(m.minted, uuid)
 	return material.Grant{Bearer: "bearer", UUID: uuid, Expires: time.Now().Add(time.Hour)}, nil
 }
 
-func (m *revokingMinter) Revoke(_ context.Context, _ int64, uuid string) error {
+func (m *revokingMinter) Revoke(_ context.Context, _ objectids.UserID, uuid string) error {
 	m.revoked = append(m.revoked, uuid)
 	return nil
 }
@@ -56,16 +56,16 @@ func TestAGrantingMinterRecordsEveryMint(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := material.WithInvocationTool(context.Background(), "generate_wiki")
-	grant, err := minter.Mint(ctx, 11, objectids.ProjectIDFromTestNumber(42), "deepwiki callback (project 42)", time.Hour)
+	grant, err := minter.Mint(ctx, objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(42), "deepwiki callback (project 42)", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(42), "n", time.Hour); err != nil {
+	if _, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(42), "n", time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	want := []repos.CallbackInvocationGrant{
-		{TokenUUID: grant.UUID, OwnerID: 11, ProjectID: objectids.ProjectIDFromTestNumber(42), Provider: "deepwiki", Tool: "generate_wiki"},
-		{TokenUUID: inner.minted[1], OwnerID: 11, ProjectID: objectids.ProjectIDFromTestNumber(42), Provider: "deepwiki", Tool: material.UnnamedInvocationTool},
+		{TokenUUID: grant.UUID, OwnerID: objectids.UserIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(42), Provider: "deepwiki", Tool: "generate_wiki"},
+		{TokenUUID: inner.minted[1], OwnerID: objectids.UserIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(42), Provider: "deepwiki", Tool: material.UnnamedInvocationTool},
 	}
 	if len(grants.recorded) != 2 || grants.recorded[0] != want[0] || grants.recorded[1] != want[1] {
 		t.Fatalf("recorded %+v, want %+v", grants.recorded, want)
@@ -84,7 +84,7 @@ func TestAnUnrecordedGrantRevokesTheBearerAndFailsTheMint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := minter.Mint(context.Background(), 11, objectids.ProjectIDFromTestNumber(42), "n", time.Hour)
+	grant, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(42), "n", time.Hour)
 	if !errors.Is(err, material.ErrSourceUnavailable) || !errors.Is(err, repos.ErrCallbackGrantNotRecorded) {
 		t.Fatalf("err = %v", err)
 	}
@@ -129,7 +129,7 @@ func TestServeNamesTheInvokedToolForTheGrant(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/00000000-0000-0000-0000-000000000042/Wikis/generate_wiki",
 		strings.NewReader(`{"parameters":{},"configuration":{}}`))
 	request = request.WithContext(auth.ContextWithAuthenticatedUser(request.Context(),
-		auth.User{ID: "11", UserID: "11"}, auth.AuthenticationSourceSession))
+		auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, auth.AuthenticationSourceSession))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	body, _ := io.ReadAll(recorder.Body)
@@ -137,7 +137,7 @@ func TestServeNamesTheInvokedToolForTheGrant(t *testing.T) {
 		t.Fatalf("status %d: %s", recorder.Code, body)
 	}
 	if len(grants.recorded) != 1 || grants.recorded[0].Tool != "generate_wiki" ||
-		grants.recorded[0].ProjectID != objectids.ProjectIDFromTestNumber(42) || grants.recorded[0].OwnerID != 11 {
+		grants.recorded[0].ProjectID != objectids.ProjectIDFromTestNumber(42) || grants.recorded[0].OwnerID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("recorded %+v", grants.recorded)
 	}
 }

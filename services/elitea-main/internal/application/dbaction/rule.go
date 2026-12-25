@@ -65,22 +65,22 @@ func DefaultPort(dialect string) (uint16, bool) {
 // and password never live here — only the referenced `sql` configuration_id.
 // Pipeline YAML names a rule solely by Name.
 type Rule struct {
-	ID              int64               `json:"id,omitempty"`
-	ProjectID       objectids.ProjectID `json:"-"`
-	Revision        int64               `json:"revision,omitempty"`
-	SchemaVersion   string              `json:"schema_version"`
-	Name            string              `json:"name"`
-	ConfigurationID int32               `json:"configuration_id"`
-	Dialect         string              `json:"dialect"`
-	DatabaseName    string              `json:"database_name"`
-	Mode            string              `json:"mode"`
-	MarkerTable     string              `json:"marker_table,omitempty"`
-	Enabled         bool                `json:"enabled"`
+	ID              objectids.ObjectID        `json:"id,omitzero"`
+	ProjectID       objectids.ProjectID       `json:"-"`
+	Revision        int64                     `json:"revision,omitempty"`
+	SchemaVersion   string                    `json:"schema_version"`
+	Name            string                    `json:"name"`
+	ConfigurationID objectids.ConfigurationID `json:"configuration_id"`
+	Dialect         string                    `json:"dialect"`
+	DatabaseName    string                    `json:"database_name"`
+	Mode            string                    `json:"mode"`
+	MarkerTable     string                    `json:"marker_table,omitempty"`
+	Enabled         bool                      `json:"enabled"`
 	// UpdatedBy records the last user who wrote this rule (DB column
 	// updated_by). It is never serialized on the wire; credential resolution
 	// uses it to ensure a private `sql` configuration belongs to both the
 	// executing actor and the rule's last writer.
-	UpdatedBy int64 `json:"-"`
+	UpdatedBy objectids.UserID `json:"-"`
 }
 
 // RuleError names the invalid field. It never echoes the submitted value.
@@ -133,7 +133,7 @@ func (r Rule) Validate() error {
 	if !ValidRuleName(r.Name) {
 		return &RuleError{"name", "must be dot-separated lowercase identifiers, at most 128 characters"}
 	}
-	if r.ConfigurationID <= 0 {
+	if !r.ConfigurationID.Valid() {
 		return &RuleError{"configuration_id", "must reference a project SQL configuration"}
 	}
 	switch r.Dialect {
@@ -166,11 +166,11 @@ func (r Rule) Validate() error {
 // (identity, revision and every field).
 func (r Rule) PolicyWire() []byte {
 	fields := map[string]any{
-		"configuration_id": json.Number(strconv.FormatInt(int64(r.ConfigurationID), 10)),
+		"configuration_id": r.ConfigurationID.String(),
 		"database_name":    r.DatabaseName,
 		"dialect":          r.Dialect,
 		"enabled":          r.Enabled,
-		"id":               json.Number(strconv.FormatInt(r.ID, 10)),
+		"id":               r.ID.String(),
 		"marker_table":     r.MarkerTable,
 		"mode":             r.Mode,
 		"name":             r.Name,
@@ -196,7 +196,7 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	var stored struct {
 		Rule
-		ID        int64               `json:"id"`
+		ID        objectids.ObjectID  `json:"id"`
 		ProjectID objectids.ProjectID `json:"project_id"`
 		Revision  int64               `json:"revision"`
 	}
@@ -207,7 +207,7 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	rule := stored.Rule
 	rule.ID, rule.ProjectID, rule.Revision = stored.ID, stored.ProjectID, stored.Revision
-	if rule.ID <= 0 || !rule.ProjectID.Valid() || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
+	if !rule.ID.Valid() || !rule.ProjectID.Valid() || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
 		return Rule{}, ErrInvalid
 	}
 	return rule, nil

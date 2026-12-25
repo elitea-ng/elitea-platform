@@ -29,7 +29,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
@@ -68,7 +70,7 @@ type ReanchorRequest struct {
 	AcknowledgedEpoch    int64
 	AcknowledgedSequence int64
 	Reason               string
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 }
 
 // ChainLinkRecord is a written link, as the route answers it.
@@ -134,7 +136,7 @@ func (s *ReanchorService) Reanchor(ctx context.Context, req ReanchorRequest) (Ch
 	if s == nil || s.DB == nil {
 		return ChainLinkRecord{}, ErrReanchorIncomplete
 	}
-	if req.ActorUserID <= 0 {
+	if !req.ActorUserID.Valid() {
 		return ChainLinkRecord{}, ErrReanchorNoActor
 	}
 	req.Reason = strings.TrimSpace(req.Reason)
@@ -269,7 +271,7 @@ func reanchorEvent(req ReanchorRequest, link chainLink) securityaudit.SecurityEv
 		Action:       ActionChainReanchored,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      kept,
-		PrincipalRef: fmt.Sprintf("user:%d", req.ActorUserID),
+		PrincipalRef: userref.Ref(req.ActorUserID),
 		ResourceType: chainResourceType,
 		ResourceID:   link.stream + ":" + link.partition,
 	}

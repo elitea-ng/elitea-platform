@@ -13,7 +13,7 @@ CREATE TABLE elitea_tools (
     name varchar(128),
     description varchar(1024),
     settings jsonb NOT NULL,
-    author_id integer NOT NULL,
+    author_id uuid NOT NULL,
     shared_owner_id uuid,
     shared_id uuid,
     meta jsonb NOT NULL

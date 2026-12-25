@@ -46,19 +46,19 @@ interface BudgetState {
   readonly enabled: boolean;
 }
 
-async function projectIdByName(page: Page, name: string): Promise<number> {
+async function projectIdByName(page: Page, name: string): Promise<string> {
   const listing = await page.request.get(
     `${BASE_URL}/api/v2/admin/projects/administration?search=${name}&limit=20&offset=0`,
   );
   expect(listing.status(), await listing.text()).toBe(200);
-  const rows = ((await listing.json()) as { rows: { id: number; name: string }[] }).rows;
+  const rows = ((await listing.json()) as { rows: { id: string; name: string }[] }).rows;
   const project = rows.find((row) => row.name === name);
   expect(project, `the seed must carry the project ${name}`).toBeTruthy();
-  return project?.id ?? 0;
+  return project?.id ?? '';
 }
 
 /** `PUT /elitea_core/project_budget/administration/{id}/budget` — the admin write. */
-async function setBudget(page: Page, projectId: number, limit: number, threshold: number) {
+async function setBudget(page: Page, projectId: string, limit: number, threshold: number) {
   const response = await page.request.put(
     `${BASE_URL}/api/v2/elitea_core/project_budget/administration/${projectId}/budget`,
     { data: { monthly_limit: limit, soft_alert_pct: threshold, enabled: true } },
@@ -67,7 +67,7 @@ async function setBudget(page: Page, projectId: number, limit: number, threshold
 }
 
 /** `GET /elitea_core/project_budget/prompt_lib/{id}/budget` — the read the banner polls. */
-async function readBudget(page: Page, projectId: number): Promise<BudgetState> {
+async function readBudget(page: Page, projectId: string): Promise<BudgetState> {
   const response = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/project_budget/prompt_lib/${projectId}/budget`,
   );
@@ -76,7 +76,7 @@ async function readBudget(page: Page, projectId: number): Promise<BudgetState> {
 }
 
 /** Leave the stack as it was found, so the journey is re-runnable. */
-async function clearBudget(page: Page, projectId: number) {
+async function clearBudget(page: Page, projectId: string) {
   const response = await page.request.delete(
     `${BASE_URL}/api/v2/elitea_core/project_budget/administration/${projectId}/budget`,
   );

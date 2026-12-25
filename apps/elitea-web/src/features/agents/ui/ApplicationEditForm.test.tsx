@@ -20,7 +20,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
-  server.use(getListTagsMockHandler({ rows: [{ id: 1, name: 'billing', data: null }], total: 1 }));
+  server.use(getListTagsMockHandler({ rows: [{ id: '00000001-0000-4000-8001-000000000000', name: 'billing', data: null }], total: 1 }));
 });
 
 afterEach(() => {
@@ -116,7 +116,7 @@ describe('ApplicationEditForm', () => {
   });
 
   it('renders an existing tag passed via the tags prop', async () => {
-    renderForm({ tags: [{ id: 1, name: 'billing', data: null }] });
+    renderForm({ tags: [{ id: '00000001-0000-4000-8001-000000000000', name: 'billing', data: null }] });
     expect(await screen.findByText('billing')).toBeInTheDocument();
   });
 
@@ -220,7 +220,7 @@ describe('ApplicationEditForm', () => {
   });
 
   it('opens the tag dropdown with a pre-selected tag, exercising option/value equality for both the existing chip and freeSolo strings', async () => {
-    renderForm({ tags: [{ id: 1, name: 'billing', data: null }] });
+    renderForm({ tags: [{ id: '00000001-0000-4000-8001-000000000000', name: 'billing', data: null }] });
     const input = await screen.findByLabelText('Tags');
     await userEvent.setup().click(input);
     // The pre-selected "billing" chip is compared against the fetched "billing" option
@@ -234,7 +234,7 @@ describe('ApplicationEditForm', () => {
     const input = await screen.findByLabelText('Tags');
     const user = userEvent.setup();
     await user.type(input, 'billing{Enter}');
-    const lastCallTags = onTagsChange.mock.calls.at(-1)?.[0] as { id: number; name: string }[];
-    expect(lastCallTags).toEqual([{ id: 1, name: 'billing', data: null }]);
+    const lastCallTags = onTagsChange.mock.calls.at(-1)?.[0] as { id: string; name: string }[];
+    expect(lastCallTags).toEqual([{ id: '00000001-0000-4000-8001-000000000000', name: 'billing', data: null }]);
   });
 });

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"sync"
 	"time"
 
@@ -12,17 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 // Client is one row of `elitea_auth.scim_clients`, without the hash.
 type Client struct {
-	ID            int64
+	ID            objectids.ScimClientID
 	Name          string
 	AuthMethod    string
 	ClientID      string
 	SecretHint    string
-	CreatedBy     *int
+	CreatedBy     *objectids.UserID
 	CreatedByName string
 	CreatedAt     time.Time
 	LastUsedAt    *time.Time
@@ -68,7 +68,7 @@ type Store struct {
 	now  func() time.Time
 
 	mu       sync.Mutex
-	lastSeen map[int64]time.Time
+	lastSeen map[objectids.ScimClientID]time.Time
 }
 
 // NewStore builds a store. A ttl of zero selects DefaultAccessTokenTTL.
@@ -76,7 +76,7 @@ func NewStore(pool *pgxpool.Pool, ttl time.Duration) *Store {
 	if ttl <= 0 {
 		ttl = DefaultAccessTokenTTL
 	}
-	return &Store{pool: pool, ttl: ttl, now: time.Now, lastSeen: map[int64]time.Time{}}
+	return &Store{pool: pool, ttl: ttl, now: time.Now, lastSeen: map[objectids.ScimClientID]time.Time{}}
 }
 
 // AccessTokenTTL is the lifetime of an access token the store issues.
@@ -99,7 +99,7 @@ func scanClient(row pgx.Row) (Client, error) {
 // expiresAt is optional. When it is set it must be in the future and at most
 // MaxClientLifetime away; after it the client stops authenticating, as if it
 // were revoked.
-func (s *Store) Create(ctx context.Context, name, method string, expiresAt *time.Time, createdBy *int) (Issued, error) {
+func (s *Store) Create(ctx context.Context, name, method string, expiresAt *time.Time, createdBy *objectids.UserID) (Issued, error) {
 	name, err := normalizeName(name)
 	if err != nil {
 		return Issued{}, err
@@ -148,7 +148,7 @@ func (s *Store) Create(ctx context.Context, name, method string, expiresAt *time
 	}
 	// The security audit event of the route, in this transaction (ADR-0059
 	// R1.5).
-	if err := securityaudit.RunChangeHook(ctx, tx, strconv.FormatInt(client.ID, 10)); err != nil {
+	if err := securityaudit.RunChangeHook(ctx, tx, client.ID.String()); err != nil {
 		return Issued{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -161,7 +161,7 @@ func (s *Store) Create(ctx context.Context, name, method string, expiresAt *time
 // account table is readable; a deployment without it still lists the rows.
 func (s *Store) List(ctx context.Context) ([]Client, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+clientColumns+`
-		FROM elitea_auth.scim_clients ORDER BY created_at DESC, id DESC`)
+		FROM elitea_auth.scim_clients ORDER BY created_at DESC, seq DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list scim clients: %w", err)
 	}
@@ -178,10 +178,10 @@ func (s *Store) List(ctx context.Context) ([]Client, error) {
 // fillCreatorNames is best effort. The account table belongs to another
 // migration corpus, so its absence must not fail the listing.
 func (s *Store) fillCreatorNames(ctx context.Context, clients []Client) {
-	ids := make([]int32, 0, len(clients))
+	ids := make([]objectids.UserID, 0, len(clients))
 	for _, client := range clients {
 		if client.CreatedBy != nil {
-			ids = append(ids, int32(*client.CreatedBy))
+			ids = append(ids, *client.CreatedBy)
 		}
 	}
 	if len(ids) == 0 {
@@ -192,14 +192,14 @@ func (s *Store) fillCreatorNames(ctx context.Context, clients []Client) {
 		return
 	}
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, COALESCE(NULLIF(name, ''), email, '') FROM auth_core__user WHERE id = ANY($1)`, ids)
+		`SELECT id, COALESCE(NULLIF(name, ''), email, '') FROM auth_core__user WHERE id = ANY($1::uuid[])`, ids)
 	if err != nil {
 		return
 	}
 	defer rows.Close()
-	names := map[int]string{}
+	names := map[objectids.UserID]string{}
 	for rows.Next() {
-		var id int
+		var id objectids.UserID
 		var name string
 		if rows.Scan(&id, &name) == nil {
 			names[id] = name
@@ -213,7 +213,7 @@ func (s *Store) fillCreatorNames(ctx context.Context, clients []Client) {
 }
 
 // Get returns one client.
-func (s *Store) Get(ctx context.Context, id int64) (Client, error) {
+func (s *Store) Get(ctx context.Context, id objectids.ScimClientID) (Client, error) {
 	client, err := scanClient(s.pool.QueryRow(ctx,
 		`SELECT `+clientColumns+` FROM elitea_auth.scim_clients WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -230,7 +230,7 @@ func (s *Store) Get(ctx context.Context, id int64) (Client, error) {
 // client_credentials client every outstanding access token is deleted too: an
 // operator rotates because a secret may have leaked, and a token minted with it
 // would otherwise outlive the rotation by up to one TTL.
-func (s *Store) Rotate(ctx context.Context, id int64) (Issued, error) {
+func (s *Store) Rotate(ctx context.Context, id objectids.ScimClientID) (Issued, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Issued{}, fmt.Errorf("begin rotate: %w", err)
@@ -269,7 +269,7 @@ func (s *Store) Rotate(ctx context.Context, id int64) (Issued, error) {
 	}
 	// The security audit event of the route, in this transaction (ADR-0059
 	// R1.5).
-	if err := securityaudit.RunChangeHook(ctx, tx, strconv.FormatInt(id, 10)); err != nil {
+	if err := securityaudit.RunChangeHook(ctx, tx, id.String()); err != nil {
 		return Issued{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -282,7 +282,7 @@ func (s *Store) Rotate(ctx context.Context, id int64) (Issued, error) {
 // Revoke stops a client from authenticating and deletes its access tokens. The
 // row stays, so the admin screen and the audit trail can still name it.
 // Revoking a revoked client is not an error and keeps the first revocation time.
-func (s *Store) Revoke(ctx context.Context, id int64) (Client, error) {
+func (s *Store) Revoke(ctx context.Context, id objectids.ScimClientID) (Client, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Client{}, fmt.Errorf("begin revoke: %w", err)
@@ -309,7 +309,7 @@ func (s *Store) Revoke(ctx context.Context, id int64) (Client, error) {
 }
 
 // Delete removes a client. Its access tokens go with it (ON DELETE CASCADE).
-func (s *Store) Delete(ctx context.Context, id int64) error {
+func (s *Store) Delete(ctx context.Context, id objectids.ScimClientID) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM elitea_auth.scim_clients WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("delete scim client: %w", err)
@@ -439,7 +439,7 @@ func (s *Store) IssueAccessToken(ctx context.Context, clientID, clientSecret str
 // TouchLastUsed records that a client authenticated. At most one write per
 // client per lastUsedThrottle and per replica; the SQL guard keeps several
 // replicas from writing more often than that between them as well.
-func (s *Store) TouchLastUsed(ctx context.Context, id int64) {
+func (s *Store) TouchLastUsed(ctx context.Context, id objectids.ScimClientID) {
 	now := s.now()
 	s.mu.Lock()
 	if last, ok := s.lastSeen[id]; ok && now.Sub(last) < lastUsedThrottle {
@@ -450,7 +450,7 @@ func (s *Store) TouchLastUsed(ctx context.Context, id int64) {
 	// The map holds one entry per client that authenticated. Clients are
 	// created by hand, so it stays small; it is reset if it ever is not.
 	if len(s.lastSeen) > 10_000 {
-		s.lastSeen = map[int64]time.Time{id: now}
+		s.lastSeen = map[objectids.ScimClientID]time.Time{id: now}
 	}
 	s.mu.Unlock()
 	_, _ = s.pool.Exec(ctx, `

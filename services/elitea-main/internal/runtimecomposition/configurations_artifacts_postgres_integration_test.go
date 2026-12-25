@@ -24,6 +24,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
@@ -51,7 +52,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	t.Run("s3 credentials persist", func(t *testing.T) {
 		created, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
 			ProjectID:   dbtest.DefaultProject,
-			AuthorID:    42,
+			AuthorID:    objectids.UserIDFromTestNumber(42),
 			EliteaTitle: "primary-bucket-credentials",
 			Type:        "s3",
 			Data: map[string]any{
@@ -65,15 +66,15 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 		if err != nil {
 			t.Fatalf("create s3 configuration: %v", err)
 		}
-		if created.ID <= 0 {
+		if !created.ID.Valid() {
 			t.Fatalf("created configuration=%#v", created)
 		}
 
 		var storedType, storedTitle string
 		var storedData map[string]any
 		if err := pool.QueryRow(ctx,
-			"SELECT type, elitea_title, data FROM "+configuration+" WHERE uuid = $1",
-			created.UUID,
+			"SELECT type, elitea_title, data FROM "+configuration+" WHERE id = $1",
+			created.ID,
 		).Scan(&storedType, &storedTitle, &storedData); err != nil {
 			t.Fatalf("read persisted s3 configuration: %v", err)
 		}
@@ -88,7 +89,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	t.Run("s3_api_credentials with bucket_permissions persist", func(t *testing.T) {
 		created, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
 			ProjectID:   dbtest.DefaultProject,
-			AuthorID:    42,
+			AuthorID:    objectids.UserIDFromTestNumber(42),
 			EliteaTitle: "scoped-bucket-grant",
 			Type:        "s3_api_credentials",
 			Data: map[string]any{
@@ -107,8 +108,8 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 
 		var storedData map[string]any
 		if err := pool.QueryRow(ctx,
-			"SELECT data FROM "+configuration+" WHERE uuid = $1",
-			created.UUID,
+			"SELECT data FROM "+configuration+" WHERE id = $1",
+			created.ID,
 		).Scan(&storedData); err != nil {
 			t.Fatalf("read persisted s3_api_credentials configuration: %v", err)
 		}
@@ -125,7 +126,7 @@ func TestCurrentArtifactsConfigurationCreatePersistsThroughGenericMutationServic
 	t.Run("invalid s3_api_credentials rejected before any write", func(t *testing.T) {
 		_, err := service.Create(ctx, configurationapp.CurrentConfigurationCreateRequest{
 			ProjectID:   dbtest.DefaultProject,
-			AuthorID:    42,
+			AuthorID:    objectids.UserIDFromTestNumber(42),
 			EliteaTitle: "invalid-grant",
 			Type:        "s3_api_credentials",
 			Data: map[string]any{

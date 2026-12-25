@@ -47,9 +47,10 @@ message ReportedSignalV1 {
   // project of its own call, never one taken from unverified caller input.
   // Main refuses a project that does not exist.
   string project_id = 21;
-  // The person the signal is about, as a numeric user id; 0 for none. Main
-  // replaces it with the person's surrogate and never stores the id.
-  int64 actor_user_id = 6;
+  // The person the signal is about: the user's GUID in canonical lower-case
+  // text; empty for none. Main replaces it with the person's surrogate and
+  // never stores the id. Text that is not a GUID is refused.
+  string actor_user_id = 22;
   // At most 16 labels, each at most 128 bytes of ASCII letters, digits,
   // inner spaces and _ - . : / ( ) # + (for example "reason:peer_not_allowed").
   repeated string labels = 7;
@@ -65,6 +66,7 @@ message ReportedSignalV1 {
   int64 first_seen_unix_ms = 10;
   reserved 11 to 20;
   reserved 5;
+  reserved 6;
 }
 
 message ReportRequestV1 {

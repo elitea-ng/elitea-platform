@@ -782,7 +782,7 @@ fn an_unattended_grant_survives_canonical_wire_and_a_malformed_one_is_refused() 
     assert!(message.unattended_grant.is_none());
     message.unattended_grant = Some(UnattendedGrantV1 {
         grant_id: "0b9e3f4c-1d2a-4b5c-8d6e-7f8091a2b3c4".to_owned(),
-        owner_user_id: 7,
+        owner_user_id: "00000000-0000-0000-0000-000000000007".to_owned(),
         sensitive_tools: vec![UnattendedGrantToolV1 {
             toolkit_name: "github".to_owned(),
             tool_name: "create_issue".to_owned(),
@@ -792,7 +792,7 @@ fn an_unattended_grant_survives_canonical_wire_and_a_malformed_one_is_refused() 
     });
     let decoded = parse_agent_execution_input(&message.encode_to_vec()).unwrap();
     assert!(request_from(decoded, AgentExecutionKind::Application, binding()).is_ok());
-    message.unattended_grant.as_mut().unwrap().owner_user_id = 0;
+    message.unattended_grant.as_mut().unwrap().owner_user_id = "7".to_owned();
     let decoded = parse_agent_execution_input(&message.encode_to_vec()).unwrap();
     assert!(matches!(
         request_from(decoded, AgentExecutionKind::Application, binding()),

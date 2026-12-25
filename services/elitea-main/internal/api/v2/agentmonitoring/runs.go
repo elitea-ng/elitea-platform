@@ -6,7 +6,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -23,7 +22,7 @@ type RunStarted struct {
 
 // TurnFigure is one judged turn without a word of the chat.
 type TurnFigure struct {
-	ID              int64              `json:"id"`
+	ID              objectids.ObjectID `json:"id"`
 	Label           string             `json:"label"`
 	Status          string             `json:"status"`
 	Reason          string             `json:"reason,omitempty"`
@@ -36,32 +35,32 @@ type TurnFigure struct {
 
 // RunFigures is the answer of the run read.
 type RunFigures struct {
-	ID          int64        `json:"id"`
-	Mode        string       `json:"mode"`
-	Trigger     string       `json:"trigger"`
-	Status      string       `json:"status"`
-	Outcome     string       `json:"outcome,omitempty"`
-	Headline    *float64     `json:"headline"`
-	JudgedTurns int          `json:"judged_turns"`
-	Sampled     int          `json:"sampled_turns"`
-	Fallback    string       `json:"fallback,omitempty"`
-	Reason      string       `json:"reason,omitempty"`
-	ErrorCode   string       `json:"error_code,omitempty"`
-	FinishedAt  *time.Time   `json:"finished_at"`
-	CreatedAt   time.Time    `json:"created_at"`
-	Turns       []TurnFigure `json:"turns"`
+	ID          objectids.ObjectID `json:"id"`
+	Mode        string             `json:"mode"`
+	Trigger     string             `json:"trigger"`
+	Status      string             `json:"status"`
+	Outcome     string             `json:"outcome,omitempty"`
+	Headline    *float64           `json:"headline"`
+	JudgedTurns int                `json:"judged_turns"`
+	Sampled     int                `json:"sampled_turns"`
+	Fallback    string             `json:"fallback,omitempty"`
+	Reason      string             `json:"reason,omitempty"`
+	ErrorCode   string             `json:"error_code,omitempty"`
+	FinishedAt  *time.Time         `json:"finished_at"`
+	CreatedAt   time.Time          `json:"created_at"`
+	Turns       []TurnFigure       `json:"turns"`
 }
 
 // TurnReading is the masked text of one turn, for the evidence permission.
 type TurnReading struct {
-	ID        int64  `json:"id"`
-	RunID     int64  `json:"run_id"`
-	Rationale string `json:"rationale"`
+	ID        objectids.ObjectID `json:"id"`
+	RunID     objectids.ObjectID `json:"run_id"`
+	Rationale string             `json:"rationale"`
 }
 
 // seen answers whether the person may see the agent at all: the agent is
 // watched in the project and not behind a folder the person cannot open.
-func (h *Handler) seen(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer int64) (agentmonitoring.Watched, bool, error) {
+func (h *Handler) seen(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, viewer objectids.UserID) (agentmonitoring.Watched, bool, error) {
 	list, err := h.store.ListWatchedFor(r.Context(), projectID, viewer)
 	if err != nil {
 		return agentmonitoring.Watched{}, false, err
@@ -85,12 +84,14 @@ func applicationOf(w http.ResponseWriter, r *http.Request) (objectids.Applicatio
 	return id, true
 }
 
-func numbers(w http.ResponseWriter, r *http.Request, names ...string) ([]int64, bool) {
-	out := make([]int64, 0, len(names))
+// objectsOf reads the named ids of the address. Text that is not a GUID answers
+// like a GUID nothing has.
+func objectsOf(w http.ResponseWriter, r *http.Request, names ...string) ([]objectids.ObjectID, bool) {
+	out := make([]objectids.ObjectID, 0, len(names))
 	for _, name := range names {
-		id, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
-		if err != nil || id <= 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad " + name})
+		id, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, name))
+		if !ok {
+			writeCode(w, http.StatusNotFound, faults.MonitoringAgentNotFound)
 			return nil, false
 		}
 		out = append(out, id)
@@ -179,7 +180,7 @@ func (h *Handler) RunFigures(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	got, ok := numbers(w, r, "runID")
+	got, ok := objectsOf(w, r, "runID")
 	if !ok {
 		return
 	}
@@ -244,7 +245,7 @@ func (h *Handler) TurnText(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	got, ok := numbers(w, r, "runID", "turnID")
+	got, ok := objectsOf(w, r, "runID", "turnID")
 	if !ok {
 		return
 	}

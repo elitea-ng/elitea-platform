@@ -92,7 +92,7 @@ func (s *suite) contract13(t *testing.T) {
 	// nothing and says so.
 	bulk := mustJSON(t, need(t)(api.Do(ctx, http.MethodDelete,
 		fmt.Sprintf("/api/v2/notifications/notifications/prompt_lib/%s", project),
-		map[string]any{"ids": []int64{2147483000}}, nil)), http.StatusOK)
+		map[string]any{"ids": []string{newUUID()}}, nil)), http.StatusOK)
 	if deleted, ok := asInt64(bulk["deleted"]); !ok || deleted != 0 {
 		t.Errorf("bulk delete of a foreign id = %v, want deleted 0", bulk)
 	}
@@ -270,12 +270,12 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 	if len(added) != 1 {
 		t.Fatalf("adding the catalogue agent answered %v, want one participant", added)
 	}
-	participantID, _ := asInt64(added[0]["id"])
-	if participantID <= 0 {
+	participantID, _ := added[0]["id"].(string)
+	if participantID == "" {
 		t.Fatalf("the catalogue participant has no id: %v", added[0])
 	}
 
-	sendTo := func(participant int64) *client.Response {
+	sendTo := func(participant string) *client.Response {
 		body := map[string]any{
 			"project_id":        project,
 			"conversation_uuid": conversationUUID,
@@ -319,7 +319,7 @@ func (s *suite) discoverStartChat(ctx context.Context, t *testing.T) {
 		if len(rows) != 1 {
 			t.Fatalf("adding the foreign-project agent answered %v, want one participant", rows)
 		}
-		foreignParticipant, _ := asInt64(rows[0]["id"])
+		foreignParticipant, _ := rows[0]["id"].(string)
 		if refused := sendTo(foreignParticipant); refused.Status != http.StatusUnprocessableEntity {
 			t.Errorf("a turn to an agent of non-public project %s: %s, want 422 (refused at send)", foreign, refused)
 		}
@@ -362,16 +362,11 @@ func (s *suite) foreignProject(t *testing.T) objectids.ProjectID {
 	return id
 }
 
-// idOf renders an id the API returned as the string a path takes: a GUID
-// arrives as a string, a number (a version row) as a JSON number.
+// idOf reads an id the API returned: a GUID, which is a JSON string. Anything
+// else is no id.
 func idOf(value any) string {
-	switch typed := value.(type) {
-	case string:
-		return typed
-	case float64:
-		return strconv.FormatInt(int64(typed), 10)
-	}
-	return ""
+	id, _ := value.(string)
+	return id
 }
 
 // awaitAnswer waits for one answer of a conversation to settle: no

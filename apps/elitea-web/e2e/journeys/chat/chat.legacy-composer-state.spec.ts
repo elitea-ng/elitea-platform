@@ -199,7 +199,7 @@ test('L3: the selected agent participant survives a page reload', async ({ page 
         ([cid, pid]) => {
           const raw = window.localStorage.getItem('ActiveConversationParticipantKey');
           if (!raw) return false;
-          const map = JSON.parse(raw) as Record<string, { cid: string; pid: string | number }[]>;
+          const map = JSON.parse(raw) as Record<string, { cid: string; pid: string }[]>;
           return Object.values(map).some((list) => list.some((e) => e.cid === cid && String(e.pid) === String(pid)));
         },
         [guid, participantId] as const,
@@ -225,17 +225,6 @@ test('L3: the selected agent participant survives a page reload', async ({ page 
       'the selected agent participant must still be recorded as active after reload',
     ).toBe(true);
 
-    // Chosen before the address held the GUID: the browser kept it under the
-    // chat's number. The next load moves it to the GUID.
-    await page.evaluate(
-      ([number, pid, projectId]) => {
-        window.localStorage.setItem('ActiveConversationParticipantKey', JSON.stringify({ [projectId]: [{ cid: number, pid }] }));
-      },
-      [conversationId, String(participantId), DEFAULT_PROJECT_ID] as const,
-    );
-    await page.reload();
-    await expect(page.getByTestId('chat-message-input')).toBeEditable({ timeout: 20_000 });
-    await expect.poll(isRecordedActive, { timeout: 15_000, message: 'a choice kept under the number must be found under the GUID' }).toBe(true);
   } finally {
     await deleteConversation(page.request, conversationId);
     await deleteAgent(page.request, agent.id);

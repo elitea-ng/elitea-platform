@@ -2,8 +2,7 @@
  * The ids that a seed, a script or a test gives to objects it creates itself,
  * and how it finds the one project that the installation creates (ADR-0068).
  *
- * Projects, chats, agents, versions, toolkits, skills and configurations are
- * GUIDs. A seed that must name an object before the server does (a project, a
+ * Every object has a GUID. A seed that must name an object before the server does (a project, a
  * role of a project, the public project in the front-end image) needs an id that
  * is the same in the SQL of the seed, in the shell around it and in the
  * TypeScript of the tests. One formula gives it, three times written:
@@ -24,8 +23,11 @@
  * sits in the last digits.
  *
  * The numbers keep their old meaning where a seed had one: 99 is the public
- * project, 90001 to 90003 the projects of the admin fixtures, 90100 + the id of a
- * user that user's personal project.
+ * project, 90001 to 90003 the projects of the admin fixtures.
+ *
+ * The personal project that a seed makes for a user has the GUID of that user with
+ * the first eight digits 90100000 (`personalProjectGuid`): the id of the user is
+ * random, and the scripts must still find the project from it.
  *
  * The project that the installation makes itself (the "Default Project") is not
  * in this list. A fresh install gives it a random GUID, so a seed reads it from
@@ -46,6 +48,14 @@ export function testGuid(n) {
     throw new RangeError(`testGuid: ${String(n)} is not a whole number from 0 to 999999999999`);
   }
   return PREFIX + value.toString().padStart(12, '0');
+}
+
+/** The GUID of the personal project that a seed makes for the user with this GUID. */
+export function personalProjectGuid(userGuid) {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(userGuid)) {
+    throw new RangeError(`personalProjectGuid: '${String(userGuid)}' is not a GUID`);
+  }
+  return `90100000${userGuid.slice(8)}`;
 }
 
 /** The public project of the e2e stack (the compose files, the front-end image, the seed). */

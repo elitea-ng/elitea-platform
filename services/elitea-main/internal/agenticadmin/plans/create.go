@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
@@ -435,7 +436,7 @@ const (
 // applies) in the last hour as the limit allows, and raises
 // resource.rate_limited. The caller holds a transaction lock that serialises
 // the count with the write that follows.
-func (s *Service) checkRate(ctx context.Context, tx pgx.Tx, person int64, client string, limit int, name string) error {
+func (s *Service) checkRate(ctx context.Context, tx pgx.Tx, person objectids.UserID, client string, limit int, name string) error {
 	if limit <= 0 {
 		return &RateError{Limit: name, RetryAfter: time.Hour}
 	}
@@ -452,7 +453,7 @@ func (s *Service) checkRate(ctx context.Context, tx pgx.Tx, person int64, client
 		return nil
 	}
 	s.cfg.Signal(ctx, accesssignal.Refusal{
-		Kind: accesssignal.KindResourceRateLimited, Reason: name, UserID: person,
+		Kind: accesssignal.KindResourceRateLimited, Reason: name, UserGUID: person,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: client,
 	})
 	return &RateError{Limit: name, RetryAfter: retryAfter(*at, now)}

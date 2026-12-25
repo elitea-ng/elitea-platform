@@ -37,8 +37,8 @@ FROM elitea_runtime.execution_jobs j WHERE j.execution_id = $1 AND j.generation 
 	if gated() {
 		t.Fatal("a Map item wake with no decision is gated")
 	}
-	reference := h.grant(1, int32(interruptAsker), authorizeToolkit, authorizeResource)
-	h.grant(1, int32(interruptAsker), authorizeToolkit, "https://mcp.example.invalid/other")
+	reference := h.grant(1, interruptAsker, authorizeToolkit, authorizeResource)
+	h.grant(1, interruptAsker, authorizeToolkit, "https://mcp.example.invalid/other")
 	if err := h.authorize(interruptAsker, response, key, reference); err != nil {
 		t.Fatalf("authorize the Map item card: %v", err)
 	}

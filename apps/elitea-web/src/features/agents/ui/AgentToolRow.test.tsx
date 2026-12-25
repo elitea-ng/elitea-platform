@@ -28,7 +28,7 @@ import { AgentToolRow } from './AgentToolRow';
  * `UpdateVersion` that could store them.
  */
 const TOOL_WITH_VARIABLES: AgentToolAssociation = {
-  id: 'tool-1',
+  id: '00000077-0000-4000-8001-000000000000',
   tool_id: '00000077-0000-4000-8001-000000000000',
   type: 'custom',
   name: 'Github',
@@ -96,7 +96,7 @@ const PLATFORM_SETTINGS = {
 };
 
 const GITHUB_TOOL: AgentToolAssociation = {
-  id: 'tool-2',
+  id: '00000078-0000-4000-8001-000000000000',
   tool_id: '00000078-0000-4000-8001-000000000000',
   type: 'github',
   name: 'Team repo',
@@ -160,7 +160,7 @@ describe('the guardrails blocklist', () => {
 const TYPES_URL = '/api/v2/elitea_core/toolkits/prompt_lib/:projectId';
 
 const GITLAB_TOOL: AgentToolAssociation = {
-  id: 'tool-3',
+  id: '00000079-0000-4000-8001-000000000000',
   tool_id: '00000079-0000-4000-8001-000000000000',
   type: 'gitlab',
   name: 'QA5 gitlab',
@@ -319,7 +319,7 @@ describe('issue 3721: a toolkit whose credential fails', () => {
  * connection slot (the app provides `features/mcps`' gate there).
  */
 const MCP_TOOL: AgentToolAssociation = {
-  id: 'tool-4',
+  id: '00000080-0000-4000-8001-000000000000',
   tool_id: '00000080-0000-4000-8001-000000000000',
   type: 'mcp',
   name: 'Context7',
@@ -363,7 +363,7 @@ describe('issue 3959: the MCP status and Log in on the agent Tools card', () => 
     expect(await screen.findByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Fake log out' })).not.toBeInTheDocument();
     expect(seen.mcp?.settings?.url).toBe('https://mcp.example.com/mcp');
-    // The toolkit's id (`tool_id`), which the OAuth exchange names, not the attachment row's id.
+    // The toolkit's id (`tool_id`), which the OAuth exchange names.
     expect(seen.mcp?.id).toBe('00000080-0000-4000-8001-000000000000');
     expect(seen.projectId).toBe('proj-1');
   });
@@ -376,7 +376,7 @@ describe('issue 3959: the MCP status and Log in on the agent Tools card', () => 
   });
 
   it('asks the slot about a pre-built MCP too', async () => {
-    renderMcpRow(gateSaying(false), { ...MCP_TOOL, id: 'tool-5', type: 'mcp_github', name: 'GitHub', settings: {} });
+    renderMcpRow(gateSaying(false), { ...MCP_TOOL, id: '00000005-0000-4000-8001-000000000000', type: 'mcp_github', name: 'GitHub', settings: {} });
 
     expect(await screen.findByRole('button', { name: 'Fake log in' })).toBeInTheDocument();
   });

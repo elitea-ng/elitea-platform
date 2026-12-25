@@ -33,9 +33,9 @@ import (
 type Record struct {
 	Revision           string               `json:"revision"`
 	PublisherProjectID *objectids.ProjectID `json:"publisher_project_id,omitempty"`
-	TrustedBy          *int64               `json:"trusted_by,omitempty"`
+	TrustedBy          *objectids.UserID    `json:"trusted_by,omitempty"`
 	TrustedAt          time.Time            `json:"trusted_at"`
-	RevokedBy          *int64               `json:"revoked_by,omitempty"`
+	RevokedBy          *objectids.UserID    `json:"revoked_by,omitempty"`
 	RevokedAt          *time.Time           `json:"revoked_at,omitempty"`
 	// Source is `user`, or `migration` for a fork that existed before trust did.
 	Source string `json:"source"`

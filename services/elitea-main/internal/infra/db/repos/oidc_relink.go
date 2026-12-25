@@ -44,12 +44,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/identityrepo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -67,7 +68,7 @@ const (
 // database error text.
 var (
 	ErrRelinkUserNotFound     = errors.New("no account matches the user")
-	ErrRelinkAmbiguousUser    = errors.New("the email matches more than one account; give the numeric user id")
+	ErrRelinkAmbiguousUser    = errors.New("the email matches more than one account; give the user id")
 	ErrRelinkAmbiguousLink    = errors.New("the account has more than one OIDC link; name the one to change with the old subject")
 	ErrRelinkOldLinkNotFound  = errors.New("the account does not hold the named old subject")
 	ErrRelinkSubjectTaken     = errors.New("another account already holds the new subject")
@@ -112,7 +113,7 @@ type OIDCRelinkRequest struct {
 
 // OIDCRelinkPlan is what a relink changes, or would change.
 type OIDCRelinkPlan struct {
-	UserID    int
+	UserID    objectids.UserID
 	Email     string
 	Suspended bool
 	// Links are the account's OIDC subjects before the change.
@@ -233,13 +234,13 @@ FOR UPDATE`, plan.UserID, identityrepo.OIDCProviderRefPrefix+"%")
 			plan.Remove, plan.NoChange = "", true
 			return plan, nil
 		}
-		var holder int
+		var holder objectids.UserID
 		err := tx.QueryRow(ctx, `
 SELECT user_id FROM public.auth_core__user_provider WHERE provider_ref = $1`,
 			identityrepo.OIDCProviderRefPrefix+req.NewSubject).Scan(&holder)
 		switch {
 		case err == nil:
-			return plan, fmt.Errorf("%w (user id %d)", ErrRelinkSubjectTaken, holder)
+			return plan, fmt.Errorf("%w (user id %s)", ErrRelinkSubjectTaken, holder)
 		case !errors.Is(err, pgx.ErrNoRows):
 			return plan, fmt.Errorf("oidc relink: check the new subject: %w", err)
 		}
@@ -260,9 +261,9 @@ SELECT EXISTS (SELECT 1 FROM elitea_auth.scim_users WHERE user_id = $1)`, plan.U
 	if !req.Apply {
 		return plan, nil
 	}
-	operatorID, operator, err := CanonicalUserID(req.Operator)
-	if err != nil || operatorID <= 0 {
-		return plan, errors.New("oidc relink: the operator must be a numeric auth_core user id")
+	operatorID, parsedOperator := objectids.Param[objectids.UserID](strings.TrimSpace(req.Operator))
+	if !parsedOperator {
+		return plan, errors.New("oidc relink: the operator must be an auth_core user id (a GUID)")
 	}
 
 	if plan.Add != "" {
@@ -322,9 +323,9 @@ DELETE FROM public.auth_core__user_provider WHERE user_id = $1 AND provider_ref 
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      reasons,
-		PrincipalRef: "user:" + operator,
+		PrincipalRef: userref.Ref(operatorID),
 		ResourceType: "user",
-		ResourceID:   strconv.Itoa(plan.UserID),
+		ResourceID:   plan.UserID.String(),
 	})
 	if err != nil {
 		return plan, fmt.Errorf("oidc relink: append the audit event: %w", err)
@@ -341,11 +342,11 @@ func relinkResolveUser(ctx context.Context, tx pgx.Tx, user string) (OIDCRelinkP
 	query := `
 SELECT id, coalesce(email, ''), suspended FROM public.auth_core__user
 WHERE lower(email) = lower($1)
-ORDER BY id
+ORDER BY seq
 LIMIT 2
 FOR UPDATE`
 	var arg any = user
-	if id, err := strconv.Atoi(user); err == nil {
+	if id, parsed := objectids.Param[objectids.UserID](user); parsed {
 		query = `
 SELECT id, coalesce(email, ''), suspended FROM public.auth_core__user
 WHERE id = $1

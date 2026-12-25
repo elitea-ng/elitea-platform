@@ -46,31 +46,63 @@ func (mapStep) Units(ctx context.Context, env *Env) ([]Unit, error) {
 	}}}
 	for _, n := range projects {
 		units = append(units, Unit{Key: projectKey(n), Group: groupProject, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
-			return mapProject(ctx, tx, n)
+			return mapProject(ctx, tx, env.Plan, n)
 		}})
 	}
 	// The versions of the listings need the twins of every project in the map.
 	units = append(units, Unit{Key: "marketplace", Group: groupProject + 1, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
 		return mapMarketplace(ctx, tx, env.Options.PublicProject)
 	}})
+	units = append(units, Unit{Key: "participants that are gone", Group: groupProject + 1, Run: func(ctx context.Context, tx pgx.Tx) (map[string]any, error) {
+		return mapGoneParticipants(ctx, tx, env.Plan, projects)
+	}})
 	return units, nil
 }
 
 func mapShared(ctx context.Context, tx pgx.Tx, plan *Plan) (map[string]any, error) {
 	detail := map[string]any{}
-	tag, err := tx.Exec(ctx, `INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT 'project', id, id, uuid FROM centry.project ON CONFLICT DO NOTHING`)
-	if err != nil {
-		return nil, fmt.Errorf("map the projects: %w", err)
-	}
-	detail["projects"] = tag.RowsAffected()
-	if exists, err := tableExists(ctx, tx, sharedTeamTable); err != nil {
-		return nil, err
-	} else if exists {
-		tag, err = tx.Exec(ctx, `INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT 'agent_team', project_id, id, uuid FROM elitea_chat.agent_teams ON CONFLICT DO NOTHING`)
-		if err != nil {
-			return nil, fmt.Errorf("map the teams: %w", err)
+	for _, k := range kindTable {
+		if !k.Shared || !k.InMap || k.Parent != "" {
+			continue
 		}
-		detail["agent_team"] = tag.RowsAffected()
+		if k.Optional {
+			if exists, err := tableExists(ctx, tx, k.Table); err != nil {
+				return nil, err
+			} else if !exists {
+				continue
+			}
+		}
+		// The project of the row: the number itself for a project, the project
+		// column of a shared table of a kind that has projects, else 0.
+		projectExpr := "0"
+		switch {
+		case k.SelfScoped:
+			projectExpr = "id"
+		case k.ProjectColumn != "":
+			projectExpr = pgx.Identifier{k.ProjectColumn}.Sanitize()
+		}
+		// A GUID that another object has already is an error, not a row to leave out:
+		// every column that names this row would lose it without a word.
+		tag, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO elitea_switch.guid_map (kind, project_id, old_id, guid) SELECT $1, %s, id, %s FROM %s ON CONFLICT (kind, project_id, old_id) DO NOTHING`, projectExpr, pgx.Identifier{guidColumnOf(k.Name)}.Sanitize(), k.Table), k.Name)
+		if err != nil {
+			return nil, fmt.Errorf("map the kind %s: %w", k.Name, err)
+		}
+		// The detail keeps the names of the first switch: "projects" and "agent_team".
+		name := k.Name
+		if k.SelfScoped {
+			name = "projects"
+		}
+		detail[name] = tag.RowsAffected()
+	}
+	if err := mapDeletedPeople(ctx, tx, plan.Shared, "", detail); err != nil {
+		return nil, err
+	}
+	deleted, err := mapDeletedNotifications(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if deleted > 0 {
+		detail["deleted notifications"] = deleted
 	}
 	// The project of the rows that have no project column, read now, while no
 	// column is converted.
@@ -116,13 +148,22 @@ func distinctVias(plan *Plan) []ScopeVia {
 	return out
 }
 
-func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error) {
+func mapProject(ctx context.Context, tx pgx.Tx, plan *Plan, n int64) (map[string]any, error) {
 	schema, err := projectSchema(n)
 	if err != nil {
 		return nil, err
 	}
 	detail := map[string]any{}
-	for table, kind := range tenantObjectTables {
+	for _, k := range kindTable {
+		if !k.Shared && !k.InMap && k.Parent == "" && k.KeepSeq {
+			if err := numberRows(ctx, tx, k, schema); err != nil {
+				return nil, fmt.Errorf("number the rows of %s of project %d: %w", k.Table, n, err)
+			}
+		}
+		if k.Shared || !k.InMap || k.Parent != "" {
+			continue
+		}
+		table, kind := k.Table, k.Name
 		qualified := pgx.Identifier{schema, table}.Sanitize()
 		if exists, err := tableExists(ctx, tx, qualified); err != nil {
 			return nil, err
@@ -141,6 +182,12 @@ func mapProject(ctx context.Context, tx pgx.Tx, n int64) (map[string]any, error)
 	}
 	if deleted > 0 {
 		detail["deleted chats"] = deleted
+	}
+	if err := mapDeletedEvaluationObjects(ctx, tx, schema, n, detail); err != nil {
+		return nil, err
+	}
+	if err := mapDeletedPeople(ctx, tx, plan.Project, schema, detail); err != nil {
+		return nil, err
 	}
 	return detail, nil
 }
@@ -236,12 +283,16 @@ func dropTable(ctx context.Context, tx pgx.Tx, schema string, t *Table) (map[str
 		return map[string]any{"dropped": 0}, err
 	}
 	var names []string
+	ownGUID := ""
 	for _, c := range t.Columns {
 		if holdsDefinitions(c) {
 			names = append(names, c.Column)
 		}
+		if c.Own {
+			ownGUID = guidColumnOf(c.Kind)
+		}
 	}
-	n, err := captureAndDrop(ctx, tx, schema, t.Name, names)
+	n, err := captureAndDrop(ctx, tx, schema, t.Name, names, ownGUID)
 	return map[string]any{"dropped": n}, err
 }
 

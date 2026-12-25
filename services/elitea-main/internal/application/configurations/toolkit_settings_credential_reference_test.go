@@ -30,7 +30,7 @@ func jiraToolkitWithReference(t *testing.T, ref map[string]any, mode CurrentTool
 	deps := currentToolkitSettingsTestDependencies()
 	resolver := newCurrentToolkitSettingsResolverForTest(t, schemas, deps.toolkits, expander, deps.models, deps.unsecreter)
 	settings, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
-		ToolkitType: "jira", ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode, RefuseCredentialReference: refuse,
+		ToolkitType: "jira", ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(42), Mode: mode, RefuseCredentialReference: refuse,
 		Settings: map[string]any{"jira_configuration": ref, "limit": json.Number("5")},
 	})
 	if err != nil {

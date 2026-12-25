@@ -165,7 +165,7 @@ async function openEditorTestChat(page: Page, pipeline: CreatedPipeline): Promis
     response.status(),
     `the pane must create its own conversation: ${(await response.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const conversationId = String(((await response.json()) as { id?: string | number }).id ?? '');
+  const conversationId = String(((await response.json()) as { id?: string }).id ?? '');
   expect(conversationId, 'the pane must create a conversation before it can send').not.toBe('');
   return conversationId;
 }

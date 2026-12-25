@@ -44,6 +44,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -85,9 +86,9 @@ func allProjectSecretPermissions() []string {
 func grantingResolverForProject(grantedProjectID string, permissions ...string) permissionResolverFunc {
 	return func(_ context.Context, _ auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 		if projectID != grantedProjectID {
-			return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 		}
-		return auth.PermissionResolution{UserID: 1, Permissions: permissions}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: permissions}, nil
 	}
 }
 

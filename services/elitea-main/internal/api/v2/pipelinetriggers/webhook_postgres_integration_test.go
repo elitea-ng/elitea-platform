@@ -37,17 +37,16 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-const (
+var (
 	// The members of the notice test: an administrator by role, the owner of
-	// the project, a plain member and a system account with the admin role.
-	adminUserID  = int64(51)
-	projectOwner = int64(52)
-	plainMember  = int64(53)
-	systemUserID = int64(54)
-
-	// lostOwnerID is an owner who holds no permission in any project.
-	lostOwnerID = int64(99)
+	// the project. A plain member and a system account with the admin role get none.
+	adminUserID  = objectids.UserIDFromTestNumber(51)
+	projectOwner = objectids.UserIDFromTestNumber(52)
 )
+
+var plainMember = objectids.UserIDFromTestNumber(53)
+
+var lostOwnerID = objectids.UserIDFromTestNumber(99)
 
 func hookTarget(id string) string { return "/api/v2/hooks/" + id }
 
@@ -65,7 +64,7 @@ var (
 // webhookSeed is one webhook on a fresh pipeline version.
 type webhookSeed struct {
 	name               string
-	owner              int64
+	owner              objectids.UserID
 	authMode           string
 	kind               string
 	onApprovalRequired string
@@ -82,7 +81,7 @@ func (h *harness) seedWebhook(t *testing.T, seed webhookSeed) seededWebhook {
 	if seed.name == "" {
 		seed.name = "Nightly report"
 	}
-	if seed.owner == 0 {
+	if seed.owner == (objectids.UserID{}) {
 		seed.owner = ownerUserID
 	}
 	if !seed.version.Valid() {
@@ -417,7 +416,7 @@ func TestAnAgentWebhookRunsAnAgentAndAWebhookIsCountedByItsUUID(t *testing.T) {
 	}
 	var outcome string
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`SELECT outcome FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY id DESC LIMIT 1`, homeSchema),
+		`SELECT outcome FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY seq DESC LIMIT 1`, homeSchema),
 		hook.id).Scan(&outcome); err != nil || outcome != "too_many_runs" {
 		t.Fatalf("last delivery outcome = %q (%v)", outcome, err)
 	}
@@ -441,7 +440,7 @@ func TestASignedWebhookAnswersARepeatedDeliveryWithTheFirstRun(t *testing.T) {
 		t.Fatalf("runs started = %d, want one for a signed delivery sent twice", h.start.count())
 	}
 	rows, err := h.pool.Query(context.Background(), fmt.Sprintf(
-		`SELECT outcome, signature_result, event FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY id`, homeSchema), hook.id)
+		`SELECT outcome, signature_result, event FROM %s.inbound_webhook_deliveries WHERE webhook_id = $1::uuid ORDER BY seq`, homeSchema), hook.id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,14 +590,14 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 		"Authorization": "Bearer " + hook.secret,
 		"X-Project-Id":  "2", "X-User-Id": "1", "X-Elitea-Project": "2",
 	}
-	response := h.do(t, http.MethodPost, hookTarget(hook.id)+"?project_id=2&user_id=1",
-		`{"input":"x","project_id":2,"user_id":1,"version_id":999,"created_by":1}`, headers)
+	response := h.do(t, http.MethodPost, hookTarget(hook.id)+"?project_id=2&user_id=00000000-0000-0000-0000-000000000001",
+		`{"input":"x","project_id":2,"user_id":"00000000-0000-0000-0000-000000000001","version_id":999,"created_by":"00000000-0000-0000-0000-000000000001"}`, headers)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())
 	}
 	request, _ := h.start.last()
 	if request.ProjectID != homeProjectID || request.ActorUserID != ownerUserID {
-		t.Fatalf("run = project %s, actor %d; the stored row decides", request.ProjectID, request.ActorUserID)
+		t.Fatalf("run = project %s, actor %s; the stored row decides", request.ProjectID, request.ActorUserID)
 	}
 }
 
@@ -609,16 +608,16 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{
-		`UPDATE centry.project SET owner_id = 52 WHERE id = $1`,
+		`UPDATE centry.project SET owner_id = '00000000-0000-0000-0000-000000000052' WHERE id = $1`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-		   (51, 'admin@example.test', 'Admin'), (52, 'owner@example.test', 'Owner'),
-		   (53, 'member@example.test', 'Member'), (54, 'system@centry.user', 'System')
+		   ('00000000-0000-0000-0000-000000000051', 'admin@example.test', 'Admin'), ('00000000-0000-0000-0000-000000000052', 'owner@example.test', 'Owner'),
+		   ('00000000-0000-0000-0000-000000000053', 'member@example.test', 'Member'), ('00000000-0000-0000-0000-000000000054', 'system@centry.user', 'System')
 		 ON CONFLICT (id) DO NOTHING`,
 		`INSERT INTO public.auth_core__project_role (project_id, name) SELECT $1, name FROM (VALUES ('admin'), ('viewer')) AS role (name)
 		 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1 AND name = role.name)`,
 		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 		 SELECT $1, member.user_id, role.id
-		   FROM (VALUES (51, 'admin'), (53, 'viewer'), (54, 'admin')) AS member (user_id, role_name)
+		   FROM (VALUES ('00000000-0000-0000-0000-000000000051'::uuid, 'admin'), ('00000000-0000-0000-0000-000000000053'::uuid, 'viewer'), ('00000000-0000-0000-0000-000000000054'::uuid, 'admin')) AS member (user_id, role_name)
 		   JOIN public.auth_core__project_role AS role ON role.project_id = $1 AND role.name = member.role_name
 		 ON CONFLICT DO NOTHING`,
 	} {
@@ -632,7 +631,7 @@ func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 	}
 }
 
-func notices(t *testing.T, h *harness) map[int64]int {
+func notices(t *testing.T, h *harness) map[objectids.UserID]int {
 	t.Helper()
 	rows, err := h.pool.Query(context.Background(),
 		`SELECT user_id FROM centry.notifications WHERE event_type = 'inbound_webhook_suspended'`)
@@ -640,9 +639,9 @@ func notices(t *testing.T, h *harness) map[int64]int {
 		t.Fatal(err)
 	}
 	defer rows.Close()
-	got := map[int64]int{}
+	got := map[objectids.UserID]int{}
 	for rows.Next() {
-		var user int64
+		var user objectids.UserID
 		if err := rows.Scan(&user); err != nil {
 			t.Fatal(err)
 		}
@@ -681,7 +680,7 @@ func TestAnOwnerWhoLostAccessSuspendsTheWebhookOnceAndItStaysSuspended(t *testin
 	}
 	// One notice for each administrator of the project and for nobody else:
 	// the member who is no administrator and the system account get none.
-	if got, want := notices(t, h), map[int64]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
+	if got, want := notices(t, h), map[objectids.UserID]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices = %v, want %v", got, want)
 	}
 
@@ -692,7 +691,7 @@ func TestAnOwnerWhoLostAccessSuspendsTheWebhookOnceAndItStaysSuspended(t *testin
 			t.Fatalf("delivery %d: %d %s", i, again.Code, again.Body.String())
 		}
 	}
-	if got, want := notices(t, h), map[int64]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
+	if got, want := notices(t, h), map[objectids.UserID]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices after more deliveries = %v, want %v", got, want)
 	}
 
@@ -728,7 +727,7 @@ func TestDeliveriesAtTheSameInstantSuspendOnceAndNoticeOnce(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if got, want := notices(t, h), map[int64]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
+	if got, want := notices(t, h), map[objectids.UserID]int{adminUserID: 1, projectOwner: 1}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("notices after 8 parallel deliveries = %v, want %v", got, want)
 	}
 }

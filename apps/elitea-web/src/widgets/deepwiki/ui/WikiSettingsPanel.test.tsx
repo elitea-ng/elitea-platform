@@ -61,7 +61,7 @@ import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirror
 // same polyfills the editor's own suite installs are needed to type into it.
 installCodeMirrorTestPolyfills();
 
-const TOOLKIT = { id: 42, name: 'Wikis', type: 'wikis', description: 'kept' };
+const TOOLKIT = { id: '00000042-0000-4000-8001-000000000000', name: 'Wikis', type: 'wikis', description: 'kept' };
 
 async function replaceDraft(_user: ReturnType<typeof userEvent.setup>, text: string) {
   const content = document.querySelector('.cm-content');
@@ -138,13 +138,13 @@ describe('WikiSettingsPanel', () => {
     server.use(
       http.put(`${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`, async ({ request }) => {
         body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ ...body, id: 42 });
+        return HttpResponse.json({ ...body, id: '00000042-0000-4000-8001-000000000000' });
       }),
     );
     show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ repository: 'acme/svc' }} />);
     await user.click(screen.getByTestId('wiki-settings-save'));
     await screen.findByTestId('wiki-settings-saved');
-    expect(body).toMatchObject({ id: 42, name: 'Wikis', description: 'kept', settings: { repository: 'acme/svc' } });
+    expect(body).toMatchObject({ id: '00000042-0000-4000-8001-000000000000', name: 'Wikis', description: 'kept', settings: { repository: 'acme/svc' } });
   });
 
   it('reports a failed save and leaves the draft as typed', async () => {
@@ -225,7 +225,7 @@ describe('WikiSettingsPanel', () => {
       server.use(
         http.put(`${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`, async ({ request }) => {
           body = (await request.json()) as Record<string, unknown>;
-          return HttpResponse.json({ ...body, id: 42 });
+          return HttpResponse.json({ ...body, id: '00000042-0000-4000-8001-000000000000' });
         }),
       );
       show(<WikiSettingsPanel projectId={'00000007-0000-4000-8001-000000000000'} toolkitId={'00000042-0000-4000-8001-000000000000'} toolkit={TOOLKIT} settings={{ github_repository: 'acme/svc', code_toolkit: '00000009-0000-4000-8001-000000000000' }} />);

@@ -11,7 +11,6 @@ package securitysignal
 import (
 	"net/http"
 	"slices"
-	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -32,22 +31,22 @@ func TestAccessRefusalsLandInTheirPlanesPartition(t *testing.T) {
 	}
 	ing.SetRoutes(table)
 
-	const userID = 4242
+	var userID = objectids.UserIDFromTestNumber(4242)
 	cases := []struct {
 		name      string
 		refusal   accesssignal.Refusal
 		partition string
 		severity  Severity
 	}{
-		{"central gate", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: userID,
+		{"central gate", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserGUID: userID,
 			Route: "/api/v2/admin/auth_users/{mode}", Mode: "administration",
 			Permissions: []string{"admin.auth.users.view"}, Code: "permission_not_held"}, PlatformPartition, SeverityLow},
-		{"project route", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(77)),
+		{"project route", accesssignal.Refusal{Kind: accesssignal.KindAuthzDenied, UserGUID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(77)),
 			Route: "/api/v2/projects/{projectID}/apps", Mode: "default",
 			Permissions: []string{"models.applications.edit"}, Code: "permission_not_held"}, part("77"), SeverityLow},
-		{"administration plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserID: userID,
+		{"administration plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserGUID: userID,
 			Code: "role_self_escalation", Role: "editor", Permissions: []string{"admin.auth.users"}}, PlatformPartition, SeverityHigh},
-		{"project plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(78)),
+		{"project plane escalation", accesssignal.Refusal{Kind: accesssignal.KindEscalationRefused, UserGUID: userID, ProjectID: objectids.ProjectIDFromTestNumber(uint64(78)),
 			Code: "role_permission_not_held", Role: "admin", Permissions: []string{"projects.members.manage"}}, part("78"), SeverityMedium},
 	}
 	for _, tc := range cases {
@@ -67,7 +66,7 @@ func TestAccessRefusalsLandInTheirPlanesPartition(t *testing.T) {
 			if c.Signal.Severity != tc.severity {
 				t.Fatalf("severity = %q, want %q", c.Signal.Severity, tc.severity)
 			}
-			if c.Actor.Type != "user" || c.Actor.ID == "" || c.Actor.ID == strconv.Itoa(userID) {
+			if c.Actor.Type != "user" || c.Actor.ID == "" || c.Actor.ID == userID.String() {
 				t.Fatalf("actor %+v: the row must name a surrogate, never the user id", c.Actor)
 			}
 			if tc.refusal.Route != "" && c.Signal.API != tc.refusal.Route {
@@ -92,7 +91,7 @@ func TestAnApprovedAgentClientIsRatedByItsScopes(t *testing.T) {
 		{ScopeClassWrite, []string{"admin:security:read", "admin:security:write"}, SeverityHigh},
 		{ScopeClassPersonalData, []string{"admin:security:read", "admin:personal_data"}, SeverityHigh},
 	} {
-		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserID: 4242,
+		in, ok := DeriveAccessRefusalSignal(accesssignal.Refusal{Kind: accesssignal.KindAgentAdminClientAuthorized, UserGUID: objectids.UserIDFromTestNumber(4242),
 			Reason: tc.class, Scopes: tc.scopes, EntityKind: accesssignal.EntityMCPClient, EntityID: "test.agent"})
 		if !ok {
 			t.Fatal("not derived")

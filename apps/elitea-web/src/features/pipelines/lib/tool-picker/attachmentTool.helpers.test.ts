@@ -21,7 +21,7 @@ describe('attachmentTool.helpers', () => {
         name: 'GitHub',
         description: 'Repo access',
         settings: { selected_tools: ['list_issues', 'create_pr'] },
-        author: { id: 9, name: 'Alice' },
+        author: { id: '00000009-0000-4000-8001-000000000000', name: 'Alice' },
       },
       { mcp: false, toolkitName: 'gh_main' },
     );
@@ -32,7 +32,7 @@ describe('attachmentTool.helpers', () => {
       name: 'GitHub',
       toolkit_name: 'gh_main',
       meta: { mcp: false },
-      author_id: 9,
+      author_id: '00000009-0000-4000-8001-000000000000',
       settings: {
         selected_tools: ['list_issues', 'create_pr'],
         available_tools: ['list_issues', 'create_pr'],

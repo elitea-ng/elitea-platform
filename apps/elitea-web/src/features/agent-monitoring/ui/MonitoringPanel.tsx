@@ -83,7 +83,7 @@ function MonitoringNotices({ inactiveReason, refusal, started }: MonitoringNotic
 type OpenDialog =
   | { readonly kind: 'manage' }
   | { readonly kind: 'confirm'; readonly agent: MonitoringAgent }
-  | { readonly kind: 'run'; readonly agent: MonitoringAgent; readonly runId: number };
+  | { readonly kind: 'run'; readonly agent: MonitoringAgent; readonly runId: string };
 
 /** The writes of the list, with the one refusal or notice they leave on the page. */
 function useWatchList(projectId: string, onRunStarted: () => void) {

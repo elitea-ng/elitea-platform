@@ -8,6 +8,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use elitea_object_ids::ParticipantId;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -318,7 +319,7 @@ impl TurnEvents {
 
     /// The participant whose turn this is, as Main routed it: from here on
     /// the turn's events also report its avatar state (`agent_state`).
-    pub fn set_participant(&self, participant_id: i64) {
+    pub fn set_participant(&self, participant_id: ParticipantId) {
         self.avatar
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -489,7 +490,7 @@ impl TurnEvents {
         {
             object
                 .entry("participant_id")
-                .or_insert_with(|| Value::from(participant_id));
+                .or_insert_with(|| Value::from(participant_id.to_string()));
         }
         let state = avatar.observe(kind, &payload);
         drop(avatar);

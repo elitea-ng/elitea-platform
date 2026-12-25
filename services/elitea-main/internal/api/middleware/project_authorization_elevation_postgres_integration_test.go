@@ -45,7 +45,7 @@ var elevationTestProject = objectids.ProjectIDFromTestNumber(4242)
 func TestProjectAccessKeepsTheStandingSuperAdminName(t *testing.T) {
 	pool := newProjectAccessDatabase(t)
 	for _, statement := range []string{
-		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id) VALUES ('%s', 'r013 project', 1)`, elevationTestProject),
+		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id) VALUES ('%s', 'r013 project', '00000000-0000-0000-0000-000000000001')`, elevationTestProject),
 		`INSERT INTO public.auth_core__user (email, name) VALUES
 			('r013-standing@autotest.local', 'Standing'), ('r013-none@autotest.local', 'None'),
 			('r013-copy@autotest.local', 'Copy')`,
@@ -87,7 +87,9 @@ SELECT (SELECT COUNT(*) FROM public.auth_core__role_permission p JOIN public.aut
 
 	// An active super_admin-level elevation of the user with no role, bound to
 	// the session the request comes from: permissions, not the role name.
-	var noneID, approverID, elevatedSession int64
+	var noneID objectids.UserID
+	var approverID objectids.UserID
+	var elevatedSession int64
 	if err := pool.QueryRow(t.Context(), `
 SELECT (SELECT id FROM public.auth_core__user WHERE email = 'r013-none@autotest.local'),
        (SELECT id FROM public.auth_core__user WHERE email = 'r013-standing@autotest.local')`).Scan(&noneID, &approverID); err != nil {
@@ -137,7 +139,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_auth.admin_elevations
 // sessionRef is that session's reference (0: none).
 func expectProjectAccess(t *testing.T, pool *pgxpool.Pool, email string, sessionRef int64, want int) {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(),
 		`SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&id); err != nil {
 		t.Fatalf("read %s: %v", email, err)

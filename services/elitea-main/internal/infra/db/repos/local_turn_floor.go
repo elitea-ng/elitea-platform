@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -24,7 +25,7 @@ import (
 // (readConversationFloor), with the executor of each mapping. A floor block
 // that does not parse is the default floor.
 func readLocalTurnFloor(
-	ctx context.Context, queryer floorQueryer, schema string, projectID objectids.ProjectID, actorUserID int64, conversationUUID string,
+	ctx context.Context, queryer floorQueryer, schema string, projectID objectids.ProjectID, actorUserID objectids.UserID, conversationUUID string,
 ) (localturn.ConversationFloor, error) {
 	var raw []byte
 	err := queryer.QueryRow(ctx, fmt.Sprintf(`
@@ -36,7 +37,7 @@ WHERE conversation.id = $1::uuid
       JOIN %[1]s.chat_participants AS author ON author.id = mapping.participant_id
       WHERE mapping.conversation_id = conversation.id
         AND author.entity_name = 'user'
-        AND author.entity_meta ->> 'id' = ($2::bigint)::text)`, schema), conversationUUID, actorUserID).Scan(&raw)
+        AND author.entity_meta ->> 'id' = ($2::uuid)::text)`, schema), conversationUUID, actorUserID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return localturn.ConversationFloor{}, localturn.ErrNotFound
 	}
@@ -67,7 +68,7 @@ JOIN %[1]s.chat_participant_mapping AS mapping ON mapping.conversation_id = conv
 JOIN %[1]s.chat_participants AS participant
   ON participant.id = mapping.participant_id AND participant.entity_name = 'application'
 WHERE conversation.id = $1::uuid
-ORDER BY participant.id`, schema), conversationUUID, projectID)
+ORDER BY participant.seq`, schema), conversationUUID, projectID)
 	if err != nil {
 		return localturn.ConversationFloor{}, fmt.Errorf("local turn floor: read the agents: %w", err)
 	}
@@ -84,7 +85,7 @@ ORDER BY participant.id`, schema), conversationUUID, projectID)
 
 // localTurnExecutor is the executor of the answering participant's mapping:
 // cloud only for an `application` participant whose entity_settings say so.
-func localTurnExecutor(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64) (string, error) {
+func localTurnExecutor(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID) (string, error) {
 	var executor string
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT CASE WHEN participant.entity_name = 'application'
@@ -106,7 +107,7 @@ LIMIT 1`, schema), conversationID, participantID).Scan(&executor)
 type localTurnFloorFields struct {
 	questionID *string
 	position   int
-	targets    []int32
+	targets    []objectids.ParticipantID
 	// hand is the queued hand-off a handed turn starts (admitLocalHand).
 	hand *localturn.HandOff
 }
@@ -118,14 +119,13 @@ type localTurnFloorFields struct {
 // its position, and the message must still be the conversation's newest
 // routed message (ErrFloorSuperseded otherwise).
 func admitLocalTurnFloor(
-	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID int64,
+	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID objectids.ParticipantID,
 ) (localTurnFloorFields, error) {
 	if record.FloorTurn == nil {
 		if len(record.FloorTargets) == 0 {
-			return localTurnFloorFields{targets: []int32{}}, nil
+			return localTurnFloorFields{targets: []objectids.ParticipantID{}}, nil
 		}
-		targets, ok := narrowIDs(record.FloorTargets)
-		if !ok || record.FloorTargets[0] != targetID {
+		if slices.ContainsFunc(record.FloorTargets, objectids.ParticipantID.IsZero) || record.FloorTargets[0] != targetID {
 			return localTurnFloorFields{}, localturn.ErrInvalid
 		}
 		question := record.QuestionID
@@ -134,13 +134,13 @@ func admitLocalTurnFloor(
 		if err := supersedeLocalHands(ctx, tx, record.ProjectID, record.ConversationUUID, question); err != nil {
 			return localTurnFloorFields{}, err
 		}
-		return localTurnFloorFields{questionID: &question, targets: targets}, nil
+		return localTurnFloorFields{questionID: &question, targets: record.FloorTargets}, nil
 	}
 	if record.FloorTurn.HandID != "" {
 		return admitLocalHand(ctx, tx, record, actor, targetID)
 	}
 	var (
-		targets   []int32
+		targets   []objectids.ParticipantID
 		committed bool
 		newest    bool
 	)
@@ -167,34 +167,11 @@ FOR SHARE`, record.ProjectID, actor, record.FloorTurn.QuestionID, record.Convers
 	}
 	position := record.FloorTurn.Position
 	switch {
-	case position < 1 || position >= len(targets) || int64(targets[position]) != targetID || !committed:
+	case position < 1 || position >= len(targets) || targets[position] != targetID || !committed:
 		return localTurnFloorFields{}, localturn.ErrFloorTurn
 	case !newest:
 		return localTurnFloorFields{}, localturn.ErrFloorSuperseded
 	}
 	question := record.FloorTurn.QuestionID
 	return localTurnFloorFields{questionID: &question, position: position, targets: targets}, nil
-}
-
-func narrowIDs(ids []int64) ([]int32, bool) {
-	narrowed := make([]int32, 0, len(ids))
-	for _, id := range ids {
-		value, ok := narrowRowID(id)
-		if !ok {
-			return nil, false
-		}
-		narrowed = append(narrowed, value)
-	}
-	return narrowed, true
-}
-
-func widenIDs(ids []int32) []int64 {
-	if len(ids) == 0 {
-		return nil
-	}
-	wide := make([]int64, 0, len(ids))
-	for _, id := range ids {
-		wide = append(wide, int64(id))
-	}
-	return wide
 }

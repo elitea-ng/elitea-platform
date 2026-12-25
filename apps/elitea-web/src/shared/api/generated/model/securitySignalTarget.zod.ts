@@ -54,7 +54,7 @@ export const SecuritySignalTarget = zod
       .describe(
         "The agent id (a GUID) for a type of application, and an opaque subject surrogate for a user (so not a uuid format).",
       ),
-    release_id: zod.string().optional().describe("The agent release."),
+    release_id: zod.uuid().optional().describe("The agent release."),
   })
   .describe(
     "What the signal is about. A person target is named by a subject surrogate.",

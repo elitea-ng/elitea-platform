@@ -46,7 +46,7 @@ type EscalationReader interface {
 	// AnyEscalated answers whether any person's escalation covered the
 	// run's admission: the cheap check, read before the run's person.
 	AnyEscalated(ctx context.Context, executionID string) (bool, error)
-	ApprovalEscalated(ctx context.Context, userID int64, executionID string) (bool, error)
+	ApprovalEscalated(ctx context.Context, userID objectids.UserID, executionID string) (bool, error)
 }
 
 // PrincipalReader answers who a command's run acts for
@@ -148,7 +148,7 @@ func (r *Resolver) escalated(ctx context.Context, command *runtimev1.WorkerComma
 	if err != nil {
 		return false, fmt.Errorf("worker approval policy: read the run principal: %w", err)
 	}
-	if principal.UserID <= 0 {
+	if !principal.UserID.Valid() {
 		return false, nil
 	}
 	escalated, err := r.escalations.ApprovalEscalated(ctx, principal.UserID, execution)

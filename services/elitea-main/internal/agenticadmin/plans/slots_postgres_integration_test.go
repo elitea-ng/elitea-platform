@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
 	"strings"
@@ -114,7 +115,7 @@ func (h *harness) staged(id string) int {
 func (h *harness) slotRows(id string) []string {
 	h.t.Helper()
 	rows, err := h.pool.Query(context.Background(), `
-		SELECT action, COALESCE(entity_name, ''), user_id IS NOT NULL, COALESCE(via, ''), COALESCE(mcp_client, '')
+		SELECT action, COALESCE(entity_name, ''), user_guid IS NOT NULL, COALESCE(via, ''), COALESCE(mcp_client, '')
 		  FROM centry.audit_events WHERE plan_id = $1 AND entity_type = $2 ORDER BY id`, id, slots.EntityType)
 	if err != nil {
 		h.t.Fatal(err)
@@ -292,7 +293,7 @@ func TestAStagedSecretServesItsPlanStepAndPersonOnly(t *testing.T) {
 	source := h.slotPlan(p, stepSpec{label: "source-1"}, stepSpec{label: "source-2"})
 	h.mustFill(p, source.ID, 0, slotSecret)
 
-	copyTo := func(plan plans.Plan, step int, person int64) {
+	copyTo := func(plan plans.Plan, step int, person objectids.UserID) {
 		h.exec(`INSERT INTO elitea_auth.admin_plan_slots (plan_id, step_index, person_id, sealer, is_reference, sealed, fingerprint)
 		        SELECT $1, $2, $3, sealer, is_reference, sealed, fingerprint FROM elitea_auth.admin_plan_slots WHERE plan_id = $4 AND step_index = 0`,
 			plan.ID, step, person, source.ID)

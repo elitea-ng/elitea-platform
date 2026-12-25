@@ -56,13 +56,13 @@ func TestGetToolAnalytics_AttributesBothProducers(t *testing.T) {
 		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-outside-1",
 		ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github", ToolName: "list_issues",
 		StartedAt: started, FinishedAt: started.Add(400 * time.Millisecond),
-		ActorUserID: 1, ExecutionID: "exec-outside-1",
+		ActorUserID: objectids.UserIDFromTestNumber(1), ExecutionID: "exec-outside-1",
 	})
 	recordToolCallForTest(t, pool, ToolCallRecord{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), Source: ToolCallSourceExplicitRun, SourceRef: "exec-outside-2",
 		ToolkitID: objectids.ToolkitIDFromTestNumber(7), ToolkitType: "github", ToolName: "list_issues",
 		StartedAt: started, FinishedAt: started.Add(600 * time.Millisecond),
-		IsError: true, ActorUserID: 1, ExecutionID: "exec-outside-2",
+		IsError: true, ActorUserID: objectids.UserIDFromTestNumber(1), ExecutionID: "exec-outside-2",
 	})
 	// INSIDE a chat turn — the agent's own tool call. It knows a toolkit name
 	// and no id, which is why the row groups on both.

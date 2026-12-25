@@ -10,12 +10,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -27,8 +28,9 @@ import (
 const (
 	ownConversation   = "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
 	otherConversation = "0f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1"
-	turnActor         = int64(7)
 )
+
+var turnActor = objectids.UserIDFromTestNumber(7)
 
 // claimResolver answers one live claim (fence "a" x32) for turnActor in
 // project 1, conversation ownConversation, and refuses every other.
@@ -345,7 +347,7 @@ func TestAnExecutionTagAloneIsNotAClaim(t *testing.T) {
 	}
 }
 
-func claimedUpload(t *testing.T, router http.Handler, projectID, bucket, key string, actor int64, claimID string) int {
+func claimedUpload(t *testing.T, router http.Handler, projectID, bucket, key string, actor objectids.UserID, claimID string) int {
 	t.Helper()
 	var body bytes.Buffer
 	form := multipart.NewWriter(&body)
@@ -357,7 +359,7 @@ func claimedUpload(t *testing.T, router http.Handler, projectID, bucket, key str
 	_ = form.Close()
 	req := httptest.NewRequest(http.MethodPost, "/objects/"+projectID+"/"+bucket, &body)
 	req.Header.Set("Content-Type", form.FormDataContentType())
-	if actor != 0 {
+	if actor != (objectids.UserID{}) {
 		req = withMember(req, actor)
 	}
 	if claimID != "" {
@@ -426,7 +428,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 		projectID string
 		bucket    string
 		key       string
-		actor     int64
+		actor     objectids.UserID
 		claimID   string
 		wantCode  int
 	}{
@@ -453,7 +455,7 @@ func TestFreshProjectNeverAutoProvisionsBucketOnUnauthorizedOrNonAttachmentPaths
 			projectID: pidText(1),
 			bucket:    storage.DefaultAttachmentBucket,
 			key:       ownConversation + "/a.txt",
-			actor:     turnActor + 1,
+			actor:     objectids.UserIDFromTestNumber(990001),
 			claimID:   "claim-1",
 			wantCode:  http.StatusForbidden,
 		},

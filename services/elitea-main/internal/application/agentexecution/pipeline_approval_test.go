@@ -83,7 +83,7 @@ nodes:
 func TestPipelineApprovalCoversEveryAdmissionPath(t *testing.T) {
 	refusal := approvalpolicy.CompositionRefusal("test")
 	continuation := CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: validCurrentApplicationStartRequest().ConversationUUID,
 		ResponseMessageID: validCurrentRegenerationRequest().ResponseMessageID, Kind: CurrentContinuationOutputLimit,
 	}
 	for name, test := range map[string]struct {
@@ -168,7 +168,7 @@ func TestPipelineApprovalFreezesTheChildItReads(t *testing.T) {
 	}
 	frozen, err := stub.children(t.Context(), objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42))
 	if err != nil || children.reads != 1 || children.project != objectids.ProjectIDFromTestNumber(7) {
-		t.Fatalf("child read: %v, reads = %d, project = %d", err, children.reads, children.project)
+		t.Fatalf("child read: %v, reads = %d, project = %s", err, children.reads, children.project)
 	}
 	var version map[string]any
 	if json.Unmarshal(frozen, &version) != nil || version["agent_type"] != "pipeline" || version["instructions"] != "entry_point: a" {

@@ -22,13 +22,13 @@ func TestToolkitFormKeepsTheStoredValuesOfItsAddress(t *testing.T) {
 	var databaseID, serverID objectids.ToolkitID
 	if err := pool.QueryRow(t.Context(), `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('db', 'database', '', jsonb_build_object('connection_string', $1::text), '{}', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+		VALUES ('db', 'database', '', jsonb_build_object('connection_string', $1::text), '{}', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`, stored).Scan(&databaseID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(t.Context(), `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES ('server', 'mcp', '', '{"url": "https://mcp.example.test/mcp", "headers": {"X-A": "value-a"}}', '{}', '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+		VALUES ('server', 'mcp', '', '{"url": "https://mcp.example.test/mcp", "headers": {"X-A": "value-a"}}', '{}', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&serverID); err != nil {
 		t.Fatal(err)
 	}

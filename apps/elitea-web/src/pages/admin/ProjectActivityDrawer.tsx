@@ -33,6 +33,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AuditDrawerFilters, AuditDrawerResults } from './AuditDrawerParts';
 import { AuditHeatmap } from './AuditHeatmap';
@@ -98,7 +99,7 @@ function ProjectActivityContent({
             {t('pages.admin.projects.activity.heading', 'Project activity')}
           </Typography>
           <Typography variant="bodyMedium" color="text.secondary">
-            {`${project.name} (ID: ${project.id})`}
+            <ShortIds text={`${project.name} (ID: ${project.id})`} />
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: '0.25rem' }}>

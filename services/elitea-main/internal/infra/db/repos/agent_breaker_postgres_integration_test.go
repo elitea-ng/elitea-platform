@@ -68,7 +68,7 @@ func seedToolSteps(t *testing.T, pool *pgxpool.Pool, runID string, projectID, ap
 		if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, application_guid, kind, actor,
     name, toolkit_id, summary, started_at, ended_at, prev_hash, hash)
-VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, 'tool_call', 'user:11', $5, '51',
+VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, 'tool_call', 'user:00000000-0000-0000-0000-000000000011', $5, '51',
     jsonb_strip_nulls(jsonb_build_object('status', $6::text, 'error', NULLIF($7::text, ''))),
     now(), now(), decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
 			runID, base+i+1, auditedProjectOf(uint64(projectID)), objectids.ApplicationIDFromTestNumber(uint64(applicationID)), tool, status, errorText); err != nil {
@@ -124,7 +124,7 @@ func TestAgentBreaker_FailuresTripTheBreakerAndTheWrongRoleCannotResume(t *testi
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 	high := agentlifecycle.TierHigh
-	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &high}); err != nil {
+	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)}, agentlifecycle.RegistryUpdate{Tier: &high}); err != nil {
 		t.Fatalf("set the tier: %v", err)
 	}
 
@@ -166,7 +166,7 @@ func TestAgentBreaker_FailuresTripTheBreakerAndTheWrongRoleCannotResume(t *testi
 	}
 	trip := active[0]
 	if trip.Source != safety.SourceBreaker || trip.Target.Scope != safety.ScopeAgent || trip.Target.ApplicationID != objectids.ApplicationIDFromTestNumber(31) ||
-		trip.ResumeRequires != safety.ResumeGovernanceRole || trip.ActorID != 0 {
+		trip.ResumeRequires != safety.ResumeGovernanceRole || !trip.ActorID.IsZero() {
 		t.Fatalf("suspension = %+v", trip)
 	}
 	if trip.Detail["rule"] != "error_rate" || trip.Detail["observed"] != float64(55) || trip.Detail["failed_runs"] != float64(11) {
@@ -195,11 +195,11 @@ WHERE event_type = $1 AND event->'data'->>'action' = 'agent.breaker.tripped'`, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	projectAdmin := safety.Actor{UserID: 5, ProjectID: auditedProject}
+	projectAdmin := safety.Actor{UserID: objectids.UserIDFromTestNumber(5), ProjectID: auditedProject}
 	if _, err := service.Resume(ctx, projectAdmin, safety.ResumeRequest{ID: trip.ID}); !errors.Is(err, safety.ErrResumeForbidden) {
 		t.Fatalf("project admin resume: %v, want ErrResumeForbidden", err)
 	}
-	resumed, err := service.Resume(ctx, safety.Actor{UserID: 9, PlatformAdmin: true}, safety.ResumeRequest{ID: trip.ID, Reason: "fixed the prompt"})
+	resumed, err := service.Resume(ctx, safety.Actor{UserID: objectids.UserIDFromTestNumber(9), PlatformAdmin: true}, safety.ResumeRequest{ID: trip.ID, Reason: "fixed the prompt"})
 	if err != nil || resumed.Active() {
 		t.Fatalf("platform admin resume = %+v, %v", resumed, err)
 	}
@@ -224,7 +224,7 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 	critical := agentlifecycle.TierCritical
-	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11}, agentlifecycle.RegistryUpdate{Tier: &critical}); err != nil {
+	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)}, agentlifecycle.RegistryUpdate{Tier: &critical}); err != nil {
 		t.Fatalf("set the tier: %v", err)
 	}
 	// search fails 5 times in a row; another tool between the failures does
@@ -256,10 +256,10 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := service.Resume(ctx, safety.Actor{UserID: 5, ProjectID: auditedProject}, safety.ResumeRequest{ID: trip.ID}); !errors.Is(err, safety.ErrResumeForbidden) {
+	if _, err := service.Resume(ctx, safety.Actor{UserID: objectids.UserIDFromTestNumber(5), ProjectID: auditedProject}, safety.ResumeRequest{ID: trip.ID}); !errors.Is(err, safety.ErrResumeForbidden) {
 		t.Fatalf("project admin: %v", err)
 	}
-	first := safety.Actor{UserID: 8, PlatformAdmin: true}
+	first := safety.Actor{UserID: objectids.UserIDFromTestNumber(8), PlatformAdmin: true}
 	approved, err := service.Resume(ctx, first, safety.ResumeRequest{ID: trip.ID})
 	if !errors.Is(err, safety.ErrResumeApprovalRecorded) || !approved.Active() || approved.ResumeApprovedBy == nil {
 		t.Fatalf("first admin = %+v, %v", approved, err)
@@ -267,7 +267,7 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	if _, err := service.Resume(ctx, first, safety.ResumeRequest{ID: trip.ID}); !errors.Is(err, safety.ErrSecondPersonRequired) {
 		t.Fatalf("same admin again: %v", err)
 	}
-	resumed, err := service.Resume(ctx, safety.Actor{UserID: 9, PlatformAdmin: true}, safety.ResumeRequest{ID: trip.ID, Reason: "tool fixed"})
+	resumed, err := service.Resume(ctx, safety.Actor{UserID: objectids.UserIDFromTestNumber(9), PlatformAdmin: true}, safety.ResumeRequest{ID: trip.ID, Reason: "tool fixed"})
 	if err != nil || resumed.Active() {
 		t.Fatalf("second admin = %+v, %v", resumed, err)
 	}
@@ -275,11 +275,11 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	// without an approval by another administrator.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source, resume_requires)
-VALUES ('agent', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000077', 'x', 0, 'breaker', 'two_person')`); err != nil {
+VALUES ('agent', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000077', 'x', '00000000-0000-0000-0000-000000000000', 'breaker', 'two_person')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.execution_suspensions SET resumed_at = now(), resumed_by = 9
+UPDATE elitea_runtime.execution_suspensions SET resumed_at = now(), resumed_by = '00000000-0000-0000-0000-000000000009'
 WHERE scope_key = '00000000-0000-0000-0000-000000000077' AND resumed_at IS NULL`); err == nil {
 		t.Fatal("a system two-person stop resumed without an approval")
 	}
@@ -293,14 +293,14 @@ func TestAgentBreaker_RegistryOverrideOnlyTightens(t *testing.T) {
 	lifecycle := newLifecycleTestStore(t, pool, agentlifecycle.DefaultPolicy())
 	ctx := t.Context()
 
-	_, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
+	_, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"error_rate_percent":80}`)})
 	requireRefusal(t, err, agentlifecycle.BreakerOverrideLoosensCode)
-	_, err = lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
+	_, err = lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"error_rate":30}`)})
 	requireRefusal(t, err, agentlifecycle.InvalidCode)
 
-	registry, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
+	registry, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"error_rate_percent":30,"spend_per_hour_usd":2.5}`)})
 	if err != nil {
 		t.Fatal(err)
@@ -459,7 +459,7 @@ func TestAgentBreaker_SpendOverLimitSelectsOnlyAgentsOverTheirLimit(t *testing.T
 	// 31: high tier, override 1 USD, spends 2. 33: no registry record (low
 	// tier, no override), spends 50.
 	high := agentlifecycle.TierHigh
-	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
+	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)},
 		agentlifecycle.RegistryUpdate{Tier: &high, CircuitBreaker: []byte(`{"spend_per_hour_usd":1}`)}); err != nil {
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ func TestAgentBreaker_SpendOverLimitSelectsOnlyAgentsOverTheirLimit(t *testing.T
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), '00000000-0000-4000-8000-000000000001', 7, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, id, usd); err != nil {
+VALUES (now(), '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000007', '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, id, usd); err != nil {
 			t.Fatalf("seed the spend of %d: %v", app, err)
 		}
 	}
@@ -495,7 +495,7 @@ VALUES (now(), '00000000-0000-4000-8000-000000000001', 7, '/tools', 'POST', 200,
 	check(map[agentlifecycle.Tier]float64{agentlifecycle.TierLow: 40}, map[breaker.AgentKey]float64{over: 2, noRecord: 50})
 	// 31's override raised to 5 under a high tier limit of 10: the tighter
 	// is 5 and 31 spends 2, so nobody is over.
-	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: 11},
+	if _, err := lifecycle.UpdateRegistry(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), RegistryActor{UserID: objectids.UserIDFromTestNumber(11)},
 		agentlifecycle.RegistryUpdate{CircuitBreaker: []byte(`{"spend_per_hour_usd":5}`)}); err != nil {
 		t.Fatal(err)
 	}
@@ -526,7 +526,7 @@ WHERE execution_id IN ($1, $2)`, source, idle); err != nil {
 INSERT INTO elitea_runtime.agent_idle_compactions (project_id, conversation_uuid, participant_id,
     source_execution_id, source_generation, request_started_at, cache_ttl_seconds, due_at,
     idempotency_key, state, idle_execution_id)
-VALUES ('00000000-0000-4000-8000-000000000001', gen_random_uuid(), 7, $1, 1, now() - interval '5 minutes', 300, now() - interval '1 minute',
+VALUES ('00000000-0000-4000-8000-000000000001', gen_random_uuid(), '00000000-0000-0000-0000-000000000007', $1, 1, now() - interval '5 minutes', 300, now() - interval '1 minute',
     'idle-compaction/' || $1, 'DONE', $2)`, source, idle); err != nil {
 		t.Fatal(err)
 	}
@@ -644,7 +644,7 @@ func TestAgentBreaker_PlatformRefusalsAreNotTheAgentsFailuresAndAnOldTripIsLifte
 		t.Fatalf("pass over the old trip = %s, %v", summary.String(), err)
 	}
 	if n := countRows(t, pool, `SELECT count(*) FROM elitea_runtime.execution_suspensions
-WHERE id = $1 AND resumed_at IS NOT NULL AND resumed_by = 0 AND resume_reason = $2`, suspension.ID, breaker.RecoveryReason); n != 1 {
+WHERE id = $1 AND resumed_at IS NOT NULL AND resumed_by = '00000000-0000-0000-0000-000000000000' AND resume_reason = $2`, suspension.ID, breaker.RecoveryReason); n != 1 {
 		t.Fatalf("the suspension was not resumed by the system")
 	}
 
@@ -667,7 +667,7 @@ func seedVerdict(t *testing.T, pool *pgxpool.Pool, executionID, outcome string) 
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO gateway.guardrail_verdicts (project_id, user_id, execution_id, route, stage, row_name, detector,
        detector_type, action, outcome, fail_mode, labels)
-VALUES ('00000000-0000-4000-8000-000000000001', 11, $1, '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000011', $1, '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
 		executionID, outcome); err != nil {
 		t.Fatalf("seed a %s verdict of %s: %v", outcome, executionID, err)
 	}

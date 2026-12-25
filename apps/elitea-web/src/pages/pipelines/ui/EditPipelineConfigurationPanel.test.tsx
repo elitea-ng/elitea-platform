@@ -48,12 +48,12 @@ function renderNotesPanel(status: string): NotesHarness {
     <EditPipelineConfigurationPanel
       projectId={'00000009-0000-4000-8001-000000000000'}
       applicationId={'00000042-0000-4000-8001-000000000000'}
-      activeVersion={{ id: '7', name: 'base', status, instructions: 'nodes: []', meta: { notes: 'stored note' } } as never}
+      activeVersion={{ id: '00000007-0000-4000-8001-000000000000', name: 'base', status, instructions: 'nodes: []', meta: { notes: 'stored note' } } as never}
       editor={{
         values: {
           name: 'Notes Pipeline',
           description: '',
-          version_details: { id: 7, welcome_message: '', conversation_starters: [], variables: [], meta: {} },
+          version_details: { id: '00000007-0000-4000-8001-000000000000', welcome_message: '', conversation_starters: [], variables: [], meta: {} },
         } as never,
         onFieldChange: vi.fn(),
       }}
@@ -102,13 +102,13 @@ describe('EditPipelineConfigurationPanel', () => {
       <EditPipelineConfigurationPanel
         projectId={'00000009-0000-4000-8001-000000000000'}
         applicationId={'00000042-0000-4000-8001-000000000000'}
-        activeVersion={{ id: '7', name: 'base', status: 'draft', instructions: 'nodes: []' } as never}
+        activeVersion={{ id: '00000007-0000-4000-8001-000000000000', name: 'base', status: 'draft', instructions: 'nodes: []' } as never}
         editor={{
           values: {
             name: 'Order Pipeline',
             description: 'Checks section order',
             version_details: {
-              id: 7,
+              id: '00000007-0000-4000-8001-000000000000',
               welcome_message: '',
               conversation_starters: [],
               variables: [],
@@ -119,7 +119,7 @@ describe('EditPipelineConfigurationPanel', () => {
         }}
         versionFields={{
           fields: {
-            tags: [{ id: 1, name: 'mcp', data: null }],
+            tags: [{ id: '00000001-0000-4000-8001-000000000000', name: 'mcp', data: null }],
             tools: [],
             internalTools: [],
             llmSettings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' },

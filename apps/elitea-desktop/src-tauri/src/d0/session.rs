@@ -6,7 +6,7 @@
 //! The call sites are in `turn.rs`; the storage is `crate::sessions` behind
 //! the runtime's `StateStore`, so extraction stage 5 adopts it unchanged.
 
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{MessageId, ProjectId};
 use std::sync::Arc;
 
 use adk_core::Event;
@@ -66,18 +66,13 @@ pub enum SessionError {
 /// transcript.
 fn leave_out(
     groups: &mut Vec<serde_json::Value>,
-    steps: &mut std::collections::HashMap<i64, Vec<crate::seed::ToolStep>>,
-    skips: &[i64],
+    steps: &mut std::collections::HashMap<MessageId, Vec<crate::seed::ToolStep>>,
+    skips: &[MessageId],
 ) {
     if skips.is_empty() {
         return;
     }
-    groups.retain(|group| {
-        group
-            .get("id")
-            .and_then(serde_json::Value::as_i64)
-            .is_none_or(|id| !skips.contains(&id))
-    });
+    groups.retain(|group| MessageId::from_field(group, "id").is_none_or(|id| !skips.contains(&id)));
     steps.retain(|id, _| !skips.contains(id));
 }
 

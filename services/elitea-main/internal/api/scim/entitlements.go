@@ -45,10 +45,10 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
@@ -73,7 +73,7 @@ const (
 // EntitlementSource is *repos.Entitlements.
 type EntitlementSource interface {
 	ListUsers(ctx context.Context, filter entitlements.Filter, startIndex, count int) ([]entitlements.UserEntitlements, int, error)
-	GetUser(ctx context.Context, id int64) (entitlements.UserEntitlements, error)
+	GetUser(ctx context.Context, id objectids.UserID) (entitlements.UserEntitlements, error)
 	ListGroups(ctx context.Context, filter entitlements.Filter, startIndex, count int) ([]entitlements.Group, int, error)
 	GetGroup(ctx context.Context, id string) (entitlements.Group, error)
 	RecordExport(ctx context.Context, record repos.EntitlementExportAudit) error
@@ -88,7 +88,7 @@ func (h *Handler) WithEntitlements(source EntitlementSource) *Handler {
 
 // EntitlementClientAllowlist answers the SCIM client ids allowed to read the
 // tree (platformconfig.LoadEntitlementExportSettings).
-type EntitlementClientAllowlist func(ctx context.Context) ([]int64, error)
+type EntitlementClientAllowlist func(ctx context.Context) ([]objectids.ScimClientID, error)
 
 // WithEntitlementClients attaches the allowlist reader. Without one no client
 // may read the tree.
@@ -298,8 +298,8 @@ func (h *Handler) GetEntitlementUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	raw := chi.URLParam(r, "id")
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.UserID](raw)
+	if !ok {
 		writeError(w, http.StatusNotFound, "", "no such user")
 		return
 	}
@@ -394,7 +394,7 @@ func entitlementUserResource(user entitlements.UserEntitlements) map[string]any 
 		}
 		grants = append(grants, grant)
 	}
-	id := strconv.FormatInt(user.UserID, 10)
+	id := user.UserID.String()
 	return map[string]any{
 		"schemas":             []string{schemaUser, schemaEntitlementUser},
 		"id":                  id,
@@ -466,7 +466,7 @@ func (h *Handler) GetEntitlementGroup(w http.ResponseWriter, r *http.Request) {
 func entitlementGroupResource(group entitlements.Group) map[string]any {
 	members := make([]map[string]any, 0, len(group.Members))
 	for _, member := range group.Members {
-		id := strconv.FormatInt(member.UserID, 10)
+		id := member.UserID.String()
 		members = append(members, map[string]any{
 			"value": id, "display": member.UserName, "type": "User",
 			"$ref": EntitlementsBasePath + "/Users/" + id,

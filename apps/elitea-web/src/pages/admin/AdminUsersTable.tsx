@@ -50,9 +50,9 @@ import type { AdminUserRow } from './api/adminUsersApi';
  */
 export interface AdminUserRowActions {
   /** Saves the person's whole set of administration roles (`role_names`). */
-  readonly onSetAdminRoles: ((userId: number, roleNames: string[]) => void) | undefined;
+  readonly onSetAdminRoles: ((userId: string, roleNames: string[]) => void) | undefined;
   readonly onToggleSuspended: ((user: AdminUserRow) => void) | undefined;
-  readonly onDelete: ((userIds: number[]) => void) | undefined;
+  readonly onDelete: ((userIds: string[]) => void) | undefined;
   /** Always present: activity is a READ, so it exists on every tab. */
   readonly onOpenActivity: (user: AdminUserRow) => void;
   /**
@@ -65,8 +65,8 @@ export interface AdminUserRowActions {
 export interface AdminUsersTableProps {
   users: readonly AdminUserRow[];
   isLoading: boolean;
-  selectedIds: readonly number[];
-  onSelectionChange: ((ids: number[]) => void) | undefined;
+  selectedIds: readonly string[];
+  onSelectionChange: ((ids: string[]) => void) | undefined;
   sortField: string;
   sortDirection: 'asc' | 'desc';
   onSort: (field: string, direction: 'asc' | 'desc') => void;
@@ -84,7 +84,7 @@ export interface AdminUsersTableProps {
   /** The administration roles of the mode, from the roles API. */
   roleOptions: readonly AdministrationRole[];
   /** Ids whose mutation is in flight — their per-row controls are disabled. */
-  pendingIds: ReadonlySet<number>;
+  pendingIds: ReadonlySet<string>;
 }
 
 function formatLastLogin(value: string | null): string {
@@ -317,7 +317,7 @@ export const AdminUsersTable = memo(function AdminUsersTable({
       isRowSelectable={() => !viewOnly}
       rowSelectionModel={selectionModel}
       onRowSelectionModelChange={(model: GridRowSelectionModel) => {
-        onSelectionChange?.(Array.from(model.ids).map((id) => Number(id)));
+        onSelectionChange?.(Array.from(model.ids, String));
       }}
       sortingMode="server"
       sortModel={sortModel}

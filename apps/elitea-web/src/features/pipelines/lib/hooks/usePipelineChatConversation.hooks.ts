@@ -181,7 +181,7 @@ function useSyncParticipantEffect(
 function useWelcomeMessageEffect(
   welcomeMessage: string | undefined,
   restoredConversationID: ChatId | null,
-  activeParticipantId: string | number | undefined,
+  activeParticipantId: string | undefined,
   hasRestoredConversation: boolean,
   setChatHistory: (update: (prev: ChatHistoryMessage[]) => ChatHistoryMessage[]) => void,
 ): void {

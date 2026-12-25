@@ -39,6 +39,7 @@ import { server } from '../../../test/setup';
 import { ParticipantDetailsProvider } from '../lib/context/ParticipantDetailsContext';
 
 import { Participants } from './Participants';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
@@ -49,7 +50,7 @@ afterEach(() => {
 
 /** One user participant exactly as the conversation payload states it. */
 function userRow(id: string, userName: string): Record<string, unknown> {
-  return { id: Number(id) + 100, entity_name: 'user', entity_meta: { id }, meta: { user_name: userName } };
+  return { id: guid(Number(id) + 100), entity_name: 'user', entity_meta: { id }, meta: { user_name: userName } };
 }
 
 function renderRail(participants: readonly Record<string, unknown>[], inspector = false, onAddParticipants?: () => void): void {
@@ -77,7 +78,7 @@ describe('Participants — the users row', () => {
   });
 
   it('renders the enriched name from meta.user_name, which only the wire shape spells', async () => {
-    renderRail([userRow('3', 'Bob Builder'), userRow('4', 'Ada Lovelace')]);
+    renderRail([userRow('3', 'Bob Builder'), userRow('00000004-0000-4000-8001-000000000000', 'Ada Lovelace')]);
 
     await waitFor(() => {
       expect(screen.getByTestId('users-section')).toBeTruthy();
@@ -87,14 +88,14 @@ describe('Participants — the users row', () => {
   });
 
   it('lists one user once when two participant rows name the same user', async () => {
-    renderRail([userRow('3', 'Bob Builder'), { ...userRow('3', 'Bob Builder'), id: 999 }]);
+    renderRail([userRow('3', 'Bob Builder'), { ...userRow('3', 'Bob Builder'), id: '00000999-0000-4000-8001-000000000000' }]);
 
     await waitFor(() => expect(screen.getByTestId('users-section')).toBeTruthy());
     expect(screen.getAllByText('Bob Builder')).toHaveLength(1);
   });
 
   it('stacks the users one per line in the desktop inspector', async () => {
-    renderRail([userRow('3', 'Bob Builder'), userRow('4', 'Ada Lovelace')], true);
+    renderRail([userRow('3', 'Bob Builder'), userRow('00000004-0000-4000-8001-000000000000', 'Ada Lovelace')], true);
 
     const section = await screen.findByTestId('users-section');
     expect(getComputedStyle(section.firstElementChild as HTMLElement).flexDirection).toBe('column');
@@ -170,9 +171,9 @@ describe('Participants — the header', () => {
 
 describe('Participants — a Local work thread (issue 3055)', () => {
   const rows = [
-    { id: 21, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: {} },
-    { id: 22, entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Flow' }, entity_settings: { agent_type: 'pipeline' } },
-    { id: 23, entity_name: 'toolkit', entity_meta: { id: '00000004-0000-4000-8001-000000000000', name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } },
+    { id: '00000021-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', name: 'Coder' }, entity_settings: {} },
+    { id: '00000022-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000007-0000-4000-8001-000000000000', name: 'Flow' }, entity_settings: { agent_type: 'pipeline' } },
+    { id: '00000023-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { id: '00000004-0000-4000-8001-000000000000', name: 'Jira' }, entity_settings: { toolkit_type: 'jira' } },
   ];
 
   const sections = (): string[] => [...document.querySelectorAll('[data-testid^="participants-section-"]')].map((node) => node.getAttribute('data-testid') ?? '');
@@ -229,12 +230,12 @@ describe('Participants — a toolkit row with no toolkit_type (issue 3536)', () 
   }
 
   it('renders the row under Toolkits instead of throwing', () => {
-    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000', name: 'qa5-wiki' }, entity_settings: {} }]);
+    renderRows([{ id: '00000031-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000', name: 'qa5-wiki' }, entity_settings: {} }]);
     expect(sections()).toEqual(['participants-section-Toolkits']);
   });
 
   it('renders the row under MCPs when its meta marks it as one', () => {
-    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000', name: 'qa5-wiki' }, entity_settings: {}, meta: { mcp: true } }]);
+    renderRows([{ id: '00000031-0000-4000-8001-000000000000', entity_name: 'toolkit', entity_meta: { id: '00000028-0000-4000-8001-000000000000', project_id: '00000019-0000-4000-8001-000000000000', name: 'qa5-wiki' }, entity_settings: {}, meta: { mcp: true } }]);
     expect(sections()).toEqual(['participants-section-MCPs']);
   });
 });
@@ -246,7 +247,7 @@ describe('Participants — a toolkit row with no toolkit_type (issue 3536)', () 
  */
 describe('Participants — an MCP row\'s connection state (issue 3959)', () => {
   const MCP_ROW = {
-    id: 41,
+    id: '00000041-0000-4000-8001-000000000000',
     entity_name: 'toolkit',
     entity_meta: { id: '00000007-0000-4000-8001-000000000000', project_id: '00000005-0000-4000-8001-000000000000', name: 'Context7' },
     entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.example.com/mcp' },

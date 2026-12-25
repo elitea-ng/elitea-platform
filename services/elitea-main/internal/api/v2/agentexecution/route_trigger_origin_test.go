@@ -2,6 +2,7 @@ package agentexecution
 
 import (
 	"context"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -18,7 +19,7 @@ import (
 // /analytics_execution tell them apart.
 func TestCurrentStartRouteStampsTheTriggerOrigin(t *testing.T) {
 	asToken := func(request *http.Request) *http.Request {
-		authtest.BearerToken(request, "11", "11")
+		authtest.BearerToken(request, "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000011")
 		return request
 	}
 	cases := []struct {
@@ -55,10 +56,10 @@ func TestCurrentStartRouteStampsTheTriggerOrigin(t *testing.T) {
 }
 
 func TestStartTriggerOriginReadsTheCredentialKind(t *testing.T) {
-	if got := startTriggerOrigin(auth.User{ID: "11", UserID: "11", AuthType: "session"}); got != executiondomain.TriggerOriginManual {
+	if got := startTriggerOrigin(auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", AuthType: "session"}); got != executiondomain.TriggerOriginManual {
 		t.Fatalf("session = %q, want manual", got)
 	}
-	if got := startTriggerOrigin(auth.User{ID: "11", UserID: "11", TokenID: "5", AuthType: "token"}); got != executiondomain.TriggerOriginAPI {
+	if got := startTriggerOrigin(auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000005", AuthType: "token"}); got != executiondomain.TriggerOriginAPI {
 		t.Fatalf("token = %q, want api", got)
 	}
 }
@@ -69,7 +70,7 @@ func TestStartTriggerOriginReadsTheCredentialKind(t *testing.T) {
 // turn).
 func TestRegenerateAndContinueStampTheCallersTriggerOrigin(t *testing.T) {
 	asToken := func(request *http.Request) *http.Request {
-		authtest.BearerToken(request, "11", "11")
+		authtest.BearerToken(request, "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000011")
 		return request
 	}
 	for _, tc := range []struct {
@@ -91,7 +92,7 @@ func TestRegenerateAndContinueStampTheCallersTriggerOrigin(t *testing.T) {
 			permissions := currentStartPermissionResolverFunc(func(
 				context.Context, auth.User, string, string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 					CurrentApplicationStartPermission, CurrentRegenerationPermission,
 				}}, nil
 			})

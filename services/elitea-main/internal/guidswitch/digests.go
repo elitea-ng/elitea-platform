@@ -241,6 +241,7 @@ func (digestsStep) Name() string { return "digests" }
 // which the core leaves to this step because the row is guarded.
 var releaseDefinitionPaths = []struct{ path, kind string }{
 	{"$..application_id", KindAgent},
+	{"$..author_id", KindUser},
 	{"$..configuration_project_id", KindProject},
 	{"$..model_project_id", KindProject},
 	{"$..project_id", KindProject},
@@ -300,10 +301,16 @@ func (s digestsStep) settle(ctx context.Context, tx pgx.Tx, table string) (map[s
 	if exists, err := tableExists(ctx, tx, digestAuditTable); err != nil || !exists {
 		return nil, errors.Join(err, errors.New("guidswitch: the digest audit is missing; it is written before the first change"))
 	}
+	// The audit is from before the change: it names a release by its number, which
+	// is in seq now (a table without the column still has the number in id).
+	auditKey := `t.id::text`
+	if table == releasesTable {
+		auditKey = `COALESCE(to_jsonb(t) ->> 'seq', t.id::text)`
+	}
 	rows, err := tx.Query(ctx, `
 SELECT t.id::text, t.tenant_project_id::text, t.application_id::text, t.application_version_id::text, t.definition_digest, COALESCE(a.valid, false), a.relation IS NULL
   FROM `+table+` AS t
-  LEFT JOIN `+digestAuditTable+` AS a ON a.relation = $1 AND a.row_key = t.id::text
+  LEFT JOIN `+digestAuditTable+` AS a ON a.relation = $1 AND a.row_key = `+auditKey+`
  ORDER BY t.id::text FOR UPDATE OF t`, table)
 	if err != nil {
 		return nil, fmt.Errorf("guidswitch: read %s: %w", table, err)
@@ -416,10 +423,8 @@ SELECT r.id::text, m.old_id, r.definition::text
 			scopeProject := r.project
 			kind := p.kind
 			w := &rewriter{path: path, onDelete: OnKeepNumber, where: "release " + r.key + " " + p.path, resolve: func(number int64) (string, bool, error) {
-				owner := scopeProject
-				if kind == KindProject {
-					owner = number
-				}
+				spec, _ := lookupKind(kind)
+				owner := mapProjectOf(spec, scopeProject, number)
 				var guid string
 				err := tx.QueryRow(ctx, `SELECT guid::text FROM elitea_switch.guid_map WHERE kind = $1 AND project_id = $2 AND old_id = $3`, kind, owner, number).Scan(&guid)
 				if errors.Is(err, pgx.ErrNoRows) {

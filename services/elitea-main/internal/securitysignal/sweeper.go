@@ -61,6 +61,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Sweeper defaults and bounds (owner decisions of 2026-12-03).
@@ -123,7 +125,7 @@ type Sweeper struct {
 	counter  metric.Int64Counter
 
 	mu        sync.Mutex
-	failures  map[int64]windowFailure
+	failures  map[objectids.ObjectID]windowFailure
 	lastPrune time.Time
 }
 
@@ -171,7 +173,7 @@ func NewSweeper(cfg SweeperConfig) (*Sweeper, error) {
 	return &Sweeper{
 		db: cfg.DB, ingester: cfg.Ingester, interval: cfg.Interval, grace: cfg.Grace, batch: cfg.Batch,
 		now: cfg.Now, prune: cfg.Prune, logger: cfg.Logger, counter: counter,
-		failures: map[int64]windowFailure{},
+		failures: map[objectids.ObjectID]windowFailure{},
 	}, nil
 }
 
@@ -248,7 +250,7 @@ UPDATE elitea_runtime.security_signal_windows
 const expiredSQL = `
 SELECT id, partition FROM elitea_runtime.security_signal_windows
  WHERE closed_at IS NULL AND window_end <= $1 AND count > 0
-   AND NOT (id = ANY ($3::bigint[]))
+   AND NOT (id = ANY ($3::uuid[]))
  ORDER BY window_end, id
  LIMIT $2`
 
@@ -282,7 +284,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 	s.count(ctx, sweepClosedEmpty, tag.RowsAffected())
 
 	type candidate struct {
-		id        int64
+		id        objectids.ObjectID
 		partition string
 	}
 	if s.ingester.StoreDisabled() {
@@ -292,7 +294,7 @@ func (s *Sweeper) Sweep(ctx context.Context) (SweepResult, error) {
 		// switch is on again.
 		return s.pruneAfterSweep(ctx, res, now)
 	}
-	rows, err := s.db.Query(ctx, expiredSQL, cutoff, s.batch, s.waiting(now))
+	rows, err := s.db.Query(ctx, expiredSQL, cutoff, s.batch, objectids.PGs(s.waiting(now)))
 	if err != nil {
 		return res, fmt.Errorf("list expired security signal windows: %w", err)
 	}
@@ -351,10 +353,10 @@ func givingUpRefusal(err error) bool {
 }
 
 // waiting lists the windows whose backoff has not run out.
-func (s *Sweeper) waiting(now time.Time) []int64 {
+func (s *Sweeper) waiting(now time.Time) []objectids.ObjectID {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []int64{}
+	out := []objectids.ObjectID{}
 	for id, f := range s.failures {
 		if now.Before(f.next) {
 			out = append(out, id)
@@ -365,13 +367,13 @@ func (s *Sweeper) waiting(now time.Time) []int64 {
 
 // givesUp reports a window ingest refused MaxSummaryRejects-1 times in a
 // row: one more refusal closes it with no summary.
-func (s *Sweeper) givesUp(id int64) bool {
+func (s *Sweeper) givesUp(id objectids.ObjectID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.failures[id].rejects >= MaxSummaryRejects-1
 }
 
-func (s *Sweeper) forget(id int64) {
+func (s *Sweeper) forget(id objectids.ObjectID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.failures, id)
@@ -379,7 +381,7 @@ func (s *Sweeper) forget(id int64) {
 
 // backOff records a failure of window id: the next try waits the interval
 // doubled per failure in a row, at most MaxSweepBackoff.
-func (s *Sweeper) backOff(id int64, now time.Time, rejected bool) {
+func (s *Sweeper) backOff(id objectids.ObjectID, now time.Time, rejected bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f := s.failures[id]
@@ -414,7 +416,7 @@ func (s *Sweeper) pruneDue(now time.Time) bool {
 //
 // giveUp: a refusal by ingest closes the window with no summary (it was
 // refused MaxSummaryRejects-1 times already).
-func (s *Sweeper) sweepOne(ctx context.Context, id int64, partition string, now, cutoff time.Time, giveUp bool) (result string, err error) {
+func (s *Sweeper) sweepOne(ctx context.Context, id objectids.ObjectID, partition string, now, cutoff time.Time, giveUp bool) (result string, err error) {
 	err = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		// Partition head first, then the window row: the order of every
 		// writer (coalesce.go), so the sweeper adds no deadlock.

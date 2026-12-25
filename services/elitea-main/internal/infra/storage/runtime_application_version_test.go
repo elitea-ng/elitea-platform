@@ -104,7 +104,7 @@ const nestedVersionStoredDetails = `{
   "meta": {"internal_tools": ["internal_mcp", "ask_user"], "step_limit": 25},
   "conversation_starters": [],
   "pipeline_settings": {},
-  "author_id": 11,
+  "author_id": "00000000-0000-0000-0000-000000000011",
   "tools": [],
   "skills": [],
   "tags": [],
@@ -517,7 +517,7 @@ func newNestedApplicationVersionTestServer(
 		) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
 				ResourceProjectID: objectids.ProjectIDFromTestNumber(90106),
-				ActorID:           "11",
+				ActorID:           "00000000-0000-0000-0000-000000000011",
 				Initiator:         runtimeContextInitiatorUser,
 			}, nil
 		}),
@@ -602,8 +602,8 @@ func nestedApplicationVersionRawRequest(
 
 type nestedVersionProjectContextStub struct{}
 
-func (nestedVersionProjectContextStub) ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, int32) (agentexecutionapp.CurrentAgentProjectContext, error) {
-	return agentexecutionapp.CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Nested project rules", ActivationDescription: "When needed"}, nil
+func (nestedVersionProjectContextStub) ResolveCurrentAgentProjectContext(context.Context, objectids.ProjectID, objectids.UserID) (agentexecutionapp.CurrentAgentProjectContext, error) {
+	return agentexecutionapp.CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: "Nested project rules", ActivationDescription: "When needed"}, nil
 }
 
 func nestedVersionMaterializerForTest(t *testing.T) *CurrentConfigurationsMaterializer {
@@ -630,7 +630,7 @@ func TestNestedApplicationVersionServesASavedPipelineWithItsFullContentDigest(t 
 			"llm_settings":          map[string]any{"model_name": "model", "temperature": 0.2},
 			"meta":                  map[string]any{},
 			"conversation_starters": []any{}, "pipeline_settings": map[string]any{},
-			"author_id": 11, "tools": []any{}, "skills": []any{}, "tags": []any{}, "variables": []any{},
+			"author_id": "00000000-0000-0000-0000-000000000011", "tools": []any{}, "skills": []any{}, "tags": []any{}, "variables": []any{},
 		}
 		if edit != nil {
 			edit(details)

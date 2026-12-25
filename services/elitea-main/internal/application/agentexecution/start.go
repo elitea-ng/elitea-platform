@@ -8,9 +8,7 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -81,9 +79,9 @@ var (
 // elitea_runtime execution/outbox state.
 type CurrentApplicationTurn struct {
 	ProjectID            objectids.ProjectID
-	ActorUserID          int64
+	ActorUserID          objectids.UserID
 	ConversationUUID     string
-	TargetParticipantID  int64
+	TargetParticipantID  objectids.ParticipantID
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
 	QuestionID           string
@@ -103,13 +101,13 @@ type CurrentApplicationTurn struct {
 	//
 	// QuestionAuthorParticipantID: an agent-to-agent turn's question is
 	// authored by the handing agent.
-	QuestionAuthorParticipantID int64
+	QuestionAuthorParticipantID objectids.ParticipantID
 	// ReplyToQuestionID: a later addressed agent answers the person's
 	// existing question; no question is written.
 	ReplyToQuestionID string
 	// QuestionAddressedTo are the question's addressees; empty derives them
 	// from the target.
-	QuestionAddressedTo []int64
+	QuestionAddressedTo []objectids.ParticipantID
 	// QuestionVisibility is all (empty) or side.
 	QuestionVisibility string
 	// QuestionCause is empty (derived from the author) or a turntaking cause.
@@ -120,14 +118,13 @@ type CurrentApplicationTurn struct {
 }
 
 func (turn CurrentApplicationTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!turn.ApplicationID.Valid() || !turn.ApplicationVersionID.Valid() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
 		!validCurrentAgentInput(turn.UserInput, turn.AllowEmptyUserInput) ||
 		!validJSONObject(turn.QuestionMeta) ||
 		!validCurrentTurnAttachments(turn.Attachments) ||
-		turn.QuestionAuthorParticipantID < 0 ||
 		(turn.ReplyToQuestionID != "" && !validUUID(turn.ReplyToQuestionID)) ||
 		!validAddressedTo(turn.QuestionAddressedTo) ||
 		(turn.QuestionVisibility != "" && turn.QuestionVisibility != "all" && turn.QuestionVisibility != "side") {
@@ -143,7 +140,7 @@ func (turn *CurrentApplicationTurn) Clone() *CurrentApplicationTurn {
 	clone := *turn
 	clone.QuestionMeta = bytes.Clone(turn.QuestionMeta)
 	clone.Attachments = cloneCurrentTurnAttachments(turn.Attachments)
-	clone.QuestionAddressedTo = append([]int64(nil), turn.QuestionAddressedTo...)
+	clone.QuestionAddressedTo = append([]objectids.ParticipantID(nil), turn.QuestionAddressedTo...)
 	clone.ContextView = turn.ContextView.Clone()
 	return &clone
 }
@@ -199,9 +196,9 @@ type admissionSubmitter interface {
 
 type CurrentApplicationStartRequest struct {
 	ProjectID           objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	UserInput           string
 	// AllowEmptyUserInput admits an EMPTY UserInput. Only the unattended
@@ -226,7 +223,7 @@ type CurrentApplicationStartRequest struct {
 	// They do NOT reach the model: a mention is a notification, not context,
 	// and the runtime input is unchanged by one. What they reach is
 	// `notifyMentionedUsers`, after admission.
-	MentionedUserIDs []int64
+	MentionedUserIDs []objectids.UserID
 	// MentionsEveryone is the composer's `@everyone`. The ids it sends
 	// alongside are the CLIENT's view of who that is; membership is
 	// re-resolved server-side, so a stale or tampered client cannot notify
@@ -249,7 +246,7 @@ type CurrentApplicationStartRequest struct {
 	// a release of the target participant's application, published or
 	// withdrawn. Zero runs the participant's version, which is the
 	// application's published release when that version is published.
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	// AssertedScope is the scope of the caller's verified delegation
 	// assertion (ADR-0044 decision 4); nil without one. See
 	// SubmitRequest.AssertedScope.
@@ -269,7 +266,7 @@ type CurrentApplicationStartRequest struct {
 	// AddressedTo are the agents this message is for (ADR-0050 decision
 	// 7c): at most 16 positive unique participant ids. Empty: the floor
 	// decides.
-	AddressedTo []int64
+	AddressedTo []objectids.ParticipantID
 	// FloorTurn is set only when Main's floor hook starts a later agent
 	// turn of a human message (floor_hook.go); never from a request body.
 	FloorTurn *FloorTurn
@@ -303,13 +300,13 @@ type CurrentApplicationStartRequest struct {
 }
 
 func (request CurrentApplicationStartRequest) Validate() error {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || request.TargetParticipantID <= 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() || request.TargetParticipantID.IsZero() ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
 		!validCurrentAgentInput(request.UserInput, request.AllowEmptyUserInput) ||
 		(request.InteractionUUID != "" && !validUUID(request.InteractionUUID)) ||
 		!validCurrentMCPTokens(request.MCPTokens) ||
-		!validProjectSkillIDs(request.ProjectSkillIDs) || request.ReleaseID < 0 ||
+		!validProjectSkillIDs(request.ProjectSkillIDs) ||
 		!request.ThreadRun.valid(request.TriggerOrigin) ||
 		!validAddressedTo(request.AddressedTo) || !request.FloorTurn.valid() ||
 		(request.FloorTurn != nil && (len(request.AddressedTo) > 0 || request.Unattended != nil)) ||
@@ -441,7 +438,7 @@ func (service *CurrentApplicationStartService) StartCurrentApplication(
 			slog.String("operation", "Admitting application agent execution turn"),
 			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
-			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("target_participant_id", request.TargetParticipantID.String()),
 			slog.String("question_id", request.QuestionID),
 		)
 	}
@@ -465,8 +462,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
-	if request.ActorUserID > math.MaxInt32 ||
-		!target.ApplicationID.Valid() || !target.ApplicationVersionID.Valid() ||
+	if !target.ApplicationID.Valid() || !target.ApplicationVersionID.Valid() ||
 		!validJSONArray(target.Variables) || !validJSONObject(target.VersionDetails) ||
 		!validJSONArray(target.ChatHistory) ||
 		(len(target.InternalTools) != 0 && !validJSONArray(target.InternalTools)) {
@@ -482,7 +478,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
 			ProjectID:      request.ProjectID,
-			ActorUserID:    int32(request.ActorUserID),
+			ActorUserID:    request.ActorUserID,
 			VersionDetails: target.VersionDetails,
 			InternalTools:  target.InternalTools,
 			Delegated:      request.DelegatedChild || target.DelegatedChild,
@@ -627,7 +623,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		currentTurn.QuestionCause = turntaking.CauseHeartbeat
 	}
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Floor:      floor.admission(request),
 		Unattended: chain,

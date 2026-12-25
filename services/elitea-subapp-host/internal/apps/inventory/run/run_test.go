@@ -38,6 +38,9 @@ type fakeArtifacts struct {
 // engine left it: what import_graph reads.
 const seededGraph = `{"directed": true, "multigraph": false, "graph": {}, "nodes": [{"id": "code:a"}, {"id": "code:b"}], "links": [{"source": "code:a", "target": "code:b"}]}`
 
+// callerGUID is the verified user of these tests: a user is a GUID.
+const callerGUID = "00000000-0000-0000-0000-000000000042"
+
 func (f *fakeArtifacts) Download(_ context.Context, bucket, key string) ([]byte, error) {
 	if err := f.fail["download:"+key]; err != nil {
 		return nil, err
@@ -92,14 +95,14 @@ type harness struct {
 // identity the gate verified, never from the body the caller writes.
 func TestTheVerifiedCallerReachesTheEngine(t *testing.T) {
 	h := newHarness(t, map[string]run.Tool{"search_graph": answer(map[string]any{"success": true, "result": "ok"})})
-	h.identity = spi.Identity{ProjectID: "7", UserID: "42"}
+	h.identity = spi.Identity{ProjectID: "7", UserID: callerGUID}
 	request := map[string]any{"project_id": "00000000-0000-0000-0000-000000000007", "parameters": map[string]any{
 		"application_id": "00000000-0000-0000-0000-000000000070", "query": "x", "caller_user_id": "1"}}
 	if _, err := h.invoke("inventory", "inventory", "search_graph", request); err != nil {
 		t.Fatal(err)
 	}
-	if got := h.lastArgs["caller_user_id"]; got != "42" {
-		t.Errorf("caller_user_id = %v, want the verified 42", got)
+	if got := h.lastArgs["caller_user_id"]; got != callerGUID {
+		t.Errorf("caller_user_id = %v, want the verified %s", got, callerGUID)
 	}
 
 	h.identity = spi.Identity{}
@@ -116,7 +119,7 @@ func TestTheVerifiedCallerReachesTheEngine(t *testing.T) {
 // another project must not reach that project's graph in the shared store.
 func TestTheVerifiedProjectAddressesTheGraph(t *testing.T) {
 	h := newHarness(t, map[string]run.Tool{"search_graph": answer(map[string]any{"success": true, "result": "ok"})})
-	h.identity = spi.Identity{ProjectID: "7", UserID: "42"}
+	h.identity = spi.Identity{ProjectID: "7", UserID: callerGUID}
 	for _, request := range []map[string]any{
 		{"configuration": map[string]any{"application_id": "00000000-0000-0000-0000-000000000070"}, "parameters": map[string]any{"query": "x"}},
 		{"configuration": map[string]any{"application_id": "00000000-0000-0000-0000-000000000070", "project_id": "00000000-0000-0000-0000-000000000008"}, "project_id": "00000000-0000-0000-0000-000000000008",
@@ -141,7 +144,7 @@ func TestARunnerOverTheStoreRefusesACallWithNoVerifiedProject(t *testing.T) {
 	h.runner.RequireVerifiedProject = true
 	request := map[string]any{"project_id": "00000000-0000-0000-0000-000000000008", "configuration": map[string]any{"application_id": "00000000-0000-0000-0000-000000000070", "project_id": "00000000-0000-0000-0000-000000000008"},
 		"parameters": map[string]any{"query": "x", "project_id": "00000000-0000-0000-0000-000000000008"}}
-	for _, identity := range []spi.Identity{{}, {UserID: "42"}} {
+	for _, identity := range []spi.Identity{{}, {UserID: callerGUID}} {
 		h.identity, h.lastArgs = identity, nil
 		body, err := h.invoke("inventory", "inventory", "search_graph", request)
 		if err == nil {

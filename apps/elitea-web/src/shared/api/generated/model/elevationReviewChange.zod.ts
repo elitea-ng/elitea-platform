@@ -46,7 +46,7 @@ export const ElevationReviewChange = zod
   .object({
     id: zod.int(),
     at: zod.iso.datetime({ offset: true }),
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     action: zod.string(),
     method: zod.string(),
     route: zod.string(),
@@ -56,7 +56,7 @@ export const ElevationReviewChange = zod
       .string()
       .nullable()
       .describe(
-        "The GUID of the entity of the row, or its number as text for a kind that keeps its number (a user, a proposal). Null when the row names none.",
+        "The GUID of the entity of the row. A row written before the upgrade to GUIDs keeps the number it was sealed with, as text. Null when the row names none.",
       ),
     entity_name: zod.string().nullable(),
     flagged: zod

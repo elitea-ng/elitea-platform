@@ -22,7 +22,7 @@ const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const PAGE = 'acme--svc--main/versions/V2/wiki_pages/core/store.md';
 
 function Harness() {
-  const run = useGenerationRun({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings: { code_toolkit: 9 }, hasWiki: true });
+  const run = useGenerationRun({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings: { code_toolkit: '00000009-0000-4000-8001-000000000000' }, hasWiki: true });
   return (
     <>
       <button type="button" onClick={() => void run.regeneratePage(PAGE, 'V2')}>
@@ -72,7 +72,7 @@ describe('regenerating one page', () => {
     expect(await screen.findByText('Page regenerated')).toBeInTheDocument();
     expect(invoked).toEqual({
       tool: 'generate_page',
-      body: { configuration: { parameters: { code_toolkit: 9 } }, parameters: { page_key: PAGE, wiki_version_id: 'V2' } },
+      body: { configuration: { parameters: { code_toolkit: '00000009-0000-4000-8001-000000000000' } }, parameters: { page_key: PAGE, wiki_version_id: 'V2' } },
     });
     expect(new Set(polledTools)).toEqual(new Set(['generate_page']));
     // Settled: a reload has nothing to resume. The storage is cleared by the

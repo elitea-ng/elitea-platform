@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -35,7 +34,7 @@ type internalVersionState struct {
 	applicationID        objectids.ApplicationID
 	name                 string
 	status               string
-	authorID             int64
+	authorID             objectids.UserID
 	createdAt            time.Time
 	agentType            string
 	instructions         string
@@ -54,7 +53,7 @@ type internalVersionBackup struct {
 func (executor *postgresInternalApplicationExecutor) updateVersion(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	applicationID, versionID, err := typedApplicationVersionIDs(arguments)
@@ -154,7 +153,7 @@ func (executor *postgresInternalApplicationExecutor) updateVersion(
 func (executor *postgresInternalApplicationExecutor) patchInstructions(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	applicationID, versionID, err := typedApplicationVersionIDs(arguments)
@@ -512,7 +511,7 @@ func applyInternalVersionUpdate(
 	tx pgx.Tx,
 	schema string,
 	state internalVersionState,
-	actorID int64,
+	actorID objectids.UserID,
 	update internalVersionUpdate,
 ) error {
 	update.values = append(update.values, actorID, state.applicationID, state.id)
@@ -701,7 +700,7 @@ func cloneInternalVersion(
 	schema string,
 	projectID objectids.ProjectID,
 	source internalVersionState,
-	actorID int64,
+	actorID objectids.UserID,
 	now time.Time,
 ) (internalVersionBackup, error) {
 	backup := internalVersionBackup{name: internalBackupName(source.id, now)}
@@ -818,7 +817,7 @@ func replaceInternalTags(
 		if err != nil {
 			return err
 		}
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
@@ -872,7 +871,7 @@ func internalVersionResponse(
 		return nil, err
 	}
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		var name, dataText string
 		if err := rows.Scan(&id, &name, &dataText); err != nil {
 			rows.Close()
@@ -896,7 +895,7 @@ func internalVersionResponse(
 		"application_id":        state.applicationID.String(),
 		"name":                  state.name,
 		"status":                state.status,
-		"author_id":             fmt.Sprintf("%d", state.authorID),
+		"author_id":             state.authorID.String(),
 		"created_at":            state.createdAt,
 		"agent_type":            state.agentType,
 		"instructions":          state.instructions,
@@ -1036,12 +1035,7 @@ func validInternalTags(values []any) bool {
 			}
 		}
 		if id, present := entry["id"]; present && id != nil {
-			text := scalarArgument(id)
-			if text == "" {
-				return false
-			}
-			parsed, err := strconv.ParseInt(text, 10, 64)
-			if err != nil || parsed <= 0 {
+			if _, ok := idArg(id); !ok {
 				return false
 			}
 		}

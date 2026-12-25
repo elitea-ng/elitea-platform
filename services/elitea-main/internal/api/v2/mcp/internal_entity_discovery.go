@@ -26,13 +26,13 @@ const (
 func internalDiscoveryTools() []Tool {
 	common := func() map[string]any {
 		return map[string]any{
-			"project_id": intProperty("Current project ID. The server verifies this value."),
+			"project_id": guidProperty("Current project ID. The server verifies this value."),
 			"limit":      integerRangeProperty("Maximum rows per entity page. Zero uses the safe bound.", 0, 1000),
 			"offset":     integerRangeProperty("Page offset.", 0, 100000),
 			"query":      boundedStringProperty("Entity name or description search.", 0, 1024),
-			"author_id":  intProperty("Version author ID."),
+			"author_id":  guidProperty("Version author ID."),
 			"statuses":   map[string]any{"type": "array", "maxItems": 32, "items": boundedStringProperty("Version status.", 0, 64)},
-			"tags":       map[string]any{"type": "array", "maxItems": 100, "items": intProperty("Tag ID.")},
+			"tags":       map[string]any{"type": "array", "maxItems": 100, "items": guidProperty("Tag ID.")},
 		}
 	}
 	tags := common()
@@ -64,12 +64,12 @@ func internalDiscoveryTools() []Tool {
 	}
 }
 func (h *Handler) callInternalDiscoveryTool(r *http.Request, projectID objectids.ProjectID, target Tool, arguments map[string]any) map[string]any {
-	return h.callInternalTool(r, projectID, target, arguments, "entity discovery", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "entity discovery", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		values, err := internalDiscoveryQuery(target, arguments)
 		if err != nil {
 			return internalNotificationBadRequest("invalid discovery filters")
 		}
-		actor := strconv.FormatInt(actorID, 10)
+		actor := actorID.String()
 		ctx := auth.ContextWithUser(r.Context(), auth.User{ID: actor, UserID: actor})
 		svc := entitydiscovery.New(h.pool)
 		var result any

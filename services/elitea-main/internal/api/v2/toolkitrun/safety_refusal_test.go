@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 )
 
@@ -22,7 +23,7 @@ func TestWriteErrorMapsSafetyRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: 3, Scope: safety.ScopeToolkitType, Key: "github"}),
+		{fmt.Errorf("admit: %w", &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](3), Scope: safety.ScopeToolkitType, Key: "github"}),
 			http.StatusConflict, safety.ErrorCode},
 		{fmt.Errorf("admit: %w: db down", safety.ErrStateUnavailable),
 			http.StatusServiceUnavailable, "suspension_state_unavailable"},

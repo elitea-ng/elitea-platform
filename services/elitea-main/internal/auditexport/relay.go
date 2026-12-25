@@ -592,7 +592,7 @@ SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chai
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
  WHERE c.stream = $1 AND k.name = $2 AND c.partition_key = $3 AND ` + ownPartitionSQL
 
-const auditColumns = `e.id, e.timestamp, e.user_id, e.user_email, e.project_id, e.project_guid, e.event_type, e.action,
+const auditColumns = `e.id, e.timestamp, e.user_id, e.user_guid, e.user_email, e.project_id, e.project_guid, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error,
        e.entity_type, e.entity_id, e.entity_guid, e.entity_name, e.trace_id, e.span_id, e.parent_span_id,
        c.partition_key, c.partition_seq, c.prev_hash, c.hash,
@@ -1201,7 +1201,9 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 		var (
 			txid                                              int64
 			row                                               AuditRow
-			userID, projectID                                 *int32
+			personNumber                                      *int32
+			userGUID                                          *objectids.UserID
+			projectID                                         *int32
 			projectGUID                                       *uuid.UUID
 			entityID                                          *int64
 			entityGUID                                        *objectids.ObjectID
@@ -1214,7 +1216,7 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 			via, mcpClient, tool, planID                      *string
 			approvalID, criticalApply, conversationID, turnID *string
 		)
-		if err := rows.Scan(&txid, &row.ID, &row.Timestamp, &userID, &userEmail, &projectID, &projectGUID, &row.EventType, &row.Action,
+		if err := rows.Scan(&txid, &row.ID, &row.Timestamp, &personNumber, &userGUID, &userEmail, &projectID, &projectGUID, &row.EventType, &row.Action,
 			&method, &route, &statusCode, &row.DurationMS, &row.IsError,
 			&entityType, &entityID, &entityGUID, &entityName, &traceID, &spanID, &parentSpanID,
 			&row.PartitionKey, &row.PartitionSeq, &row.PrevHash, &row.Hash,
@@ -1227,8 +1229,8 @@ func scanAuditRows(rows pgx.Rows) ([]Event, []position, error) {
 			row.ActingRoles = &actingRoles
 		}
 		row.ElevationID, row.CredentialKind, row.ReasonCode = deref(elevationID), deref(credentialKind), deref(reasonCode)
-		row.UserID, row.ProjectID, row.EntityID = widen(userID), widen(projectID), entityID
-		row.EntityGUID = entityGUID
+		row.PersonNumber, row.ProjectID, row.EntityID = widen(personNumber), widen(projectID), entityID
+		row.UserGUID, row.EntityGUID = userGUID, entityGUID
 		row.ProjectGUID = projectGUID
 		row.ActorLabel = deref(actorLabel)
 		row.Via, row.MCPClient, row.Tool, row.PlanID = deref(via), deref(mcpClient), deref(tool), deref(planID)

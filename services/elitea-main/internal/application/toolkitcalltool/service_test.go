@@ -178,7 +178,7 @@ func validRequest() RunRequest {
 	return RunRequest{
 		RequestID:   "test-request",
 		ProjectID:   objectids.ProjectIDFromTestNumber(1),
-		ActorUserID: 7,
+		ActorUserID: objectids.UserIDFromTestNumber(7),
 		ToolkitID:   objectids.ToolkitIDFromTestNumber(19),
 		ToolName:    "list_issues",
 		Arguments:   json.RawMessage(`{"repo":"a"}`),
@@ -194,12 +194,12 @@ func TestRunToolRefusesAnInvalidRequestBeforeResolving(t *testing.T) {
 		&stubDispatcher{}, &stubSettlements{}, time.Second)
 
 	for name, request := range map[string]RunRequest{
-		"no project": {ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x"},
+		"no project": {ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x"},
 		"no actor":   {ProjectID: objectids.ProjectIDFromTestNumber(1), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x"},
-		"no toolkit": {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolName: "x"},
-		"no tool":    {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19)},
+		"no toolkit": {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolName: "x"},
+		"no tool":    {ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19)},
 		"arguments are not an object": {
-			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x",
+			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "x",
 			Arguments: json.RawMessage(`["a"]`),
 		},
 	} {
@@ -558,7 +558,7 @@ func TestRunToolRecordsASettledRunForAnalytics(t *testing.T) {
 		t.Fatalf("expected one record, got %d", len(recorder.records))
 	}
 	record := recorder.records[0]
-	if record.ProjectID != objectids.ProjectIDFromTestNumber(1) || record.ActorUserID != 7 || record.ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
+	if record.ProjectID != objectids.ProjectIDFromTestNumber(1) || record.ActorUserID != objectids.UserIDFromTestNumber(7) || record.ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
 		record.ToolName != "list_issues" || record.ToolkitType != "github" {
 		t.Fatalf("record identity: %+v", record)
 	}

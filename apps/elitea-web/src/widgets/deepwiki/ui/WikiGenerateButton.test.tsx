@@ -23,7 +23,7 @@ import { WikiGenerationCard } from './WikiGenerationCard';
 
 const BASE = 'http://elitea.test/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
-const SETTINGS = { repository: 'acme/svc', code_toolkit: 9, toolkit_configuration_llm_model: 'gpt-5' };
+const SETTINGS = { repository: 'acme/svc', code_toolkit: '00000009-0000-4000-8001-000000000000', toolkit_configuration_llm_model: 'gpt-5' };
 
 function Harness({ settings, hasWiki }: { readonly settings: ToolkitSettings; readonly hasWiki: boolean | undefined }) {
   const run = useGenerationRun({ projectId: '00000007-0000-4000-8001-000000000000', toolkitId: '00000042-0000-4000-8001-000000000000', settings, hasWiki });
@@ -185,7 +185,7 @@ describe('a run', () => {
     });
     expect(probeFetches).toBe(1);
     expect(body).toMatchObject({
-      configuration: { parameters: { code_toolkit: 9, repository: 'acme/svc' } },
+      configuration: { parameters: { code_toolkit: '00000009-0000-4000-8001-000000000000', repository: 'acme/svc' } },
       parameters: { query: 'GO', planner_type: 'cluster', exclude_tests: true },
     });
     expect(createGenerationStorage('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000').load()?.invocationId).toBe('inv-1');
@@ -323,7 +323,7 @@ describe('the source check', () => {
       parameters = (sent as { configuration: { parameters: unknown } }).configuration.parameters;
     }, 'inv-folder');
     servePolls([{ status: 'InProgress' }]);
-    show({ artifact_configuration: { bucket: 'docs' }, code_toolkit: 9, toolkit_configuration_code_toolkit: 9 });
+    show({ artifact_configuration: { bucket: 'docs' }, code_toolkit: '00000009-0000-4000-8001-000000000000', toolkit_configuration_code_toolkit: '00000009-0000-4000-8001-000000000000' });
     await user.click(await screen.findByTestId('wiki-generate'));
     await waitFor(() => {
       expect(parameters).toEqual({ artifact_configuration: { bucket: 'docs' } });

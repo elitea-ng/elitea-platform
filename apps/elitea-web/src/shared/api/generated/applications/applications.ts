@@ -9340,7 +9340,7 @@ export type getDelegationGrantResponse =
 export const getGetDelegationGrantUrl = (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
 ) => {
   return `/elitea_core/delegation_grant/prompt_lib/${projectId}/${applicationId}/${grantId}`;
 };
@@ -9353,7 +9353,7 @@ export const getGetDelegationGrantUrl = (
 export const getDelegationGrant = async (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getDelegationGrantResponse> => {
   return eliteaFetch<getDelegationGrantResponse>(
@@ -9368,7 +9368,7 @@ export const getDelegationGrant = async (
 export const getGetDelegationGrantQueryKey = (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
 ) => {
   return [
     `/elitea_core/delegation_grant/prompt_lib/${projectId}/${applicationId}/${grantId}`,
@@ -9387,7 +9387,7 @@ export const getGetDelegationGrantQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9454,7 +9454,7 @@ export function useGetDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -9489,7 +9489,7 @@ export function useGetDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9524,7 +9524,7 @@ export function useGetDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9555,7 +9555,7 @@ export function useGetDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9647,7 +9647,7 @@ export type revokeDelegationGrantResponse =
 export const getRevokeDelegationGrantUrl = (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
 ) => {
   return `/elitea_core/delegation_grant/prompt_lib/${projectId}/${applicationId}/${grantId}`;
 };
@@ -9663,7 +9663,7 @@ export const getRevokeDelegationGrantUrl = (
 export const revokeDelegationGrant = async (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<revokeDelegationGrantResponse> => {
   return eliteaFetch<revokeDelegationGrantResponse>(
@@ -9678,7 +9678,7 @@ export const revokeDelegationGrant = async (
 export const getRevokeDelegationGrantQueryKey = (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
 ) => {
   return [
     "DELETE",
@@ -9699,7 +9699,7 @@ export const getRevokeDelegationGrantQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9768,7 +9768,7 @@ export function useRevokeDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -9804,7 +9804,7 @@ export function useRevokeDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9840,7 +9840,7 @@ export function useRevokeDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9872,7 +9872,7 @@ export function useRevokeDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -9964,7 +9964,7 @@ export type approveDelegationGrantResponse =
 export const getApproveDelegationGrantUrl = (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
 ) => {
   return `/elitea_core/delegation_grant/prompt_lib/${projectId}/${applicationId}/${grantId}/approve`;
 };
@@ -9992,7 +9992,7 @@ export const getApproveDelegationGrantUrl = (
 export const approveDelegationGrant = async (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   approveDelegationGrantRequest?: ApproveDelegationGrantRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<approveDelegationGrantResponse> => {
@@ -10034,7 +10034,7 @@ export const approveDelegationGrant = async (
 export const getApproveDelegationGrantQueryKey = (
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   approveDelegationGrantRequest?: ApproveDelegationGrantRequest,
 ) => {
   return [
@@ -10057,7 +10057,7 @@ export const getApproveDelegationGrantQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   approveDelegationGrantRequest?: ApproveDelegationGrantRequest,
   options?: {
     query?: Partial<
@@ -10135,7 +10135,7 @@ export function useApproveDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   approveDelegationGrantRequest: undefined | ApproveDelegationGrantRequest,
   options: {
     query: Partial<
@@ -10172,7 +10172,7 @@ export function useApproveDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   approveDelegationGrantRequest?: ApproveDelegationGrantRequest,
   options?: {
     query?: Partial<
@@ -10209,7 +10209,7 @@ export function useApproveDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   approveDelegationGrantRequest?: ApproveDelegationGrantRequest,
   options?: {
     query?: Partial<
@@ -10242,7 +10242,7 @@ export function useApproveDelegationGrant<
 >(
   projectId: string,
   applicationId: string,
-  grantId: number,
+  grantId: string,
   approveDelegationGrantRequest?: ApproveDelegationGrantRequest,
   options?: {
     query?: Partial<
@@ -10554,7 +10554,7 @@ export type getApplicationReleaseResponse =
 export const getGetApplicationReleaseUrl = (
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
 ) => {
   return `/elitea_core/application_releases/prompt_lib/${projectId}/${applicationId}/${releaseId}`;
 };
@@ -10566,7 +10566,7 @@ export const getGetApplicationReleaseUrl = (
 export const getApplicationRelease = async (
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getApplicationReleaseResponse> => {
   return eliteaFetch<getApplicationReleaseResponse>(
@@ -10581,7 +10581,7 @@ export const getApplicationRelease = async (
 export const getGetApplicationReleaseQueryKey = (
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
 ) => {
   return [
     `/elitea_core/application_releases/prompt_lib/${projectId}/${applicationId}/${releaseId}`,
@@ -10595,7 +10595,7 @@ export const getGetApplicationReleaseQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -10652,7 +10652,7 @@ export function useGetApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -10682,7 +10682,7 @@ export function useGetApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -10712,7 +10712,7 @@ export function useGetApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -10738,7 +10738,7 @@ export function useGetApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -10819,7 +10819,7 @@ export type rollbackApplicationReleaseResponse =
 export const getRollbackApplicationReleaseUrl = (
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
 ) => {
   return `/elitea_core/application_releases/prompt_lib/${projectId}/${applicationId}/${releaseId}/rollback`;
 };
@@ -10831,7 +10831,7 @@ export const getRollbackApplicationReleaseUrl = (
 export const rollbackApplicationRelease = async (
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   applicationReleaseRollbackRequest?: ApplicationReleaseRollbackRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<rollbackApplicationReleaseResponse> => {
@@ -10873,7 +10873,7 @@ export const rollbackApplicationRelease = async (
 export const getRollbackApplicationReleaseQueryKey = (
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   applicationReleaseRollbackRequest?: ApplicationReleaseRollbackRequest,
 ) => {
   return [
@@ -10890,7 +10890,7 @@ export const getRollbackApplicationReleaseQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   applicationReleaseRollbackRequest?: ApplicationReleaseRollbackRequest,
   options?: {
     query?: Partial<
@@ -10956,7 +10956,7 @@ export function useRollbackApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   applicationReleaseRollbackRequest:
     undefined | ApplicationReleaseRollbackRequest,
   options: {
@@ -10988,7 +10988,7 @@ export function useRollbackApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   applicationReleaseRollbackRequest?: ApplicationReleaseRollbackRequest,
   options?: {
     query?: Partial<
@@ -11019,7 +11019,7 @@ export function useRollbackApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   applicationReleaseRollbackRequest?: ApplicationReleaseRollbackRequest,
   options?: {
     query?: Partial<
@@ -11046,7 +11046,7 @@ export function useRollbackApplicationRelease<
 >(
   projectId: string,
   applicationId: string,
-  releaseId: number,
+  releaseId: string,
   applicationReleaseRollbackRequest?: ApplicationReleaseRollbackRequest,
   options?: {
     query?: Partial<
@@ -12135,7 +12135,7 @@ export type getAgentMemoryEntryResponse =
 export const getGetAgentMemoryEntryUrl = (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
 ) => {
   return `/elitea_core/agent_memory/prompt_lib/${projectId}/${applicationId}/${entryId}`;
 };
@@ -12147,7 +12147,7 @@ export const getGetAgentMemoryEntryUrl = (
 export const getAgentMemoryEntry = async (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentMemoryEntryResponse> => {
   return eliteaFetch<getAgentMemoryEntryResponse>(
@@ -12162,7 +12162,7 @@ export const getAgentMemoryEntry = async (
 export const getGetAgentMemoryEntryQueryKey = (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
 ) => {
   return [
     `/elitea_core/agent_memory/prompt_lib/${projectId}/${applicationId}/${entryId}`,
@@ -12175,7 +12175,7 @@ export const getGetAgentMemoryEntryQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -12231,7 +12231,7 @@ export function useGetAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -12260,7 +12260,7 @@ export function useGetAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -12289,7 +12289,7 @@ export function useGetAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -12314,7 +12314,7 @@ export function useGetAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -12394,7 +12394,7 @@ export type updateAgentMemoryEntryResponse =
 export const getUpdateAgentMemoryEntryUrl = (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
 ) => {
   return `/elitea_core/agent_memory/prompt_lib/${projectId}/${applicationId}/${entryId}`;
 };
@@ -12406,7 +12406,7 @@ export const getUpdateAgentMemoryEntryUrl = (
 export const updateAgentMemoryEntry = async (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   agentMemoryUpdate: AgentMemoryUpdate,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateAgentMemoryEntryResponse> => {
@@ -12448,7 +12448,7 @@ export const updateAgentMemoryEntry = async (
 export const getUpdateAgentMemoryEntryQueryKey = (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   agentMemoryUpdate?: AgentMemoryUpdate,
 ) => {
   return [
@@ -12464,7 +12464,7 @@ export const getUpdateAgentMemoryEntryQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   agentMemoryUpdate: AgentMemoryUpdate,
   options?: {
     query?: Partial<
@@ -12529,7 +12529,7 @@ export function useUpdateAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   agentMemoryUpdate: AgentMemoryUpdate,
   options: {
     query: Partial<
@@ -12559,7 +12559,7 @@ export function useUpdateAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   agentMemoryUpdate: AgentMemoryUpdate,
   options?: {
     query?: Partial<
@@ -12589,7 +12589,7 @@ export function useUpdateAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   agentMemoryUpdate: AgentMemoryUpdate,
   options?: {
     query?: Partial<
@@ -12615,7 +12615,7 @@ export function useUpdateAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   agentMemoryUpdate: AgentMemoryUpdate,
   options?: {
     query?: Partial<
@@ -12697,7 +12697,7 @@ export type deleteAgentMemoryEntryResponse =
 export const getDeleteAgentMemoryEntryUrl = (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
 ) => {
   return `/elitea_core/agent_memory/prompt_lib/${projectId}/${applicationId}/${entryId}`;
 };
@@ -12709,7 +12709,7 @@ export const getDeleteAgentMemoryEntryUrl = (
 export const deleteAgentMemoryEntry = async (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteAgentMemoryEntryResponse> => {
   return eliteaFetch<deleteAgentMemoryEntryResponse>(
@@ -12724,7 +12724,7 @@ export const deleteAgentMemoryEntry = async (
 export const getDeleteAgentMemoryEntryQueryKey = (
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
 ) => {
   return [
     "DELETE",
@@ -12742,7 +12742,7 @@ export const getDeleteAgentMemoryEntryQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -12805,7 +12805,7 @@ export function useDeleteAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -12838,7 +12838,7 @@ export function useDeleteAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -12871,7 +12871,7 @@ export function useDeleteAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -12900,7 +12900,7 @@ export function useDeleteAgentMemoryEntry<
 >(
   projectId: string,
   applicationId: string,
-  entryId: number,
+  entryId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -14731,7 +14731,7 @@ export type getAgentProposalResponse =
 
 export const getGetAgentProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_proposals/prompt_lib/${projectId}/${proposalId}`;
 };
@@ -14742,7 +14742,7 @@ export const getGetAgentProposalUrl = (
  */
 export const getAgentProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentProposalResponse> => {
   return eliteaFetch<getAgentProposalResponse>(
@@ -14756,7 +14756,7 @@ export const getAgentProposal = async (
 
 export const getGetAgentProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return [
     `/elitea_core/agent_proposals/prompt_lib/${projectId}/${proposalId}`,
@@ -14768,7 +14768,7 @@ export const getGetAgentProposalQueryOptions = <
   TError = N401Response | N403Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -14818,7 +14818,7 @@ export function useGetAgentProposal<
   TError = N401Response | N403Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -14846,7 +14846,7 @@ export function useGetAgentProposal<
   TError = N401Response | N403Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -14874,7 +14874,7 @@ export function useGetAgentProposal<
   TError = N401Response | N403Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -14898,7 +14898,7 @@ export function useGetAgentProposal<
   TError = N401Response | N403Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -14970,7 +14970,7 @@ export type dismissAgentProposalResponse =
 
 export const getDismissAgentProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_proposals/prompt_lib/${projectId}/${proposalId}/dismiss`;
 };
@@ -14981,7 +14981,7 @@ export const getDismissAgentProposalUrl = (
  */
 export const dismissAgentProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<dismissAgentProposalResponse> => {
   return eliteaFetch<dismissAgentProposalResponse>(
@@ -14995,7 +14995,7 @@ export const dismissAgentProposal = async (
 
 export const getDismissAgentProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return [
     "POST",
@@ -15008,7 +15008,7 @@ export const getDismissAgentProposalQueryOptions = <
   TError = N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -15058,7 +15058,7 @@ export function useDismissAgentProposal<
   TError = N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -15086,7 +15086,7 @@ export function useDismissAgentProposal<
   TError = N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -15114,7 +15114,7 @@ export function useDismissAgentProposal<
   TError = N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -15138,7 +15138,7 @@ export function useDismissAgentProposal<
   TError = N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -15217,7 +15217,7 @@ export type markAgentProposalCreatedResponse =
 
 export const getMarkAgentProposalCreatedUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_proposals/prompt_lib/${projectId}/${proposalId}/created`;
 };
@@ -15228,7 +15228,7 @@ export const getMarkAgentProposalCreatedUrl = (
  */
 export const markAgentProposalCreated = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   markAgentProposalCreatedBody: MarkAgentProposalCreatedBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<markAgentProposalCreatedResponse> => {
@@ -15269,7 +15269,7 @@ export const markAgentProposalCreated = async (
 
 export const getMarkAgentProposalCreatedQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   markAgentProposalCreatedBody?: MarkAgentProposalCreatedBody,
 ) => {
   return [
@@ -15284,7 +15284,7 @@ export const getMarkAgentProposalCreatedQueryOptions = <
   TError = N400Response | N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   markAgentProposalCreatedBody: MarkAgentProposalCreatedBody,
   options?: {
     query?: Partial<
@@ -15344,7 +15344,7 @@ export function useMarkAgentProposalCreated<
   TError = N400Response | N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   markAgentProposalCreatedBody: MarkAgentProposalCreatedBody,
   options: {
     query: Partial<
@@ -15373,7 +15373,7 @@ export function useMarkAgentProposalCreated<
   TError = N400Response | N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   markAgentProposalCreatedBody: MarkAgentProposalCreatedBody,
   options?: {
     query?: Partial<
@@ -15402,7 +15402,7 @@ export function useMarkAgentProposalCreated<
   TError = N400Response | N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   markAgentProposalCreatedBody: MarkAgentProposalCreatedBody,
   options?: {
     query?: Partial<
@@ -15427,7 +15427,7 @@ export function useMarkAgentProposalCreated<
   TError = N400Response | N401Response | AgentProposalRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   markAgentProposalCreatedBody: MarkAgentProposalCreatedBody,
   options?: {
     query?: Partial<
@@ -17066,7 +17066,7 @@ export type getAgentWorkforceProposalResponse =
 
 export const getGetAgentWorkforceProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}`;
 };
@@ -17077,7 +17077,7 @@ export const getGetAgentWorkforceProposalUrl = (
  */
 export const getAgentWorkforceProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentWorkforceProposalResponse> => {
   return eliteaFetch<getAgentWorkforceProposalResponse>(
@@ -17091,7 +17091,7 @@ export const getAgentWorkforceProposal = async (
 
 export const getGetAgentWorkforceProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return [
     `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}`,
@@ -17103,7 +17103,7 @@ export const getGetAgentWorkforceProposalQueryOptions = <
   TError = N401Response | N403Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -17156,7 +17156,7 @@ export function useGetAgentWorkforceProposal<
   TError = N401Response | N403Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -17184,7 +17184,7 @@ export function useGetAgentWorkforceProposal<
   TError = N401Response | N403Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -17212,7 +17212,7 @@ export function useGetAgentWorkforceProposal<
   TError = N401Response | N403Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -17236,7 +17236,7 @@ export function useGetAgentWorkforceProposal<
   TError = N401Response | N403Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -17321,7 +17321,7 @@ export type approveAgentWorkforceProposalResponse =
 
 export const getApproveAgentWorkforceProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}/approve`;
 };
@@ -17332,7 +17332,7 @@ export const getApproveAgentWorkforceProposalUrl = (
  */
 export const approveAgentWorkforceProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<approveAgentWorkforceProposalResponse> => {
@@ -17373,7 +17373,7 @@ export const approveAgentWorkforceProposal = async (
 
 export const getApproveAgentWorkforceProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
 ) => {
   return [
@@ -17388,7 +17388,7 @@ export const getApproveAgentWorkforceProposalQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17448,7 +17448,7 @@ export function useApproveAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody: undefined | AgentWorkforceDecisionBody,
   options: {
     query: Partial<
@@ -17477,7 +17477,7 @@ export function useApproveAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17506,7 +17506,7 @@ export function useApproveAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17531,7 +17531,7 @@ export function useApproveAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17618,7 +17618,7 @@ export type rejectAgentWorkforceProposalResponse =
 
 export const getRejectAgentWorkforceProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}/reject`;
 };
@@ -17629,7 +17629,7 @@ export const getRejectAgentWorkforceProposalUrl = (
  */
 export const rejectAgentWorkforceProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<rejectAgentWorkforceProposalResponse> => {
@@ -17670,7 +17670,7 @@ export const rejectAgentWorkforceProposal = async (
 
 export const getRejectAgentWorkforceProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
 ) => {
   return [
@@ -17685,7 +17685,7 @@ export const getRejectAgentWorkforceProposalQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17745,7 +17745,7 @@ export function useRejectAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody: undefined | AgentWorkforceDecisionBody,
   options: {
     query: Partial<
@@ -17774,7 +17774,7 @@ export function useRejectAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17803,7 +17803,7 @@ export function useRejectAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17828,7 +17828,7 @@ export function useRejectAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -17915,7 +17915,7 @@ export type askOwnerAgentWorkforceProposalResponse =
 
 export const getAskOwnerAgentWorkforceProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}/ask_owner`;
 };
@@ -17926,7 +17926,7 @@ export const getAskOwnerAgentWorkforceProposalUrl = (
  */
 export const askOwnerAgentWorkforceProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<askOwnerAgentWorkforceProposalResponse> => {
@@ -17967,7 +17967,7 @@ export const askOwnerAgentWorkforceProposal = async (
 
 export const getAskOwnerAgentWorkforceProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
 ) => {
   return [
@@ -17982,7 +17982,7 @@ export const getAskOwnerAgentWorkforceProposalQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -18042,7 +18042,7 @@ export function useAskOwnerAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody: undefined | AgentWorkforceDecisionBody,
   options: {
     query: Partial<
@@ -18071,7 +18071,7 @@ export function useAskOwnerAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -18100,7 +18100,7 @@ export function useAskOwnerAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -18125,7 +18125,7 @@ export function useAskOwnerAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -18212,7 +18212,7 @@ export type commentAgentWorkforceProposalResponse =
 
 export const getCommentAgentWorkforceProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}/comment`;
 };
@@ -18223,7 +18223,7 @@ export const getCommentAgentWorkforceProposalUrl = (
  */
 export const commentAgentWorkforceProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   commentAgentWorkforceProposalBody: CommentAgentWorkforceProposalBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<commentAgentWorkforceProposalResponse> => {
@@ -18264,7 +18264,7 @@ export const commentAgentWorkforceProposal = async (
 
 export const getCommentAgentWorkforceProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   commentAgentWorkforceProposalBody?: CommentAgentWorkforceProposalBody,
 ) => {
   return [
@@ -18279,7 +18279,7 @@ export const getCommentAgentWorkforceProposalQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   commentAgentWorkforceProposalBody: CommentAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18339,7 +18339,7 @@ export function useCommentAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   commentAgentWorkforceProposalBody: CommentAgentWorkforceProposalBody,
   options: {
     query: Partial<
@@ -18368,7 +18368,7 @@ export function useCommentAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   commentAgentWorkforceProposalBody: CommentAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18397,7 +18397,7 @@ export function useCommentAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   commentAgentWorkforceProposalBody: CommentAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18422,7 +18422,7 @@ export function useCommentAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   commentAgentWorkforceProposalBody: CommentAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18509,7 +18509,7 @@ export type appealAgentWorkforceProposalResponse =
 
 export const getAppealAgentWorkforceProposalUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}/appeal`;
 };
@@ -18520,7 +18520,7 @@ export const getAppealAgentWorkforceProposalUrl = (
  */
 export const appealAgentWorkforceProposal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   appealAgentWorkforceProposalBody: AppealAgentWorkforceProposalBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<appealAgentWorkforceProposalResponse> => {
@@ -18561,7 +18561,7 @@ export const appealAgentWorkforceProposal = async (
 
 export const getAppealAgentWorkforceProposalQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   appealAgentWorkforceProposalBody?: AppealAgentWorkforceProposalBody,
 ) => {
   return [
@@ -18576,7 +18576,7 @@ export const getAppealAgentWorkforceProposalQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   appealAgentWorkforceProposalBody: AppealAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18636,7 +18636,7 @@ export function useAppealAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   appealAgentWorkforceProposalBody: AppealAgentWorkforceProposalBody,
   options: {
     query: Partial<
@@ -18665,7 +18665,7 @@ export function useAppealAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   appealAgentWorkforceProposalBody: AppealAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18694,7 +18694,7 @@ export function useAppealAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   appealAgentWorkforceProposalBody: AppealAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18719,7 +18719,7 @@ export function useAppealAgentWorkforceProposal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   appealAgentWorkforceProposalBody: AppealAgentWorkforceProposalBody,
   options?: {
     query?: Partial<
@@ -18806,7 +18806,7 @@ export type decideAgentWorkforceAppealResponse =
 
 export const getDecideAgentWorkforceAppealUrl = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/proposals/${proposalId}/appeal/decide`;
 };
@@ -18817,7 +18817,7 @@ export const getDecideAgentWorkforceAppealUrl = (
  */
 export const decideAgentWorkforceAppeal = async (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   decideAgentWorkforceAppealBody: DecideAgentWorkforceAppealBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<decideAgentWorkforceAppealResponse> => {
@@ -18858,7 +18858,7 @@ export const decideAgentWorkforceAppeal = async (
 
 export const getDecideAgentWorkforceAppealQueryKey = (
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   decideAgentWorkforceAppealBody?: DecideAgentWorkforceAppealBody,
 ) => {
   return [
@@ -18873,7 +18873,7 @@ export const getDecideAgentWorkforceAppealQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   decideAgentWorkforceAppealBody: DecideAgentWorkforceAppealBody,
   options?: {
     query?: Partial<
@@ -18933,7 +18933,7 @@ export function useDecideAgentWorkforceAppeal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   decideAgentWorkforceAppealBody: DecideAgentWorkforceAppealBody,
   options: {
     query: Partial<
@@ -18962,7 +18962,7 @@ export function useDecideAgentWorkforceAppeal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   decideAgentWorkforceAppealBody: DecideAgentWorkforceAppealBody,
   options?: {
     query?: Partial<
@@ -18991,7 +18991,7 @@ export function useDecideAgentWorkforceAppeal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   decideAgentWorkforceAppealBody: DecideAgentWorkforceAppealBody,
   options?: {
     query?: Partial<
@@ -19016,7 +19016,7 @@ export function useDecideAgentWorkforceAppeal<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  proposalId: number,
+  proposalId: string,
   decideAgentWorkforceAppealBody: DecideAgentWorkforceAppealBody,
   options?: {
     query?: Partial<
@@ -19816,7 +19816,7 @@ export type undoAgentAutoHireResponse =
 
 export const getUndoAgentAutoHireUrl = (
   projectId: string,
-  actionId: number,
+  actionId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/automatic_actions/${actionId}/undo`;
 };
@@ -19827,7 +19827,7 @@ export const getUndoAgentAutoHireUrl = (
  */
 export const undoAgentAutoHire = async (
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<undoAgentAutoHireResponse> => {
@@ -19868,7 +19868,7 @@ export const undoAgentAutoHire = async (
 
 export const getUndoAgentAutoHireQueryKey = (
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
 ) => {
   return [
@@ -19883,7 +19883,7 @@ export const getUndoAgentAutoHireQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -19941,7 +19941,7 @@ export function useUndoAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody: undefined | AgentWorkforceDecisionBody,
   options: {
     query: Partial<
@@ -19970,7 +19970,7 @@ export function useUndoAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -19999,7 +19999,7 @@ export function useUndoAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20024,7 +20024,7 @@ export function useUndoAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20103,7 +20103,7 @@ export type keepAgentAutoHireResponse =
 
 export const getKeepAgentAutoHireUrl = (
   projectId: string,
-  actionId: number,
+  actionId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/automatic_actions/${actionId}/keep`;
 };
@@ -20114,7 +20114,7 @@ export const getKeepAgentAutoHireUrl = (
  */
 export const keepAgentAutoHire = async (
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<keepAgentAutoHireResponse> => {
@@ -20155,7 +20155,7 @@ export const keepAgentAutoHire = async (
 
 export const getKeepAgentAutoHireQueryKey = (
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
 ) => {
   return [
@@ -20170,7 +20170,7 @@ export const getKeepAgentAutoHireQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20228,7 +20228,7 @@ export function useKeepAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody: undefined | AgentWorkforceDecisionBody,
   options: {
     query: Partial<
@@ -20257,7 +20257,7 @@ export function useKeepAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20286,7 +20286,7 @@ export function useKeepAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20311,7 +20311,7 @@ export function useKeepAgentAutoHire<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20392,7 +20392,7 @@ export type objectAgentAutomaticActionResponse =
 
 export const getObjectAgentAutomaticActionUrl = (
   projectId: string,
-  actionId: number,
+  actionId: string,
 ) => {
   return `/elitea_core/agent_workforce/prompt_lib/${projectId}/automatic_actions/${actionId}/object`;
 };
@@ -20403,7 +20403,7 @@ export const getObjectAgentAutomaticActionUrl = (
  */
 export const objectAgentAutomaticAction = async (
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<objectAgentAutomaticActionResponse> => {
@@ -20444,7 +20444,7 @@ export const objectAgentAutomaticAction = async (
 
 export const getObjectAgentAutomaticActionQueryKey = (
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
 ) => {
   return [
@@ -20459,7 +20459,7 @@ export const getObjectAgentAutomaticActionQueryOptions = <
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20519,7 +20519,7 @@ export function useObjectAgentAutomaticAction<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody: undefined | AgentWorkforceDecisionBody,
   options: {
     query: Partial<
@@ -20548,7 +20548,7 @@ export function useObjectAgentAutomaticAction<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20577,7 +20577,7 @@ export function useObjectAgentAutomaticAction<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -20602,7 +20602,7 @@ export function useObjectAgentAutomaticAction<
   TError = N400Response | N401Response | AgentWorkforceRefusal,
 >(
   projectId: string,
-  actionId: number,
+  actionId: string,
   agentWorkforceDecisionBody?: AgentWorkforceDecisionBody,
   options?: {
     query?: Partial<
@@ -23032,7 +23032,7 @@ export type getAgentChangeRequestResponse =
 export const getGetAgentChangeRequestUrl = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return `/elitea_core/change_requests/prompt_lib/${projectId}/${applicationId}/${changeRequestId}`;
 };
@@ -23044,7 +23044,7 @@ export const getGetAgentChangeRequestUrl = (
 export const getAgentChangeRequest = async (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAgentChangeRequestResponse> => {
   return eliteaFetch<getAgentChangeRequestResponse>(
@@ -23059,7 +23059,7 @@ export const getAgentChangeRequest = async (
 export const getGetAgentChangeRequestQueryKey = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return [
     `/elitea_core/change_requests/prompt_lib/${projectId}/${applicationId}/${changeRequestId}`,
@@ -23072,7 +23072,7 @@ export const getGetAgentChangeRequestQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23128,7 +23128,7 @@ export function useGetAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -23157,7 +23157,7 @@ export function useGetAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23186,7 +23186,7 @@ export function useGetAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23211,7 +23211,7 @@ export function useGetAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23286,7 +23286,7 @@ export type submitAgentChangeRequestResponse =
 export const getSubmitAgentChangeRequestUrl = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return `/elitea_core/change_requests/prompt_lib/${projectId}/${applicationId}/${changeRequestId}/submit`;
 };
@@ -23298,7 +23298,7 @@ export const getSubmitAgentChangeRequestUrl = (
 export const submitAgentChangeRequest = async (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<submitAgentChangeRequestResponse> => {
   return eliteaFetch<submitAgentChangeRequestResponse>(
@@ -23313,7 +23313,7 @@ export const submitAgentChangeRequest = async (
 export const getSubmitAgentChangeRequestQueryKey = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return [
     "POST",
@@ -23327,7 +23327,7 @@ export const getSubmitAgentChangeRequestQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23387,7 +23387,7 @@ export function useSubmitAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -23416,7 +23416,7 @@ export function useSubmitAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23445,7 +23445,7 @@ export function useSubmitAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23470,7 +23470,7 @@ export function useSubmitAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23551,7 +23551,7 @@ export type approveAgentChangeRequestResponse =
 export const getApproveAgentChangeRequestUrl = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return `/elitea_core/change_requests/prompt_lib/${projectId}/${applicationId}/${changeRequestId}/approve`;
 };
@@ -23563,7 +23563,7 @@ export const getApproveAgentChangeRequestUrl = (
 export const approveAgentChangeRequest = async (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentChangeApproval?: AgentChangeApproval,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<approveAgentChangeRequestResponse> => {
@@ -23605,7 +23605,7 @@ export const approveAgentChangeRequest = async (
 export const getApproveAgentChangeRequestQueryKey = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentChangeApproval?: AgentChangeApproval,
 ) => {
   return [
@@ -23621,7 +23621,7 @@ export const getApproveAgentChangeRequestQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentChangeApproval?: AgentChangeApproval,
   options?: {
     query?: Partial<
@@ -23686,7 +23686,7 @@ export function useApproveAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentChangeApproval: undefined | AgentChangeApproval,
   options: {
     query: Partial<
@@ -23716,7 +23716,7 @@ export function useApproveAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentChangeApproval?: AgentChangeApproval,
   options?: {
     query?: Partial<
@@ -23746,7 +23746,7 @@ export function useApproveAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentChangeApproval?: AgentChangeApproval,
   options?: {
     query?: Partial<
@@ -23772,7 +23772,7 @@ export function useApproveAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentChangeApproval?: AgentChangeApproval,
   options?: {
     query?: Partial<
@@ -23855,7 +23855,7 @@ export type rejectAgentChangeRequestResponse =
 export const getRejectAgentChangeRequestUrl = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return `/elitea_core/change_requests/prompt_lib/${projectId}/${applicationId}/${changeRequestId}/reject`;
 };
@@ -23867,7 +23867,7 @@ export const getRejectAgentChangeRequestUrl = (
 export const rejectAgentChangeRequest = async (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason: AgentLifecycleReason,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<rejectAgentChangeRequestResponse> => {
@@ -23909,7 +23909,7 @@ export const rejectAgentChangeRequest = async (
 export const getRejectAgentChangeRequestQueryKey = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason?: AgentLifecycleReason,
 ) => {
   return [
@@ -23925,7 +23925,7 @@ export const getRejectAgentChangeRequestQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -23990,7 +23990,7 @@ export function useRejectAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason: AgentLifecycleReason,
   options: {
     query: Partial<
@@ -24020,7 +24020,7 @@ export function useRejectAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -24050,7 +24050,7 @@ export function useRejectAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -24076,7 +24076,7 @@ export function useRejectAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -24159,7 +24159,7 @@ export type withdrawAgentChangeRequestResponse =
 export const getWithdrawAgentChangeRequestUrl = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return `/elitea_core/change_requests/prompt_lib/${projectId}/${applicationId}/${changeRequestId}/withdraw`;
 };
@@ -24171,7 +24171,7 @@ export const getWithdrawAgentChangeRequestUrl = (
 export const withdrawAgentChangeRequest = async (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<withdrawAgentChangeRequestResponse> => {
@@ -24213,7 +24213,7 @@ export const withdrawAgentChangeRequest = async (
 export const getWithdrawAgentChangeRequestQueryKey = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason?: AgentLifecycleReason,
 ) => {
   return [
@@ -24229,7 +24229,7 @@ export const getWithdrawAgentChangeRequestQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -24294,7 +24294,7 @@ export function useWithdrawAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason: undefined | AgentLifecycleReason,
   options: {
     query: Partial<
@@ -24324,7 +24324,7 @@ export function useWithdrawAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -24354,7 +24354,7 @@ export function useWithdrawAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -24380,7 +24380,7 @@ export function useWithdrawAgentChangeRequest<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -24463,7 +24463,7 @@ export type overrideAgentChangeRequestGateResponse =
 export const getOverrideAgentChangeRequestGateUrl = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
 ) => {
   return `/elitea_core/change_requests/prompt_lib/${projectId}/${applicationId}/${changeRequestId}/gate_override`;
 };
@@ -24475,7 +24475,7 @@ export const getOverrideAgentChangeRequestGateUrl = (
 export const overrideAgentChangeRequestGate = async (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentGateOverride: AgentGateOverride,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<overrideAgentChangeRequestGateResponse> => {
@@ -24521,7 +24521,7 @@ export const overrideAgentChangeRequestGate = async (
 export const getOverrideAgentChangeRequestGateQueryKey = (
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentGateOverride?: AgentGateOverride,
 ) => {
   return [
@@ -24537,7 +24537,7 @@ export const getOverrideAgentChangeRequestGateQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentGateOverride: AgentGateOverride,
   options?: {
     query?: Partial<
@@ -24602,7 +24602,7 @@ export function useOverrideAgentChangeRequestGate<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentGateOverride: AgentGateOverride,
   options: {
     query: Partial<
@@ -24632,7 +24632,7 @@ export function useOverrideAgentChangeRequestGate<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentGateOverride: AgentGateOverride,
   options?: {
     query?: Partial<
@@ -24662,7 +24662,7 @@ export function useOverrideAgentChangeRequestGate<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentGateOverride: AgentGateOverride,
   options?: {
     query?: Partial<
@@ -24688,7 +24688,7 @@ export function useOverrideAgentChangeRequestGate<
 >(
   projectId: string,
   applicationId: string,
-  changeRequestId: number,
+  changeRequestId: string,
   agentGateOverride: AgentGateOverride,
   options?: {
     query?: Partial<
@@ -25268,7 +25268,7 @@ export type revokeAgentAttestationResponse =
 
 export const getRevokeAgentAttestationUrl = (
   projectId: string,
-  attestationId: number,
+  attestationId: string,
 ) => {
   return `/elitea_core/agent_attestations/prompt_lib/${projectId}/${attestationId}/revoke`;
 };
@@ -25279,7 +25279,7 @@ export const getRevokeAgentAttestationUrl = (
  */
 export const revokeAgentAttestation = async (
   projectId: string,
-  attestationId: number,
+  attestationId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<revokeAgentAttestationResponse> => {
@@ -25320,7 +25320,7 @@ export const revokeAgentAttestation = async (
 
 export const getRevokeAgentAttestationQueryKey = (
   projectId: string,
-  attestationId: number,
+  attestationId: string,
   agentLifecycleReason?: AgentLifecycleReason,
 ) => {
   return [
@@ -25335,7 +25335,7 @@ export const getRevokeAgentAttestationQueryOptions = <
   TError = AgentLifecycleRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  attestationId: number,
+  attestationId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -25393,7 +25393,7 @@ export function useRevokeAgentAttestation<
   TError = AgentLifecycleRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  attestationId: number,
+  attestationId: string,
   agentLifecycleReason: undefined | AgentLifecycleReason,
   options: {
     query: Partial<
@@ -25422,7 +25422,7 @@ export function useRevokeAgentAttestation<
   TError = AgentLifecycleRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  attestationId: number,
+  attestationId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -25451,7 +25451,7 @@ export function useRevokeAgentAttestation<
   TError = AgentLifecycleRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  attestationId: number,
+  attestationId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -25476,7 +25476,7 @@ export function useRevokeAgentAttestation<
   TError = AgentLifecycleRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  attestationId: number,
+  attestationId: string,
   agentLifecycleReason?: AgentLifecycleReason,
   options?: {
     query?: Partial<
@@ -27385,7 +27385,7 @@ export type putReleaseGateSuiteResponse =
 export const getPutReleaseGateSuiteUrl = (
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
 ) => {
   return `/elitea_core/release_gate_suites/prompt_lib/${projectId}/${applicationId}/${datasetId}`;
 };
@@ -27397,7 +27397,7 @@ export const getPutReleaseGateSuiteUrl = (
 export const putReleaseGateSuite = async (
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
   releaseGateSuiteRequest: ReleaseGateSuiteRequest,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<putReleaseGateSuiteResponse> => {
@@ -27439,7 +27439,7 @@ export const putReleaseGateSuite = async (
 export const getPutReleaseGateSuiteQueryKey = (
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
   releaseGateSuiteRequest?: ReleaseGateSuiteRequest,
 ) => {
   return [
@@ -27455,7 +27455,7 @@ export const getPutReleaseGateSuiteQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
   releaseGateSuiteRequest: ReleaseGateSuiteRequest,
   options?: {
     query?: Partial<
@@ -27520,7 +27520,7 @@ export function usePutReleaseGateSuite<
 >(
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
   releaseGateSuiteRequest: ReleaseGateSuiteRequest,
   options: {
     query: Partial<
@@ -27550,7 +27550,7 @@ export function usePutReleaseGateSuite<
 >(
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
   releaseGateSuiteRequest: ReleaseGateSuiteRequest,
   options?: {
     query?: Partial<
@@ -27580,7 +27580,7 @@ export function usePutReleaseGateSuite<
 >(
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
   releaseGateSuiteRequest: ReleaseGateSuiteRequest,
   options?: {
     query?: Partial<
@@ -27606,7 +27606,7 @@ export function usePutReleaseGateSuite<
 >(
   projectId: string,
   applicationId: string,
-  datasetId: number,
+  datasetId: string,
   releaseGateSuiteRequest: ReleaseGateSuiteRequest,
   options?: {
     query?: Partial<
@@ -27913,7 +27913,7 @@ export type getReleaseGateResponse =
 export const getGetReleaseGateUrl = (
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
 ) => {
   return `/elitea_core/release_gates/prompt_lib/${projectId}/${applicationId}/${gateId}`;
 };
@@ -27925,7 +27925,7 @@ export const getGetReleaseGateUrl = (
 export const getReleaseGate = async (
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getReleaseGateResponse> => {
   return eliteaFetch<getReleaseGateResponse>(
@@ -27940,7 +27940,7 @@ export const getReleaseGate = async (
 export const getGetReleaseGateQueryKey = (
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
 ) => {
   return [
     `/elitea_core/release_gates/prompt_lib/${projectId}/${applicationId}/${gateId}`,
@@ -27953,7 +27953,7 @@ export const getGetReleaseGateQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReleaseGate>>, TError, TData>
@@ -28005,7 +28005,7 @@ export function useGetReleaseGate<
 >(
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReleaseGate>>, TError, TData>
@@ -28030,7 +28030,7 @@ export function useGetReleaseGate<
 >(
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReleaseGate>>, TError, TData>
@@ -28055,7 +28055,7 @@ export function useGetReleaseGate<
 >(
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReleaseGate>>, TError, TData>
@@ -28076,7 +28076,7 @@ export function useGetReleaseGate<
 >(
   projectId: string,
   applicationId: string,
-  gateId: number,
+  gateId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReleaseGate>>, TError, TData>
@@ -39250,7 +39250,7 @@ export type getAuthorDetailResponseError = getAuthorDetailResponse401 & {
 export type getAuthorDetailResponse =
   getAuthorDetailResponseSuccess | getAuthorDetailResponseError;
 
-export const getGetAuthorDetailUrl = (authorId: number) => {
+export const getGetAuthorDetailUrl = (authorId: string) => {
   return `/elitea_core/author/prompt_lib/${authorId}`;
 };
 
@@ -39267,7 +39267,7 @@ export const getGetAuthorDetailUrl = (authorId: number) => {
  * @summary Get an author's public profile and activity counts
  */
 export const getAuthorDetail = async (
-  authorId: number,
+  authorId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAuthorDetailResponse> => {
   return eliteaFetch<getAuthorDetailResponse>(getGetAuthorDetailUrl(authorId), {
@@ -39276,7 +39276,7 @@ export const getAuthorDetail = async (
   });
 };
 
-export const getGetAuthorDetailQueryKey = (authorId: number) => {
+export const getGetAuthorDetailQueryKey = (authorId: string) => {
   return [`/elitea_core/author/prompt_lib/${authorId}`] as const;
 };
 
@@ -39284,7 +39284,7 @@ export const getGetAuthorDetailQueryOptions = <
   TData = Awaited<ReturnType<typeof getAuthorDetail>>,
   TError = N401Response,
 >(
-  authorId: number,
+  authorId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -39326,7 +39326,7 @@ export function useGetAuthorDetail<
   TData = Awaited<ReturnType<typeof getAuthorDetail>>,
   TError = N401Response,
 >(
-  authorId: number,
+  authorId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -39353,7 +39353,7 @@ export function useGetAuthorDetail<
   TData = Awaited<ReturnType<typeof getAuthorDetail>>,
   TError = N401Response,
 >(
-  authorId: number,
+  authorId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -39380,7 +39380,7 @@ export function useGetAuthorDetail<
   TData = Awaited<ReturnType<typeof getAuthorDetail>>,
   TError = N401Response,
 >(
-  authorId: number,
+  authorId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -39403,7 +39403,7 @@ export function useGetAuthorDetail<
   TData = Awaited<ReturnType<typeof getAuthorDetail>>,
   TError = N401Response,
 >(
-  authorId: number,
+  authorId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -40754,7 +40754,7 @@ export type removeProjectGroupResponse =
 
 export const getRemoveProjectGroupUrl = (
   projectId: string,
-  groupId: number,
+  groupId: string,
 ) => {
   return `/projects/group/prompt_lib/${projectId}/${groupId}`;
 };
@@ -40771,7 +40771,7 @@ export const getRemoveProjectGroupUrl = (
  */
 export const removeProjectGroup = async (
   projectId: string,
-  groupId: number,
+  groupId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<removeProjectGroupResponse> => {
   return eliteaFetch<removeProjectGroupResponse>(
@@ -40785,7 +40785,7 @@ export const removeProjectGroup = async (
 
 export const getRemoveProjectGroupQueryKey = (
   projectId: string,
-  groupId: number,
+  groupId: string,
 ) => {
   return [
     "DELETE",
@@ -40798,7 +40798,7 @@ export const getRemoveProjectGroupQueryOptions = <
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  groupId: number,
+  groupId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -40847,7 +40847,7 @@ export function useRemoveProjectGroup<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  groupId: number,
+  groupId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -40875,7 +40875,7 @@ export function useRemoveProjectGroup<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  groupId: number,
+  groupId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -40903,7 +40903,7 @@ export function useRemoveProjectGroup<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  groupId: number,
+  groupId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -40927,7 +40927,7 @@ export function useRemoveProjectGroup<
   TError = ErrorResponse | N401Response | N403Response | N500Response,
 >(
   projectId: string,
-  groupId: number,
+  groupId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43293,7 +43293,7 @@ export type getMonitoringRunResponse =
 export const getGetMonitoringRunUrl = (
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
 ) => {
   return `/projects/${projectId}/agent_monitoring/agents/${applicationId}/runs/${runId}`;
 };
@@ -43305,7 +43305,7 @@ export const getGetMonitoringRunUrl = (
 export const getMonitoringRun = async (
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMonitoringRunResponse> => {
   return eliteaFetch<getMonitoringRunResponse>(
@@ -43320,7 +43320,7 @@ export const getMonitoringRun = async (
 export const getGetMonitoringRunQueryKey = (
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
 ) => {
   return [
     `/projects/${projectId}/agent_monitoring/agents/${applicationId}/runs/${runId}`,
@@ -43333,7 +43333,7 @@ export const getGetMonitoringRunQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43389,7 +43389,7 @@ export function useGetMonitoringRun<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -43418,7 +43418,7 @@ export function useGetMonitoringRun<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43447,7 +43447,7 @@ export function useGetMonitoringRun<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43472,7 +43472,7 @@ export function useGetMonitoringRun<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
+  runId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43557,8 +43557,8 @@ export type getMonitoringTurnResponse =
 export const getGetMonitoringTurnUrl = (
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
 ) => {
   return `/projects/${projectId}/agent_monitoring/agents/${applicationId}/runs/${runId}/turns/${turnId}`;
 };
@@ -43570,8 +43570,8 @@ export const getGetMonitoringTurnUrl = (
 export const getMonitoringTurn = async (
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getMonitoringTurnResponse> => {
   return eliteaFetch<getMonitoringTurnResponse>(
@@ -43586,8 +43586,8 @@ export const getMonitoringTurn = async (
 export const getGetMonitoringTurnQueryKey = (
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
 ) => {
   return [
     `/projects/${projectId}/agent_monitoring/agents/${applicationId}/runs/${runId}/turns/${turnId}`,
@@ -43601,8 +43601,8 @@ export const getGetMonitoringTurnQueryOptions = <
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43661,8 +43661,8 @@ export function useGetMonitoringTurn<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -43692,8 +43692,8 @@ export function useGetMonitoringTurn<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43723,8 +43723,8 @@ export function useGetMonitoringTurn<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -43750,8 +43750,8 @@ export function useGetMonitoringTurn<
 >(
   projectId: string,
   applicationId: string,
-  runId: number,
-  turnId: number,
+  runId: string,
+  turnId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<

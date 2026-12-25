@@ -57,7 +57,7 @@ const (
 type Store interface {
 	ListTeams(ctx context.Context, projectID objectids.ProjectID, query string, limit, offset int, after *agentteams.ListCursor) ([]agentteams.Stored, int, error)
 	GetTeam(ctx context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID) (agentteams.Stored, error)
-	CreateTeam(ctx context.Context, projectID objectids.ProjectID, actorID int64, team agentteams.Team) (agentteams.Stored, error)
+	CreateTeam(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, team agentteams.Team) (agentteams.Stored, error)
 	UpdateTeam(ctx context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID, team agentteams.Team) (agentteams.Stored, error)
 	DeleteTeam(ctx context.Context, projectID objectids.ProjectID, teamID objectids.AgentTeamID) error
 	ConversationRoster(ctx context.Context, projectID objectids.ProjectID, conversationID objectids.ConversationID) ([]agentteams.Member, int, error)
@@ -105,7 +105,7 @@ type TeamJSON struct {
 	FloorPolicy string                `json:"floor_policy"`
 	Lead        *int                  `json:"lead_position"`
 	Members     []MemberJSON          `json:"members"`
-	CreatedBy   int64                 `json:"created_by"`
+	CreatedBy   objectids.UserID      `json:"created_by"`
 	CreatedAt   time.Time             `json:"created_at"`
 	UpdatedAt   time.Time             `json:"updated_at"`
 }
@@ -437,12 +437,12 @@ func (h *Handler) teamPath(w http.ResponseWriter, r *http.Request) (objectids.Pr
 	return projectID, teamID, true
 }
 
-func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func actor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return userID, true
 }

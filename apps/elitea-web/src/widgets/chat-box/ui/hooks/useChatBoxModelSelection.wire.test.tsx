@@ -27,14 +27,14 @@ afterEach(() => {
 });
 
 describe('model selection with the Main catalogue wire shape', () => {
-  it('retains the fresh-chat default when the catalogue project identity is numeric', async () => {
+  it('retains the fresh-chat default when the catalogue names the project', async () => {
     server.use(http.get(`${BASE}/configurations/models/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({
       items: [{ name: 'E2E-MOCK-MODEL', project_id: '00000009-0000-4000-8001-000000000000', default: true }],
       default_model_name: 'E2E-MOCK-MODEL',
     })));
 
     const { result } = renderHook(() => {
-      const llm = useChatModelSettings({ activeConversation: FRESH_CONVERSATION, projectId: '00000009-0000-4000-8001-000000000000', userId: '5' });
+      const llm = useChatModelSettings({ activeConversation: FRESH_CONVERSATION, projectId: '00000009-0000-4000-8001-000000000000', userId: '00000005-0000-4000-8001-000000000000' });
       return useChatBoxModelSelection({
         projectId: '00000009-0000-4000-8001-000000000000', selectedModel: { name: 'E2E-MOCK-MODEL' }, setSelectedModel: vi.fn(), llm,
       });
@@ -43,7 +43,7 @@ describe('model selection with the Main catalogue wire shape', () => {
     await waitFor(() => expect(result.current.selectedLlmModel?.name).toBe('E2E-MOCK-MODEL'));
   });
 
-  it('refuses a same-named model from a different numeric project', async () => {
+  it('refuses a same-named model from a different project', async () => {
     server.use(http.get(`${BASE}/configurations/models/00000009-0000-4000-8001-000000000000`, () => HttpResponse.json({
       items: [{ name: 'E2E-MOCK-MODEL', project_id: '00000001-0000-4000-8001-000000000000', default: true }],
     })));
@@ -67,14 +67,14 @@ describe('model selection with the Main catalogue wire shape', () => {
     const activeConversation = {
       id: '777', meta: { steps_limit: 25 },
       participants: [
-        { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {} },
-        { id: 2, entity_name: 'dummy', entity_meta: {}, entity_settings: {
+        { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: {} },
+        { id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy', entity_meta: {}, entity_settings: {
           llm_settings: { model_name: 'eu.anthropic.claude-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', stream: true },
         } },
       ],
     };
     const { result, rerender } = renderHook(({ conversation }) => {
-      const llm = useChatModelSettings({ activeConversation: conversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '5' });
+      const llm = useChatModelSettings({ activeConversation: conversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '00000005-0000-4000-8001-000000000000' });
       return useChatBoxModelSelection({
         projectId: '00000009-0000-4000-8001-000000000000', selectedModel: { name: 'default-model' }, setSelectedModel: vi.fn(), llm,
       });
@@ -121,14 +121,14 @@ describe('model selection with the Main catalogue wire shape', () => {
     const activeConversation = {
       id: '778',
       participants: [
-        { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {} },
-        { id: 2, entity_name: 'dummy', entity_meta: {}, entity_settings: {
+        { id: '00000001-0000-4000-8001-000000000000', entity_name: 'user', entity_meta: { id: '00000005-0000-4000-8001-000000000000' }, entity_settings: {} },
+        { id: '00000002-0000-4000-8001-000000000000', entity_name: 'dummy', entity_meta: {}, entity_settings: {
           llm_settings: { model_name: 'retired-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6, integration_uid: 'legacy-uid' },
         } },
       ],
     };
     const { result } = renderHook(() => {
-      const llm = useChatModelSettings({ activeConversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '5' });
+      const llm = useChatModelSettings({ activeConversation, projectId: '00000009-0000-4000-8001-000000000000', userId: '00000005-0000-4000-8001-000000000000' });
       return useChatBoxModelSelection({
         projectId: '00000009-0000-4000-8001-000000000000', selectedModel: { name: 'global.openai.gpt-6-luna', projectId: '00000001-0000-4000-8001-000000000000' }, setSelectedModel: vi.fn(), llm,
       });

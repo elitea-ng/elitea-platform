@@ -53,8 +53,8 @@ const P5 = '00000005-0000-4000-8001-000000000000';
 const IN_THREE = '3f2a6c1e-0d4b-4e55-9a77-1b2c3d4e5f60';
 const IN_FIVE = '5b1d7a90-6c2f-4f11-8d3e-0a9b8c7d6e5f';
 const CHATS = [
-  { project: P3, id: 7, uuid: IN_THREE, name: 'Plan of three' },
-  { project: P5, id: 7, uuid: IN_FIVE, name: 'Plan of five' },
+  { project: P3, id: '00000007-0000-4000-8001-000000000000', uuid: IN_THREE, name: 'Plan of three' },
+  { project: P5, id: '00000007-0000-4000-8001-000000000000', uuid: IN_FIVE, name: 'Plan of five' },
 ];
 
 const globals = globalThis as unknown as Record<string, unknown>;
@@ -75,7 +75,7 @@ beforeEach(() => {
   ];
   server.use(
     http.get('*/projects/project/*', () => HttpResponse.json(projects)),
-    http.get('*/social/author/*', () => HttpResponse.json({ id: '1', name: 'Ana', personal_project_id: '00000005-0000-4000-8001-000000000000' })),
+    http.get('*/social/author/*', () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Ana', personal_project_id: '00000005-0000-4000-8001-000000000000' })),
     http.get('*/elitea_core/conversation/prompt_lib/:projectId/:id', ({ params }) => {
       detailReads.push(`${String(params['projectId'])}/${String(params['id'])}`);
       const row = CHATS.find((chat) => chat.project === params['projectId'] && (chat.uuid === String(params['id']).toLowerCase() || String(chat.id) === params['id']));
@@ -102,7 +102,7 @@ function open(path: string, selected = P5) {
     history,
     context: {
       auth: {
-        getUser: () => ({ id: '1', personal_project_id: '00000005-0000-4000-8001-000000000000', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
+        getUser: () => ({ id: '00000001-0000-4000-8001-000000000000', personal_project_id: '00000005-0000-4000-8001-000000000000', permissions: ['models.chat.folders.get'], permissionsProjectId: selected }),
         getSelectedProjectId: () => readPersistedProject()?.id,
       },
     } satisfies RouterContext,

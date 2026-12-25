@@ -123,22 +123,22 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 	if len(params.IDs) > 0 {
 		predicates = append(predicates, "sk.id = ANY("+bind(params.IDs)+"::uuid[])")
 	}
-	if params.AuthorID > 0 {
+	if params.AuthorID.Valid() {
 		predicates = append(predicates, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.skill_versions filtered WHERE filtered.skill_id=sk.id AND filtered.author_id=%s)", s, bind(params.AuthorID)))
 	}
 	if len(params.Statuses) > 0 {
 		predicates = append(predicates, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.skill_versions filtered WHERE filtered.skill_id=sk.id AND filtered.status::text=ANY(%s::text[]))", s, bind(params.Statuses)))
 	}
 	if len(params.TagIDs) > 0 {
-		unique := make([]int64, 0, len(params.TagIDs))
-		seen := map[int64]bool{}
+		unique := make([]objectids.ObjectID, 0, len(params.TagIDs))
+		seen := map[objectids.ObjectID]bool{}
 		for _, id := range params.TagIDs {
 			if !seen[id] {
 				seen[id] = true
 				unique = append(unique, id)
 			}
 		}
-		predicates = append(predicates, fmt.Sprintf("(SELECT COUNT(DISTINCT linked.tag_id) FROM %s.skill_versions filtered JOIN %s.skill_version_tag_association linked ON linked.version_id=filtered.id WHERE filtered.skill_id=sk.id AND linked.tag_id=ANY(%s::bigint[]))=%s", s, s, bind(unique), bind(len(unique))))
+		predicates = append(predicates, fmt.Sprintf("(SELECT COUNT(DISTINCT linked.tag_id) FROM %s.skill_versions filtered JOIN %s.skill_version_tag_association linked ON linked.version_id=filtered.id WHERE filtered.skill_id=sk.id AND linked.tag_id=ANY(%s::uuid[]))=%s", s, s, bind(unique), bind(len(unique))))
 	}
 	access, err := foldervisibility.Resolve(ctx, r.pool, s)
 	if err != nil {
@@ -653,7 +653,7 @@ func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 	var meta map[string]any
 	var parentID *objectids.SkillVersionID
 	var tags []string
-	var authorID *int
+	var authorID *objectids.UserID
 	var authorEmail, authorName string
 	var manifestSHA256 string
 	var frontmatter map[string]any
@@ -667,7 +667,7 @@ func scanSkillVersionRow(row pgx.Row) (skills.SkillVersion, error) {
 	// author" and "an author the join could not resolve" (id present, name and
 	// email empty) distinguishable.
 	if authorID != nil {
-		v.Author = &skills.SkillVersionAuthor{ID: strconv.Itoa(*authorID), Email: authorEmail, Name: authorName}
+		v.Author = &skills.SkillVersionAuthor{ID: authorID.String(), Email: authorEmail, Name: authorName}
 	}
 	v.ID = id.String()
 	if len(meta) > 0 {
@@ -713,7 +713,7 @@ func (r *SkillsRepo) Create(ctx context.Context, projectID string, skill skills.
 	if err != nil {
 		return skills.Skill{}, err
 	}
-	if skill.AuthorID <= 0 {
+	if !skill.AuthorID.Valid() {
 		return skills.Skill{}, apierr.Unauthorized("authenticated skill author is required")
 	}
 	tx, err := r.pool.Begin(ctx)
@@ -776,7 +776,7 @@ func (r *SkillsRepo) Update(ctx context.Context, projectID, skillID string, skil
 // delete-cascade pattern for the equivalent application_version_tag_association
 // table. Tags are upserted by name (tags.name is UNIQUE) so repeated tag
 // names across skills share one tags row.
-func upsertBaseSkillVersion(ctx context.Context, tx pgx.Tx, schema, skillID, instructions string, tags []string, authorID int64) (skills.SkillVersion, error) {
+func upsertBaseSkillVersion(ctx context.Context, tx pgx.Tx, schema, skillID, instructions string, tags []string, authorID objectids.UserID) (skills.SkillVersion, error) {
 	return upsertBaseSkillVersionWithSpec(ctx, tx, schema, skillID, instructions, tags, authorID, "", nil, nil)
 }
 
@@ -785,7 +785,7 @@ func upsertBaseSkillVersionWithSpec(
 	tx pgx.Tx,
 	schema, skillID, instructions string,
 	tags []string,
-	authorID int64,
+	authorID objectids.UserID,
 	manifestSHA256 string,
 	frontmatter, runSettings map[string]any,
 ) (skills.SkillVersion, error) {
@@ -853,7 +853,7 @@ func replaceVersionTags(ctx context.Context, tx pgx.Tx, schema string, versionID
 		}
 		seen[tagName] = true
 
-		var tagID int
+		var tagID objectids.ObjectID
 		err := tx.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
@@ -906,7 +906,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 	if err := skillArgs(skillID, ""); err != nil {
 		return skills.Skill{}, err
 	}
-	if input.AuthorID <= 0 {
+	if !input.AuthorID.Valid() {
 		return skills.Skill{}, apierr.Unauthorized("authenticated skill author is required")
 	}
 	s := schema(projectID)

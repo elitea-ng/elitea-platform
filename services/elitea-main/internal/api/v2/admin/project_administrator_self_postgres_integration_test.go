@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
@@ -28,7 +29,7 @@ const escalationProjectAdministrator = "esc-project-administrator@autotest.local
 
 // withProjectAdministrator adds the built-in project_administrator role, with
 // the registry's set, and one account that holds it.
-func withProjectAdministrator(t *testing.T, env escalationEnvironment) int {
+func withProjectAdministrator(t *testing.T, env escalationEnvironment) objectids.UserID {
 	t.Helper()
 	role, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleProjectAdministrator)
 	for _, statement := range []string{
@@ -80,7 +81,7 @@ func TestAProjectAdministratorCannotAddItselfThroughTheBulkInvite(t *testing.T) 
 	const path = "/b/admin/invites_bulk/administration"
 
 	expectRefusal(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{self}, "projects": projectsOf(2), "role": "admin",
+		"users": []objectids.UserID{self}, "projects": projectsOf(2), "role": "admin",
 	}), adminaccess.CodeSelfEscalation)
 	var members int
 	if err := env.pool.QueryRow(context.Background(),
@@ -94,7 +95,7 @@ func TestAProjectAdministratorCannotAddItselfThroughTheBulkInvite(t *testing.T) 
 	// Another account goes in, and the write is a central override: the
 	// caller is not a member of project 2.
 	expectStatus(t, adminDo(t, router, http.MethodPost, path, map[string]any{
-		"users": []int{env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
+		"users": []objectids.UserID{env.ids[escalationPlainTarget]}, "projects": projectsOf(2), "role": "admin",
 	}), http.StatusOK)
 	if !recorded().CentralOverride {
 		t.Fatal("a bulk invite into a project the caller is not a member of has no central_override")

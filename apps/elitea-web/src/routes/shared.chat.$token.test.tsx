@@ -67,7 +67,7 @@ describe('/shared/chat/:token', () => {
           expires_at: '2030-01-01T00:00:00Z',
           messages: [
             { id: 0, author_type: 'user', author_name: 'Ada', created_at: '2026-01-01T10:00:00Z', is_error: false, items: [{ type: 'text_message', content: 'hello there' }] },
-            { id: 1, author_type: 'assistant', author_name: 'Planner', created_at: '2026-01-01T10:00:05Z', is_error: false, items: [{ type: 'text_message', content: 'hi back' }] },
+            { id: '00000001-0000-4000-8001-000000000000', author_type: 'assistant', author_name: 'Planner', created_at: '2026-01-01T10:00:05Z', is_error: false, items: [{ type: 'text_message', content: 'hi back' }] },
           ],
         }),
       ),

@@ -31,8 +31,8 @@ type turnFixture struct {
 	*terminalHarness
 	key         string
 	question    string
-	application int64
-	model       int64
+	application objectids.ParticipantID
+	model       objectids.ParticipantID
 }
 
 func newTurnFixture(t *testing.T) *turnFixture {
@@ -40,19 +40,19 @@ func newTurnFixture(t *testing.T) *turnFixture {
 	h := newTerminalHarness(t)
 	dbtest.On(h.pool).SeedAgent(t, objectids.ProjectIDFromTestNumber(1), dbtest.AgentSeed{
 		ID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(41),
-		Name: "Agent", VersionName: "base", Type: "agent", AuthorID: 7, LLMSettings: []byte(`{"model_name":"test"}`),
+		Name: "Agent", VersionName: "base", Type: "agent", AuthorID: objectids.UserIDFromTestNumber(7), LLMSettings: []byte(`{"model_name":"test"}`),
 	})
 	f := &turnFixture{terminalHarness: h, key: h.raise(h.response, "fanout-interrupt-card-v1.json")}
 	f.scan(&f.application, `UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000001","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
 meta = '{"name":"Agent"}'::json WHERE entity_name = 'application' RETURNING id`)
 	h.exec(`UPDATE p_00000000000000000000000000000001.chat_participant_mapping SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[]}'::jsonb
 WHERE participant_id = $1`, f.application)
-	f.scan(&f.model, `INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+	f.scan(&f.model, `INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'dummy', '{}'::jsonb, '{}'::json) RETURNING id`)
 	h.exec(`INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, h.conversationID, f.model)
-	f.scan(&f.question, `SELECT question.uuid::text FROM p_00000000000000000000000000000001.chat_message_group answer
-JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = answer.reply_to_id WHERE answer.uuid = $1::uuid`, h.response)
+	f.scan(&f.question, `SELECT question.id::text FROM p_00000000000000000000000000000001.chat_message_group answer
+JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = answer.reply_to_id WHERE answer.id = $1::uuid`, h.response)
 	return f
 }
 
@@ -67,7 +67,7 @@ func (f *turnFixture) scan(into any, query string, args ...any) {
 // takes a new question only when its last answer does not stream.
 func (f *turnFixture) answeredLater() {
 	f.t.Helper()
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.newResponse())
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.newResponse())
 }
 
 func (f *turnFixture) uuid() (id string) {
@@ -77,7 +77,7 @@ func (f *turnFixture) uuid() (id string) {
 }
 
 func (f *turnFixture) submit(request agentexecutionapp.SubmitRequest, response, generation string, application bool) (executionapp.AdmissionOutcome, error) {
-	request.Identity = executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"}
+	request.Identity = executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000008"}
 	request.CapabilityID = executiondomain.AgentAdhocCapability
 	if application {
 		request.CapabilityID = executiondomain.AgentApplicationCapability
@@ -148,9 +148,9 @@ func (f *turnFixture) continueCutAnswer() error {
 // its answer, and the given turn is the last pair.
 func (f *turnFixture) turnsInOrder(last turn) {
 	f.t.Helper()
-	rows, err := f.pool.Query(f.t.Context(), `SELECT message.uuid::text, COALESCE(question.uuid::text, '')
+	rows, err := f.pool.Query(f.t.Context(), `SELECT message.id::text, COALESCE(question.id::text, '')
 FROM p_00000000000000000000000000000001.chat_message_group message LEFT JOIN p_00000000000000000000000000000001.chat_message_group question ON question.id = message.reply_to_id
-WHERE message.conversation_id = $1 ORDER BY message.created_at, message.id`, f.conversationID)
+WHERE message.conversation_id = $1 ORDER BY message.created_at, message.seq`, f.conversationID)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 		"regenerate": {func(f *turnFixture) { f.parkClaimed(f.response) }, (*turnFixture).regenerate},
 		"continue": {func(f *turnFixture) {
 			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, meta = meta ||
-'{"output_limit_reached":true,"output_limit_sequence":3,"thread_id":"thread-1"}'::jsonb WHERE uuid = $1::uuid`, f.response)
+'{"output_limit_reached":true,"output_limit_sequence":3,"thread_id":"thread-1"}'::jsonb WHERE id = $1::uuid`, f.response)
 		}, (*turnFixture).continueCutAnswer},
 		"wake": {func(f *turnFixture) {
 			f.parkClaimed(f.response)
@@ -329,7 +329,7 @@ func TestATurnOnAnAnswerThatADeleteRemovesIsRefused(t *testing.T) {
 func TestARegenerateAndAnApprovalTimeoutThatOverlapBothFinish(t *testing.T) {
 	f := newTurnFixture(t)
 	key, expire := f.expiredApproval()
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.response)
 	timeoutErr, regenerateErr := f.overlapResults("elitea_runtime.unattended_approval_actions", expire, f.regenerate)
 	if timeoutErr != nil || regenerateErr != nil {
 		t.Fatalf("timeout = %v, regenerate = %v", timeoutErr, regenerateErr)
@@ -357,10 +357,10 @@ func TestTwoNewTurnsInOneConversationAreAdmittedOneAtATime(t *testing.T) {
 				t.Fatalf("first = %v, second = %v", firstErr, secondErr)
 			}
 			f.turnsInOrder(first)
-			assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid IN ($1::uuid, $2::uuid)`,
+			assertPostgresCount(t, t.Context(), f.pool, 0, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id IN ($1::uuid, $2::uuid)`,
 				second.question, second.response)
 			// The refused person sends again when the first answer is done.
-			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, first.response)
+			f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, first.response)
 			if _, err := f.askModel(second); err != nil {
 				t.Fatal(err)
 			}
@@ -404,7 +404,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 			return err
 		}
 		defer func() { _ = holder.Rollback(context.Background()) }()
-		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, f.response); err != nil {
+		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, f.response); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(t.Context(), `SELECT 1 FROM chat_conversations WHERE id = $1::uuid FOR UPDATE`, f.conversation); err != nil {
@@ -423,7 +423,7 @@ func TestANewTurnDoesNotWaitForACardRaisedAfterItsLocks(t *testing.T) {
 		t.Fatalf("late card = %s", state)
 	}
 	// The next turn closes it.
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, next)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, next)
 	if _, err := f.askAgent(f.newTurnIDs()); err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +472,7 @@ func TestARegenerateAfterAnOverlappingFinalFrameIsAdmitted(t *testing.T) {
 			f.inbox(1)
 			f.settle(settlement, frame.settlement)
 			assertPostgresCount(t, t.Context(), f.pool, 1, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group
-WHERE uuid = $1::uuid AND is_streaming AND task_id <> $2 AND NOT meta ? 'fanout_parked_v1'`, f.response, f.execution)
+WHERE id = $1::uuid AND is_streaming AND task_id <> $2 AND NOT meta ? 'fanout_parked_v1'`, f.response, f.execution)
 			if state := f.cardState(f.response, f.key); state != "SUPERSEDED" && (frame.parked || state != "CANCELLED") {
 				t.Fatalf("card = %s", state)
 			}

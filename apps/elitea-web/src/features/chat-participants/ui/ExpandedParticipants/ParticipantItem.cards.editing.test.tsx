@@ -22,7 +22,7 @@ function card(projectId: string): AttentionCardProps {
     isActive: true, collapsed: false, displayName: 'Agent', iconNode: null, isBeingEdited: true,
     s: participantItemStyles(theme as never), onClickHandler: () => undefined, onMouseEnter: () => undefined, onMouseLeave: () => undefined,
     containerInfoRow: null, participant: {}, showEditButton: false, isHovering: false,
-    entityMeta: { id: 7, project_id: projectId }, shouldDisableThisItem: false, hasMisconfigurationErrors: false, mcpIsDisconnected: false,
+    entityMeta: { id: '00000007-0000-4000-8001-000000000000', project_id: projectId }, shouldDisableThisItem: false, hasMisconfigurationErrors: false, mcpIsDisconnected: false,
     someToolsAreUnavailable: false, blockedToolkitNames: undefined, isVersionUnavailable: false, isPublishedAgentGone: false,
     remoteMcpLoggedOut: false, spOAuthLoggedOut: false, spConfig: undefined, handleEditClick: () => undefined, isToolkitParticipant: false,
   };
@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe('the open participant\'s label', () => {
-  it('says Viewing for an entity of the public project (project id 1, a number)', async () => {
+  it('says Viewing for an entity of the public project', async () => {
     show('00000001-0000-4000-8001-000000000000');
     expect(await screen.findByText('Viewing...')).toBeInTheDocument();
   });

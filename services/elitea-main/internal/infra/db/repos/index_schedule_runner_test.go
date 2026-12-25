@@ -23,8 +23,8 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 		toolkits: []sqlcgen.ListCurrentIndexScheduleToolkitsRow{{
 			ID:   objectids.ToolkitIDFromTestNumber(19),
 			Type: "github",
-			IndexesMeta: []byte(`{"docs":{"schedules":{"11":{
-				"cron":"0 3 * * *","enabled":true,"created_by":11,
+			IndexesMeta: []byte(`{"docs":{"schedules":{"00000000-0000-0000-0000-000000000011":{
+				"cron":"0 3 * * *","enabled":true,"created_by":"00000000-0000-0000-0000-000000000011",
 				"timezone":"UTC","last_run":"2026-07-27T03:00:00+00:00"
 			}}}}`),
 		}},
@@ -73,7 +73,7 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 		len(toolkits) != 1 ||
 		toolkits[0].ToolkitID != objectids.ToolkitIDFromTestNumber(19) ||
 		len(toolkits[0].Candidates) != 1 ||
-		toolkits[0].Candidates[0].ScheduleUserID != 11 {
+		toolkits[0].Candidates[0].ScheduleUserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("toolkits=%+v project=%s", toolkits, projectStore.projectID)
 	}
 	if !reflect.DeepEqual(
@@ -91,11 +91,11 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 	indexesMeta := []byte(`{
 	    "wiki": {
 	      "schedules": {
-	        "12": {
+	        "00000000-0000-0000-0000-000000000012": {
 	          "cron": "0 4 * * *",
 	          "enabled": true,
 	          "credentials": {"private": true, "elitea_title": "personal"},
-	          "created_by": 12,
+	          "created_by": "00000000-0000-0000-0000-000000000012",
 	          "timezone": "Europe/Kyiv",
 	          "last_run": "2026-07-27T01:00:00+00:00"
 	        }
@@ -108,7 +108,7 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 	          "cron": "0 3 * * *",
 	          "enabled": true,
 	          "credentials": null,
-	          "created_by": 11,
+	          "created_by": "00000000-0000-0000-0000-000000000011",
 	          "timezone": "UTC",
 	          "last_run": "2026-07-27T03:00:00+00:00"
 	        }
@@ -129,9 +129,9 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 		t.Fatalf("candidate order drifted:\n%s\n%s", firstJSON, secondJSON)
 	}
 	if len(first) != 3 ||
-		first[0].IndexMetaID != "docs" || first[0].ScheduleUserID != -1 ||
-		first[1].IndexMetaID != "docs" || first[1].ScheduleUserID != 0 ||
-		first[2].IndexMetaID != "wiki" || first[2].ScheduleUserID != 12 {
+		first[0].IndexMetaID != "docs" || !first[0].ScheduleUserID.IsZero() ||
+		first[1].IndexMetaID != "docs" || !first[1].ScheduleUserID.IsZero() ||
+		first[2].IndexMetaID != "wiki" || first[2].ScheduleUserID != objectids.UserIDFromTestNumber(12) {
 		t.Fatalf("unexpected candidates: %+v", first)
 	}
 	if first[2].Schedule.Credentials == nil ||
@@ -186,7 +186,7 @@ func (*scriptedCurrentIndexScheduleProjectQueries) UpdateCurrentIndexScheduleToo
 func TestSameCurrentScheduleComparesNullableCredentialsByValue(t *testing.T) {
 	private := true
 	left := indexscheduleapp.Schedule{
-		Cron: "0 3 * * *", Enabled: true, CreatedBy: 11, Timezone: "UTC",
+		Cron: "0 3 * * *", Enabled: true, CreatedBy: objectids.UserIDFromTestNumber(11), Timezone: "UTC",
 		LastRun: "2026-07-27T03:00:00+00:00",
 		Credentials: &indexscheduleapp.Credentials{
 			Private: &private, EliteaTitle: "github",
@@ -215,13 +215,13 @@ func TestSameCurrentScheduleComparesNullableCredentialsByValue(t *testing.T) {
 func TestStoredScheduleWithATextCreatorIsRunnable(t *testing.T) {
 	t.Parallel()
 	candidates, err := currentToolkitScheduleCandidates(objectids.ProjectIDFromTestNumber(17), objectids.ToolkitIDFromTestNumber(9), "artifact", []byte(`{"docs":{"schedules":{"-1":{
-		"cron":"32 13 * * *","enabled":true,"created_by":"35","credentials":null,
+		"cron":"32 13 * * *","enabled":true,"created_by":"00000000-0000-0000-0000-000000000035","credentials":null,
 		"timezone":"Europe/Kiev","last_run":"2026-12-16T11:29:00Z"
 	}}}}`))
 	if err != nil || len(candidates) != 1 {
 		t.Fatalf("candidates=%+v err=%v", candidates, err)
 	}
-	if candidates[0].Schedule.CreatedBy != 35 || candidates[0].ScheduleUserID != -1 {
+	if candidates[0].Schedule.CreatedBy != objectids.UserIDFromTestNumber(35) || !candidates[0].ScheduleUserID.IsZero() {
 		t.Fatalf("candidate=%+v", candidates[0])
 	}
 	// 13:32 in Kyiv is 11:32 UTC in winter.

@@ -81,7 +81,7 @@ func assertCatalogDefault(t *testing.T, response CurrentModelCatalogResponse, na
 	t.Helper()
 	if response.DefaultModelName == nil || *response.DefaultModelName != name ||
 		response.DefaultModelProjectID == nil || *response.DefaultModelProjectID != projectID {
-		t.Fatalf("default = %v/%v, want %s/%d", response.DefaultModelName, response.DefaultModelProjectID, name, projectID)
+		t.Fatalf("default = %v/%v, want %s/%s", response.DefaultModelName, response.DefaultModelProjectID, name, projectID)
 	}
 }
 
@@ -486,7 +486,7 @@ func TestPlatformDefaultUsageCountsProjectsAndThePlatform(t *testing.T) {
 	service := newTestPlatformDefaultService(t, store, &fakeDefaultWriter{}, []objectids.ProjectID{objectids.ProjectIDFromTestNumber(1), objectids.ProjectIDFromTestNumber(2), objectids.ProjectIDFromTestNumber(3), objectids.ProjectIDFromTestNumber(4), objectids.ProjectIDFromTestNumber(5), objectids.ProjectIDFromTestNumber(6)}, nil)
 
 	usage, err := service.Usage(context.Background(), PlatformModelDefaultModelRow{
-		OwnerProjectID: objectids.ProjectIDFromTestNumber(1), RowID: 9, Section: CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
+		OwnerProjectID: objectids.ProjectIDFromTestNumber(1), RowID: objectids.ConfigurationIDFromTestNumber(9), Section: CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -516,7 +516,7 @@ func TestPlatformDefaultUsageOfAModelAnotherRowServesIsEmpty(t *testing.T) {
 	fixture.rows.exists = true
 
 	usage, err := fixture.service.Usage(context.Background(), PlatformModelDefaultModelRow{
-		OwnerProjectID: objectids.ProjectIDFromTestNumber(1), RowID: 9, Section: CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
+		OwnerProjectID: objectids.ProjectIDFromTestNumber(1), RowID: objectids.ConfigurationIDFromTestNumber(9), Section: CurrentModelSectionLLM, Name: "gpt-all", Shared: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -525,7 +525,7 @@ func TestPlatformDefaultUsageOfAModelAnotherRowServesIsEmpty(t *testing.T) {
 		t.Fatalf("usage = %+v; another shared gpt-all row still serves the model", usage)
 	}
 	want := []PlatformModelDefaultRowQuery{{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), Section: CurrentModelSectionLLM, Name: "gpt-all", SharedOnly: true, ExcludeID: 9,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), Section: CurrentModelSectionLLM, Name: "gpt-all", SharedOnly: true, ExcludeID: objectids.ConfigurationIDFromTestNumber(9),
 	}}
 	if !reflect.DeepEqual(fixture.rows.queries, want) {
 		t.Fatalf("survivor query = %+v, want %+v (the row itself must not count)", fixture.rows.queries, want)

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -100,7 +101,7 @@ func serveAdminIndex(t *testing.T, cfg Config, cookie string) adminUIConfig {
 
 func validCookie(t *testing.T) string {
 	return signedSessionCookie(t, map[string]any{
-		"uid":   "42",
+		"uid":   "00000000-0000-0000-0000-000000000042",
 		"email": "member@example.com",
 		"exp":   float64(time.Now().Add(time.Hour).Unix()),
 	})
@@ -116,7 +117,7 @@ func TestServeSPA_UserWithNoAdminRoleIsDenied(t *testing.T) {
 	) (auth.PermissionResolution, error) {
 		seenPrincipal, seenMode, seenProject = principal, mode, projectID
 		// A rank-and-file user holds no administration-mode role.
-		return auth.PermissionResolution{UserID: 42, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: []string{}}, nil
 	})}
 
 	injected := serveAdminIndex(t, cfg, validCookie(t))
@@ -124,7 +125,7 @@ func TestServeSPA_UserWithNoAdminRoleIsDenied(t *testing.T) {
 	if injected.Access != accessDenied {
 		t.Fatalf("access = %q, want denied", injected.Access)
 	}
-	if seenPrincipal.UserID != "42" {
+	if seenPrincipal.UserID != objectids.UserIDFromTestNumber(42).String() {
 		t.Errorf("resolver saw user %q, want \"42\"", seenPrincipal.UserID)
 	}
 	if seenMode != auth.PermissionModeAdministration {
@@ -135,7 +136,7 @@ func TestServeSPA_UserWithNoAdminRoleIsDenied(t *testing.T) {
 	}
 	// The `uid` claim must reach the page. The old code read `user_id`, a
 	// claim the minting code never writes, so user_id was null in production.
-	if injected.UserID != float64(42) {
+	if injected.UserID != objectids.UserIDFromTestNumber(42).String() {
 		t.Errorf("user_id = %v (%T), want 42", injected.UserID, injected.UserID)
 	}
 }
@@ -185,7 +186,7 @@ func TestServeSPA_AdminIsGranted(t *testing.T) {
 	cfg := Config{Resolver: resolverFunc(func(
 		context.Context, auth.User, string, string,
 	) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 42, Permissions: granted}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(42), Permissions: granted}, nil
 	})}
 
 	injected := serveAdminIndex(t, cfg, validCookie(t))

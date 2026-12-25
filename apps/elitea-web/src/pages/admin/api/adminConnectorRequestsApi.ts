@@ -79,7 +79,7 @@ export function useAdminConnectorRequests(
 }
 
 export interface ConnectorDecision {
-  readonly id: number;
+  readonly id: string;
   readonly approve: boolean;
   readonly reason: string;
 }

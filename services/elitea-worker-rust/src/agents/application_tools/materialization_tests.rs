@@ -15,7 +15,7 @@ use crate::transport::openai_compatible_facade::{
 use crate::transport::runtime_context::{RuntimeContextClient, RuntimeContextConfig};
 use adk_rust::graph::Checkpointer as _;
 use bytes::Bytes;
-use elitea_object_ids::ToolkitId;
+use elitea_object_ids::{DelegationGrantId, ToolkitId};
 use http::Response;
 use http_body_util::Full;
 use std::sync::Mutex as StdMutex;
@@ -80,7 +80,7 @@ impl ContextRoutes for FrozenVersions {
 }
 fn reference(identity: Identity, kind: &str, alias: &str) -> Value {
     json!({"id":ToolkitId::from_test_number(u128::from(identity.0)),"type":"application","name":alias,"toolkit_name":alias,
-        "agent_type":kind,"author_id":11,"settings":{
+        "agent_type":kind,"author_id":"00000000-0000-0000-0000-000000000011","settings":{
             "application_id":ApplicationId::from_test_number(u128::from(identity.0)),
             "application_version_id":ApplicationVersionId::from_test_number(u128::from(identity.1))},
         "meta":{},"variables":[],"is_pinned":false,"created_at":"2026-08-21T10:00:00Z"})
@@ -2002,7 +2002,12 @@ async fn agent_diamond_isolates_differing_narrowed_grants() {
                 callee: ApplicationId::from_test_number(7),
                 kind: EdgeKind::AgentTool,
             },
-            DelegationGrant::new(id, grants.digest(), grants).unwrap(),
+            DelegationGrant::new(
+                DelegationGrantId::from_test_number(u128::from(id)),
+                grants.digest(),
+                grants,
+            )
+            .unwrap(),
         )
     };
     let policy = DelegationPolicy::new(6, NarrowingMode::Enforce, ["public".to_owned()])

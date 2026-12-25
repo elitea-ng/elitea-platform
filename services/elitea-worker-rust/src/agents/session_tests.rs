@@ -2428,7 +2428,11 @@ fn pseudonymous_session_identity_is_stable_per_thread_and_separated_between_thre
     .expect("same plan");
     assert_eq!(first.session_id(), same.session_id());
     assert!(!first.session_id().contains("tenant-1"));
-    assert!(!first.session_id().contains("user:42"));
+    assert!(
+        !first
+            .session_id()
+            .contains("user:00000000-0000-0000-0000-000000000042")
+    );
 
     let mut other_request = ordinary_request(AgentExecutionKind::Adhoc);
     other_request.payload.thread_id = Some("thread-2".to_owned());

@@ -37,7 +37,7 @@ it('writes the active workspace counts, and follows a live turn', async () => {
   await render(<Probe />);
   expect(lastProps()).toMatchObject({ signedIn: true, unread: 3, running: 0, approvals: 0, host: '' });
 
-  const controller = TurnController.create({ projectId: gid(7), conversationUuid: 'aaaaaaaa-0000-4000-8000-000000000001', participantId: 1, userInput: 'hi', questionId: '0b9c5d2e-1f3a-4c6b-8d7e-9f0a1b2c3d4e' });
+  const controller = TurnController.create({ projectId: gid(7), conversationUuid: 'aaaaaaaa-0000-4000-8000-000000000001', participantId: gid(1), userInput: 'hi', questionId: '0b9c5d2e-1f3a-4c6b-8d7e-9f0a1b2c3d4e' });
   await act(async () => setLiveTurn(turnKey(gid(7), 'aaaaaaaa-0000-4000-8000-000000000001'), controller));
   // A new controller is 'sending' until its stream settles.
   expect(lastProps()).toMatchObject({ running: 1 });

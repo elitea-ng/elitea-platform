@@ -10,20 +10,21 @@ import (
 	"os"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
-func seedAccount(t *testing.T, pool *pgxpool.Pool, email, name string) int {
+func seedAccount(t *testing.T, pool *pgxpool.Pool, email, name string) objectids.UserID {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(context.Background(),
 		`INSERT INTO auth_core__user (email, name) VALUES ($1, $2) RETURNING id`, email, name,
 	).Scan(&id))
 	return id
 }
 
-func grantRole(t *testing.T, pool *pgxpool.Pool, userID int, role, mode string) {
+func grantRole(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role, mode string) {
 	t.Helper()
 	_, err := pool.Exec(context.Background(),
 		`INSERT INTO auth_core__user_role (user_id, role_id)
@@ -31,7 +32,7 @@ func grantRole(t *testing.T, pool *pgxpool.Pool, userID int, role, mode string) 
 	require.NoError(t, err)
 }
 
-func storedAccount(t *testing.T, pool *pgxpool.Pool, id int) (email, name string, suspended bool) {
+func storedAccount(t *testing.T, pool *pgxpool.Pool, id objectids.UserID) (email, name string, suspended bool) {
 	t.Helper()
 	require.NoError(t, pool.QueryRow(context.Background(),
 		`SELECT email, COALESCE(name, ''), suspended FROM auth_core__user WHERE id = $1`, id,
@@ -58,7 +59,7 @@ func TestEveryWriteToAnAdministratorIsRefused(t *testing.T) {
 	spare := seedAccount(t, pool, "spare@corp.com", "Spare")
 	grantRole(t, pool, spare, "admin", "administration")
 
-	for _, id := range []int{admin, viewer} {
+	for _, id := range []objectids.UserID{admin, viewer} {
 		attacker, inactive := "mallory@evil.com", false
 		_, err := store.ApplyUserChanges(ctx, id, UserChanges{UserName: &attacker})
 		require.ErrorIs(t, err, ErrProtected)

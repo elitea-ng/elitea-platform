@@ -50,11 +50,11 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { AgentTagEditor, CreateAgentForm, applicationWriteHooks } from '@/features/agents';
 import { usePipelineGraphDraft, type PipelineGraphDraft } from '@/features/pipelines';
-import type { Tag } from '@/entities/tag';
+import { newTag, type Tag } from '@/entities/tag';
 import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { type ChatConfigParticipant, useChatEntityAccess, useChatEntityStored } from './useChatEntityStored';
-import { EMPTY_DRAFT, TAG_PLACEHOLDER_ID, applyFieldChange, seedDraft, toVersionBody, type ChatPipelineDraft } from './chatPipelineDraft';
+import { EMPTY_DRAFT, applyFieldChange, seedDraft, toVersionBody, type ChatPipelineDraft } from './chatPipelineDraft';
 
 /**
  * The entity is read, validated and saved in its OWN project (`participant.entity_meta.project_id`, issue 3962), never
@@ -214,7 +214,7 @@ export function useChatPipelineConfig({
   }, []);
 
   const tagValue = useMemo<readonly Tag[]>(
-    () => (draft.version_details.tags ?? []).map((name) => ({ id: TAG_PLACEHOLDER_ID, name, data: undefined })),
+    () => (draft.version_details.tags ?? []).map((name) => newTag(name)),
     [draft.version_details.tags],
   );
 

@@ -26,14 +26,14 @@ func TestTwoUsesInAnHourAreOneWrite(t *testing.T) {
 	store := &fakeStore{}
 	now := time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)
 	r := New(store, nil).WithClock(func() time.Time { return now })
-	r.TouchID(KindPAT, 7, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(7).String(), objectids.ProjectID{})
 	now = now.Add(10 * time.Minute)
-	r.TouchID(KindPAT, 7, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(7).String(), objectids.ProjectID{})
 	if _, err := r.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(40 * time.Minute) // 50 minutes after the first use
-	r.TouchID(KindPAT, 7, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(7).String(), objectids.ProjectID{})
 	if _, err := r.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestTwoUsesInAnHourAreOneWrite(t *testing.T) {
 	}
 	// An hour after the first use, the next use is written again.
 	now = now.Add(11 * time.Minute)
-	r.TouchID(KindPAT, 7, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(7).String(), objectids.ProjectID{})
 	if _, err := r.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestTwoUsesInAnHourAreOneWrite(t *testing.T) {
 func TestDistinctCredentialsShareOneFlush(t *testing.T) {
 	store := &fakeStore{}
 	r := New(store, nil)
-	r.TouchID(KindPAT, 1, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(1).String(), objectids.ProjectID{})
 	r.Touch(KindToolkitSecret, "3:token", objectids.ProjectIDFromTestNumber(3))
 	r.Touch(KindCredentialGrant, "b/1/r", objectids.ProjectIDFromTestNumber(3))
 	if _, err := r.Flush(context.Background()); err != nil {
@@ -68,12 +68,12 @@ func TestDistinctCredentialsShareOneFlush(t *testing.T) {
 func TestAFailedFlushLetsTheNextUseQueueAgain(t *testing.T) {
 	store := &fakeStore{err: errors.New("down")}
 	r := New(store, nil)
-	r.TouchID(KindPAT, 1, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(1).String(), objectids.ProjectID{})
 	if _, err := r.Flush(context.Background()); err == nil {
 		t.Fatal("want the store error")
 	}
 	store.err = nil
-	r.TouchID(KindPAT, 1, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(1).String(), objectids.ProjectID{})
 	if _, err := r.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -84,10 +84,10 @@ func TestAFailedFlushLetsTheNextUseQueueAgain(t *testing.T) {
 
 func TestNilRecorderIgnoresEverything(t *testing.T) {
 	var r *Recorder
-	r.TouchID(KindPAT, 1, objectids.ProjectID{})
+	r.Touch(KindPAT, objectids.TokenIDFromTestNumber(1).String(), objectids.ProjectID{})
 	if _, err := r.Flush(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	Install(nil)
-	Default().Touch(KindPAT, "1", objectids.ProjectID{})
+	Default().Touch(KindPAT, objectids.TokenIDFromTestNumber(1).String(), objectids.ProjectID{})
 }

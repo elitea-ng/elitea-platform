@@ -54,9 +54,9 @@ test('a chat turn shows up as a model call in the User activity summary', async 
       `${BASE_URL}/api/v2/admin/auth_users/administration?limit=100&offset=0&search=${CHAT_PERSONA}`,
     );
     expect(listing.status(), 'the user listing must answer').toBe(200);
-    const listed = (await listing.json()) as { rows?: { id: number; email: string }[] };
+    const listed = (await listing.json()) as { rows?: { id: string; email: string }[] };
     const personId = listed.rows?.find((entry) => entry.email === CHAT_PERSONA)?.id;
-    expect(personId, `${CHAT_PERSONA} must be a listed user`).toBeGreaterThan(0);
+    expect(personId, `${CHAT_PERSONA} must be a listed user`).toBeTruthy();
 
     await adminPage.goto(BASE_URL + '/admin/app/users', { waitUntil: 'domcontentloaded' });
     await adminPage.getByTestId('admin-users-search').fill(CHAT_PERSONA);

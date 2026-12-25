@@ -28,7 +28,7 @@ func dynamicToolkitSchema(toolkitType string) bool {
 	return toolkitType == "openapi" || toolkitType == "mcp" || toolkitType == "mcp_config" || strings.HasPrefix(toolkitType, "mcp_")
 }
 
-func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema string, actorID int64, toolkitID objectids.ToolkitID, toolkitType string) (map[string]map[string]any, map[string]bool, bool, error) {
+func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema string, actorID objectids.UserID, toolkitID objectids.ToolkitID, toolkitType string) (map[string]map[string]any, map[string]bool, bool, error) {
 	if p.handler == nil || p.handler.toolkitDiscovery == nil || !dynamicToolkitSchema(toolkitType) {
 		schemas, _, err := p.toolkitSchemas(toolkitType)
 		return schemas, nil, false, err
@@ -36,7 +36,7 @@ func (p postgresToolSource) toolkitInstanceSchemas(ctx context.Context, schema s
 	// Schema comes from the authenticated route. Require its canonical spelling.
 	projectText, valid := tenantschema.ProjectID(schema)
 	projectID, parsed := objectids.Param[objectids.ProjectID](projectText)
-	if !valid || !parsed || tenantschema.QuoteOrInvalid(projectID.String()) != schema || actorID <= 0 || !toolkitID.Valid() {
+	if !valid || !parsed || tenantschema.QuoteOrInvalid(projectID.String()) != schema || !actorID.Valid() || !toolkitID.Valid() {
 		return nil, nil, true, errExternalCatalogIdentity
 	}
 	result, err := p.handler.toolkitDiscovery.AvailableTools(ctx, discovery.Request{ProjectID: projectID, ActorUserID: actorID, ToolkitID: toolkitID})

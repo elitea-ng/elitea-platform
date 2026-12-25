@@ -89,7 +89,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 					sqlcgen.IsCurrentAgentCancellationReplayParams{
 						ResponseMessageID: request.ResponseMessageID,
 						ProjectID:         projectID,
-						ActorUserID:       request.ActorUserID,
+						ActorUserID:       objectids.PG(request.ActorUserID),
 					},
 				)
 				if replayErr != nil {
@@ -102,7 +102,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 				sqlcgen.CancelCurrentAgentExecutionParams{
 					ResponseMessageID: responseMessageID,
 					ProjectID:         projectID,
-					ActorUserID:       request.ActorUserID,
+					ActorUserID:       objectids.PG(request.ActorUserID),
 				},
 			)
 			if errors.Is(queryErr, pgx.ErrNoRows) {
@@ -119,8 +119,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 			if queryErr != nil {
 				return fmt.Errorf("cancel current agent execution: %w", queryErr)
 			}
-			if row.QuestionMessageGroupID == nil || *row.QuestionMessageGroupID <= 0 ||
-				row.ResponseMessageGroupID <= 0 || row.ExecutionID == "" ||
+			if !row.QuestionMessageGroupID.Valid || !row.ResponseMessageGroupID.Valid || row.ExecutionID == "" ||
 				row.ClientExecutionGeneration == "" {
 				return errors.New("current agent cancellation target is incomplete")
 			}
@@ -150,7 +149,7 @@ func (repository *CurrentAgentCancelRepository) CancelCurrentAgent(
 				ctx,
 				sqlcgen.ProjectCurrentAgentStopParams{
 					ResponseMessageGroupID: row.ResponseMessageGroupID,
-					QuestionMessageGroupID: *row.QuestionMessageGroupID,
+					QuestionMessageGroupID: row.QuestionMessageGroupID,
 					ExecutionID:            row.ExecutionID,
 					ExecutionGeneration:    row.ClientExecutionGeneration,
 					KeepHeld:               held,
@@ -240,7 +239,7 @@ type governedRefusalQuerier interface {
 	ProjectGovernedContinuationRefusal(
 		context.Context,
 		sqlcgen.ProjectGovernedContinuationRefusalParams,
-	) (int32, error)
+	) (objectids.MessageID, error)
 }
 
 // SettleGovernedRefusal settles the paused turn of a governed continuation
@@ -282,7 +281,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 			row, queryErr := queries.CancelCurrentAgentExecution(ctx, sqlcgen.CancelCurrentAgentExecutionParams{
 				ResponseMessageID: responseMessageID,
 				ProjectID:         projectID,
-				ActorUserID:       request.ActorUserID,
+				ActorUserID:       objectids.PG(request.ActorUserID),
 			})
 			if errors.Is(queryErr, pgx.ErrNoRows) {
 				return nil
@@ -290,7 +289,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 			if queryErr != nil {
 				return fmt.Errorf("cancel the refused governed continuation: %w", queryErr)
 			}
-			if row.ResponseMessageGroupID <= 0 || row.ExecutionID == "" || row.ClientExecutionGeneration == "" {
+			if !row.ResponseMessageGroupID.Valid || row.ExecutionID == "" || row.ClientExecutionGeneration == "" {
 				return errors.New("governed refusal settlement target is incomplete")
 			}
 			if err := cancelNodeRecovery(ctx, tx, row.ExecutionID, uint64(row.Generation)); err != nil {
@@ -318,7 +317,7 @@ func (repository *CurrentAgentCancelRepository) SettleGovernedRefusal(
 			// The refused continuation can never apply the decision: the
 			// pause ends in the ledger as cancelled (ADR-0041 decision 5).
 			if err := closeApprovalPauses(ctx, tx, request.ResponseMessageID, ApprovalOutcomeCancelled,
-				0, "governed_refusal"); err != nil {
+				objectids.UserID{}, "governed_refusal"); err != nil {
 				return err
 			}
 			settled = true

@@ -21,13 +21,13 @@ var (
 // durable execution from the response instead of trusting a client task ID.
 type CurrentAgentCancelRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (request CurrentAgentCancelRequest) Validate() error {
 	if !request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || !validUUID(request.ResponseMessageID) {
+		!request.ActorUserID.Valid() || !validUUID(request.ResponseMessageID) {
 		return ErrInvalidCurrentAgentCancel
 	}
 	return nil

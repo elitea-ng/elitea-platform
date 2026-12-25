@@ -11,7 +11,7 @@ import { useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 
-import type { Tag } from '@/entities/tag';
+import { newTag, type Tag } from '@/entities/tag';
 import {
   AgentIconEditor,
   AgentTagEditor,
@@ -42,7 +42,7 @@ function withMcpExposure(tags: readonly Tag[], enabled: boolean): readonly Tag[]
   const withoutMcp = tags.filter((tag) => tag.name !== mcpTagName);
   if (!enabled) return withoutMcp;
   const existing = tags.find((tag) => tag.name === mcpTagName);
-  return [...withoutMcp, existing ?? { id: -1, name: mcpTagName, data: null }];
+  return [...withoutMcp, existing ?? newTag(mcpTagName)];
 }
 
 export interface EditApplicationConfigurationPanelProps {

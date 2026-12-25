@@ -7,7 +7,7 @@ import { DelegationPendingBanner } from './DelegationPendingBanner';
 
 function grant(overrides: Partial<DelegationGrant>): DelegationGrant {
   return {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     caller_application_id: '00000009-0000-4000-8001-000000000000',
     callee_application_id: '00000031-0000-4000-8001-000000000000',
     edge_kind: 'agent_tool',
@@ -29,14 +29,14 @@ function grant(overrides: Partial<DelegationGrant>): DelegationGrant {
 
 describe('DelegationPendingBanner', () => {
   it('counts the legacy delegations that await review and says nothing was approved for the editor', () => {
-    render(<DelegationPendingBanner grants={[grant({ id: 1, legacy: true }), grant({ id: 2, legacy: true, callee_application_id: '00000032-0000-4000-8001-000000000000' })]} />);
+    render(<DelegationPendingBanner grants={[grant({ id: '00000001-0000-4000-8001-000000000000', legacy: true }), grant({ id: '00000002-0000-4000-8001-000000000000', legacy: true, callee_application_id: '00000032-0000-4000-8001-000000000000' })]} />);
     const banner = screen.getByTestId('delegation-pending-banner');
     expect(banner).toHaveTextContent('2 delegations from before this release await review');
     expect(banner).toHaveAttribute('data-legacy', '2');
   });
 
   it('counts a mix of pending grants without calling them all legacy', () => {
-    render(<DelegationPendingBanner grants={[grant({ id: 1, legacy: true }), grant({ id: 2 })]} />);
+    render(<DelegationPendingBanner grants={[grant({ id: '00000001-0000-4000-8001-000000000000', legacy: true }), grant({ id: '00000002-0000-4000-8001-000000000000' })]} />);
     expect(screen.getByTestId('delegation-pending-banner')).toHaveTextContent('2 delegations await review.');
   });
 
@@ -46,7 +46,7 @@ describe('DelegationPendingBanner', () => {
   });
 
   it('is absent when nothing is pending: approved, stale and revoked grants are not awaiting a first approval', () => {
-    render(<DelegationPendingBanner grants={[grant({ state: 'approved' }), grant({ id: 2, state: 'stale' }), grant({ id: 3, state: 'revoked' })]} />);
+    render(<DelegationPendingBanner grants={[grant({ state: 'approved' }), grant({ id: '00000002-0000-4000-8001-000000000000', state: 'stale' }), grant({ id: '00000003-0000-4000-8001-000000000000', state: 'revoked' })]} />);
     expect(screen.queryByTestId('delegation-pending-banner')).not.toBeInTheDocument();
   });
 });

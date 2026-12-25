@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
 
 	executionsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/executions"
@@ -97,8 +98,8 @@ WITH matching_execution AS MATERIALIZED (
                )
                ELSE TRUE
            END AS visible,
-           COALESCE(binding.participant_id, 0) AS participant_id,
-           COALESCE(binding.addressed_to, '{}'::integer[]) AS addressed_to
+           binding.participant_id,
+           COALESCE(binding.addressed_to, '{}'::uuid[]) AS addressed_to
     FROM validated AS v
     JOIN elitea_runtime.execution_replay_events AS replay
       ON replay.projection_project_id = $1
@@ -127,8 +128,8 @@ SELECT v.pruned_through,
        COALESCE(r.event_bytes, ''::bytea),
        COALESCE(r.event_digest, ''::bytea),
        COALESCE(r.visible, FALSE),
-       COALESCE(r.participant_id, 0),
-       COALESCE(r.addressed_to, '{}'::integer[])
+       COALESCE(r.participant_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       COALESCE(r.addressed_to, '{}'::uuid[])
 FROM validated AS v
 LEFT JOIN replay_rows AS r ON TRUE
 ORDER BY r.cursor NULLS LAST`,
@@ -145,11 +146,12 @@ ORDER BY r.cursor NULLS LAST`,
 	events := make([]executionsapi.DurableEvent, 0, limit)
 	sawBounds := false
 	for rows.Next() {
-		var prunedThrough, highCursor, cursor, participantID int64
+		var prunedThrough, highCursor, cursor int64
+		var participantID objectids.ParticipantID
 		var executionPresent, cursorRecognized, visible bool
 		var event executionsapi.DurableEvent
 		var digestBytes []byte
-		var addressedTo []int32
+		var addressedTo []objectids.ParticipantID
 		if err := rows.Scan(
 			&prunedThrough,
 			&highCursor,
@@ -208,8 +210,8 @@ ORDER BY r.cursor NULLS LAST`,
 		}
 		event.Cursor = uint64(cursor)
 		event.Data = append(json.RawMessage(nil), event.Data...)
-		if participantID > 0 {
-			event.Participant = &executionsapi.EventParticipant{ID: participantID, AddressedTo: widenParticipantIDs(addressedTo)}
+		if participantID.Valid() {
+			event.Participant = &executionsapi.EventParticipant{ID: participantID, AddressedTo: addressedTo}
 		}
 		events = append(events, event)
 	}
@@ -224,14 +226,6 @@ ORDER BY r.cursor NULLS LAST`,
 
 var _ executionsapi.EventRepository = (*ReplayEventsRepository)(nil)
 
-func widenParticipantIDs(ids []int32) []int64 {
-	widened := make([]int64, 0, len(ids))
-	for _, id := range ids {
-		widened = append(widened, int64(id))
-	}
-	return widened
-}
-
 // Preceding reads the newest `limit` agent-run events at and before
 // throughCursor, oldest first, with the run's participant: a resumed event
 // stream restates the participant's state from them. An execution without a
@@ -245,7 +239,7 @@ func (r *ReplayEventsRepository) Preceding(ctx context.Context, projectID, execu
 SELECT recent.cursor, recent.event_type, recent.event_bytes, recent.participant_id, recent.addressed_to
 FROM (
     SELECT replay.cursor, replay.event_type, replay.event_bytes,
-           binding.participant_id, COALESCE(binding.addressed_to, '{}'::integer[]) AS addressed_to
+           binding.participant_id, COALESCE(binding.addressed_to, '{}'::uuid[]) AS addressed_to
     FROM elitea_runtime.execution_replay_events AS replay
     JOIN elitea_runtime.agent_execution_jobs AS binding
       ON binding.execution_id = replay.execution_id
@@ -265,18 +259,19 @@ ORDER BY recent.cursor`, projectionProjectID, executionID, int64(throughCursor),
 	defer rows.Close()
 	events := []executionsapi.DurableEvent{}
 	for rows.Next() {
-		var cursor, participantID int64
-		var addressedTo []int32
+		var cursor int64
+		var participantID objectids.ParticipantID
+		var addressedTo []objectids.ParticipantID
 		var event executionsapi.DurableEvent
 		if err := rows.Scan(&cursor, &event.Type, &event.Data, &participantID, &addressedTo); err != nil {
 			return nil, fmt.Errorf("scan preceding execution event: %w", err)
 		}
-		if cursor <= 0 || participantID <= 0 || !json.Valid(event.Data) {
+		if cursor <= 0 || participantID.IsZero() || !json.Valid(event.Data) {
 			continue
 		}
 		event.Cursor = uint64(cursor)
 		event.Data = append(json.RawMessage(nil), event.Data...)
-		event.Participant = &executionsapi.EventParticipant{ID: participantID, AddressedTo: widenParticipantIDs(addressedTo)}
+		event.Participant = &executionsapi.EventParticipant{ID: participantID, AddressedTo: addressedTo}
 		events = append(events, event)
 	}
 	if err := rows.Err(); err != nil {

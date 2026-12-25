@@ -47,9 +47,9 @@ const streamingContinuationLock = `response.is_streaming AND EXISTS (
 
 // continuationAnswer is a streaming answer that blocks a new turn.
 type continuationAnswer struct {
-	responseID     int64
+	responseID     objectids.MessageID
 	responseUUID   string
-	questionID     *int64
+	questionID     *objectids.MessageID
 	conversationID objectids.ConversationID
 	executionID    string
 	generation     int64
@@ -81,10 +81,10 @@ func personsNewQuestion(admission agentexecutionapp.Admission) bool {
 // automatic continuation: the gate then refuses as before. The caller holds
 // the locks of lockEarlierAnswers.
 func supersedeAutomaticContinuations(
-	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string, actorUserID int64,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, conversationUUID string, actorUserID objectids.UserID,
 ) (bool, []resolvedNotice, error) {
 	rows, err := tx.Query(ctx, `
-SELECT response.id, response.uuid::text, response.reply_to_id, response.conversation_id,
+SELECT response.id, response.id::text, response.reply_to_id, response.conversation_id,
        COALESCE(response.task_id, ''), COALESCE(response.meta ->> 'execution_generation', ''),
        COALESCE(job.generation, 0), COALESCE(link.root_execution_id, ''),
        COALESCE(link.continuation_index > 0, FALSE) AND job.execution_id IS NOT NULL
@@ -92,7 +92,7 @@ FROM chat_message_group AS response
 JOIN chat_conversations AS conversation ON conversation.id = response.conversation_id
 LEFT JOIN elitea_runtime.run_chain_links AS link ON link.execution_id = response.task_id
 LEFT JOIN elitea_runtime.agent_execution_jobs AS binding
-  ON binding.execution_id = response.task_id AND binding.client_message_id = response.uuid::text
+  ON binding.execution_id = response.task_id AND binding.client_message_id = response.id::text
  AND binding.client_execution_generation = response.meta ->> 'execution_generation'
 LEFT JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = binding.execution_id AND job.generation = binding.generation
@@ -102,8 +102,8 @@ WHERE conversation.id = $1::uuid AND response.is_streaming
       SELECT 1 FROM chat_message_group AS newer
       WHERE newer.conversation_id = response.conversation_id AND newer.reply_to_id IS NOT NULL
         AND (newer.created_at > response.created_at
-             OR (newer.created_at = response.created_at AND newer.id > response.id)))
-ORDER BY response.id DESC`, conversationUUID)
+             OR (newer.created_at = response.created_at AND newer.seq > response.seq)))
+ORDER BY response.seq DESC`, conversationUUID)
 	if err != nil {
 		return false, nil, fmt.Errorf("read the streaming answers: %w", err)
 	}
@@ -153,8 +153,8 @@ WHERE job.execution_id = $1 AND job.generation = $2
 		}
 		held := stopKeepsHeldTurn(ctx, executor, projectID, blocker.conversationID, blocker.executionID)
 		projection, err := queries.ProjectCurrentAgentStop(ctx, sqlcgen.ProjectCurrentAgentStopParams{
-			ResponseMessageGroupID: int32(blocker.responseID),
-			QuestionMessageGroupID: int32(*blocker.questionID),
+			ResponseMessageGroupID: objectids.PG(blocker.responseID),
+			QuestionMessageGroupID: objectids.PG(*blocker.questionID),
 			ExecutionID:            blocker.executionID,
 			ExecutionGeneration:    blocker.clientGen,
 			KeepHeld:               held,
@@ -226,7 +226,7 @@ ORDER BY chain.root_execution_id`, conversationUUID)
 // closes are left to the reload. A message that the
 // admission then refuses has stopped the continuation all the same.
 func (repository *CurrentAgentStartRepository) stopAutomaticContinuation(
-	ctx context.Context, projectID objectids.ProjectID, conversationUUID string, actorUserID int64,
+	ctx context.Context, projectID objectids.ProjectID, conversationUUID string, actorUserID objectids.UserID,
 ) (bool, error) {
 	var stopped bool
 	err := repository.projects.WithinProjectTx(ctx, projectID,

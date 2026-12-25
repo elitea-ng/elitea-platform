@@ -29,12 +29,12 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 	questionID := "20000000-0000-4000-8000-000000000892"
 	pausedExecution := "execution-view-continue-paused"
 	startView := agentexecutionapp.ContextViewRecord{
-		ReaderParticipantID: 21, Settings: contextview.Default, WindowTokens: 8192,
+		ReaderParticipantID: objectids.ParticipantIDFromTestNumber(21), Settings: contextview.Default, WindowTokens: 8192,
 		Digest:  strings.Repeat("a", 64),
 		Entries: []agentexecutionapp.ContextViewEntry{{MessageID: "00000000-0000-4000-8000-000000000101"}},
 	}
 	continuedView := agentexecutionapp.ContextViewRecord{
-		ReaderParticipantID: 21, Settings: contextview.Default, WindowTokens: 8192,
+		ReaderParticipantID: objectids.ParticipantIDFromTestNumber(21), Settings: contextview.Default, WindowTokens: 8192,
 		Digest: strings.Repeat("b", 64),
 		Entries: []agentexecutionapp.ContextViewEntry{
 			{MessageID: "00000000-0000-4000-8000-000000000101"},
@@ -67,7 +67,7 @@ func TestPostgresContinuationReRecordsTheAnswersView(t *testing.T) {
 UPDATE chat_message_group SET is_streaming = FALSE,
     meta = meta || jsonb_build_object('thread_id', 'thread-view-1', 'execution_generation', $2::text,
         'hitl_interrupt', ($3::jsonb -> 0), 'hitl_interrupts', $3::jsonb)
-WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
+WHERE id = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(t.Context()); err != nil {
@@ -75,7 +75,7 @@ WHERE uuid = $1`, responseID, questionID, rootLedgerPauses); err != nil {
 	}
 
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: auditedProject, ActorUserID: 11, ConversationUUID: conversationRaw, TargetParticipantID: 21,
+		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversationRaw, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 		QuestionID: questionID, ResponseMessageID: responseID, ExecutionGeneration: questionID,
 		ThreadID: "thread-view-1",

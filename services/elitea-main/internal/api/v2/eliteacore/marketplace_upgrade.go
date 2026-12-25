@@ -353,7 +353,7 @@ func (h *Handler) MarketplaceUpgrade(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, status, code, msg := h.recordAndApplyUpgrade(ctx, upgradeRequest{
-		ProjectID: projectID, ApplicationID: appID, Held: held, Target: target, Bindings: bindings, UserID: userID.Int64(),
+		ProjectID: projectID, ApplicationID: appID, Held: held, Target: target, Bindings: bindings, UserID: userID.ID(),
 	})
 	if code != "" {
 		hireError(w, status, code, msg)
@@ -373,7 +373,7 @@ type upgradeRequest struct {
 	Held          marketplace.Held
 	Target        marketplace.StoredVersion
 	Bindings      []marketplace.Binding
-	UserID        int64
+	UserID        objectids.UserID
 	// ApprovalReason names the rule that lets the request apply without a
 	// person's second click: the policy of an automatic upgrade. Empty for a
 	// person's own upgrade.
@@ -461,8 +461,8 @@ func (h *Handler) recordAndApplyUpgrade(ctx context.Context, req upgradeRequest)
 			slog.ErrorContext(ctx, "marketplace upgrade: record the change request failed", "error", err)
 			return internal()
 		}
-		if change.ID > 0 {
-			result["change_request_id"] = marketplace.IDText(change.ID)
+		if change.ID.Valid() {
+			result["change_request_id"] = change.ID.String()
 		}
 	}
 	if selfApprove {
@@ -557,7 +557,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID objectids.Project
 			meta[k] = v
 		}
 		for _, owner := range owners {
-			key := fmt.Sprintf("%s-%s-%s-%s-%d", kind, projectID, appID, newer.VersionID, owner)
+			key := fmt.Sprintf("%s-%s-%s-%s-%s", kind, projectID, appID, newer.VersionID, owner)
 			if err := marketplace.Notify(ctx, h.pool, key, projectID, owner, kind, meta); err != nil {
 				slog.WarnContext(ctx, "marketplace settle: notify failed", "application_id", appID, "error", err)
 			}
@@ -579,7 +579,7 @@ func (h *Handler) settleInstall(ctx context.Context, projectID objectids.Project
 		return
 	}
 	installer := installerOf(ctx, h.pool, held)
-	if installer <= 0 {
+	if !installer.Valid() {
 		return
 	}
 	result, _, code, msg := h.recordAndApplyUpgrade(ctx, upgradeRequest{
@@ -601,14 +601,14 @@ func (h *Handler) settleInstall(ctx context.Context, projectID objectids.Project
 
 // installerOf is the person who hired the agent, who stands as the proposer of
 // an automatic upgrade.
-func installerOf(ctx context.Context, q relationQuerier, held marketplace.Held) int64 {
-	var by int64
+func installerOf(ctx context.Context, q relationQuerier, held marketplace.Held) objectids.UserID {
+	var by *objectids.UserID
 	if err := q.QueryRow(ctx, `
 SELECT installed_by FROM elitea_marketplace.installs WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2`,
-		held.ProjectID, held.EntityID).Scan(&by); err != nil {
-		return 0
+		held.ProjectID, held.EntityID).Scan(&by); err != nil || by == nil {
+		return objectids.UserID{}
 	}
-	return by
+	return *by
 }
 
 // settleListingHolders settles every install of the listing that a source agent
@@ -618,7 +618,7 @@ func (h *Handler) settleListingHolders(ctx context.Context, projectID string, ap
 	if h.pool == nil {
 		return
 	}
-	var listingID int64
+	var listingID objectids.ListingID
 	err := h.pool.QueryRow(ctx, `
 SELECT id FROM elitea_marketplace.listings WHERE kind = 'agent' AND source_project_id = $1 AND source_entity_id = $2`,
 		parseProjectID(projectID), objectids.ObjectID(appID)).Scan(&listingID)

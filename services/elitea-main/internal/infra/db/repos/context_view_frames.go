@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/jackc/pgx/v5"
 
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -162,7 +163,7 @@ type contextViewQuerier interface {
 // chain to the keyframe. schema qualifies the table ("" for the writer, whose
 // search_path is the tenant schema; "p_<hex>." for the reader). A damaged chain
 // is an error.
-func readContextViewFrame(ctx context.Context, q contextViewQuerier, schema string, frameID int64) ([]agentexecutionapp.ContextViewEntry, error) {
+func readContextViewFrame(ctx context.Context, q contextViewQuerier, schema string, frameID objectids.ObjectID) ([]agentexecutionapp.ContextViewEntry, error) {
 	rows, err := q.Query(ctx, fmt.Sprintf(`
 WITH RECURSIVE chain AS (
     SELECT frame.id, frame.base_frame_id, frame.body, frame.entry_count, 0 AS hop
@@ -181,8 +182,8 @@ SELECT id, base_frame_id, body, entry_count FROM chain ORDER BY hop DESC`, schem
 	}
 	defer rows.Close()
 	type frame struct {
-		id         int64
-		base       *int64
+		id         objectids.ObjectID
+		base       *objectids.ObjectID
 		body       []byte
 		entryCount int
 	}
@@ -199,28 +200,28 @@ SELECT id, base_frame_id, body, entry_count FROM chain ORDER BY hop DESC`, schem
 	}
 	rows.Close()
 	if len(chain) == 0 {
-		return nil, fmt.Errorf("context view frame %d is missing", frameID)
+		return nil, fmt.Errorf("context view frame %s is missing", frameID)
 	}
 	if chain[0].base != nil {
-		return nil, fmt.Errorf("context view frame %d has no keyframe within %d frames", frameID, len(chain))
+		return nil, fmt.Errorf("context view frame %s has no keyframe within %d frames", frameID, len(chain))
 	}
 	var entries []agentexecutionapp.ContextViewEntry
 	for position, f := range chain {
 		if position == 0 {
 			if err := json.Unmarshal(f.body, &entries); err != nil {
-				return nil, fmt.Errorf("decode context view keyframe %d: %w", f.id, err)
+				return nil, fmt.Errorf("decode context view keyframe %s: %w", f.id, err)
 			}
 		} else {
 			var ops []contextViewOp
 			if err := json.Unmarshal(f.body, &ops); err != nil {
-				return nil, fmt.Errorf("decode context view frame %d: %w", f.id, err)
+				return nil, fmt.Errorf("decode context view frame %s: %w", f.id, err)
 			}
 			if entries, err = applyContextViewDelta(entries, ops); err != nil {
-				return nil, fmt.Errorf("context view frame %d: %w", f.id, err)
+				return nil, fmt.Errorf("context view frame %s: %w", f.id, err)
 			}
 		}
 		if len(entries) != f.entryCount {
-			return nil, fmt.Errorf("context view frame %d decodes to %d entries, recorded %d", f.id, len(entries), f.entryCount)
+			return nil, fmt.Errorf("context view frame %s decodes to %d entries, recorded %d", f.id, len(entries), f.entryCount)
 		}
 	}
 	if entries == nil {

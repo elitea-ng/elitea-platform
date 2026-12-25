@@ -1,4 +1,5 @@
 import { listingFeedbackOf, listingIdOf, ratingSentence, signalsSentence } from '@/api/queries/marketplaceFeedback';
+import { gid } from '@/test/ids';
 
 const feedback = {
   items: [
@@ -23,7 +24,8 @@ const feedback = {
 
 describe('marketplace feedback', () => {
   it('finds the listing of a public agent', () => {
-    expect(listingIdOf({ rows: [{ id: '7' }] })).toBe('7');
+    expect(listingIdOf({ rows: [{ id: gid(7) }] })).toBe(gid(7));
+    expect(listingIdOf({ rows: [{ id: '7' }] })).toBeNull();
     expect(listingIdOf({ rows: [] })).toBeNull();
     expect(listingIdOf('nope')).toBeNull();
   });

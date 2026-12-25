@@ -24,14 +24,8 @@ import type { ProjectId } from '@elitea/client-core/ids';
 export interface ChatParticipantWire {
   readonly id?: string;
   readonly entity_name?: string;
-  /**
-   * `id` is `string | number`: the backend stores it as a JSON number (the
-   * legacy pydantic participant model declares `id: int`), while the app's
-   * `userId` is a string. It was declared `string` alone, which hid a strict
-   * `===` comparison that could never match. See `isSameUser` in
-   * `./newConversation.helpers.ts`.
-   */
-  readonly entity_meta?: { readonly id?: string | number; readonly [key: string]: unknown };
+  /** `id` is the GUID of the user, agent or model the participant stands for. */
+  readonly entity_meta?: { readonly id?: string; readonly [key: string]: unknown };
   readonly entity_settings?: {
     readonly llm_settings?: Readonly<Record<string, unknown>>;
     readonly agent_type?: string;
@@ -47,16 +41,16 @@ export interface ConversationForHelpers {
 
 /** A `chat_history` row, narrowed to exactly the fields `canDeleteThisAIMessage` reads (`chat.helpers.js:52-56`). */
 export interface ChatHistoryEntryWire {
-  readonly id?: string | number;
-  readonly question_id?: string | number;
+  readonly id?: string;
+  readonly question_id?: string;
   readonly user_id?: string;
 }
 
 /** A `chat_history` row, narrowed to exactly the fields `useChatStreaming.js`'s streaming-message search reads. */
 export interface StreamingChatHistoryItem {
-  readonly replyTo?: { readonly uuid?: string; readonly id?: string | number };
+  readonly replyTo?: { readonly uuid?: string; readonly id?: string };
   readonly role?: string;
-  readonly question_id?: string | number;
+  readonly question_id?: string;
   readonly isStreaming?: boolean;
   readonly isLoading?: boolean;
   readonly isRegenerating?: boolean;

@@ -24,7 +24,7 @@ func TestPostgresWorkspaceBucketIsAbsentFromEveryArtifactQuery(t *testing.T) {
 	ctx := context.Background()
 	project := objectids.ProjectIDFromTestNumber(1)
 
-	var workspaceID, ordinaryID int64
+	var workspaceID, ordinaryID objectids.BucketID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 VALUES ($1, $2, $2, 'workspace') RETURNING id`, project.String(), storage.WorkspaceBucketName).Scan(&workspaceID); err != nil {
@@ -42,7 +42,7 @@ VALUES ($1, 'elitea-workspaces-2', 'x', 'workspace')`, project.String()); err ==
 		t.Fatalf("a second workspace bucket per project was accepted")
 	}
 	for _, seed := range []struct {
-		bucket int64
+		bucket objectids.BucketID
 		bytes  int64
 	}{{workspaceID, 1000}, {ordinaryID, 7}} {
 		if _, err := pool.Exec(ctx, `
@@ -51,7 +51,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1, 'k'
 		}
 	}
 	past := time.Now().Add(-time.Hour)
-	grants := map[int64]string{
+	grants := map[objectids.BucketID]string{
 		workspaceID: "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
 		ordinaryID:  "1b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
 	}
@@ -123,19 +123,19 @@ VALUES ($1::uuid, $2, $3, 'k', 'PUT', 10, $4)`, id, project.String(), bucket, pa
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := runtime.ListRuntimeArtifacts(ctx, project, 4501, storage.WorkspaceBucketName, "", true, 10); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, _, err := runtime.ListRuntimeArtifacts(ctx, project, objectids.UserIDFromTestNumber(4501), storage.WorkspaceBucketName, "", true, 10); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("runtime list(workspace) = %v, want ErrContentNotFound", err)
 	}
-	if _, err := runtime.ReadRuntimeArtifact(ctx, project, 4501, storage.WorkspaceBucketName, "k", 10); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, err := runtime.ReadRuntimeArtifact(ctx, project, objectids.UserIDFromTestNumber(4501), storage.WorkspaceBucketName, "k", 10); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("runtime read(workspace) = %v, want ErrContentNotFound", err)
 	}
-	if _, err := runtime.WriteRuntimeArtifact(ctx, project, 4501, storage.WorkspaceBucketName, "k", []byte("x")); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, err := runtime.WriteRuntimeArtifact(ctx, project, objectids.UserIDFromTestNumber(4501), storage.WorkspaceBucketName, "k", []byte("x")); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("runtime write(workspace) = %v, want ErrContentNotFound", err)
 	}
-	if _, err := runtime.DeleteRuntimeArtifact(ctx, project, 4501, storage.WorkspaceBucketName, "k"); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, err := runtime.DeleteRuntimeArtifact(ctx, project, objectids.UserIDFromTestNumber(4501), storage.WorkspaceBucketName, "k"); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("runtime delete(workspace) = %v, want ErrContentNotFound", err)
 	}
-	if _, _, err := runtime.ListRuntimeArtifacts(ctx, project, 4501, "reports", "", true, 10); err != nil {
+	if _, _, err := runtime.ListRuntimeArtifacts(ctx, project, objectids.UserIDFromTestNumber(4501), "reports", "", true, 10); err != nil {
 		t.Fatalf("runtime list(ordinary) = %v", err)
 	}
 }
@@ -146,7 +146,7 @@ VALUES ($1::uuid, $2, $3, 'k', 'PUT', 10, $4)`, id, project.String(), bucket, pa
 func TestPostgresWorkspaceBucketBesideAUserBucketOfTheReservedName(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const owner int64 = 5601
+	var owner = objectids.UserIDFromTestNumber(5601)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'local')`, storage.WorkspaceBucketName); err != nil {
@@ -190,10 +190,10 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1, $1, 'local')`, storage.Works
 		t.Fatalf("the suffixed bucket is not recognised by type")
 	}
 	runtime, _ := NewCurrentRuntimeArtifactRepository(pool, newRuntimeArtifactTestStore())
-	if _, _, err := runtime.ListRuntimeArtifacts(ctx, objectids.ProjectIDFromTestNumber(1), 4501, storage.WorkspaceBucketName, "", true, 10); err != nil {
+	if _, _, err := runtime.ListRuntimeArtifacts(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(4501), storage.WorkspaceBucketName, "", true, 10); err != nil {
 		t.Fatalf("the runtime plane refused the user's own bucket: %v", err)
 	}
-	if _, _, err := runtime.ListRuntimeArtifacts(ctx, objectids.ProjectIDFromTestNumber(1), 4501, hidden.Name, "", true, 10); !errors.Is(err, storage.ErrContentNotFound) {
+	if _, _, err := runtime.ListRuntimeArtifacts(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(4501), hidden.Name, "", true, 10); !errors.Is(err, storage.ErrContentNotFound) {
 		t.Fatalf("the runtime plane served the hidden bucket: %v", err)
 	}
 }
@@ -217,23 +217,23 @@ INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := permissions.ReplaceUserBucketPermissions(ctx, project, 7, map[string][]string{
+	if err := permissions.ReplaceUserBucketPermissions(ctx, project, objectids.UserIDFromTestNumber(7), map[string][]string{
 		"reports": {}, "elitea-workspaces-0a1b2c3d": {"read"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
 		name   string
-		user   int64
+		user   objectids.UserID
 		bucket string
 		want   BucketGate
 	}{
-		{"the workspace bucket, whatever the exception", 7, "elitea-workspaces-0a1b2c3d", BucketGate{Workspace: true, Found: true, Permissions: []string{"read"}}},
-		{"an empty exception (no access)", 7, "reports", BucketGate{Found: true, Permissions: []string{}}},
-		{"no exception", 7, "open", BucketGate{}},
-		{"no caller", 0, "reports", BucketGate{}},
-		{"no caller, the workspace bucket", 0, "elitea-workspaces-0a1b2c3d", BucketGate{Workspace: true}},
-		{"a missing bucket", 7, "missing", BucketGate{}},
+		{"the workspace bucket, whatever the exception", objectids.UserIDFromTestNumber(7), "elitea-workspaces-0a1b2c3d", BucketGate{Workspace: true, Found: true, Permissions: []string{"read"}}},
+		{"an empty exception (no access)", objectids.UserIDFromTestNumber(7), "reports", BucketGate{Found: true, Permissions: []string{}}},
+		{"no exception", objectids.UserIDFromTestNumber(7), "open", BucketGate{}},
+		{"no caller", objectids.UserID{}, "reports", BucketGate{}},
+		{"no caller, the workspace bucket", objectids.UserID{}, "elitea-workspaces-0a1b2c3d", BucketGate{Workspace: true}},
+		{"a missing bucket", objectids.UserIDFromTestNumber(7), "missing", BucketGate{}},
 	} {
 		got, err := permissions.BucketGate(ctx, project, tc.user, tc.bucket)
 		if err != nil {

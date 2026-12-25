@@ -24,7 +24,7 @@ func captureIdentity(t *testing.T, attributionID string) http.Header {
 	completer := NewGatewayCompleter(gatewaytest.Client(t, server, "shared-secret"))
 	if _, err := completer.Complete(context.Background(), CompletionRequest{
 		ProjectID:     servedProject,
-		UserID:        "42",
+		UserID:        "00000000-0000-0000-0000-000000000042",
 		Model:         "gpt-4o",
 		Messages:      []Message{{Role: "user", Content: "hello"}},
 		AttributionID: attributionID,
@@ -46,7 +46,7 @@ func TestCompleteSignsTheAttributionIDAsTheExecutionID(t *testing.T) {
 	}
 
 	want := http.Header{}
-	llmproxy.SignIdentityHeaders(want, []byte("shared-secret"), servedProject, "42", "", "eval:12:case:34")
+	llmproxy.SignIdentityHeaders(want, []byte("shared-secret"), servedProject, "00000000-0000-0000-0000-000000000042", "", "eval:12:case:34")
 	if headers.Get(llmproxy.HeaderSignature) != want.Get(llmproxy.HeaderSignature) {
 		t.Fatalf("signature does not cover the execution id: got %q, want %q",
 			headers.Get(llmproxy.HeaderSignature), want.Get(llmproxy.HeaderSignature))
@@ -63,7 +63,7 @@ func TestCompleteWithoutAttributionSignsV1(t *testing.T) {
 		t.Fatalf("execution id header = %q, want none", got)
 	}
 	want := http.Header{}
-	llmproxy.SignIdentityHeaders(want, []byte("shared-secret"), servedProject, "42", "", "")
+	llmproxy.SignIdentityHeaders(want, []byte("shared-secret"), servedProject, "00000000-0000-0000-0000-000000000042", "", "")
 	if headers.Get(llmproxy.HeaderSignature) != want.Get(llmproxy.HeaderSignature) {
 		t.Fatal("a request with no attribution must sign exactly as before")
 	}

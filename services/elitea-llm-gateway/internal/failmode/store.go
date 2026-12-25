@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -185,7 +184,7 @@ const (
 	// text of the project.
 	ScopeProject = "project"
 	// ScopeUser bills one member within one project (issue #321). Its scope_id
-	// is "{project GUID}:{user number}" — see UserScopeID.
+	// is "{project GUID}:{user GUID}" — see UserScopeID.
 	ScopeUser = "user"
 )
 
@@ -194,18 +193,19 @@ const (
 // (budgets/user_budgets.go userBudgetPageSQL joins on
 // `$1::text || ':' || member.id::text`), which have been asking for these rows
 // since #246 and reading spend_available=false because nothing wrote them.
-func UserScopeID(projectID objectids.ProjectID, userID int) string {
-	return projectID.String() + ":" + strconv.Itoa(userID)
+// Both halves are canonical GUID text, 73 characters in all.
+func UserScopeID(projectID objectids.ProjectID, userID objectids.UserID) string {
+	return projectID.String() + ":" + userID.String()
 }
 
 // UserIDFromScopeID recovers the member id from a user-scope scope_id. It
 // reports false for anything that is not "{project_id}:{user_id}" with a
-// positive member id, so a malformed key becomes an error rather than a lookup
-// of member 0.
-func UserIDFromScopeID(scopeID string) (int, bool) {
+// member GUID, so a malformed key (an old number included) becomes an error
+// rather than a lookup of no member.
+func UserIDFromScopeID(scopeID string) (objectids.UserID, bool) {
 	head, rest, found := strings.Cut(scopeID, ":")
 	if !found {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	// Both halves are validated even though only the member id is returned. The
 	// caller already knows the project; checking it here is what makes this
@@ -213,11 +213,11 @@ func UserIDFromScopeID(scopeID string) (int, bool) {
 	// this string end in a number", so a truncated or mis-joined key is caught
 	// instead of resolving to a real member of the wrong project.
 	if projectID, err := objectids.ParseProjectID(head); err != nil || !projectID.Valid() {
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	userID, err := strconv.Atoi(rest)
-	if err != nil || userID <= 0 {
-		return 0, false
+	userID, err := objectids.ParseUserID(rest)
+	if err != nil || !userID.Valid() {
+		return objectids.UserID{}, false
 	}
 	return userID, true
 }
@@ -593,11 +593,12 @@ func usageEventArgs(d OutageDelta) []any {
 // fields exist so the Usage page can draw the per-day series and the per-model
 // table that the LiteLLM tag ledger used to supply.
 type UsageDimensions struct {
-	// UserID is the member the call is attributed to, nil when the caller
-	// carried no resolvable member id. Nil rather than 0: "no member" and
-	// "member 0" are different claims and the per-member views must be able to
-	// tell them apart.
-	UserID *int
+	// UserID is the member the call is attributed to, nil when the call has no
+	// member (a platform or service call that carried no user id). Nil rather
+	// than the nil GUID: "no member" and "a member" are different claims and
+	// the per-member views must be able to tell them apart. A user id that
+	// cannot be read never reaches here: the request is refused first.
+	UserID *objectids.UserID
 	// Provider and Model are the resolved upstream, as billed.
 	Provider string
 	Model    string

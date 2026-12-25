@@ -46,7 +46,9 @@ import { LocalTurnFloorAgent } from "./localTurnFloorAgent.zod";
 export const LocalTurnHandOffStarted = zod
   .object({
     hand_id: zod.uuid(),
-    from_participant_id: zod.int().describe("The agent that handed the floor."),
+    from_participant_id: zod
+      .uuid()
+      .describe("The agent that handed the floor."),
     from_name: zod.string().describe("Its name in the thread; may be empty."),
     message: zod
       .string()

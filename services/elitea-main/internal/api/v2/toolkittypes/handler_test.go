@@ -112,11 +112,11 @@ func TestCurrentToolkitTypesRoutePreservesIndependentFiltersAndExactDTO(t *testi
 			permissions := currentToolkitTypesPermissionResolverFunc(
 				func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 					permissionCalls++
-					if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != projectText {
+					if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != projectText {
 						t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 					}
 					return auth.PermissionResolution{
-						UserID:      11,
+						UserID:      objectids.UserIDFromTestNumber(11),
 						Permissions: []string{handler.CurrentToolkitTypesPermission},
 					}, nil
 				},
@@ -259,7 +259,7 @@ func TestCurrentToolkitTypesRouteAuthenticatesAndAuthorizesBeforeTenantRead(t *t
 			reader := &currentToolkitTypesReaderStub{}
 			permissions := currentToolkitTypesPermissionResolverFunc(
 				func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-					resolution := auth.PermissionResolution{UserID: 11}
+					resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 					if test.allowed {
 						resolution.Permissions = []string{handler.CurrentToolkitTypesPermission}
 					}
@@ -291,7 +291,7 @@ func TestCurrentToolkitTypesRoutePreservesEmptyRowsAndSafeGenericFailure(t *test
 	permissions := currentToolkitTypesPermissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentToolkitTypesPermission},
 			}, nil
 		},
@@ -359,11 +359,11 @@ func currentToolkitTypesRequest(
 	request := httptest.NewRequest(method, path, nil)
 	request.RemoteAddr = remoteAddr
 	if authenticated {
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	} else {
 		// No credential, but the forged X-Auth-* identity the retired edge
 		// projection used: it must authenticate nobody (#1359).
-		authtest.ForgeXAuth(request, "11")
+		authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 	}
 	return request
 }

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,22 +17,23 @@ import (
 // messageSelectSQL is the projection of one transcript row, shared by the
 // legacy page (ListMessages) and the delta (ListMessageChanges) so the two
 // cannot drift: a delta row is byte-identical to the row the legacy list
-// serves for the same group. withSync appends mg.sync_at, which only the
-// delta reads (it is the cursor position, never a wire field).
+// serves for the same group. withSync appends mg.sync_at and mg.seq,
+// which only the delta reads (they are the cursor position, never wire
+// fields).
 func messageSelectSQL(s string, withSync bool) string {
 	sync := ""
 	if withSync {
-		sync = ", mg.sync_at"
+		sync = ", mg.sync_at, mg.seq"
 	}
 	return fmt.Sprintf(`
-		SELECT mg.id, mg.conversation_id, COALESCE(mg.uuid::text, ''),
+		SELECT mg.id, mg.conversation_id, COALESCE(mg.id::text, ''),
 			p.entity_name, mg.meta, mg.created_at, mg.updated_at,
 			mg.author_participant_id, mg.sent_to_id, mg.reply_to_id,
 			COALESCE((
 				SELECT string_agg(mt.content,
                     CASE WHEN COALESCE(mg.meta ->> 'output_limit_sequence', '') ~ '^[1-9][0-9]*$'
                         THEN '' ELSE E'\n' END
-                    ORDER BY mi.order_index, mi.id)
+                    ORDER BY mi.order_index, mi.seq)
 				FROM %s.chat_message_items mi
 				JOIN %s.chat_messages_text mt ON mt.id = mi.id
 				WHERE mi.message_group_id = mg.id AND mi.item_type = 'text_message'
@@ -51,17 +52,14 @@ func (r *ConversationsRepo) scanMessageRows(ctx context.Context, s string, rows 
 
 	items := []conversations.Message{}
 	positions := []changesync.Position{}
-	// Index-aligned with `items`: the numeric group id each row was built
-	// from, which the attachment projection below keys on. Kept beside the
-	// slice rather than re-parsed out of `Message.ID` (a string on the wire)
-	// so the join reads the id the database returned, not a round trip
-	// through its decimal spelling.
-	groupIDs := []int{}
+	// Index-aligned with `items`: the id of each row, which the attachment
+	// projection below keys on.
+	groupIDs := []objectids.MessageID{}
 	for rows.Next() {
 		var m conversations.Message
 		var meta []byte
 		var entityName string
-		var groupID int
+		var groupID objectids.MessageID
 		var isStreaming bool
 		var taskID *string
 		// A scan failure used to `continue`, so an unreadable row silently
@@ -70,17 +68,18 @@ func (r *ConversationsRepo) scanMessageRows(ctx context.Context, s string, rows 
 		// field is: a group that has never been rewritten states no update
 		// time rather than claiming one.
 		var syncAt time.Time
-		var addressedTo []int32
+		var seq int64
+		var addressedTo []objectids.ParticipantID
 		dest := []any{&groupID, &m.ConversationID, &m.UUID, &entityName, &meta, &m.CreatedAt,
 			&m.UpdatedAt, &m.AuthorParticipantID, &m.SentToID, &m.ReplyToID, &m.Content, &isStreaming, &taskID,
 			&m.AuthorKind, &addressedTo, &m.Visibility, &m.Cause}
 		if withSync {
-			dest = append(dest, &syncAt)
+			dest = append(dest, &syncAt, &seq)
 		}
 		if err := rows.Scan(dest...); err != nil {
 			return nil, nil, fmt.Errorf("conversations: scan message: %w", err)
 		}
-		m.ID = strconv.Itoa(groupID)
+		m.ID = groupID.String()
 		m.AddressedTo = participantIDs(addressedTo)
 		if isStreaming {
 			m.IsStreaming = true
@@ -100,7 +99,7 @@ func (r *ConversationsRepo) scanMessageRows(ctx context.Context, s string, rows 
 		m.ContentType = "text"
 		items = append(items, m)
 		groupIDs = append(groupIDs, groupID)
-		positions = append(positions, changesync.Position{At: syncAt, ID: int64(groupID)})
+		positions = append(positions, changesync.Position{At: syncAt, ID: seq})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("conversations: list messages: %w", err)
@@ -180,10 +179,9 @@ func (r *ConversationsRepo) scanMessageRows(ctx context.Context, s string, rows 
 
 // participantIDs is a chat_message_group.addressed_to as the wire reads it:
 // never null, empty is everyone.
-func participantIDs(ids []int32) []int {
-	out := make([]int, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, int(id))
+func participantIDs(ids []objectids.ParticipantID) []objectids.ParticipantID {
+	if ids == nil {
+		return []objectids.ParticipantID{}
 	}
-	return out
+	return ids
 }

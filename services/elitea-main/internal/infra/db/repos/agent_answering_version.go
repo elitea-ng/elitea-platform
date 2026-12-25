@@ -20,12 +20,12 @@ import (
 // release run answers as the version row the release was published as
 // (BindingVersionID); any other run answers as the version the turn names.
 // The release id is zero when the run executes no release.
-func answeringVersion(admission agentexecutionapp.Admission, turnVersionID objectids.ApplicationVersionID) (versionID objectids.ApplicationVersionID, releaseID int64) {
+func answeringVersion(admission agentexecutionapp.Admission, turnVersionID objectids.ApplicationVersionID) (versionID objectids.ApplicationVersionID, releaseID objectids.ReleaseID) {
 	versionID = turnVersionID
 	if admission.BindingVersionID.Valid() {
 		versionID = admission.BindingVersionID
 	}
-	if admission.ReleaseID > 0 {
+	if admission.ReleaseID.Valid() {
 		releaseID = admission.ReleaseID
 	}
 	return versionID, releaseID
@@ -35,19 +35,19 @@ func answeringVersion(admission agentexecutionapp.Admission, turnVersionID objec
 // a turn, replacing an earlier answer's (a regeneration may run another
 // version). The transaction's search_path is the tenant schema. A version that
 // is not positive records nothing, so the turn stays ineligible.
-func recordAnsweringVersion(ctx context.Context, tx pgx.Tx, responseMessageID string, versionID objectids.ApplicationVersionID, releaseID int64) error {
+func recordAnsweringVersion(ctx context.Context, tx pgx.Tx, responseMessageID string, versionID objectids.ApplicationVersionID, releaseID objectids.ReleaseID) error {
 	var version *objectids.ApplicationVersionID
-	var release *int64
+	var release *objectids.ReleaseID
 	if versionID.Valid() {
 		version = &versionID
 	}
-	if versionID.Valid() && releaseID > 0 {
+	if versionID.Valid() && releaseID.Valid() {
 		release = &releaseID
 	}
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
-SET answering_version_id = $2::uuid, answering_release_id = $3::bigint
-WHERE uuid = $1::uuid`, responseMessageID, version, release)
+SET answering_version_id = $2::uuid, answering_release_id = $3::uuid
+WHERE id = $1::uuid`, responseMessageID, version, release)
 	if err != nil {
 		return fmt.Errorf("record the answering version: %w", err)
 	}

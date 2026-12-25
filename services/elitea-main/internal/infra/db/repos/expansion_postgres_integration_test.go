@@ -56,15 +56,15 @@ func TestCurrentExpansionAdaptersPostgresParity(t *testing.T) {
 		t.Fatalf("non-shared public row escaped filter: configuration=%#v found=%t err=%v", privatePublic, found, err)
 	}
 
-	assertCurrentPersonalProject(t, ctx, scope, 100, objectids.ProjectIDFromTestNumber(73))
-	assertCurrentPersonalProject(t, ctx, scope, 103, objectids.ProjectIDFromTestNumber(41))
+	assertCurrentPersonalProject(t, ctx, scope, objectids.UserIDFromTestNumber(100), objectids.ProjectIDFromTestNumber(73))
+	assertCurrentPersonalProject(t, ctx, scope, objectids.UserIDFromTestNumber(103), objectids.ProjectIDFromTestNumber(41))
 	// Current auth_get_user does not filter suspended users; preserve that
 	// behavior for the canonical system-user fallback.
-	assertCurrentPersonalProject(t, ctx, scope, 104, objectids.ProjectIDFromTestNumber(73))
-	for _, userID := range []int32{101, 102, 105} {
+	assertCurrentPersonalProject(t, ctx, scope, objectids.UserIDFromTestNumber(104), objectids.ProjectIDFromTestNumber(73))
+	for _, userID := range []objectids.UserID{objectids.UserIDFromTestNumber(101), objectids.UserIDFromTestNumber(102), objectids.UserIDFromTestNumber(105)} {
 		projectID, err := scope.PersonalProjectID(ctx, userID)
 		if !projectID.IsZero() || !errors.Is(err, ErrCurrentPersonalProjectNotFound) {
-			t.Fatalf("user %d personal project=%s err=%v", userID, projectID, err)
+			t.Fatalf("user %s personal project=%s err=%v", userID, projectID, err)
 		}
 	}
 }
@@ -73,13 +73,13 @@ func assertCurrentPersonalProject(
 	t *testing.T,
 	ctx context.Context,
 	scope *CurrentExpansionScopeRepository,
-	userID int32,
+	userID objectids.UserID,
 	want objectids.ProjectID,
 ) {
 	t.Helper()
 	projectID, err := scope.PersonalProjectID(ctx, userID)
 	if err != nil || projectID != want {
-		t.Fatalf("user %d personal project=%s want=%s err=%v", userID, projectID, want, err)
+		t.Fatalf("user %s personal project=%s want=%s err=%v", userID, projectID, want, err)
 	}
 }
 
@@ -92,7 +92,7 @@ CREATE SCHEMA centry;
 CREATE TABLE centry.project (
     id UUID PRIMARY KEY,
     name VARCHAR(256) NOT NULL,
-    owner_id INTEGER NOT NULL,
+    owner_id UUID NOT NULL,
     secrets_json JSON,
     plugins TEXT[],
     keycloak_groups JSON NOT NULL,
@@ -100,7 +100,7 @@ CREATE TABLE centry.project (
     suspended BOOLEAN NOT NULL DEFAULT false
 );
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT,
     name TEXT,
     last_login TIMESTAMP,
@@ -111,36 +111,36 @@ CREATE UNIQUE INDEX ix_auth_core__user_email
 CREATE TABLE public.auth_core__project_user_role (
     id INTEGER PRIMARY KEY,
     project_id UUID NOT NULL,
-    user_id INTEGER,
-    role_id INTEGER
+    user_id UUID,
+    role_id UUID
 );
 
 INSERT INTO centry.project (
     id, name, owner_id, secrets_json, plugins, keycloak_groups,
     create_success, suspended
 ) VALUES
-    ('00000000-0000-0000-0000-000000000007', 'team-seven', 100, '{}', ARRAY['configuration'], '{}', true, false),
-    ('00000000-0000-0000-0000-000000000041', 'configured-public', 1, '{}', ARRAY['configuration'], '{}', true, false),
-    ('00000000-0000-0000-0000-000000000073', 'project_user_100', 100, '{}', ARRAY['configuration'], '{}', true, false),
-    ('00000000-0000-0000-0000-000000000074', 'project_user_101', 101, '{}', ARRAY['configuration'], '{}', true, false);
+    ('00000000-0000-0000-0000-000000000007', 'team-seven', '00000000-0000-0000-0000-000000000100', '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000041', 'configured-public', '00000000-0000-0000-0000-000000000001', '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000073', 'project_user_00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000100', '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000074', 'project_user_00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000101', '{}', ARRAY['configuration'], '{}', true, false);
 
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
-    (100, 'member@example.invalid', 'member', false),
-    (101, 'system_user_00000000-0000-0000-0000-000000000007@centry.user', ':system:project:7:', false),
-    (102, 'ordinary@example.invalid', 'ordinary', false),
-	(103, 'system_user_00000000-0000-0000-0000-000000000041@centry.user', ':system:project:41:', false),
-	(104, 'system_user_00000000-0000-0000-0000-000000000073@centry.user', ':system:project:73:', true),
-    (105, 'system_user_00000000-0000-0000-0000-000000000007@centryXuser', ':system:project:malformed:', false);
+    ('00000000-0000-0000-0000-000000000100', 'member@example.invalid', 'member', false),
+    ('00000000-0000-0000-0000-000000000101', 'system_user_00000000-0000-0000-0000-000000000007@centry.user', ':system:project:7:', false),
+    ('00000000-0000-0000-0000-000000000102', 'ordinary@example.invalid', 'ordinary', false),
+	('00000000-0000-0000-0000-000000000103', 'system_user_00000000-0000-0000-0000-000000000041@centry.user', ':system:project:41:', false),
+	('00000000-0000-0000-0000-000000000104', 'system_user_00000000-0000-0000-0000-000000000073@centry.user', ':system:project:73:', true),
+    ('00000000-0000-0000-0000-000000000105', 'system_user_00000000-0000-0000-0000-000000000007@centryXuser', ':system:project:malformed:', false);
 
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (1, '00000000-0000-0000-0000-000000000073', 100, 10),
-	(2, '00000000-0000-0000-0000-000000000041', 103, 10),
-	(3, '00000000-0000-0000-0000-000000000073', 104, 10);
+    (1, '00000000-0000-0000-0000-000000000073', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000010'),
+	(2, '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000010'),
+	(3, '00000000-0000-0000-0000-000000000073', '00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000010');
 
 CREATE SCHEMA p_00000000000000000000000000000007;
 CREATE TABLE p_00000000000000000000000000000007.configuration (
-    id SERIAL PRIMARY KEY,
-    uuid UUID NOT NULL UNIQUE,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    seq BIGSERIAL NOT NULL,
     project_id UUID NOT NULL,
     label VARCHAR,
     elitea_title VARCHAR NOT NULL UNIQUE,
@@ -152,12 +152,12 @@ CREATE TABLE p_00000000000000000000000000000007.configuration (
     status_ok BOOLEAN NOT NULL,
     status_logs TEXT,
     source VARCHAR NOT NULL,
-    author_id INTEGER,
+    author_id UUID,
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     updated_at TIMESTAMP
 );
 INSERT INTO p_00000000000000000000000000000007.configuration (
-    uuid, project_id, elitea_title, type, section, data, meta, shared,
+    id, project_id, elitea_title, type, section, data, meta, shared,
     status_ok, source
 , created_at) VALUES (
     '00000000-0000-0000-0000-000000000701', '00000000-0000-0000-0000-000000000007', 'github_exact',
@@ -168,7 +168,7 @@ INSERT INTO p_00000000000000000000000000000007.configuration (
 CREATE SCHEMA p_00000000000000000000000000000041;
 CREATE TABLE p_00000000000000000000000000000041.configuration (LIKE p_00000000000000000000000000000007.configuration INCLUDING ALL);
 INSERT INTO p_00000000000000000000000000000041.configuration (
-    uuid, project_id, elitea_title, type, section, data, meta, shared,
+    id, project_id, elitea_title, type, section, data, meta, shared,
     status_ok, source
 , created_at) VALUES
     ('00000000-0000-0000-0000-000000004101', '00000000-0000-0000-0000-000000000041', 'public_shared',

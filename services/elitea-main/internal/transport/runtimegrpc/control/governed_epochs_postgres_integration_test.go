@@ -128,7 +128,7 @@ VALUES ($1, $2, $3, $4::jsonb, 'integration-test')`, epochsRevision, digest[:], 
 INSERT INTO elitea_identity.external_agent_identities (
     id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state,
     created_by, last_transition_by)
-VALUES ($1::uuid, $2, $3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1121', 'active', '100', '100')`,
+VALUES ($1::uuid, $2, $3, 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1121', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000100')`,
 		epochsExternal, epochsTenant, objectids.ApplicationIDFromTestNumber(3))
 	require.NoError(t, err)
 
@@ -204,7 +204,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, 'cmd-' || $1, '1', $3, $3, '42', 'user:42', 'index.ingest.v1',
+) VALUES ($1, 1, 'cmd-' || $1, '1', $3, $3, '00000000-0000-0000-0000-000000000042', 'user:00000000-0000-0000-0000-000000000042', 'index.ingest.v1',
           '1', $2, sha256('r'::bytea), 'scope', 'key-' || $1, 'RUNNING', 'RUNNING', now())`,
 		executionID, "bundle-"+executionID, epochsTenant)
 	require.NoError(t, err)

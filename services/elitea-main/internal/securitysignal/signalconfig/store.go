@@ -330,7 +330,7 @@ func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, s
 		var (
 			o        ProjectSeverityOverride
 			severity string
-			by       *int64
+			by       *objectids.UserID
 			at       time.Time
 		)
 		if err := rows.Scan(&o.ProjectID, &o.Type, &o.RowKey, &severity, &by, &at); err != nil {
@@ -340,7 +340,7 @@ func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, s
 		// A NULL author is a deleted account (shared 0363, issue 3346): the
 		// override stays in force and names nobody.
 		if by != nil {
-			o.UpdatedBy = strconv.FormatInt(*by, 10)
+			o.UpdatedBy = by.String()
 		}
 		o.UpdatedAt = at
 		out = append(out, o)
@@ -352,8 +352,8 @@ func listProjectOverrides(ctx context.Context, query platformconfig.QueryFunc, s
 // config.changed event. It refuses an unknown type or row, a severity below
 // the platform's effective value of any row it changes (read in tx), and a
 // new row past MaxSeverityOverrides for the project.
-func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *securitysignal.Registry, projectID objectids.ProjectID, o SeverityOverride, authorID int64) error {
-	if !projectID.Valid() || authorID <= 0 {
+func SetSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, reg *securitysignal.Registry, projectID objectids.ProjectID, o SeverityOverride, authorID objectids.UserID) error {
+	if !projectID.Valid() || !authorID.Valid() {
 		return fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
 	}
 	if reg == nil {
@@ -411,8 +411,8 @@ func replaceProjectRow(rows []ProjectSeverityOverride, projectID objectids.Proje
 
 // DeleteSecuritySignalProjectOverrideTx removes one project override and
 // writes its config.changed event; false when there was none.
-func DeleteSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, signalType, rowKey string, authorID int64) (bool, error) {
-	if !projectID.Valid() || authorID <= 0 {
+func DeleteSecuritySignalProjectOverrideTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, signalType, rowKey string, authorID objectids.UserID) (bool, error) {
+	if !projectID.Valid() || !authorID.Valid() {
 		return false, fmt.Errorf("%w: a project and an author are required", ErrSecuritySignalProjectOverride)
 	}
 	// The same per-project lock as a set, so the severity in effect before
@@ -449,7 +449,7 @@ WHERE project_id = $1 AND signal_type = $2 AND row_key = $3`, projectID, signalT
 // override write; lowered marks it with severity_lowered (the project's
 // effective severity of a row went down), which raises
 // platform.control_disabled with it (ADR-0058 decision 8).
-func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID objectids.ProjectID, o SeverityOverride, authorID int64, lowered bool) error {
+func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, projectID objectids.ProjectID, o SeverityOverride, authorID objectids.UserID, lowered bool) error {
 	reasons := []string{}
 	if auditReasonPart.MatchString(o.Type) {
 		reasons = append(reasons, "type:"+o.Type)
@@ -471,7 +471,7 @@ func appendProjectOverrideEvent(ctx context.Context, tx pgx.Tx, action string, p
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
 		Reasons:      reasons,
-		PrincipalRef: strconv.FormatInt(authorID, 10),
+		PrincipalRef: authorID.String(),
 		ResourceType: securitySignalsProjectResource,
 		ResourceID:   projectID.String(),
 	}.InProject(uuid.UUID(projectID))

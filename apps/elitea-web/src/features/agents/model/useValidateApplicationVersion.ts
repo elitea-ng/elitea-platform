@@ -93,7 +93,8 @@ export interface UseManualValidateApplicationVersionInput {
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
   readonly tools: readonly AgentToolAssociation[] | undefined;
-  readonly toolId: ToolkitId | undefined;
+  /** The id of the attached tool (`AgentToolAssociation.id`). */
+  readonly toolId: string | undefined;
   /** Baseline default: `true`. */
   readonly needValidateTheWholeAgent?: boolean;
 }
@@ -101,7 +102,7 @@ export interface UseManualValidateApplicationVersionInput {
 /** What the caller should do with its own form state after `doValidateVersion` resolves — see the module doc comment's "no Formik" note and `model/types.ts`'s established "plain data out, caller owns the form mechanism" convention. */
 export type ManualValidateOutcome =
   | { readonly kind: 'skipped' }
-  | { readonly kind: 'availableToolsPatch'; readonly toolId: ToolkitId; readonly availableTools: readonly unknown[] }
+  | { readonly kind: 'availableToolsPatch'; readonly toolId: string; readonly availableTools: readonly unknown[] }
   | { readonly kind: 'toolsReplacement'; readonly tools: readonly AgentToolAssociation[] };
 
 /** Split out of `doValidateVersion` purely to keep its cyclomatic complexity under the oxlint budget (12). */
@@ -120,7 +121,7 @@ async function validateSubApplicationIfPresent(
 function resolveManualValidateOutcome(
   detailTools: readonly AgentToolAssociation[],
   dirty: boolean,
-  toolId: ToolkitId | undefined,
+  toolId: string | undefined,
 ): ManualValidateOutcome {
   if (dirty && toolId !== undefined) {
     const availableTools = detailTools.find((tool) => tool.id !== toolId)?.settings?.available_tools ?? [];
@@ -131,7 +132,7 @@ function resolveManualValidateOutcome(
 
 function findSubApplication(
   tools: readonly AgentToolAssociation[] | undefined,
-  toolId: ToolkitId | undefined,
+  toolId: string | undefined,
 ): AgentToolAssociation | undefined {
   return tools?.find(
     (tool) =>
@@ -234,10 +235,10 @@ export function useToolsValidationInfo(
     (versionValidationInfo[key] ?? []).forEach((entry) => {
       const loc = (entry as { loc?: readonly unknown[] }).loc;
       const id = loc?.[1];
-      const found = tools.find((tool) => tool.id === id);
+      const found = tools.find((tool) => tool.tool_id === id);
       const msg = (entry as { msg?: unknown }).msg;
-      if ((typeof id === 'string' || typeof id === 'number') && found !== undefined && typeof msg === 'string') {
-        info[String(id)] = msg;
+      if (typeof id === 'string' && found !== undefined && typeof msg === 'string') {
+        info[id] = msg;
       }
     });
     return info;
@@ -250,6 +251,7 @@ export interface UseToolValidationInfoInput {
   readonly applicationId: AgentId | undefined;
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
+  /** The attached toolkit's GUID (`AgentToolAssociation.tool_id`): `loc[1]` of a stored entry. */
   readonly toolId: ToolkitId | undefined;
 }
 

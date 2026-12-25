@@ -16,12 +16,12 @@ const (
 // authorization.
 type Selector struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
 func (s Selector) Valid() bool {
-	return s.ProjectID.Valid() && s.ActorUserID > 0 && ValidResponseMessageID(s.ResponseMessageID)
+	return s.ProjectID.Valid() && s.ActorUserID.Valid() && ValidResponseMessageID(s.ResponseMessageID)
 }
 
 // RaiseInput is one accepted agent_interrupt_pending card (Wave 2 caller:
@@ -101,12 +101,12 @@ type AckResult struct {
 // Closer names who closed open cards: a human (stop, regenerate) or a claim
 // (fail-after-drain). Exactly one is set.
 type Closer struct {
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ClaimID     string
 }
 
 func (c Closer) Valid() bool {
-	return (c.ActorUserID > 0) != (c.ClaimID != "" && len(c.ClaimID) <= MaxClaimIDBytes)
+	return (c.ActorUserID.Valid()) != (c.ClaimID != "" && len(c.ClaimID) <= MaxClaimIDBytes)
 }
 
 // Resolved is one card closed by cancel or supersede, for the

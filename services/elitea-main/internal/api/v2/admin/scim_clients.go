@@ -38,11 +38,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -59,10 +59,10 @@ const (
 // SCIMClientStore is the store seam.
 type SCIMClientStore interface {
 	List(ctx context.Context) ([]scimclient.Client, error)
-	Create(ctx context.Context, name, method string, expiresAt *time.Time, createdBy *int) (scimclient.Issued, error)
-	Rotate(ctx context.Context, id int64) (scimclient.Issued, error)
-	Revoke(ctx context.Context, id int64) (scimclient.Client, error)
-	Delete(ctx context.Context, id int64) error
+	Create(ctx context.Context, name, method string, expiresAt *time.Time, createdBy *objectids.UserID) (scimclient.Issued, error)
+	Rotate(ctx context.Context, id objectids.ScimClientID) (scimclient.Issued, error)
+	Revoke(ctx context.Context, id objectids.ScimClientID) (scimclient.Client, error)
+	Delete(ctx context.Context, id objectids.ScimClientID) error
 	AccessTokenTTL() time.Duration
 }
 
@@ -79,19 +79,19 @@ func WithSCIMClients(store SCIMClientStore) Option {
 // scimClientView is the wire shape of one client. It has no secret field, so a
 // read cannot return one by mistake.
 type scimClientView struct {
-	ID            string  `json:"id"`
-	Name          string  `json:"name"`
-	AuthMethod    string  `json:"auth_method"`
-	ClientID      string  `json:"client_id,omitempty"`
-	SecretHint    string  `json:"secret_hint"`
-	Status        string  `json:"status"`
-	CreatedBy     *int    `json:"created_by"`
-	CreatedByName string  `json:"created_by_name,omitempty"`
-	CreatedAt     string  `json:"created_at"`
-	LastUsedAt    *string `json:"last_used_at"`
-	RotatedAt     *string `json:"rotated_at"`
-	RevokedAt     *string `json:"revoked_at"`
-	ExpiresAt     *string `json:"expires_at"`
+	ID            string            `json:"id"`
+	Name          string            `json:"name"`
+	AuthMethod    string            `json:"auth_method"`
+	ClientID      string            `json:"client_id,omitempty"`
+	SecretHint    string            `json:"secret_hint"`
+	Status        string            `json:"status"`
+	CreatedBy     *objectids.UserID `json:"created_by"`
+	CreatedByName string            `json:"created_by_name,omitempty"`
+	CreatedAt     string            `json:"created_at"`
+	LastUsedAt    *string           `json:"last_used_at"`
+	RotatedAt     *string           `json:"rotated_at"`
+	RevokedAt     *string           `json:"revoked_at"`
+	ExpiresAt     *string           `json:"expires_at"`
 }
 
 func scimTime(value *time.Time) *string {
@@ -111,7 +111,7 @@ func scimClientToView(client scimclient.Client) scimClientView {
 		status = "expired"
 	}
 	return scimClientView{
-		ID:            strconv.FormatInt(client.ID, 10),
+		ID:            client.ID.String(),
 		Name:          client.Name,
 		AuthMethod:    client.AuthMethod,
 		ClientID:      client.ClientID,
@@ -204,11 +204,10 @@ func (h *Handler) SCIMClientCreate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "the request body is not a valid SCIM client"})
 		return
 	}
-	var createdBy *int
+	var createdBy *objectids.UserID
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 && id <= int64(^uint32(0)>>1) {
-			value := int(id)
-			createdBy = &value
+		if id, resolved := principal.OwningUserID(); resolved && id.Valid() {
+			createdBy = &id
 		}
 	}
 	var expiresAt *time.Time
@@ -238,16 +237,16 @@ func (h *Handler) SCIMClientCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requireChangeHookRan(r, "scim_client.create")
-	annotateTrustChange(r, AuditSCIMClientCreated, "scim_client", issued.Client.Name, audit.ID(issued.Client.ID), nil)
+	annotateTrustChange(r, AuditSCIMClientCreated, "scim_client", issued.Client.Name, audit.GUID(issued.Client.ID), nil)
 	noStoreSecret(w)
 	writeJSON(w, http.StatusCreated, issuedBody(issued))
 }
 
-func scimClientID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil || id <= 0 {
+func scimClientID(w http.ResponseWriter, r *http.Request) (objectids.ScimClientID, bool) {
+	id, parsed := objectids.Param[objectids.ScimClientID](chi.URLParam(r, "id"))
+	if !parsed {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "no SCIM client has that id"})
-		return 0, false
+		return objectids.ScimClientID{}, false
 	}
 	return id, true
 }
@@ -264,7 +263,7 @@ func (h *Handler) SCIMClientRotate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !h.requireIdentityTrust(w, r, scimClientGate(strconv.FormatInt(id, 10))) {
+	if !h.requireIdentityTrust(w, r, scimClientGate(id.String())) {
 		return
 	}
 	r = h.accessChangeHook(r, identityTrustChange("scim_client", []string{"secret"}))
@@ -282,7 +281,7 @@ func (h *Handler) SCIMClientRotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	requireChangeHookRan(r, "scim_client.rotate")
-	annotateTrustChange(r, AuditSCIMClientRotated, "scim_client", issued.Client.Name, audit.ID(id), nil)
+	annotateTrustChange(r, AuditSCIMClientRotated, "scim_client", issued.Client.Name, audit.GUID(id), nil)
 	noStoreSecret(w)
 	writeJSON(w, http.StatusOK, issuedBody(issued))
 }
@@ -318,7 +317,7 @@ func (h *Handler) SCIMClientDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !h.requireIdentityTrust(w, r, scimClientGate(strconv.FormatInt(id, 10))) {
+	if !h.requireIdentityTrust(w, r, scimClientGate(id.String())) {
 		return
 	}
 	err := h.scimClients.Delete(r.Context(), id)
@@ -331,7 +330,7 @@ func (h *Handler) SCIMClientDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "the SCIM client could not be deleted"})
 		return
 	}
-	annotateTrustChange(r, AuditSCIMClientDeleted, "scim_client", "", audit.ID(id), nil)
+	annotateTrustChange(r, AuditSCIMClientDeleted, "scim_client", "", audit.GUID(id), nil)
 	w.WriteHeader(http.StatusNoContent)
 }
 

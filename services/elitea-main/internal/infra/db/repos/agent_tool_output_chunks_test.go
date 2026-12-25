@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestAgentToolOutputChunksSurviveTraceReconstruction(t *testing.T) {
@@ -15,7 +17,7 @@ func TestAgentToolOutputChunksSurviveTraceReconstruction(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte(output))
 	hash := hex.EncodeToString(sum[:])
-	rows, err := mergeCurrentAgentTraceRows(1, nil, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{{key: "call-1", entry: map[string]any{"run_id": "call-1", "tool_name": "lookup", "tool_inputs": map[string]any{"query": "keep"}}}}})
+	rows, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(1), nil, currentAgentTraceDelta{toolCalls: []currentAgentToolCall{{key: "call-1", entry: map[string]any{"run_id": "call-1", "tool_name": "lookup", "tool_inputs": map[string]any{"query": "keep"}}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,11 +32,11 @@ func TestAgentToolOutputChunksSurviveTraceReconstruction(t *testing.T) {
 		chunk := map[string]any{"offset_bytes": offset, "total_bytes": len(output), "sha256": hash, "final": end == len(output)}
 		entry := map[string]any{"run_id": "call-1", "tool_name": "lookup", "tool_output": output[offset:end], "tool_output_chunk_v1": chunk}
 		delta := currentAgentTraceDelta{toolCalls: []currentAgentToolCall{{key: "call-1", entry: entry}}}
-		rows, err = mergeCurrentAgentTraceRows(1, rows, delta)
+		rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(1), rows, delta)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows, err = mergeCurrentAgentTraceRows(1, rows, delta)
+		rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(1), rows, delta)
 		if err != nil {
 			t.Fatalf("duplicate: %v", err)
 		}
@@ -66,7 +68,7 @@ func TestAgentToolOutputChunksPreserveFinalErrorOnReplay(t *testing.T) {
 		delta := currentAgentTraceDelta{toolCalls: []currentAgentToolCall{{key: "failed-call", entry: entry}}}
 		for range 2 {
 			var err error
-			rows, err = mergeCurrentAgentTraceRows(1, rows, delta)
+			rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(1), rows, delta)
 			if err != nil {
 				t.Fatal(err)
 			}

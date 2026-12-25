@@ -6,7 +6,6 @@ import (
 	"errors"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -22,14 +21,9 @@ type currentToolkitReaderStub struct {
 	calls   int
 }
 
-func (s *currentToolkitReaderStub) GetCurrentToolkit(
-	_ context.Context,
-	projectID objectids.ProjectID,
-	userID int32,
-	toolkitID objectids.ToolkitID,
-) (CurrentToolkitSnapshot, bool, error) {
+func (s *currentToolkitReaderStub) GetCurrentToolkit(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitID objectids.ToolkitID) (CurrentToolkitSnapshot, bool, error) {
 	s.calls++
-	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != 42 || toolkitID != objectids.ToolkitIDFromTestNumber(19) {
+	if projectID != objectids.ProjectIDFromTestNumber(7) || userID != objectids.UserIDFromTestNumber(42) || toolkitID != objectids.ToolkitIDFromTestNumber(19) {
 		return CurrentToolkitSnapshot{}, false, errors.New("unexpected toolkit scope")
 	}
 	return s.toolkit, s.found, s.err
@@ -183,7 +177,7 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 	model := "claude-through-openai"
 	request := StartRequest{
 		ProjectID:            objectids.ProjectIDFromTestNumber(7),
-		ActorUserID:          42,
+		ActorUserID:          objectids.UserIDFromTestNumber(42),
 		ToolkitID:            objectids.ToolkitIDFromTestNumber(19),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs","source":"all"}`),
 		RequestedLLMModel:    &model,
@@ -200,7 +194,7 @@ func TestCurrentAuthoritativeInputResolverLoadsSavedToolkitAndConfigurationModel
 		t.Fatalf("toolkit calls=%d model calls=%d query=%+v", toolkits.calls, models.calls, models.query)
 	}
 	if len(settingsValidator.calls) != 1 || settingsValidator.calls[0].ToolkitType != "confluence" ||
-		settingsValidator.calls[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || settingsValidator.calls[0].UserID != 42 ||
+		settingsValidator.calls[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || settingsValidator.calls[0].UserID != objectids.UserIDFromTestNumber(42) ||
 		settingsValidator.calls[0].Mode != configurationapp.CurrentToolkitSettingsReferenceMode {
 		t.Fatalf("settings validation calls=%+v", settingsValidator.calls)
 	}
@@ -246,7 +240,7 @@ func TestCurrentAuthoritativeInputResolverRejectsDatabaseIdentityOverflowBeforeD
 ) {
 	for name, mutate := range map[string]func(*StartRequest){
 		"actor": func(request *StartRequest) {
-			request.ActorUserID = math.MaxInt32 + 1
+			request.ActorUserID = objectids.UserID{}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -780,7 +774,7 @@ func validCurrentToolkitReader() *currentToolkitReaderStub {
 func validCurrentStartRequest(model *string, settings string) StartRequest {
 	return StartRequest{
 		ProjectID:            objectids.ProjectIDFromTestNumber(7),
-		ActorUserID:          42,
+		ActorUserID:          objectids.UserIDFromTestNumber(42),
 		ToolkitID:            objectids.ToolkitIDFromTestNumber(19),
 		ToolParameters:       json.RawMessage(`{"index_name":"docs"}`),
 		RequestedLLMModel:    model,

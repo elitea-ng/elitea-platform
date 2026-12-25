@@ -25,7 +25,7 @@ func modelSessionRequest(defaultProject objectids.ProjectID, header, value strin
 		req.Header.Set(header, value)
 	}
 	return withTokenProvenance(req, auth.User{
-		ID: "42", UserID: "42", TokenID: "900", AuthType: "token",
+		ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), AuthType: "token",
 		CredentialKind: auth.CredentialKindMCP, CredentialScopes: []string{"llm.invoke"}, DefaultProjectID: defaultProject,
 	})
 }
@@ -140,7 +140,7 @@ func TestSessionProject_ASessionWithoutADefaultIsRefused(t *testing.T) {
 func TestSessionProject_OtherCredentialsResolveAsBefore(t *testing.T) {
 	for _, kind := range []auth.CredentialKind{"", auth.CredentialKindNative, auth.CredentialKindSession} {
 		req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-		req = withTokenProvenance(req, auth.User{ID: "42", UserID: "42", TokenID: "900", AuthType: "token",
+		req = withTokenProvenance(req, auth.User{ID: objectids.TokenIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), AuthType: "token",
 			CredentialKind: kind, DefaultProjectID: sessionDefault})
 		resolver := &fakeResolver{id: personalProject}
 		rec, seen, _ := runModelSession(req, resolver, &fakeMemberQuerier{allow: map[objectids.ProjectID]bool{sessionDefault: true}})

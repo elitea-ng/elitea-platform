@@ -38,14 +38,14 @@ const (
 const AuthzReasonProjectInactive = "project_inactive"
 
 // emitCrossTenant hands one access.cross_tenant candidate to the sink.
-func emitCrossTenant(r *http.Request, userID int64, project objectids.ProjectID, check accesssignal.Check, reason string) {
-	if accesssignal.SinkFrom(r.Context()) == nil || userID <= 0 || !project.Valid() {
+func emitCrossTenant(r *http.Request, userID objectids.UserID, project objectids.ProjectID, check accesssignal.Check, reason string) {
+	if accesssignal.SinkFrom(r.Context()) == nil || !userID.Valid() || !project.Valid() {
 		return
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:      accesssignal.KindCrossTenant,
 		ProjectID: project,
-		UserID:    userID,
+		UserGUID:  userID,
 		Reason:    reason,
 		Check:     check,
 	}))
@@ -65,13 +65,13 @@ func SignalForeignEntity(r *http.Request, pathProject objectids.ProjectID, kind,
 		return
 	}
 	userID := callerUserID(user)
-	if userID <= 0 {
+	if !userID.Valid() {
 		return
 	}
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:       accesssignal.KindCrossTenant,
 		ProjectID:  pathProject,
-		UserID:     userID,
+		UserGUID:   userID,
 		Reason:     CrossTenantReasonForeignEntity,
 		Check:      accesssignal.CheckEntityOwner,
 		EntityKind: kind,
@@ -88,7 +88,7 @@ func emitProjectInactive(r *http.Request, user auth.User, boundID objectids.Proj
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
 		Kind:      accesssignal.KindAuthzDenied,
 		ProjectID: boundID,
-		UserID:    max(callerUserID(user), 0),
+		UserGUID:  callerUserID(user),
 		Code:      AuthzReasonProjectInactive,
 	}))
 }

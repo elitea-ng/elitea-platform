@@ -35,7 +35,7 @@ func TestPostgresCurrentApplicationTurnRunsAPublishedAgentOnThePickedModel(t *te
 	if _, err := pool.Exec(t.Context(), `
 UPDATE p_00000000000000000000000000000001.chat_participant_mapping
 SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000141","variables":[],"llm_settings":{"model_name":"GPT-6-Luna","model_project_id":null,"max_tokens":2048,"temperature":null}}'::jsonb
-WHERE participant_id = 25;`); err != nil {
+WHERE participant_id = '00000000-0000-0000-0000-000000000025';`); err != nil {
 		t.Fatal(err)
 	}
 	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
@@ -73,7 +73,7 @@ func TestPostgresCurrentApplicationTurnRunsAPublishedPipelineOnThePickedModel(t 
 UPDATE p_00000000000000000000000000000002.application_versions SET agent_type = 'pipeline', instructions = 'state: {}' WHERE id = '00000000-0000-0000-0000-000000000141';
 UPDATE p_00000000000000000000000000000001.chat_participant_mapping
 SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000141","variables":[],"llm_settings":{"model_name":"GPT-6-Luna"}}'::jsonb
-WHERE participant_id = 25;`); err != nil {
+WHERE participant_id = '00000000-0000-0000-0000-000000000025';`); err != nil {
 		t.Fatal(err)
 	}
 	repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
@@ -101,7 +101,7 @@ func TestPostgresCurrentApplicationTurnClearedChoiceKeepsThePublishedAgentsModel
 			if _, err := pool.Exec(t.Context(), `
 UPDATE p_00000000000000000000000000000001.chat_participant_mapping
 SET entity_settings = jsonb_build_object('version_id', '00000000-0000-0000-0000-000000000141'::text, 'variables', '[]'::jsonb, 'llm_settings', $1::jsonb)
-WHERE participant_id = 25;`, stored); err != nil {
+WHERE participant_id = '00000000-0000-0000-0000-000000000025';`, stored); err != nil {
 				t.Fatal(err)
 			}
 			repository, err := NewCurrentAgentStartRepository(pool, catalogueTurnCatalogueProject)
@@ -129,7 +129,7 @@ func TestPostgresCurrentApplicationTurnOwnProjectAgentKeepsItsModel(t *testing.T
 	if _, err := pool.Exec(t.Context(), `
 UPDATE p_00000000000000000000000000000001.chat_participant_mapping
 SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000041","variables":[],"llm_settings":{"model_name":"other"}}'::jsonb
-WHERE participant_id = 21;
+WHERE participant_id = '00000000-0000-0000-0000-000000000021';
 UPDATE p_00000000000000000000000000000001.application_versions SET status = 'published' WHERE id = '00000000-0000-0000-0000-000000000041';`); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ UPDATE p_00000000000000000000000000000001.application_versions SET status = 'pub
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := repository.ResolveCurrentApplication(t.Context(), catalogueTurnRequest(21))
+	target, err := repository.ResolveCurrentApplication(t.Context(), catalogueTurnRequest(objectids.ParticipantIDFromTestNumber(21)))
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}

@@ -103,7 +103,7 @@ func Input(signal report.Signal) securitysignal.Input {
 		Origin:      securitysignal.OriginServer,
 		Actor:       securitysignal.InputActor{Type: "unknown"},
 	}
-	if signal.ActorUserID > 0 {
+	if signal.ActorUserID.Valid() {
 		in.Actor = securitysignal.InputActor{Type: "user", UserID: signal.ActorUserID, Role: "subject"}
 	}
 	if signal.ClientKey != "" && report.AccessType(signal.Type) {

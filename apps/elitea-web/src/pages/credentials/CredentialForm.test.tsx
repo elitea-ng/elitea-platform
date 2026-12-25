@@ -17,6 +17,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { renderCredentialsRoute, withShellCrumbs } from './__tests__/testRouter';
 import { CredentialForm } from './CredentialForm';
 import type { CredentialFormContext } from './CredentialForm';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 
@@ -809,7 +810,7 @@ describe('CredentialForm — configuration mode (ROUTE-063..065)', () => {
       http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
           items: credentialTitles.map((title, index) => ({
-            id: index + 1,
+            id: guid(index + 1),
             type: 'vllm',
             section: 'ai_credentials',
             elitea_title: title,

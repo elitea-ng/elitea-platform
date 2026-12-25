@@ -51,7 +51,7 @@ func reseedFollowupService(t *testing.T, resolver *currentApplicationResolverStu
 func TestContinuationCarriesTheContinuedRunsView(t *testing.T) {
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
-			Kind: CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind: CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "delete the stale branch", ThreadID: "thread-current-1",
 			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
@@ -65,7 +65,7 @@ func TestContinuationCarriesTheContinuedRunsView(t *testing.T) {
 	}
 	service, admissions := reseedFollowupService(t, resolver)
 	_, err := service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1", Action: "approve",
@@ -76,7 +76,7 @@ func TestContinuationCarriesTheContinuedRunsView(t *testing.T) {
 	admission := admissions.requests[0]
 	record := admission.CurrentContinueTurn.ContextView
 	input := admission.Input
-	if record == nil || record.ReaderParticipantID != 21 ||
+	if record == nil || record.ReaderParticipantID != objectids.ParticipantIDFromTestNumber(21) ||
 		record.Digest != input.GetContextView().GetDigest() ||
 		record.Settings.History != contextview.HistorySinceJoined ||
 		len(record.Entries) != 1 || record.Entries[0].MessageID != "00000000-0000-4000-8000-000000000071" {
@@ -100,7 +100,7 @@ func TestContinuationCarriesTheContinuedRunsView(t *testing.T) {
 	resolver.target = pipeline
 	service, admissions = reseedFollowupService(t, resolver)
 	if _, err := service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ThreadID:          "thread-current-1", Action: "approve",
@@ -121,7 +121,7 @@ func TestRegenerationNamesItsOwnQuestion(t *testing.T) {
 			regenerationTarget: CurrentRegenerationTarget{
 				Kind:                CurrentRegenerationApplication,
 				ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-				TargetParticipantID: 21,
+				TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 				QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 				UserInput:           "the question",
 				QuestionIsOwn:       own,

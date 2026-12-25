@@ -31,7 +31,7 @@ func insertVerdict(t *testing.T, pool *pgxpool.Pool, at time.Time, eventID any, 
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `INSERT INTO gateway.guardrail_verdicts
 		(occurred_at, project_id, user_id, execution_id, route, stage, row_name, detector, detector_type, action, outcome, fail_mode, labels, event_id)
-		VALUES ($1, $2, 7, 'exec-r', '/llm/v1/chat/completions', 'input', 'row', 'det', $3, 'block', $4, 'open', $5, $6::uuid)`,
+		VALUES ($1, $2, '00000000-0000-0000-0000-000000000007', 'exec-r', '/llm/v1/chat/completions', 'input', 'row', 'det', $3, 'block', $4, 'open', $5, $6::uuid)`,
 		at, testProjectOf(projectID), detectorType, outcome, labels, eventID); err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func insertRefusal(t *testing.T, pool *pgxpool.Pool, at time.Time, eventID strin
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `INSERT INTO gateway.llm_request_logs
 		(occurred_at, project_id, user_id, route, method, status, error_code, event_id)
-		VALUES ($1, $2, 7, '/llm/v1/chat/completions', 'POST', $3, $4, $5::uuid)`,
+		VALUES ($1, $2, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', $3, $4, $5::uuid)`,
 		at, testProjectOf(projectID), status, errorCode, eventID); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestReconcileBackfillsWhatTheStreamDidNotDeliverOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	late, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(2), projectID: objectids.ProjectIDFromTestNumber(uint64(102)), userID: 7,
+	late, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(2), projectID: objectids.ProjectIDFromTestNumber(uint64(102)), userID: objectids.UserIDFromTestNumber(7),
 		route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 	late.Attribution = ""
 	res, err := ing.IngestBatch(ctx, tx, []Input{late})
@@ -163,7 +163,7 @@ func TestReconcileLeavesDeliveredSignalsAlone(t *testing.T) {
 	old := now.Add(-10 * time.Minute)
 	insertRefusal(t, pool, old, reconcileID(20), 120, 429, "rate_limit_error")
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
-	delivered, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(20), projectID: objectids.ProjectIDFromTestNumber(uint64(120)), userID: 7,
+	delivered, _ := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: old, eventID: reconcileID(20), projectID: objectids.ProjectIDFromTestNumber(uint64(120)), userID: objectids.UserIDFromTestNumber(7),
 		route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 	delivered.Attribution = ""
 	tx, err := pool.Begin(ctx)
@@ -250,7 +250,7 @@ func TestReconcileLeavesFoldedSignalsAlone(t *testing.T) {
 	at := now.Add(-10 * time.Minute)
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
 	delivered := func(id string, when time.Time) Input {
-		in, ok := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: when, eventID: id, projectID: objectids.ProjectIDFromTestNumber(uint64(130)), userID: 7,
+		in, ok := reconcileInput(reconcileSourceRefusals, reconcileRow{id: 1, at: when, eventID: id, projectID: objectids.ProjectIDFromTestNumber(uint64(130)), userID: objectids.UserIDFromTestNumber(7),
 			route: "/llm/v1/chat/completions", errorCode: "rate_limit_error"})
 		if !ok {
 			t.Fatal("no input")
@@ -333,12 +333,12 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	exec(`INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}')`, testProjectOf(140))
 	insertRefusal(t, pool, old, reconcileID(40), 140, 429, "rate_limit_error")
 
-	var alive int64
+	var alive objectids.UserID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ('alive@example.test', 'alive') RETURNING id`).Scan(&alive); err != nil {
 		t.Fatal(err)
 	}
-	const erased = 987654 // no account: deleted
-	insertRow := func(id string, project int, user int64) {
+	erased := objectids.UserIDFromTestNumber(987654) // no account: deleted
+	insertRow := func(id string, project int, user objectids.UserID) {
 		t.Helper()
 		exec(`INSERT INTO gateway.llm_request_logs (occurred_at, project_id, user_id, route, method, status, error_code, event_id)
 			VALUES ($1, $2, $3, '/llm/v1/chat/completions', 'POST', 429, 'rate_limit_error', $4::uuid)`, old, testProjectOf(project), user, id)
@@ -364,7 +364,7 @@ func TestReconcileRespectsDeletedProjectsAndUsers(t *testing.T) {
 	if heads != 0 {
 		t.Fatal("reconcile started the deleted project's chain again")
 	}
-	mapped := func(user int64) bool {
+	mapped := func(user objectids.UserID) bool {
 		var ok bool
 		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_subjects WHERE user_id = $1)`, user).Scan(&ok); err != nil {
 			t.Fatal(err)

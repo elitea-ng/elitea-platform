@@ -104,10 +104,10 @@ func TestCurrentModelCatalogRoutePreservesSelectionAndResponse(t *testing.T) {
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentModelCatalogPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentModelCatalogPermission}}, nil
 	})
 	route := newCurrentModelCatalogRoute(t, reader, permissions)
 
@@ -141,7 +141,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 		},
 	}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentModelCatalogPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentModelCatalogPermission}}, nil
 	})
 	route := newCurrentModelCatalogRoute(t, reader, permissions)
 
@@ -171,7 +171,7 @@ func TestCurrentModelCatalogRouteDefaultsToLLMAndFailsClosed(t *testing.T) {
 	deniedReader := &currentModelCatalogReaderStub{}
 	denied := newCurrentModelCatalogRoute(t, deniedReader, permissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 		},
 	))
 	response := httptest.NewRecorder()

@@ -38,7 +38,7 @@ import { useEffect, useRef } from 'react';
 
 /** The minimal shape of one conversation participant this hook reads — matches the baseline's raw wire objects (`p.id`/`p.entity_meta?.id`/`p.entity_settings?.agent_type`/`p.entity_name`), not `entities/participant`'s normalised camelCase `Participant` (whose `entity_meta`/`entity_settings` equivalents are not carried by `entities/conversation`'s `ConversationParticipantRef` either — see this file's own module doc). */
 export interface UrlSyncParticipant {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string };
   readonly entity_settings?: { readonly agent_type?: string };
   readonly entity_name?: string;
@@ -50,12 +50,12 @@ export interface UrlSyncConversation {
 }
 
 export interface UrlSyncEditingAgent {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string };
 }
 
 export interface UrlSyncEditingPipeline {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string };
 }
 
@@ -71,7 +71,7 @@ export interface UseAgentEditorUrlSyncParams {
   readonly isAnyEditorOpen: boolean;
   /** Injected in place of `useSearchParams()` — the caller's route reads/writes `edited_participant_id`. */
   readonly editedParticipantId: string | undefined;
-  readonly setEditedParticipantId: (id: string | number) => void;
+  readonly setEditedParticipantId: (id: string) => void;
   readonly clearEditedParticipantId: () => void;
 }
 
@@ -86,7 +86,7 @@ function editedParticipantId(
   editingAgent: UrlSyncEditingAgent | null | undefined,
   isEditingPipeline: boolean,
   editingPipeline: UrlSyncEditingPipeline | null | undefined,
-): string | number | undefined {
+): string | undefined {
   if (isEditingAgent && editingAgent) {
     return editingAgent.id ?? editingAgent.entity_meta?.id;
   }
@@ -196,7 +196,7 @@ export function useAgentEditorUrlSync(params: UseAgentEditorUrlSyncParams): UseA
       agentEditorClosedByUser.current = false;
       pipelineEditorClosedByUser.current = false;
 
-      if (urlEditedId !== String(editedId)) {
+      if (urlEditedId !== editedId) {
         setEditedParticipantId(editedId);
       }
       return;

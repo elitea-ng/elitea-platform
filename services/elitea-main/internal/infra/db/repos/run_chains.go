@@ -165,7 +165,7 @@ func continueRunChain(ctx context.Context, tx pgx.Tx, request unattended.ChainCo
 // classifyRefusedContinuation names why the chain statement wrote nothing.
 func classifyRefusedContinuation(ctx context.Context, tx pgx.Tx, request unattended.ChainContinue) error {
 	var (
-		owner                          int64
+		owner                          objectids.UserID
 		project                        objectids.ProjectID
 		grantID, conversation          string
 		endState                       *string

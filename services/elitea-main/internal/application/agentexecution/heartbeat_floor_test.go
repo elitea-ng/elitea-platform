@@ -27,7 +27,7 @@ func TestHeartbeatFloorBindsOnlyUnattendedTools(t *testing.T) {
 
 func TestHeartbeatStartIsAScheduleStartOnly(t *testing.T) {
 	request := CurrentApplicationStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ConversationUUID: "10000000-0000-4000-8000-000000000031", QuestionID: "20000000-0000-4000-8000-000000000031",
 		UserInput: "act", TriggerOrigin: executiondomain.TriggerOriginSchedule, Heartbeat: true,
 	}
@@ -39,7 +39,7 @@ func TestHeartbeatStartIsAScheduleStartOnly(t *testing.T) {
 		t.Fatal("a manual heartbeat start was accepted")
 	}
 	request.TriggerOrigin = executiondomain.TriggerOriginSchedule
-	request.AddressedTo = []int64{21}
+	request.AddressedTo = []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(21)}
 	if err := request.Validate(); err == nil {
 		t.Fatal("a heartbeat start with addressees was accepted")
 	}

@@ -106,7 +106,7 @@ type Stored struct {
 	Team
 	ID        objectids.AgentTeamID
 	ProjectID objectids.ProjectID
-	CreatedBy int64
+	CreatedBy objectids.UserID
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }

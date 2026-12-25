@@ -188,8 +188,8 @@ describe('describeScope', () => {
   });
 
   it('names the scoped projects', () => {
-    expect(describeScope(row({ type: 'rate_limit', data: { scope: { project_ids: [7, 8] } } }))).toContain(
-      '7, 8',
+    expect(describeScope(row({ type: 'rate_limit', data: { scope: { project_ids: ['00000007-0000-4000-8001-000000000000', '00000008-0000-4000-8001-000000000000'] } } }))).toContain(
+      '00000007-0000-4000-8001-000000000000, 00000008-0000-4000-8001-000000000000',
     );
   });
 
@@ -199,7 +199,7 @@ describe('describeScope', () => {
     const described = describeScope(
       row({
         type: 'model_config',
-        data: { scope: { project_ids: [7], providers: ['openai'] } },
+        data: { scope: { project_ids: ['00000007-0000-4000-8001-000000000000'], providers: ['openai'] } },
       }),
     );
     expect(described).toContain('→');
@@ -293,15 +293,15 @@ describe('egress_allowlist rows', () => {
 });
 
 describe('rate-limit throttles (ADR-0041 decision 4)', () => {
-  it('writes project and agent ids as GUID lists and user ids as integer lists on a rate limit', () => {
+  it('writes project and agent ids as GUID lists and user ids as GUID lists on a rate limit', () => {
     const data = draftToData(
-      draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '11\n12', requestsPerMin: '5' }),
+      draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '00000011-0000-4000-8001-000000000000\n00000012-0000-4000-8001-000000000000', requestsPerMin: '5' }),
     );
-    expect(data.scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: [11, 12] });
+    expect(data.scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] });
   });
 
   it('never writes throttle ids on another type, whatever the draft carries', () => {
-    const data = draftToData(draft({ type: 'budget', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '11' }));
+    const data = draftToData(draft({ type: 'budget', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '00000011-0000-4000-8001-000000000000' }));
     expect(data.scope).toBeUndefined();
   });
 
@@ -312,10 +312,10 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
       section: 'governance',
       name: 'agent-cap',
       enabled: true,
-      data: { scope: { project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01'], user_ids: [11, 12] }, rate_limit: { requests_per_min: 5 } },
+      data: { scope: { project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01'], user_ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] }, rate_limit: { requests_per_min: 5 } },
     });
     expect(back.scopeAgentIds).toBe('3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01');
-    expect(back.scopeUserIds).toBe('11, 12');
+    expect(back.scopeUserIds).toBe('00000011-0000-4000-8001-000000000000, 00000012-0000-4000-8001-000000000000');
   });
 
   it('names the throttled agents and users in the scope column', () => {
@@ -325,21 +325,21 @@ describe('rate-limit throttles (ADR-0041 decision 4)', () => {
       section: 'governance',
       name: 'agent-cap',
       enabled: true,
-      data: { scope: { project_ids: [7], agent_ids: [3], user_ids: [11] } },
+      data: { scope: { project_ids: ['00000007-0000-4000-8001-000000000000'], agent_ids: ['00000003-0000-4000-8001-000000000000'], user_ids: ['00000011-0000-4000-8001-000000000000'] } },
     });
-    expect(text).toContain('agents 3');
-    expect(text).toContain('users 11');
+    expect(text).toContain('agents 00000003-0000-4000-8001-000000000000');
+    expect(text).toContain('users 00000011-0000-4000-8001-000000000000');
   });
 });
 
 describe('draftFieldErrors', () => {
-  it('accepts a list of positive integers and sends every entry', () => {
-    const valid = draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '11' });
+  it('accepts a list of GUIDs and sends every entry', () => {
+    const valid = draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '00000011-0000-4000-8001-000000000000' });
     expect(draftFieldErrors(valid)).toEqual({});
-    expect(draftToData(valid).scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: [11] });
+    expect(draftToData(valid).scope).toEqual({ project_ids: ['0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10'], agent_ids: ['3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73'], user_ids: ['00000011-0000-4000-8001-000000000000'] });
   });
 
-  it('refuses a throttle list with an entry that is not an integer, rather than dropping it', () => {
+  it('refuses a throttle list with an entry that is not a GUID, rather than dropping it', () => {
     // Dropping "x" would save "Throttled agents" as empty, and the row would
     // then limit the whole project.
     const errors = draftFieldErrors(draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: 'x' }));
@@ -348,9 +348,9 @@ describe('draftFieldErrors', () => {
   });
 
   it('refuses a decimal rather than truncating it', () => {
-    const errors = draftFieldErrors(draft({ type: 'rate_limit', scopeUserIds: '11, 3.5' }));
+    const errors = draftFieldErrors(draft({ type: 'rate_limit', scopeUserIds: '00000011-0000-4000-8001-000000000000, 3.5' }));
     expect(errors.scopeUserIds).toContain('3.5');
-    expect(errors.scopeUserIds).not.toContain('11');
+    expect(errors.scopeUserIds).not.toContain('00000011-0000-4000-8001-000000000000');
   });
 
   it.each(['0', '-1', '7x', '1e3', '0x10', '07'])('refuses %j', (entry) => {
@@ -377,7 +377,7 @@ describe('guardrail rows (ADR-0043 decision 1)', () => {
         type: 'guardrail',
         scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10',
         scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01',
-        scopeUserIds: '11',
+        scopeUserIds: '00000011-0000-4000-8001-000000000000',
         guardrailStage: 'output',
         guardrailDetectors: detectors,
         guardrailTimeoutMs: '500',
@@ -431,18 +431,18 @@ describe('guardrail rows (ADR-0043 decision 1)', () => {
 });
 
 describe('governance scope ids of the wrong kind (ADR-0068)', () => {
-  it('refuses an old number in the project and agent lists, and a GUID in the user list', () => {
+  it('refuses an old number in the project, agent and user lists', () => {
     const errors = draftFieldErrors(
-      draft({ type: 'rate_limit', scopeProjectIds: '7', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 4', scopeUserIds: '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73' }),
+      draft({ type: 'rate_limit', scopeProjectIds: '7', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 4', scopeUserIds: '5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73, 11' }),
     );
     expect(errors.scopeProjectIds).toMatch(/GUIDs only.*7/);
     expect(errors.scopeAgentIds).toMatch(/GUIDs only.*4/);
-    expect(errors.scopeUserIds).toMatch(/whole numbers/);
+    expect(errors.scopeUserIds).toMatch(/GUIDs only.*11/);
   });
 
-  it('accepts GUIDs for projects and agents and whole numbers for users', () => {
+  it('accepts GUIDs for projects, agents and users', () => {
     expect(
-      draftFieldErrors(draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '11' })),
+      draftFieldErrors(draft({ type: 'rate_limit', scopeProjectIds: '0b7c6f9e-2a4d-4d38-9a51-6f1d3c2b7e10', scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01', scopeUserIds: '00000011-0000-4000-8001-000000000000' })),
     ).toEqual({});
   });
 });

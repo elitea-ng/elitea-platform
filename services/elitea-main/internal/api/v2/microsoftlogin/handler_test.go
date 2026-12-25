@@ -60,7 +60,7 @@ func serve(h *Handler, method, path, body string, signedIn bool) *httptest.Respo
 	r.Get(CallbackPath, h.Callback)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	if signedIn {
-		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "11", UserID: "11"}))
+		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	}
 	recorder := httptest.NewRecorder()
 	r.ServeHTTP(recorder, request)
@@ -77,7 +77,7 @@ func TestStartDecodesTheBodyAndAnswersTheAuthorizationURL(t *testing.T) {
 		`{"project_id":"00000000-0000-0000-0000-000000000007","credential_id":"c1","client_kind":"desktop","client_challenge":"ch","loopback_port":50000}`, true)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, microsoftlogin.StartRequest{
-		UserID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), CredentialID: "c1", ClientKind: "desktop", ClientChallenge: "ch", LoopbackPort: 50000,
+		UserID: objectids.UserIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(7), CredentialID: "c1", ClientKind: "desktop", ClientChallenge: "ch", LoopbackPort: 50000,
 	}, flow.started)
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	var view map[string]any
@@ -141,7 +141,7 @@ func TestRedeemAnswersTheTokenAndEveryRefusalIsTheSame(t *testing.T) {
 	rec := serve(handler(flow), http.MethodPost, RedeemPath,
 		`{"project_id":"00000000-0000-0000-0000-000000000007","handoff":"h","state":"s","client_verifier":"v"}`, true)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.Equal(t, microsoftlogin.RedeemRequest{UserID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), Handoff: "h", State: "s", ClientVerifier: "v"}, flow.redeem)
+	require.Equal(t, microsoftlogin.RedeemRequest{UserID: objectids.UserIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(7), Handoff: "h", State: "s", ClientVerifier: "v"}, flow.redeem)
 	require.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	require.Equal(t, "no-cache", rec.Header().Get("Pragma"))
 	var view map[string]any

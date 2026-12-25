@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
@@ -65,6 +66,10 @@ func (m *mockHTTPEffectStore) QueryRow(_ context.Context, query string, args ...
 		return valuesRow{values: []any{thread}}
 	case strings.Contains(query, "FROM elitea_runtime.http_action_rules"):
 		now := time.Now()
+		var configurationID any
+		if m.rule.ConfigurationID != nil {
+			configurationID = *m.rule.ConfigurationID
+		}
 		return valuesRow{values: []any{
 			m.rule.ID,
 			m.rule.ProjectID,
@@ -74,7 +79,7 @@ func (m *mockHTTPEffectStore) QueryRow(_ context.Context, query string, args ...
 			m.rule.PathTemplate,
 			m.rule.Method,
 			m.rule.QueryNames,
-			m.rule.ConfigurationID,
+			configurationID,
 			m.rule.Toolkit,
 			m.rule.Tool,
 			m.rule.OutputBucket,
@@ -142,7 +147,7 @@ nodes:
 		t.Fatal(err)
 	}
 	full := scope.FrozenDefinitionDigest(g7Project(7), g7App(11), g7Version(12), raw)
-	srcWire, err := scope.NewSourceWire(g7Project(7), 9, g7App(11), g7Version(12), raw)
+	srcWire, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(9), g7App(11), g7Version(12), raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +162,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   g7Project(7),
 		ProjectionProjectID: g7Project(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     rootInput,
 		Family: scope.OriginalFamily{
 			Kind:            "map_item",
@@ -200,7 +205,7 @@ nodes:
 		TenantID:            "tenant-a",
 		ResourceProjectID:   g7Project(7),
 		ProjectionProjectID: g7Project(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     rootInput,
 		Parent:              &parentRef,
 		Family: scope.OriginalFamily{
@@ -257,7 +262,7 @@ nodes:
 		t.Fatal(err)
 	}
 	rule := app.Rule{
-		ID:           5,
+		ID:           objectids.ObjectIDFromTestNumber(5),
 		ProjectID:    g7Project(7),
 		Revision:     1,
 		Name:         "items.create",
@@ -269,7 +274,7 @@ nodes:
 		OutputBucket: "outputs",
 		Replay:       app.ReplayNever,
 		Enabled:      true,
-		UpdatedBy:    9,
+		UpdatedBy:    objectids.UserIDFromTestNumber(9),
 	}
 	rule.Normalize()
 	tpl, err := snap.Verify(g7App(11), g7Version(12), childYAML, inv)
@@ -284,7 +289,7 @@ nodes:
 		ExecutionID:      execID,
 		Generation:       1,
 		ProjectID:        g7Project(7),
-		ActorID:          9,
+		ActorID:          objectids.UserIDFromTestNumber(9),
 		ClaimID:          "claim-1",
 		LeaseEpoch:       1,
 		SavedChildScope:  inv.ScopeRef,

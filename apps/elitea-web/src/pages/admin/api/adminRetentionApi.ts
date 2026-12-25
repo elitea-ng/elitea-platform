@@ -181,7 +181,7 @@ export function useCreateLegalHold(): UseMutationResult<void, Error, LegalHoldCr
 export function useReleaseLegalHold(): UseMutationResult<
   void,
   Error,
-  { readonly id: number; readonly reason: AdminReason }
+  { readonly id: string; readonly reason: AdminReason }
 > {
   const invalidate = useInvalidateRetention();
   return useMutation({

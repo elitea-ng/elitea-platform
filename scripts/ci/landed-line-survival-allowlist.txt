@@ -6,6 +6,8 @@
 # silence a squash that lost a fix.
 # Add it in the pull request that removes the lines: the check prints an entry
 # that the trunk does not hold yet, and judges it from the merge on.
+# A pull request that puts the lines back drops its entry in the same way: the
+# check prints it, and reports the lines as lost if they are not back after the merge.
 634 services/elitea-main/internal/api/production_router.go  # #712 (P2.P9 cutover) deleted the vendored DeepWiki SPA that #634 introduced; its router mount went with it on purpose
 682 apps/elitea-web/package.json  # #765 reverted the @babel/plugin-transform-runtime 8.0.1 bump on purpose: it requires Babel 8 and npm ci stopped resolving
 682 apps/elitea-web/package-lock.json  # same revert (#765): the lock entries the bump added go with it
@@ -29,7 +31,6 @@
 4651 services/elitea-main/internal/runtimecomposition/toolkit_call_tool_runtime.go  # #4658 removed the number conversion on purpose: both sides of the call hold typed ids now, so the conversion #4651 needed there has no use (ADR-0068)
 4651 services/elitea-main/internal/adminaccess/review_signals_postgres_integration_test.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4651 needed there has no use
 4651 services/elitea-main/internal/agenticadmin/plans/apply.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4651 needed there has no use
-4651 services/elitea-main/internal/api/scim/users.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4651 needed there has no use
 4651 services/elitea-main/internal/api/v2/evaluation/enhance_handler.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4651 needed there has no use
 4651 services/elitea-main/internal/api/v2/evaluation/orchestrator.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4651 needed there has no use
 4651 services/elitea-main/internal/api/v2/runevidence/notices.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4651 needed there has no use
@@ -49,3 +50,5 @@
 4637 apps/elitea-web/src/pages/admin/agentGovernanceModel.ts  # #4665 (ADR-0068, the switch to GUIDs) on purpose: an object id is its GUID text on the wire, so the conversion to a number has no use
 4641 services/elitea-inventory-engine/src/ingest/mod.rs  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4641 needed there has no use
 4635 services/elitea-scheduler/internal/budgetwriteback/store.go  # #4665 (ADR-0068, the switch to GUIDs) on purpose: both sides hold the GUID type now, so the number conversion that #4635 needed there has no use
+4665 apps/elitea-mobile/src/sync/engine.ts  # #4697 (ADR-0068 Amendment 3) on purpose: every synced object has a GUID now, so the type parameter for lists that kept number ids has no use
+4665 services/elitea-main/internal/infra/db/repos/tenant_schema.go  # #4697 (ADR-0068 Amendment 3) on purpose: messages, folders and tags have GUIDs now, so the two checks for number ids have no use

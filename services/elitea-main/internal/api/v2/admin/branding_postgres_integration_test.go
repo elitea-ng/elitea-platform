@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	v2branding "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/branding"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -56,7 +57,7 @@ func TestBranding_SaveIsServedWithoutARestart(t *testing.T) {
 		admin.WithBranding(resolver),
 		admin.WithPermissionResolver(grantingResolver("configuration.branding")),
 	)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
@@ -178,7 +179,7 @@ func TestBranding_SaveIsServedWithoutARestart(t *testing.T) {
 func TestBranding_GenericPathRequiresTheBrandingPermission(t *testing.T) {
 	pool := newConfigPool(t)
 	handler := admin.NewHandler(pool, admin.WithPermissionResolver(grantingResolver("platform.config.manage")))
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -203,7 +204,7 @@ func TestBranding_GenericPathRequiresTheBrandingPermission(t *testing.T) {
 func TestBranding_TypedSaveRefusesWhatTheSchemaWouldNot(t *testing.T) {
 	pool := newConfigPool(t)
 	handler := admin.NewHandler(pool)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

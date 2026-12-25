@@ -131,7 +131,7 @@ VALUES ('egress-tx-1', 'elitea.security-context/egress-tx-1', 'elitea.runtime.se
 		t.Fatalf("in the transaction: %v %v", targets, err)
 	}
 
-	if _, err := tx.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'project 1', 1) ON CONFLICT DO NOTHING`); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'project 1', '00000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `

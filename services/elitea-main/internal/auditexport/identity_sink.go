@@ -15,7 +15,7 @@ package auditexport
 //     so one user has the same pseudonym in all four sources of one sink and
 //     a different one on another sink. A surrogate is never sent;
 //  2. for security_audit, replaces the principal and every element of the
-//     actor chain: a user principal ("user:<id>" or a bare id, UserOfPrincipal)
+//     actor chain: a user principal ("user:<GUID>" or a bare GUID, UserOfPrincipal)
 //     by its person pseudonym, any other principal string by
 //     PrincipalPseudonym(key, string); a target of type user likewise, and
 //     details.elevation.user_id is dropped;
@@ -56,9 +56,10 @@ import (
 	"errors"
 	"fmt"
 	"hash"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
@@ -88,7 +89,7 @@ type PseudonymKeySource = keys.PseudonymKeySource
 // for living accounts. A user absent from the result may not be named
 // (erased, pending erasure, or a deleted account).
 type SubjectResolver interface {
-	Surrogates(ctx context.Context, userIDs []int64) (map[int64]string, error)
+	Surrogates(ctx context.Context, userIDs []objectids.UserID) (map[objectids.UserID]string, error)
 }
 
 // ErrPseudonymKeyUnavailable: a pseudonymous sink has no usable key, so it
@@ -183,31 +184,39 @@ func (s *identitySink) key(pinned string) (keys.SymmetricKey, error) {
 	return newest, nil
 }
 
-// UserOfPrincipal reads the user id of a principal reference: "user:<id>"
-// or a bare positive decimal id. Every other form (an agent or broker actor
-// string, a system actor, empty) is not a user.
-func UserOfPrincipal(ref string) (int64, bool) {
-	digits := strings.TrimPrefix(ref, "user:")
-	if digits == "" || digits[0] == '+' || digits[0] == '-' {
-		return 0, false
+// UserOfPrincipal reads the user id of a principal reference: "user:<GUID>" or
+// the bare GUID. Every other form (an agent or broker actor string, a system
+// actor, an old number, empty) is not a user.
+func UserOfPrincipal(ref string) (objectids.UserID, bool) {
+	return objectids.Param[objectids.UserID](strings.TrimPrefix(ref, userref.RefPrefix))
+}
+
+// exportedPrincipal is a principal reference as a receiver sees it: a person
+// named by an old number ("user:7" or "7", in evidence written before the
+// switch) is unknown, every other text stays.
+func exportedPrincipal(ref string) string {
+	if oldNumber.MatchString(strings.TrimPrefix(ref, userref.RefPrefix)) {
+		return unknownID
 	}
-	for _, c := range digits {
-		if c < '0' || c > '9' {
-			return 0, false
-		}
+	return ref
+}
+
+func exportedPrincipals(refs []string) []string {
+	if refs == nil {
+		return nil
 	}
-	id, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, false
+	out := make([]string, len(refs))
+	for i, ref := range refs {
+		out[i] = exportedPrincipal(ref)
 	}
-	return id, true
+	return out
 }
 
 // usersOf collects every user id the events name outside signals (whose
 // person actors carry their surrogate already).
-func usersOf(events []Event) []int64 {
-	seen := map[int64]bool{}
-	var out []int64
+func usersOf(events []Event) []objectids.UserID {
+	seen := map[objectids.UserID]bool{}
+	var out []objectids.UserID
 	add := func(ref string) {
 		if id, ok := UserOfPrincipal(ref); ok && !seen[id] {
 			seen[id] = true
@@ -243,7 +252,7 @@ func usersOf(events []Event) []int64 {
 // pseudonymizer maps one batch for one pseudonymous sink.
 type pseudonymizer struct {
 	key        keys.SymmetricKey
-	surrogates map[int64]string
+	surrogates map[objectids.UserID]string
 }
 
 func (p pseudonymizer) keyed(label, value string) string {
@@ -274,13 +283,14 @@ func (p pseudonymizer) person(surrogate string) string {
 }
 
 // user is the pseudonym of a user id ("unknown" when it may not be named).
-func (p pseudonymizer) user(id int64) string {
+func (p pseudonymizer) user(id objectids.UserID) string {
 	return p.person(p.surrogates[id])
 }
 
 // principal is the pseudonym of a principal reference: a user via their
 // surrogate, any other string keyed as a string. Empty and "unknown" stay.
 func (p pseudonymizer) principal(ref string) string {
+	ref = exportedPrincipal(ref)
 	if ref == "" || ref == unknownID {
 		return ref
 	}
@@ -314,9 +324,9 @@ func (p pseudonymizer) event(e Event) Event {
 			e.Actor.ID = p.principal(e.Actor.ID)
 		}
 		e.Target = p.userTarget(e.Target)
-		if d, ok := e.Details.(SecurityAuditDetails); ok && d.Elevation != nil && d.Elevation.UserID != 0 {
+		if d, ok := e.Details.(SecurityAuditDetails); ok && d.Elevation != nil && !d.Elevation.UserID.IsZero() {
 			elevation := *d.Elevation
-			elevation.UserID = 0
+			elevation.UserID = objectids.UserID{}
 			d.Elevation = &elevation
 			e.Details = d
 		}

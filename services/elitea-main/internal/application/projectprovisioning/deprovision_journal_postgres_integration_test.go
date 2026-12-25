@@ -25,7 +25,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
 	"slices"
@@ -33,6 +32,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -111,7 +112,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    $2, 1, 'cmd-' || $2, ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $3, 'v1', $4,
+    $2, 1, 'cmd-' || $2, ($1::uuid)::text, $1::uuid, $1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', $3, 'v1', $4,
     decode(repeat('61', 32), 'hex'), 'scope-' || $2, 'key-' || $2, 'PENDING', 'RUNNING')`,
 			projectID, "exec-"+tag, execution.IndexIngestCapability, "bundle-"+tag)
 		return err
@@ -139,7 +140,7 @@ func TestRowDeleteFailureLeavesTheProjectUnchangedAndUsable(t *testing.T) {
 
 	provisioner := newPurgingProvisioner(t, pool, newPurgeStore())
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Row Stays", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Row Stays", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v", err)
@@ -216,7 +217,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    'exec-projection', 1, 'cmd-projection', ($1::uuid)::text, $1::uuid, $2::uuid, '7', '7',
+    'exec-projection', 1, 'cmd-projection', ($1::uuid)::text, $1::uuid, $2::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007',
     $4, 'v1', $3, decode(repeat('61', 32), 'hex'), 'scope-projection',
     'key-projection', 'RUNNING', 'RUNNING')`, referenceProjectID, projectID, bundle, execution.IndexIngestCapability); err != nil {
 		t.Fatalf("seed a job that projects into the project: %v", err)
@@ -246,7 +247,7 @@ func TestAdmissionRacingTheDecision(t *testing.T) {
 			projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)),
 			projectprovisioning.WithDecisionTimeouts(time.Minute, time.Minute))
 		created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-			Name: "Admission Loses", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+			Name: "Admission Loses", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -308,7 +309,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    'exec-decision-loses', 1, 'cmd-decision-loses', ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $2, 'v1',
+    'exec-decision-loses', 1, 'cmd-decision-loses', ($1::uuid)::text, $1::uuid, $1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', $2, 'v1',
     'bundle-decision-loses', decode(repeat('61', 32), 'hex'), 'scope-decision-loses', 'key-decision-loses', 'PENDING', 'RUNNING')`,
 			projectID, execution.IndexIngestCapability); err != nil {
 			t.Fatal(err)
@@ -397,7 +398,7 @@ func TestCleanupFailureLeavesAJournalRowTheReconcilerFinishes(t *testing.T) {
 		projectprovisioning.WithArtifactBuckets(store),
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Journal Finishes", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Journal Finishes", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -654,7 +655,7 @@ func provisionDeletableProject(ctx context.Context, t *testing.T, pool *pgxpool.
 	provisioner := projectprovisioning.New(pool, migrate.New(pool, platformmigrations.Files), nil,
 		projectprovisioning.WithProjectVault(v2secrets.NewHandler(pool)))
 	result, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: name, OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: name, OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatalf("provision: %v (steps=%+v)", err, result.Steps)

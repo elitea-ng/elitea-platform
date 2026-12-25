@@ -32,7 +32,7 @@ import (
 // database is needed to tell them apart.
 func pipelineTriggerRouter() http.Handler {
 	return NewRouter(RouterConfig{
-		AuthValidator:      testTokenValidator{user: auth.User{ID: "1"}},
+		AuthValidator:      testTokenValidator{user: auth.User{ID: "00000000-0000-0000-0000-000000000001"}},
 		PrincipalValidator: testPrincipalValidator{},
 		PipelineTriggers:   v2pipelinetriggers.NewHandler(nil),
 	})
@@ -115,7 +115,7 @@ func TestPipelineTriggerSettingsRoutesRequireASession(t *testing.T) {
 // so the absence is asserted rather than assumed.
 func TestPipelineTriggerRoutesAreAbsentWhenTheHandlerIsNot(t *testing.T) {
 	router := NewRouter(RouterConfig{
-		AuthValidator:      testTokenValidator{user: auth.User{ID: "1"}},
+		AuthValidator:      testTokenValidator{user: auth.User{ID: "00000000-0000-0000-0000-000000000001"}},
 		PrincipalValidator: testPrincipalValidator{},
 	})
 
@@ -156,7 +156,7 @@ func TestInboundWebhookIsReachableWithoutASession(t *testing.T) {
 
 func TestInboundWebhookRouteIsAbsentWhenTheHandlerIsNot(t *testing.T) {
 	router := NewRouter(RouterConfig{
-		AuthValidator:      testTokenValidator{user: auth.User{ID: "1"}},
+		AuthValidator:      testTokenValidator{user: auth.User{ID: "00000000-0000-0000-0000-000000000001"}},
 		PrincipalValidator: testPrincipalValidator{},
 	})
 	recorder := httptest.NewRecorder()

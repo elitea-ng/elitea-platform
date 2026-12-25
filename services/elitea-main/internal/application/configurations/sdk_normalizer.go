@@ -14,7 +14,7 @@ var ErrCurrentSDKConfigurationRejected = errors.New("current SDK configuration w
 // expanded and unsecreted copy. Implementations must never log or return it.
 type CurrentSDKConfigurationValidationRequest struct {
 	ProjectID objectids.ProjectID
-	AuthorID  int32
+	AuthorID  objectids.UserID
 	Type      string
 	Settings  map[string]any
 }

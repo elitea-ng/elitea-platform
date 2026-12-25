@@ -29,7 +29,6 @@ import (
 	"log/slog"
 	"net/http"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -59,9 +58,9 @@ const gateListLimit = 50
 type Gates interface {
 	ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]releasegate.SuiteConfig, error)
 	PutSuite(ctx context.Context, tenantProjectID objectids.ProjectID, suite releasegate.SuiteConfig) (releasegate.SuiteConfig, error)
-	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error)
+	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID) (bool, error)
 	ListGates(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]releasegate.GateResult, error)
-	Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (releasegate.GateResult, error)
+	Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) (releasegate.GateResult, error)
 }
 
 var _ Gates = (*releasegate.Gate)(nil)
@@ -172,8 +171,9 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	datasetID, ok := pathID(w, r, "datasetID", "invalid dataset id")
+	datasetID, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "datasetID"))
 	if !ok {
+		writeError(r.Context(), w, releasegate.ErrDatasetNotFound)
 		return
 	}
 	var body SuiteRequest
@@ -231,7 +231,7 @@ func (h *Handler) PutSuite(w http.ResponseWriter, r *http.Request) {
 // Loosens) of an agent whose tier needs an approved change request, unless
 // the caller holds the governance role: 403 governance_role_required.
 // Adding a suite or tightening one stays open to the author.
-func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64, next *releasegate.SuiteConfig) bool {
+func (h *Handler) editAllowed(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID, next *releasegate.SuiteConfig) bool {
 	if h.governor == nil {
 		return true
 	}
@@ -285,12 +285,11 @@ const AuditActionSuiteUpdated = "agent.gate_suite.updated"
 
 // annotateSuite names the suite edit in the request's audit event (the
 // /release_gate_suites/ audited surface).
-func annotateSuite(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64, change string) {
-	dataset := datasetID
+func annotateSuite(r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID, change string) {
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action: AuditActionSuiteUpdated, EntityType: "release_gate_suite", EntityID: &dataset,
+		Action: AuditActionSuiteUpdated, EntityType: "release_gate_suite",
 		EntityGUID: audit.GUID(applicationID),
-		EntityName: "dataset:" + strconv.FormatInt(datasetID, 10) + " " + change,
+		EntityName: "dataset:" + datasetID.String() + " " + change,
 		ProjectID:  &projectID,
 	})
 }
@@ -319,10 +318,8 @@ func (h *Handler) GetGate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	gateID, ok := pathID(w, r, "gateID", "invalid gate id")
-	if !ok {
-		return
-	}
+	// Text that is not a GUID is the zero id, which no gate has.
+	gateID, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "gateID"))
 	gate, err := h.gates.Result(r.Context(), projectID, gateID)
 	if err != nil {
 		writeError(r.Context(), w, err)
@@ -355,28 +352,15 @@ func (h *Handler) application(w http.ResponseWriter, r *http.Request) (objectids
 	return projectID, applicationID, true
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name, message string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 32)
-	if err != nil || value <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, message)
-		return 0, false
-	}
-	return value, true
-}
-
 // callerID is the signed-in user, recorded as the suite's updated_by. The
 // scheduled re-evaluation makes its model calls for this user.
-func callerID(r *http.Request) *int64 {
+func callerID(r *http.Request) *objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		return nil
 	}
-	raw := user.UserID
-	if raw == "" {
-		raw = user.ID
-	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := user.OwningUserID()
+	if !ok {
 		return nil
 	}
 	return &id

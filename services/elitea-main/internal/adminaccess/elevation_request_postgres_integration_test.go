@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -82,7 +83,7 @@ func answerRequest(t *testing.T, pool *pgxpool.Pool, answer adminaccess.Elevatio
 	return record, answerErr
 }
 
-func approval(id uuid.UUID, approver int64, at time.Time) adminaccess.ElevationAnswer {
+func approval(id uuid.UUID, approver objectids.UserID, at time.Time) adminaccess.ElevationAnswer {
 	return adminaccess.ElevationAnswer{
 		ID: id, ApproverUserID: approver, ApproverSessionRef: 99, Approve: true,
 		RequestLifetime: requestLifetime, At: at,
@@ -100,7 +101,7 @@ func eventActions(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) []string {
 
 type requestNoticeRow struct {
 	kind      string
-	recipient int64
+	recipient objectids.UserID
 }
 
 func requestNotices(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) []requestNoticeRow {
@@ -133,7 +134,7 @@ func TestARequestWritesItsRowItsEventAndOneNoticePerApprover(t *testing.T) {
 
 	written := mustRequest(t, pool, request)
 	e := written.Elevation
-	if e.Path != adminaccess.ElevationPathApproved || e.Decision != "" || e.Level != "" || e.ApproverUserID != 0 ||
+	if e.Path != adminaccess.ElevationPathApproved || e.Decision != "" || e.Level != "" || e.ApproverUserID != objectids.UserIDFromTestNumber(0) ||
 		e.Duration != time.Hour || e.UserID != request.UserID || e.RequesterUserID != request.UserID ||
 		e.BrowserSessionRef != request.BrowserSessionRef || e.Ticket != "INC-42" || !e.StartedAt.IsZero() {
 		t.Fatalf("request row = %+v", e)
@@ -145,7 +146,7 @@ func TestARequestWritesItsRowItsEventAndOneNoticePerApprover(t *testing.T) {
 		t.Fatalf("events = %v", eventActions(t, pool, e.ID))
 	}
 	want := []requestNoticeRow{{"request", admin}, {"request", superAdmin}, {"request", custom}}
-	slices.SortFunc(want, func(a, b requestNoticeRow) int { return int(a.recipient - b.recipient) })
+	slices.SortFunc(want, func(a, b requestNoticeRow) int { return a.recipient.Compare(b.recipient) })
 	if got := requestNotices(t, pool, e.ID); !slices.Equal(got, want) || written.Notices != len(want) {
 		t.Fatalf("notice rows = %v (reported %d), want %v", got, written.Notices, want)
 	}
@@ -209,7 +210,7 @@ func TestAnApprovalTakesTheApproversStandingLevel(t *testing.T) {
 	admin := seedPerson(t, pool, adminaccess.RoleAdmin)
 	superAdmin := seedPerson(t, pool, adminaccess.RoleSuperAdmin)
 
-	for approver, level := range map[int64]string{admin: adminaccess.ElevationLevelAdmin, superAdmin: adminaccess.ElevationLevelSuperAdmin} {
+	for approver, level := range map[objectids.UserID]string{admin: adminaccess.ElevationLevelAdmin, superAdmin: adminaccess.ElevationLevelSuperAdmin} {
 		request := mustRequest(t, pool, seededRequest(t, pool)).Elevation
 		at := request.RequestedAt.Add(5 * time.Minute)
 		approved, err := answerRequest(t, pool, approval(request.ID, approver, at))
@@ -218,7 +219,7 @@ func TestAnApprovalTakesTheApproversStandingLevel(t *testing.T) {
 		}
 		if approved.Decision != adminaccess.ElevationDecisionApproved || approved.Level != level ||
 			approved.ApproverUserID != approver || !approved.DecidedAt.Equal(at) || !approved.StartedAt.IsZero() {
-			t.Fatalf("approved by %d = %+v, want level %s", approver, approved, level)
+			t.Fatalf("approved by %s = %+v, want level %s", approver, approved, level)
 		}
 		if got := eventActions(t, pool, request.ID); !slices.Equal(got,
 			[]string{string(securityaudit.ElevationRequested), string(securityaudit.ElevationApproved)}) {
@@ -259,7 +260,7 @@ func TestWithApprovalOffTheSystemApproves(t *testing.T) {
 	written := mustRequest(t, pool, request)
 	e := written.Elevation
 	if e.Path != adminaccess.ElevationPathSelf || e.Decision != adminaccess.ElevationDecisionApproved ||
-		e.Level != adminaccess.ElevationLevelAdmin || e.ApproverUserID != 0 || !e.DecidedAt.Equal(request.At) {
+		e.Level != adminaccess.ElevationLevelAdmin || e.ApproverUserID != objectids.UserIDFromTestNumber(0) || !e.DecidedAt.Equal(request.At) {
 		t.Fatalf("approval-off row = %+v", e)
 	}
 	if written.Notices != 0 || len(requestNotices(t, pool, e.ID)) != 0 {
@@ -350,7 +351,7 @@ func TestALateAnswerRecordsTheExpiry(t *testing.T) {
 		t.Fatalf("a late answer: %v", err)
 	}
 	if record.Decision != adminaccess.ElevationDecisionRequestExpired ||
-		!record.DecidedAt.Equal(request.RequestedAt.Add(requestLifetime)) || record.ApproverUserID != 0 {
+		!record.DecidedAt.Equal(request.RequestedAt.Add(requestLifetime)) || record.ApproverUserID != objectids.UserIDFromTestNumber(0) {
 		t.Fatalf("the expiry = %+v", record)
 	}
 	if stored := readElevation(t, pool, request.ID); stored.Decision != adminaccess.ElevationDecisionRequestExpired {
@@ -397,7 +398,7 @@ func TestWhoMayAnswerARequest(t *testing.T) {
 	at := e.RequestedAt.Add(time.Minute)
 
 	for name, c := range map[string]struct {
-		approver int64
+		approver objectids.UserID
 		want     error
 	}{
 		"own request":         {requesterID, adminaccess.ErrElevationOwnRequest},

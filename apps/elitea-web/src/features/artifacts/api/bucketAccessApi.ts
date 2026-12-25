@@ -17,7 +17,7 @@ import { unwrapListPage } from '@/shared/api/unwrap';
 
 /** One member's exceptions, as the route serves them. */
 export interface BucketPermissionRow {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly name?: string;
   readonly email?: string;
   readonly bucket_permissions: Readonly<Record<string, readonly string[]>>;
@@ -39,7 +39,7 @@ export async function fetchBucketPermissions(projectId: string): Promise<readonl
  */
 export async function saveBucketPermissions(
   projectId: string,
-  userId: number,
+  userId: string,
   bucketPermissions: Readonly<Record<string, readonly string[]>>,
 ): Promise<void> {
   // No status check: `eliteaFetch` REJECTS on a non-2xx answer, so a refusal
@@ -58,7 +58,7 @@ export async function saveBucketPermissions(
 /** Remove ONE exception. Used by the row's delete control. */
 export async function removeBucketPermission(
   projectId: string,
-  userId: number,
+  userId: string,
   bucket: string,
 ): Promise<void> {
   // Rejects on 404 (no such exception) and on 403, for the reason above.

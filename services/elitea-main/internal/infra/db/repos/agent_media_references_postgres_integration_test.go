@@ -29,7 +29,7 @@ INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, avatar_pack, created_at
 ) VALUES (
-    $3, $4, 'base', 'draft', 11,
+    $3, $4, 'base', 'draft', '00000000-0000-0000-0000-000000000011',
     '{}'::jsonb, '', '[]'::json, '', 'agent', $1::jsonb, '{}'::jsonb, $2::jsonb, now() AT TIME ZONE 'UTC'
 )`), icon, pack, nv(71), na(61)); err != nil {
 		t.Fatal(err)
@@ -38,12 +38,12 @@ INSERT INTO p_00000000000000000000000000000001.application_versions (
 	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, source, created_at)
-VALUES ('refs', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id`)).Scan(&conversationID); err != nil {
+VALUES ('refs', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC') RETURNING id`)).Scan(&conversationID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
     VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $3::text, 'project_id', $4::text))
     RETURNING id
 )

@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const AgentHeartbeatEntry = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     wake_id: zod.string(),
     woke_at: zod.iso.datetime({ offset: true }),
     outcome: zod
@@ -56,7 +56,7 @@ export const AgentHeartbeatEntry = zod
     reason: zod
       .string()
       .describe("The triage's reason, or why the wake failed or paused."),
-    release_id: zod.int().nullable(),
+    release_id: zod.uuid().nullable(),
     digest_sha256: zod
       .string()
       .nullable()

@@ -66,7 +66,7 @@ INSERT INTO %s.applications (id, name, description, owner_id, created_at, update
 	}
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, meta, created_at)
-VALUES ($1, 'latest', 'published', 1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, schema), appID, agentType, string(encodedMeta)); err != nil {
+VALUES ($1, 'latest', 'published', '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, schema), appID, agentType, string(encodedMeta)); err != nil {
 		t.Fatalf("seed published version for %q: %v", name, err)
 	}
 	return appID
@@ -77,7 +77,7 @@ func tagPublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, ap
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	var tagID int
+	var tagID objectids.ObjectID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.tags (name) VALUES ($1)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tagName).Scan(&tagID); err != nil {
@@ -90,7 +90,7 @@ SELECT id, $2 FROM %s.application_versions WHERE application_id = $1`, schema, s
 	}
 }
 
-func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, userID int) {
+func likePublicCatalogueAgent(t *testing.T, pool *pgxpool.Pool, schema string, appID objectids.ApplicationID, userID objectids.UserID) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -178,9 +178,9 @@ func TestPublicCatalogueSearchesNameAndDescription(t *testing.T) {
 func TestPublicCatalogueSortKeys(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
 	// Charlie is the most liked, Alpha next, Bravo has none.
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 7)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 8)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 7)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], objectids.UserIDFromTestNumber(7))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], objectids.UserIDFromTestNumber(8))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(7))
 
 	cases := map[string][]string{
 		"sort_by=name&sort_order=asc":   {"Alpha release notes", "Bravo triage", "Charlie helper"},
@@ -332,10 +332,10 @@ func TestPublicCatalogueRowsCarryTagsAndLikes(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
 	tagPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], "documentation")
 	tagPublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], "writing")
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 7)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], 8)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(7))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["alpha"], objectids.UserIDFromTestNumber(8))
 
-	response, _ := readPublicCatalogue(t, router, "query=alpha", "7")
+	response, _ := readPublicCatalogue(t, router, "query=alpha", "00000000-0000-0000-0000-000000000007")
 	if len(response.Rows) != 1 {
 		t.Fatalf("returned %v", rowNames(response))
 	}
@@ -373,10 +373,10 @@ func TestPublicCatalogueRowsCarryTagsAndLikes(t *testing.T) {
 // TestPublicCatalogueMyLiked — the bucket that used to answer the generic list.
 func TestPublicCatalogueMyLiked(t *testing.T) {
 	router, pool, ids := newPublicCatalogueFixture(t)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["bravo"], 7)
-	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], 8)
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["bravo"], objectids.UserIDFromTestNumber(7))
+	likePublicCatalogueAgent(t, pool, "p_00000000000000000000000000000001", ids["charlie"], objectids.UserIDFromTestNumber(8))
 
-	mine, _ := readPublicCatalogue(t, router, "my_liked=true", "7")
+	mine, _ := readPublicCatalogue(t, router, "my_liked=true", "00000000-0000-0000-0000-000000000007")
 	if got := rowNames(mine); len(got) != 1 || got[0] != "Bravo triage" {
 		t.Errorf("my_liked for user 7 returned %v", got)
 	}
@@ -384,7 +384,7 @@ func TestPublicCatalogueMyLiked(t *testing.T) {
 		t.Errorf("my_liked total = %d, want 1", mine.Total)
 	}
 
-	other, _ := readPublicCatalogue(t, router, "my_liked=true", "8")
+	other, _ := readPublicCatalogue(t, router, "my_liked=true", "00000000-0000-0000-0000-000000000008")
 	if got := rowNames(other); len(got) != 1 || got[0] != "Charlie helper" {
 		t.Errorf("my_liked for user 8 returned %v", got)
 	}

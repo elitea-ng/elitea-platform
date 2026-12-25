@@ -20,11 +20,22 @@ func TestEveryStoreOfSealedSecretsIsSettledAtTheSwitch(t *testing.T) {
 	entries, err := guidswitch.LoadList(platformmigrations.IDColumns)
 	require.NoError(t, err)
 	moving := map[string]bool{}
+	shortLived := map[string]bool{}
 	for _, table := range vaultrotation.Tables() {
-		if len(guidswitch.MovingFields(entries, table)) > 0 {
-			moving[table.Name] = true
+		if len(guidswitch.MovingFields(entries, table)) == 0 {
+			continue
 		}
+		if guidswitch.IsShortLived(table.Relation) {
+			// The switch deletes the rows of these (they live for minutes), so they need no form.
+			shortLived[table.Name] = true
+			continue
+		}
+		moving[table.Name] = true
 	}
+	require.Equal(t, map[string]bool{
+		"admin_plan_slots": true, "microsoft_login_handoffs": true, "microsoft_login_states": true,
+		"provider_oauth_consent_states": true, "entra_signin_assertions": true,
+	}, shortLived)
 	var awaiting []string
 	for _, a := range guidswitch.AwaitingTables(entries, vaultrotation.Tables(), nil, "no form") {
 		awaiting = append(awaiting, a.Table.Name)
@@ -34,15 +45,14 @@ func TestEveryStoreOfSealedSecretsIsSettledAtTheSwitch(t *testing.T) {
 	// their additional data. Their secrets are sealed again when each store gets
 	// its form after the switch; until then the step stops on a secret in one.
 	require.Equal(t, []string{
-		"entra_delegations", "mcp_oauth_clients", "mcp_oauth_tokens", "microsoft_login_handoffs",
-		"microsoft_login_states", "provider_oauth_consent_states", "provider_oauth_grants",
+		"entra_delegations", "mcp_oauth_clients", "mcp_oauth_tokens", "provider_oauth_grants",
 	}, awaiting)
 	require.Len(t, moving, len(awaiting))
 
-	// The others name only ids that stay (users, uuids, digests, names), so
-	// their secrets open after the switch as they are.
+	// The others name only ids that stay (uuids, digests, names), so their
+	// secrets open after the switch as they are.
 	for _, table := range vaultrotation.Tables() {
-		if !moving[table.Name] {
+		if !moving[table.Name] && !shortLived[table.Name] {
 			require.Empty(t, guidswitch.MovingFields(entries, table), table.Name)
 		}
 	}

@@ -550,7 +550,7 @@ WHERE agent.execution_id = $1
       'agent.execute.application.v1',
       'agent.execute.adhoc.v1'
   )
-  AND message_group.uuid::text = agent.client_message_id
+  AND message_group.id::text = agent.client_message_id
   AND conversation.id = message_group.conversation_id
   AND conversation.id::text = agent.client_stream_id
   AND message_group.task_id = agent.execution_id

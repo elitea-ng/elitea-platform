@@ -5,10 +5,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -61,7 +62,7 @@ func digestRouter(t *testing.T, service Service, definitions DefinitionDigests) 
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7", UserID: "42"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	r.Get("/agent_identities", h.ListBindings)
@@ -85,9 +86,9 @@ func TestRepinPinsTheComputedDigest(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("repin = %d %s", rec.Code, rec.Body)
 	}
-	if service.lastID != bindingID || service.lastActor != "42" || view.DefinitionDigest != want ||
+	if service.lastID != bindingID || service.lastActor != "00000000-0000-0000-0000-000000000042" || view.DefinitionDigest != want ||
 		view.ComputedDefinitionDigest == nil || *view.ComputedDefinitionDigest != want ||
-		view.State != string(agentidentity.BindingProposed) || view.ProposedBy != "42" || view.ApprovedBy != nil {
+		view.State != string(agentidentity.BindingProposed) || view.ProposedBy != "00000000-0000-0000-0000-000000000042" || view.ApprovedBy != nil {
 		t.Fatalf("repinned %+v (service %+v)", view, service)
 	}
 

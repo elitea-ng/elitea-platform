@@ -48,9 +48,9 @@ export const SkillTrustRecord = zod
       .string()
       .describe("The SHA-256 digest of the text that was trusted."),
     publisher_project_id: zod.uuid().optional(),
-    trusted_by: zod.int().optional(),
+    trusted_by: zod.uuid().optional(),
     trusted_at: zod.iso.datetime({ offset: true }),
-    revoked_by: zod.int().optional(),
+    revoked_by: zod.uuid().optional(),
     revoked_at: zod.iso.datetime({ offset: true }).optional(),
     source: zod
       .string()

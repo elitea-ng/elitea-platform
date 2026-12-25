@@ -46,14 +46,14 @@ import { ReleaseGateCriterion } from "./releaseGateCriterion.zod";
 export const ReleaseGateSuite = zod
   .object({
     application_id: zod.uuid(),
-    dataset_id: zod.int(),
+    dataset_id: zod.uuid(),
     release_gate: zod
       .boolean()
       .describe("false after an unmark; the other fields are then absent."),
     regression: zod.boolean().optional(),
     criteria: zod.array(ReleaseGateCriterion).optional(),
     reevaluate_every_days: zod.int().nullish(),
-    updated_by: zod.int().nullish(),
+    updated_by: zod.uuid().nullish(),
     updated_at: zod.iso.datetime({ offset: true }).optional(),
     dataset_missing: zod
       .boolean()

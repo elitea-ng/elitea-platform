@@ -136,21 +136,21 @@ func (h *Handler) loadWebhook(w http.ResponseWriter, r *http.Request) (webhookRo
 // writer is the caller of a write: it must hold the run permission in the
 // project, because a webhook runs with the authority of its owner and the
 // owner is the caller. It answers the refusal itself.
-func (h *Handler) writer(w http.ResponseWriter, r *http.Request, route webhookRoute) (int64, bool) {
+func (h *Handler) writer(w http.ResponseWriter, r *http.Request, route webhookRoute) (objectids.UserID, bool) {
 	actorID, ok := h.actorID(w, r)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	allowed, err := HoldsRunPermission(r.Context(), h.permissions, route.projectID, actorID)
 	if err != nil {
 		h.log().Error("pipelinetriggers: the run permission of a caller could not be read", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "the permission could not be checked")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	if !allowed {
 		writeCodedError(w, http.StatusForbidden, codeRunPermissionRequired,
 			"you may not make or change a webhook for this version because you cannot run it")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return actorID, true
 }
@@ -159,14 +159,14 @@ func (h *Handler) writer(w http.ResponseWriter, r *http.Request, route webhookRo
 // also be its owner.
 func (h *Handler) ownerWriter(
 	w http.ResponseWriter, r *http.Request, route webhookRoute, hook webhookRow,
-) (int64, bool) {
+) (objectids.UserID, bool) {
 	actorID, ok := h.writer(w, r, route)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	if hook.OwnerID != actorID {
 		writeCodedError(w, http.StatusForbidden, codeNotOwner, "only the owner of a webhook may change it")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return actorID, true
 }
@@ -240,7 +240,7 @@ func (h *Handler) ListVersionWebhooks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) writeWebhookList(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, ownerID int64, mayIncludeRevoked bool,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, versionID objectids.ApplicationVersionID, ownerID objectids.UserID, mayIncludeRevoked bool,
 ) {
 	// Only the version list declares include_revoked; the project list never
 	// shows a revoked webhook, as its contract says.

@@ -16,19 +16,19 @@ import { useDeleteParticipantMutation, useUpdateParticipantSettingsMutation } fr
 import { useConversationLead } from '@/pages/chat/ChatAgentLead';
 
 import { threadAgentsOf, type ThreadAgent } from './useEnsureConversation';
-import type { ProjectId } from '@elitea/client-core/ids';
+import { sameId, type ProjectId } from '@elitea/client-core/ids';
 
 export interface ThreadTeam {
   /** The conversation (`undefined` before its first turn, or while it loads). */
   readonly conversation: ConversationWire | undefined;
   readonly agents: readonly ThreadAgent[];
-  /** The lead's participant id; 0 with no lead. */
-  readonly leadParticipantId: number;
-  readonly setLead: (participantId: number) => Promise<void>;
+  /** The lead's participant id; `undefined` with no lead. */
+  readonly leadParticipantId: string | undefined;
+  readonly setLead: (participantId: string | undefined) => Promise<void>;
   /** Runs `participantId` here (`false`) or in the cloud (`true`). */
-  readonly setCloud: (participantId: number, cloud: boolean) => Promise<void>;
+  readonly setCloud: (participantId: string, cloud: boolean) => Promise<void>;
   /** Removes `participantId` from the thread; the lead's removal clears the lead first. */
-  readonly remove: (participantId: number) => Promise<void>;
+  readonly remove: (participantId: string) => Promise<void>;
   readonly saving: boolean;
 }
 
@@ -60,23 +60,23 @@ export function useThreadTeam({ projectId, conversationId }: UseThreadTeamInput)
     [queryClient, projectId, conversationId],
   );
   const { setLead: writeLead, leadParticipantId } = lead;
-  const setLead = useCallback(async (participantId: number) => {
+  const setLead = useCallback(async (participantId: string | undefined) => {
     await writeLead(participantId);
     await refloor();
   }, [writeLead, refloor]);
 
   const { mutateAsync: updateSettings } = settingsWrite;
-  const setCloud = useCallback(async (participantId: number, cloud: boolean) => {
-    const participant = conversation?.participants?.find((row) => Number(row.id) === participantId);
+  const setCloud = useCallback(async (participantId: string, cloud: boolean) => {
+    const participant = conversation?.participants?.find((row) => sameId(row.id, participantId));
     if (participant === undefined) return;
     await updateSettings({ projectId: project, conversationId, participantId: String(participantId), settings: executorSettings(participant, cloud) });
     await refloor();
   }, [conversation, updateSettings, project, conversationId, refloor]);
 
   const { mutateAsync: deleteParticipant } = deleteWrite;
-  const remove = useCallback(async (participantId: number) => {
+  const remove = useCallback(async (participantId: string) => {
     // A lead that left the thread would route every unaddressed message to no one: clear it first (the chat's rule).
-    if (participantId === leadParticipantId) await writeLead(0);
+    if (participantId === leadParticipantId) await writeLead(undefined);
     await deleteParticipant({ projectId: project, conversationId, id: String(participantId) });
     await refloor();
   }, [leadParticipantId, writeLead, deleteParticipant, project, conversationId, refloor]);

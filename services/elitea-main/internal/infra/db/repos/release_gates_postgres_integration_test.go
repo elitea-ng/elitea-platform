@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"strconv"
 	"testing"
 	"time"
 
@@ -30,9 +29,9 @@ type releaseGateFixture struct {
 	gate      *releasegate.Gate
 	draft     objectids.ApplicationVersionID
 	released  objectids.ApplicationVersionID
-	releaseID int64
-	datasetA  int64
-	datasetB  int64
+	releaseID objectids.ReleaseID
+	datasetA  objectids.ObjectID
+	datasetB  objectids.ObjectID
 	dimension string
 	cases     []string
 }
@@ -61,30 +60,30 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 	}{{&fixture.draft, "draft instructions"}, {&fixture.released, "released instructions"}} {
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, instructions, llm_settings, created_at)
-			VALUES ('00000000-0000-0000-0000-000000000003', substr(md5(random()::text), 1, 12), 1, $1, '{"model_name":"qwen"}'::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, target.instructions).Scan(target.id); err != nil {
+			VALUES ('00000000-0000-0000-0000-000000000003', substr(md5(random()::text), 1, 12), '00000000-0000-0000-0000-000000000001', $1, '{"model_name":"qwen"}'::jsonb, (now() AT TIME ZONE 'utc')) RETURNING id`, target.instructions).Scan(target.id); err != nil {
 			t.Fatalf("seed version: %v", err)
 		}
 	}
-	for _, target := range []*int64{&fixture.datasetA, &fixture.datasetB} {
+	for _, target := range []*objectids.ObjectID{&fixture.datasetA, &fixture.datasetB} {
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.eval_datasets (name, application_id) VALUES ('Support', '00000000-0000-0000-0000-000000000003') RETURNING id`).Scan(target); err != nil {
 			t.Fatalf("seed dataset: %v", err)
 		}
 	}
 	for index, input := range []string{"What is Go?", "And Rust?"} {
-		var id int
+		var id objectids.ObjectID
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.eval_dataset_cases (dataset_id, input, order_index) VALUES ($1, $2, $3) RETURNING id`,
 			fixture.datasetA, input, index).Scan(&id); err != nil {
 			t.Fatalf("seed case: %v", err)
 		}
-		fixture.cases = append(fixture.cases, strconv.Itoa(id))
+		fixture.cases = append(fixture.cases, id.String())
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.eval_dataset_cases (dataset_id, input) VALUES ($1, 'Another')`, fixture.datasetB); err != nil {
 		t.Fatalf("seed case: %v", err)
 	}
-	var dimension int
+	var dimension objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.eval_dimensions (name, description, allowed_engines, scale_type, scale_min, scale_max,
 		                                 polarity, default_target, default_target_operator)
@@ -92,7 +91,7 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 		RETURNING id`).Scan(&dimension); err != nil {
 		t.Fatalf("seed dimension: %v", err)
 	}
-	fixture.dimension = strconv.Itoa(dimension)
+	fixture.dimension = dimension.String()
 
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO elitea_lifecycle.application_releases (
@@ -122,10 +121,10 @@ func newReleaseGateFixture(t *testing.T) releaseGateFixture {
 }
 
 // finish claims a run, stores one result per case and finishes it.
-func (f releaseGateFixture) finish(t *testing.T, runID int64, scores map[string]float64) {
+func (f releaseGateFixture) finish(t *testing.T, runID objectids.ObjectID, scores map[string]float64) {
 	t.Helper()
 	ctx := t.Context()
-	id := strconv.FormatInt(runID, 10)
+	id := runID.String()
 	if _, err := f.runs.ClaimRun(ctx, projectOneText, id); err != nil {
 		t.Fatalf("claim run %s: %v", id, err)
 	}
@@ -148,7 +147,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	fixture := newReleaseGateFixture(t)
 	ctx := context.Background()
 	gate, store := fixture.gate, fixture.store
-	actor := int64(11)
+	actor := objectids.UserIDFromTestNumber(11)
 
 	// Suite config: one regression suite per agent.
 	threshold := 50.0
@@ -189,7 +188,7 @@ func TestReleaseGateStorePostgres(t *testing.T) {
 	for _, run := range result.Runs {
 		runs[run.Role] = run
 	}
-	baselineRun, err := fixture.runs.GetRun(ctx, projectOneText, strconv.FormatInt(runs[releasegate.RoleBaseline].EvalRunID, 10))
+	baselineRun, err := fixture.runs.GetRun(ctx, projectOneText, runs[releasegate.RoleBaseline].EvalRunID.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,14 +316,14 @@ func TestReleaseGateStartingPostgres(t *testing.T) {
 	}
 	version := fixture.draft
 	if err := store.AddGateRuns(ctx, objectids.ProjectIDFromTestNumber(1), id, []releasegate.GateRun{{DatasetID: fixture.datasetA,
-		Role: releasegate.RoleCandidate, ApplicationVersionID: &version, EvalRunID: 901}}); err != nil {
+		Role: releasegate.RoleCandidate, ApplicationVersionID: &version, EvalRunID: objectids.ObjectIDFromTestNumber(901)}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.AddGateRuns(ctx, objectids.ProjectIDFromTestNumber(2), id, nil); err != nil {
 		t.Fatalf("an empty batch: %v", err)
 	}
 	if err := store.AddGateRuns(ctx, objectids.ProjectIDFromTestNumber(2), id, []releasegate.GateRun{{DatasetID: fixture.datasetB,
-		Role: releasegate.RoleCandidate, EvalRunID: 902}}); !errors.Is(err, releasegate.ErrGateNotFound) {
+		Role: releasegate.RoleCandidate, EvalRunID: objectids.ObjectIDFromTestNumber(902)}}); !errors.Is(err, releasegate.ErrGateNotFound) {
 		t.Fatalf("a run on another project's gate: %v", err)
 	}
 	if err := store.FinishStart(ctx, objectids.ProjectIDFromTestNumber(1), id); err != nil {

@@ -51,14 +51,14 @@ export const AgentHeartbeatSettings = zod
       .boolean()
       .describe("false when nobody turned the heartbeat on yet."),
     enabled: zod.boolean(),
-    owner_user_id: zod.int(),
+    owner_user_id: zod.uuid(),
     mandate_id: zod.string().nullable(),
     home_conversation_uuid: zod
       .string()
       .nullable()
       .describe("The agent's home thread, created at its first message."),
     release_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The release the last wake read."),
     next_wake_at: zod.iso.datetime({ offset: true }),

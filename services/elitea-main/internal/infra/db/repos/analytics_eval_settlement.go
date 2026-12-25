@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/analytics"
 )
 
@@ -19,7 +20,7 @@ import (
 // predicate (evaluationIDs); args are $1 the project, $2 the escaped prefix of
 // the run, $3 and $4 its lifetime.
 func evaluationSettlement(
-	ctx context.Context, q analyticsQuerier, schema string, run int64, found evalCaseRunSources, prices bool,
+	ctx context.Context, q analyticsQuerier, schema string, run objectids.ObjectID, found evalCaseRunSources, prices bool,
 	finishedAt *time.Time, args ...any,
 ) (analytics.EvaluationDetail, error) {
 	rows := analytics.EvaluationRows{FinishedAt: finishedAt, Cases: map[string]string{}}
@@ -108,7 +109,7 @@ ORDER BY l.occurred_at, l.event_id`, args...)
 // settlementSteps reads which execution ran which case, and the model and tool
 // steps of those executions.
 func settlementSteps(
-	ctx context.Context, q analyticsQuerier, schema string, run int64, links bool, project any, into *analytics.EvaluationRows,
+	ctx context.Context, q analyticsQuerier, schema string, run objectids.ObjectID, links bool, project any, into *analytics.EvaluationRows,
 ) error {
 	executions := analytics.EvalCaseExecutionsSQL(schema, run, links)
 	cases, err := q.Query(ctx, `SELECT m.execution_id, m.dataset_case_id::text FROM (`+executions+`) AS m`)

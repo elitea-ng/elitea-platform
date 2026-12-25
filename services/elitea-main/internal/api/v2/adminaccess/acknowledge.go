@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -149,21 +150,21 @@ func (h *AcknowledgeHandler) Acknowledge(w http.ResponseWriter, r *http.Request)
 
 // principalActor is the browser-session caller of an acknowledgement: a
 // token, a native session or a run token is refused.
-func acknowledgeActor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func acknowledgeActor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		writeElevationRefusal(w, http.StatusUnauthorized, CodeElevationCredentialRefused, "authentication required")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	if !ElevationCredentialAdmitted(principal.Credential()) {
 		writeElevationRefusal(w, http.StatusForbidden, CodeElevationCredentialRefused,
 			"the acknowledgement takes a browser session only")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	actor, owned := principal.OwningUserID()
-	if !owned || actor <= 0 {
+	if !owned || !actor.Valid() {
 		writeElevationRefusal(w, http.StatusUnauthorized, CodeElevationCredentialRefused, "authentication required")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return actor, true
 }

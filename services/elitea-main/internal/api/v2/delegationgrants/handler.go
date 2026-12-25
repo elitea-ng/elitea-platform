@@ -24,7 +24,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -42,10 +41,10 @@ import (
 // Service is what the handler needs (application/delegationgrants.Service).
 type Service interface {
 	List(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, history bool) ([]appgrants.View, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64) (appgrants.View, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID) (appgrants.View, error)
 	Propose(ctx context.Context, req appgrants.ProposeRequest) (appgrants.View, error)
-	Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID, approver int64, choose []dg.Item) (appgrants.View, error)
-	Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID, actor int64) (appgrants.View, error)
+	Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID, approver objectids.UserID, choose []dg.Item) (appgrants.View, error)
+	Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID, actor objectids.UserID) (appgrants.View, error)
 	Preview(ctx context.Context, req appgrants.PreviewRequest) (appgrants.Preview, error)
 }
 
@@ -69,7 +68,7 @@ type Item struct {
 
 // Grant is one delegation grant.
 type Grant struct {
-	ID                  int64                          `json:"id"`
+	ID                  objectids.ObjectID             `json:"id"`
 	CallerApplicationID objectids.ApplicationID        `json:"caller_application_id"`
 	CalleeApplicationID objectids.ApplicationID        `json:"callee_application_id"`
 	EdgeKind            string                         `json:"edge_kind"`
@@ -83,17 +82,17 @@ type Grant struct {
 	Items               []Item                         `json:"items"`
 	RequestedItems      []Item                         `json:"requested_items"`
 	Omitted             []Item                         `json:"omitted"`
-	ProposedBy          *int64                         `json:"proposed_by,omitempty"`
-	ApprovedBy          *int64                         `json:"approved_by,omitempty"`
+	ProposedBy          *objectids.UserID              `json:"proposed_by,omitempty"`
+	ApprovedBy          *objectids.UserID              `json:"approved_by,omitempty"`
 	ApprovedAt          *time.Time                     `json:"approved_at,omitempty"`
-	RevokedBy           *int64                         `json:"revoked_by,omitempty"`
+	RevokedBy           *objectids.UserID              `json:"revoked_by,omitempty"`
 	RevokedAt           *time.Time                     `json:"revoked_at,omitempty"`
-	SupersededBy        *int64                         `json:"superseded_by,omitempty"`
+	SupersededBy        *objectids.ObjectID            `json:"superseded_by,omitempty"`
 	CreatedAt           time.Time                      `json:"created_at"`
 	UpdatedAt           time.Time                      `json:"updated_at"`
 	// ChangeRequestID is the change request that approves a governed grant.
-	ChangeRequestID *int64  `json:"change_request_id,omitempty"`
-	ChangeState     *string `json:"change_state,omitempty"`
+	ChangeRequestID *objectids.ObjectID `json:"change_request_id,omitempty"`
+	ChangeState     *string             `json:"change_state,omitempty"`
 	// SecondApproverRequired is true when approving needs a person other than
 	// the proposer. ApproveBlockedReason says why Approve is not offered to the
 	// viewer; the server refuses the approval either way.
@@ -146,7 +145,7 @@ func items(in []dg.Item) []Item {
 }
 
 // grant is the wire form. viewer is the signed-in user, 0 when unknown.
-func grant(v appgrants.View, viewer int64) Grant {
+func grant(v appgrants.View, viewer objectids.UserID) Grant {
 	g := v.Grant
 	out := Grant{
 		ID: g.ID, CallerApplicationID: g.Edge.CallerEntityID, CalleeApplicationID: g.Edge.CalleeEntityID,
@@ -159,12 +158,12 @@ func grant(v appgrants.View, viewer int64) Grant {
 	if g.Drift != nil && g.State == dg.StateStale {
 		out.Drift = &Drift{CalleeVersionID: g.Drift.CalleeVersionID, Digest: g.Drift.Digest, Added: items(g.Drift.Added)}
 	}
-	if v.ChangeRequestID > 0 {
+	if v.ChangeRequestID.Valid() {
 		id, state := v.ChangeRequestID, string(v.ChangeState)
 		out.ChangeRequestID, out.ChangeState = &id, &state
 	}
 	out.SecondApproverRequired = v.SecondApproverRequired
-	if v.SecondApproverRequired && viewer > 0 && g.ProposedBy != nil && *g.ProposedBy == viewer {
+	if v.SecondApproverRequired && viewer.Valid() && g.ProposedBy != nil && *g.ProposedBy == viewer {
 		reason := dg.ApproveBlockedReasonSecondApprover
 		out.ApproveBlockedReason = &reason
 	}
@@ -188,26 +187,25 @@ func writeNotFound(w http.ResponseWriter) {
 	apierr.Write(w, apierr.NotFound("delegation grant or agent not found"))
 }
 
-func grantID(r *http.Request) (int64, error) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "grantID"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, apierr.BadRequest("grant id must be a positive integer")
-	}
-	return id, nil
+// grantID reads the grant of the path. Text that is not a GUID is the zero id,
+// which no grant has, so it answers as a grant that does not exist.
+func grantID(r *http.Request) objectids.ObjectID {
+	id, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "grantID"))
+	return id
 }
 
 // viewerOf is the signed-in user's id, 0 when none.
-func viewerOf(r *http.Request) int64 {
+func viewerOf(r *http.Request) objectids.UserID {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, _ := principal.OwningUserID()
 	return id
 }
 
-func actor(r *http.Request) (int64, error) {
+func actor(r *http.Request) (objectids.UserID, error) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
-		return 0, apierr.Unauthorized("this action needs a signed-in user")
+	if !ok {
+		return objectids.UserID{}, apierr.Unauthorized("this action needs a signed-in user")
 	}
 	return id, nil
 }
@@ -239,11 +237,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeNotFound(w)
 		return
 	}
-	id, err := grantID(r)
-	if err != nil {
-		apierr.Write(w, err)
-		return
-	}
+	id := grantID(r)
 	v, err := h.service.Get(r.Context(), projectID, applicationID, id)
 	if err != nil {
 		writeError(w, r, err)
@@ -292,7 +286,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Proposed a delegation grant to agent " + body.CalleeApplicationID.String(),
-		EntityType: "delegation_grant", EntityID: audit.ID(v.Grant.ID), ProjectID: &projectID,
+		EntityType: "delegation_grant", EntityGUID: audit.GUID(v.Grant.ID), ProjectID: &projectID,
 	})
 	writeJSON(w, http.StatusCreated, grant(v, viewerOf(r)))
 }
@@ -313,11 +307,7 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 		writeNotFound(w)
 		return
 	}
-	id, err := grantID(r)
-	if err != nil {
-		apierr.Write(w, err)
-		return
-	}
+	id := grantID(r)
 	user, err := actor(r)
 	if err != nil {
 		apierr.Write(w, err)
@@ -346,18 +336,18 @@ func (h *Handler) Approve(w http.ResponseWriter, r *http.Request) {
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Approved a delegation grant to agent " + v.Grant.Edge.CalleeEntityID.String(),
-		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: &projectID,
+		EntityType: "delegation_grant", EntityGUID: audit.GUID(id), ProjectID: &projectID,
 	})
 	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }
 
 // writeGoverned answers 409 with the change request that approves the grant.
-func (h *Handler) writeGoverned(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, id int64) {
+func (h *Handler) writeGoverned(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID, applicationID objectids.ApplicationID, id objectids.ObjectID) {
 	body := map[string]any{
 		"error": "this delegation is governed: approve it through its change request",
 		"code":  GovernedCode,
 	}
-	if v, err := h.service.Get(r.Context(), projectID, applicationID, id); err == nil && v.ChangeRequestID > 0 {
+	if v, err := h.service.Get(r.Context(), projectID, applicationID, id); err == nil && v.ChangeRequestID.Valid() {
 		body["change_request_id"] = v.ChangeRequestID
 	}
 	writeJSON(w, http.StatusConflict, body)
@@ -371,11 +361,7 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 		writeNotFound(w)
 		return
 	}
-	id, err := grantID(r)
-	if err != nil {
-		apierr.Write(w, err)
-		return
-	}
+	id := grantID(r)
 	user, err := actor(r)
 	if err != nil {
 		apierr.Write(w, err)
@@ -388,7 +374,7 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     "Revoked a delegation grant to agent " + v.Grant.Edge.CalleeEntityID.String(),
-		EntityType: "delegation_grant", EntityID: audit.ID(id), ProjectID: &projectID,
+		EntityType: "delegation_grant", EntityGUID: audit.GUID(id), ProjectID: &projectID,
 	})
 	writeJSON(w, http.StatusOK, grant(v, viewerOf(r)))
 }

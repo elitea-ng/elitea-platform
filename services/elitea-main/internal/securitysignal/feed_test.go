@@ -180,7 +180,7 @@ func TestFeedFrameOfCarriesIDsAndEnumsOnly(t *testing.T) {
 	platform := feedFrameOf(prepared{in: Input{Type: "platform.chain_broken"}, projectID: objectids.ProjectIDFromTestNumber(uint64(0)), severity: SeverityCritical},
 		Row{EventID: "22222222-2222-4222-8222-222222222222"})
 	if platform.ProjectID != nil {
-		t.Fatalf("platform frame names project %d", *platform.ProjectID)
+		t.Fatalf("platform frame names project %s", *platform.ProjectID)
 	}
 	for _, tc := range []struct {
 		name string

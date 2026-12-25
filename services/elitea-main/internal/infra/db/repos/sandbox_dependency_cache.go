@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
@@ -195,8 +194,8 @@ func (r *SandboxDependencyCacheRepository) lockAccess(ctx context.Context, tx sq
 	if subtle.ConstantTimeCompare(storedHash[:], wantHash[:]) != 1 {
 		return "", objectids.ProjectID{}, storage.ErrContentUnauthorized
 	}
-	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 || actorID > math.MaxInt32 || strconv.FormatInt(actorID, 10) != actor ||
+	actorID, err := objectids.ParseUserID(actor)
+	if err != nil || !actorID.Valid() || actorID.String() != actor ||
 		!project.Valid() || !projection.Valid() || projection != project ||
 		rowPeer != peer || inputBundle == "" || len(input) == 0 || len(digest) != sha256.Size ||
 		attempt == 0 || epoch == 0 {

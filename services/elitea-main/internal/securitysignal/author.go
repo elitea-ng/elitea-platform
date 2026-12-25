@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -39,101 +38,67 @@ import (
 // author (no such record, or one with no person behind it). An error is a
 // database failure.
 type AuthorResolver interface {
-	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (userID int64, ok bool, err error)
+	ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (userID objectids.UserID, ok bool, err error)
 }
 
 // AccountResolver resolves the identifier a sign-in attempt named to an
 // existing account. ok false: no account matched (or more than one did).
 type AccountResolver interface {
-	ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (userID int64, ok bool, err error)
+	ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (userID objectids.UserID, ok bool, err error)
 }
 
-// tenantAuthorResolver reads one statement in the project's tenant schema;
-// %[1]s is the quoted schema, $1 the record: byID for a decimal row id,
-// byUUID for a message group's uuid ("" for a form the kind does not use:
-// no author). The statement returns the author's user id as text.
-type tenantAuthorResolver struct{ byID, byUUID string }
-
-// The author of an attachment is the user who sent the message group it
-// hangs on (chat_messages_attachment has no uploader column; its item
-// belongs to the question group the uploader sent). Main marks an
-// attachment with that group's uuid (E1.18a, #2566), so the uuid form reads
-// the group; the decimal form reads the attachment row, the form of a
-// gateway that predates the uuid grammar (E1.18b, #2652).
-const attachmentAuthorSQL = `
-SELECT author.entity_meta ->> 'id'
-  FROM %[1]s.chat_messages_attachment AS attachment
-  JOIN %[1]s.chat_message_items AS item ON item.id = attachment.id
-  JOIN %[1]s.chat_message_group AS message ON message.id = item.message_group_id
-  JOIN %[1]s.chat_participants AS author
-       ON author.id = message.author_participant_id AND author.entity_name = 'user'
- WHERE attachment.id = $1`
+// tenantAuthorResolver is one statement in the project's tenant schema;
+// %[1]s is the quoted schema, $1 the record's GUID. It returns the author's
+// user id as text. A record named by a number has no author.
+type tenantAuthorResolver string
 
 // The author of the message group an attachment hangs on, or of a
-// participant's message, by the group's uuid: its sender, when that sender
-// is a person.
-const messageGroupAuthorByUUIDSQL = `
+// participant's message, by the group's id: its sender, when that sender is a
+// person (an agent participant has no author). Main marks an attachment with
+// the id of its group (E1.18a, #2566).
+const messageGroupAuthorSQL = `
 SELECT author.entity_meta ->> 'id'
   FROM %[1]s.chat_message_group AS message
   JOIN %[1]s.chat_participants AS author
        ON author.id = message.author_participant_id AND author.entity_name = 'user'
- WHERE message.uuid = $1::uuid`
+ WHERE message.id = $1::uuid`
 
-// The author of a skill is the author of the skill version the run read.
+// The author of a skill is the author of the skill version the run read. A
+// skill version is named by its GUID only: there is no query for a number.
 const skillAuthorSQL = `
-SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::bigint::text`
-
-// The same by the version's GUID: after the switch a skill version has no
-// number, and the gateway names it by its GUID.
-const skillAuthorByUUIDSQL = `
 SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::text`
-
-// The author of another participant's message is its sender, when that
-// sender is a person (an agent participant has no author).
-const participantMessageAuthorSQL = `
-SELECT author.entity_meta ->> 'id'
-  FROM %[1]s.chat_message_group AS message
-  JOIN %[1]s.chat_participants AS author
-       ON author.id = message.author_participant_id AND author.entity_name = 'user'
- WHERE message.id = $1`
 
 // BuiltinAuthorResolvers are the resolvers of the provenance kinds Main has
 // records for, keyed by provenance kind.
 func BuiltinAuthorResolvers() map[string]AuthorResolver {
 	return map[string]AuthorResolver{
-		"attachment":          tenantAuthorResolver{byID: attachmentAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
-		"skill":               tenantAuthorResolver{byID: skillAuthorSQL, byUUID: skillAuthorByUUIDSQL},
-		"participant_message": tenantAuthorResolver{byID: participantMessageAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
+		"attachment":          tenantAuthorResolver(messageGroupAuthorSQL),
+		"skill":               tenantAuthorResolver(skillAuthorSQL),
+		"participant_message": tenantAuthorResolver(messageGroupAuthorSQL),
 	}
 }
 
-func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (int64, bool, error) {
-	query, arg := r.byID, any(record.ID)
-	if record.UUID != "" {
-		query, arg = r.byUUID, record.UUID
-	} else if record.ID <= 0 {
-		return 0, false, nil
-	}
-	if projectID.IsZero() || query == "" {
-		return 0, false, nil
+func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (objectids.UserID, bool, error) {
+	if projectID.IsZero() || record.UUID == "" {
+		return objectids.UserID{}, false, nil
 	}
 	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	var raw *string
-	err := tx.QueryRow(ctx, fmt.Sprintf(query, schema), arg).Scan(&raw)
+	err := tx.QueryRow(ctx, fmt.Sprintf(string(r), schema), record.UUID).Scan(&raw)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	case err != nil:
 		// A missing tenant schema or table is decided by resolveAuthor,
 		// after its savepoint is rolled back.
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
 	if raw == nil {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
-	id, perr := strconv.ParseInt(*raw, 10, 64)
-	if perr != nil || id <= 0 {
-		return 0, false, nil
+	id, ok := objectids.Param[objectids.UserID](*raw)
+	if !ok {
+		return objectids.UserID{}, false, nil
 	}
 	return id, true, nil
 }
@@ -152,23 +117,23 @@ func missingRelation(err error) bool {
 type emailAccountResolver struct{}
 
 const accountByEmailSQL = `
-SELECT id::bigint FROM public.auth_core__user WHERE lower(email) = lower($1) LIMIT 2`
+SELECT id FROM public.auth_core__user WHERE lower(email) = lower($1) LIMIT 2`
 
 // BuiltinAccountResolver matches the identifier against the accounts'
 // emails.
 func BuiltinAccountResolver() AccountResolver { return emailAccountResolver{} }
 
-func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (int64, bool, error) {
+func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (objectids.UserID, bool, error) {
 	rows, err := tx.Query(ctx, accountByEmailSQL, identifier)
 	if err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 	if err != nil {
-		return 0, false, err
+		return objectids.UserID{}, false, err
 	}
-	if len(ids) != 1 || ids[0] <= 0 {
-		return 0, false, nil
+	if len(ids) != 1 || !ids[0].Valid() {
+		return objectids.UserID{}, false, nil
 	}
 	return ids[0], true, nil
 }
@@ -176,9 +141,9 @@ func (emailAccountResolver) ResolveAccount(ctx context.Context, tx pgx.Tx, ident
 // resolveAuthor runs one resolver under a savepoint, so a failing read
 // leaves the caller's transaction usable. A project with no tenant schema,
 // or a schema without the table, has no record of the author.
-func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID objectids.ProjectID, record SourceRecord) (int64, bool, error) {
+func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID objectids.ProjectID, record SourceRecord) (objectids.UserID, bool, error) {
 	var (
-		id int64
+		id objectids.UserID
 		ok bool
 	)
 	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
@@ -187,19 +152,19 @@ func resolveAuthor(ctx context.Context, tx pgx.Tx, r AuthorResolver, projectID o
 		return err
 	})
 	if missingRelation(err) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("%w: resolve author: %w", ErrAppendFailed, err)
+		return objectids.UserID{}, false, fmt.Errorf("%w: resolve author: %w", ErrAppendFailed, err)
 	}
 	return id, ok, nil
 }
 
 // resolveAccount runs the account resolver under a savepoint. A missing
 // account table matches nobody.
-func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifier string) (int64, bool, error) {
+func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifier string) (objectids.UserID, bool, error) {
 	var (
-		id int64
+		id objectids.UserID
 		ok bool
 	)
 	err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error {
@@ -208,10 +173,10 @@ func resolveAccount(ctx context.Context, tx pgx.Tx, r AccountResolver, identifie
 		return err
 	})
 	if missingRelation(err) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("%w: resolve account: %w", ErrAppendFailed, err)
+		return objectids.UserID{}, false, fmt.Errorf("%w: resolve account: %w", ErrAppendFailed, err)
 	}
 	return id, ok, nil
 }

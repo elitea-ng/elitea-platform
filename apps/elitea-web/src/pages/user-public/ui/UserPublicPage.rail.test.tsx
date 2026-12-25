@@ -30,7 +30,7 @@ function renderPage(props: Partial<Parameters<typeof UserPublicPage>[0]> = {}) {
         onTabChange={vi.fn()}
         statuses={[]}
         onStatusesChange={vi.fn()}
-        authorId="5"
+        authorId='00000005-0000-4000-8001-000000000000'
         authorName="Ada"
         {...props}
       />
@@ -58,7 +58,7 @@ function renderPage(props: Partial<Parameters<typeof UserPublicPage>[0]> = {}) {
     context: {
       auth: {
         getSelectedProjectId: () => 'proj-1',
-        getUser: () => ({ id: '5', personal_project_id: 'proj-1', permissions: [AGENTS_TAB_ADMIN_PERMISSION] }),
+        getUser: () => ({ id: '00000005-0000-4000-8001-000000000000', personal_project_id: 'proj-1', permissions: [AGENTS_TAB_ADMIN_PERMISSION] }),
       },
     },
   });
@@ -69,8 +69,8 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     getListApplicationsMockHandler({ rows: [], total: 0, page: 1, page_size: 20, total_pages: 0 }),
-    getListTagsMockHandler({ rows: [{ id: 1, name: 'alpha', data: {} }], total: 1 }),
-    getGetAuthorDetailMockHandler({ id: 5, name: 'Ada Lovelace', total_pipelines: 4, total_applications: 9, public_applications: 2 }),
+    getListTagsMockHandler({ rows: [{ id: '00000001-0000-4000-8001-000000000000', name: 'alpha', data: {} }], total: 1 }),
+    getGetAuthorDetailMockHandler({ id: '00000005-0000-4000-8001-000000000000', name: 'Ada Lovelace', total_pipelines: 4, total_applications: 9, public_applications: 2 }),
   );
 });
 

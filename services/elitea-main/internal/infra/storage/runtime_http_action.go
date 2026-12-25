@@ -42,7 +42,7 @@ const (
 type HTTPActionInput struct {
 	Payload             []byte
 	ProjectID           objectids.ProjectID
-	ActorID             int64
+	ActorID             objectids.UserID
 	TenantID            string
 	ProjectionProjectID objectids.ProjectID
 	ClaimID             string

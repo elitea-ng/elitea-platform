@@ -390,12 +390,16 @@ message AgentFloorV1 {
 
 // One agent the reader may hand the floor to.
 message AgentFloorPeerV1 {
-  // The chat_participants row id in the conversation's project.
-  int64 participant_id = 1;
+  // The GUID of the participant (a chat_participants row of the conversation's
+  // project). The model never sees it: it names a peer by a short label that is
+  // good for one turn.
+  string participant_id = 16;
   // The agent's display name and role in this conversation, from its
   // persona snapshot; role may be empty.
   string name = 2;
   string role = 3;
+  // 1 held the number of the participant.
+  reserved 1;
   reserved 4 to 15;
 }
 
@@ -432,7 +436,7 @@ message ContextViewV1 {
 
 // One agent memory entry recalled into a turn (#1826).
 message RecalledMemoryEntryV1 {
-  // The entry id, a positive decimal number, as the recall tool gives it
+  // The entry id, a GUID, as the recall tool gives it
   // (bare: the run's tag is `recalled_memory_tag`).
   string entry_id = 1;
   // The entry's text as stored, at most 2048 bytes.
@@ -477,8 +481,9 @@ message UnattendedGrantV1 {
   string grant_id = 1;
   // The execution id of the chain's first run. Empty on the first run.
   string chain_root_execution_id = 2;
-  // The person who gave the grant: the owner of the chain's first run.
-  int64 owner_user_id = 3;
+  // The person who gave the grant: the owner of the chain's first run. The
+  // user's GUID in canonical lower-case text.
+  string owner_user_id = 17;
   // The sensitive tools the owner named. At a sensitive pause for one of
   // these pairs the worker approves the call itself, does not end the run,
   // and emits one agent_unattended_approval node event. Any other pause ends
@@ -503,6 +508,7 @@ message UnattendedGrantV1 {
   // 9 to 15 stay reserved: a reserved range is never narrowed.
   repeated string browser_submits = 16;
   reserved 9 to 15;
+  reserved 3;
 }
 
 // One named sensitive tool: the toolkit name as the agent configures it,

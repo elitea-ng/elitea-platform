@@ -314,10 +314,10 @@ describe('toVersionSaveBody', () => {
       internalTools: ['internal_mcp', 'internal_web'],
       llmSettings: undefined,
       tags: [
-        { id: 4, name: 'sales', data: null },
-        // A tag the user just typed: `AgentTagEditor` gives it a negative
-        // placeholder id, which must NOT reach the wire (#345).
-        { id: -1712000000000, name: 'fresh', data: null },
+        { id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null },
+        // A tag the user just typed: `AgentTagEditor` gives it a
+        // placeholder id that is no GUID, which must NOT reach the wire (#345).
+        { id: 'new-fresh', name: 'fresh', data: null },
       ],
       notes: 'Ask the design team before changing the tone.',
       outputContract: null,
@@ -337,7 +337,7 @@ describe('toVersionSaveBody', () => {
     expect(parsed.meta?.notes).toBe('Ask the design team before changing the tone.');
     // #345 — `tags` reaches the wire, keyed by name; a stored tag keeps its
     // id and a brand-new one sends none.
-    expect(parsed.tags).toEqual([{ id: 4, name: 'sales' }, { name: 'fresh' }]);
+    expect(parsed.tags).toEqual([{ id: '00000004-0000-4000-8001-000000000000', name: 'sales' }, { name: 'fresh' }]);
   });
 
   /*
@@ -541,7 +541,7 @@ describe('toVersionDraft', () => {
     expect(toVersionDraft(version, []).agentType).toBe('pipeline');
   });
 
-  it('reads the stored llm_settings back, with model_project_id as a number', () => {
+  it('reads the stored llm_settings back, with model_project_id', () => {
     const version = {
       name: 'base',
       llm_settings: { model_name: 'qwen3.5', model_project_id: '00000017-0000-4000-8001-000000000000', max_tokens: -1, temperature: 0.6 },

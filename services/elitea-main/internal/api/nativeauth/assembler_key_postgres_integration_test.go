@@ -14,13 +14,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
@@ -88,7 +88,7 @@ func bearerOf(accessToken string) requestOption {
 }
 
 // desktop signs a user in on a macOS device.
-func (s *stack) desktop(userID int64, email string) tokenResponse {
+func (s *stack) desktop(userID objectids.UserID, email string) tokenResponse {
 	s.t.Helper()
 	return s.exchange(s.signInWith(userID, email, map[string]string{"platform": "macos"}))
 }
@@ -152,7 +152,7 @@ func TestAssemblerKeyIsRegisteredReadBackAndReplaced(t *testing.T) {
 		t.Fatal("one key per device: the replacement must not add a row")
 	}
 	anchor := s.anchorOf(laptop.DeviceID)
-	stored, err := s.store.AssemblerKeyByAnchor(context.Background(), strconv.FormatInt(anchor, 10))
+	stored, err := s.store.AssemblerKeyByAnchor(context.Background(), anchor.String())
 	if err != nil || !stored.PublicKey.Equal(second) || stored.SessionID != laptop.DeviceID {
 		t.Fatalf("key by anchor = %+v, %v; want the replacement", stored, err)
 	}
@@ -193,7 +193,7 @@ func TestAssemblerKeyRefusesCallersThatAreNotTheDevice(t *testing.T) {
 	}
 	// A personal access token: a token principal of the same user with no
 	// native client (what the PAT validator yields).
-	pat := auth.User{ID: strconv.FormatInt(alice, 10), UserID: strconv.FormatInt(alice, 10), TokenID: "4242",
+	pat := auth.User{ID: alice.String(), UserID: alice.String(), TokenID: objectids.TokenIDFromTestNumber(4242).String(),
 		AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	for _, call := range []struct {
 		method  string
@@ -296,21 +296,21 @@ func TestRevokingTheDeviceRemovesItsAssemblerKey(t *testing.T) {
 	cases := []struct {
 		name   string
 		reason string
-		revoke func(s *stack, alice int64, laptop tokenResponse)
+		revoke func(s *stack, alice objectids.UserID, laptop tokenResponse)
 	}{
-		{"the user route", domain.ReasonUser, func(s *stack, alice int64, laptop tokenResponse) {
+		{"the user route", domain.ReasonUser, func(s *stack, alice objectids.UserID, laptop tokenResponse) {
 			phone := s.exchange(s.signIn(alice, "alice.revoke@example.test"))
 			if status, body := s.bearer(http.MethodDelete, nativeapi.DevicesPath+"/"+laptop.DeviceID, phone.AccessToken); status != http.StatusNoContent {
 				s.t.Fatalf("user revoke = %d %s", status, body)
 			}
 		}},
-		{"the admin route", domain.ReasonAdmin, func(s *stack, alice int64, laptop tokenResponse) {
+		{"the admin route", domain.ReasonAdmin, func(s *stack, alice objectids.UserID, laptop tokenResponse) {
 			admin := s.exchange(s.signIn(alice, "alice.revoke@example.test"))
 			if status, body := s.bearer(http.MethodDelete, "/api/v2/admin/native_devices/administration/"+laptop.DeviceID, admin.AccessToken); status != http.StatusNoContent {
 				s.t.Fatalf("admin revoke = %d %s", status, body)
 			}
 		}},
-		{"refresh-token reuse", domain.ReasonRefreshReuse, func(s *stack, _ int64, laptop tokenResponse) {
+		{"refresh-token reuse", domain.ReasonRefreshReuse, func(s *stack, _ objectids.UserID, laptop tokenResponse) {
 			if rotated, _ := s.refresh(laptop.RefreshToken); rotated.Code != http.StatusOK {
 				s.t.Fatalf("refresh = %d", rotated.Code)
 			}
@@ -319,7 +319,7 @@ func TestRevokingTheDeviceRemovesItsAssemblerKey(t *testing.T) {
 				s.t.Fatalf("reuse = %d", reused.Code)
 			}
 		}},
-		{"sign-out", domain.ReasonSignedOut, func(s *stack, _ int64, laptop tokenResponse) {
+		{"sign-out", domain.ReasonSignedOut, func(s *stack, _ objectids.UserID, laptop tokenResponse) {
 			revoke := s.do(http.MethodPost, nativeapi.RevokePath, url.Values{"token": {laptop.RefreshToken}, "client_id": {testClientID}})
 			if revoke.Code != http.StatusOK {
 				s.t.Fatalf("sign-out = %d %s", revoke.Code, revoke.Body.String())
@@ -332,7 +332,7 @@ func TestRevokingTheDeviceRemovesItsAssemblerKey(t *testing.T) {
 			alice := s.seedUser("alice.revoke@example.test")
 			laptop := s.desktop(alice, "alice.revoke@example.test")
 			s.mustRegister(laptop, 6)
-			anchor := strconv.FormatInt(s.anchorOf(laptop.DeviceID), 10)
+			anchor := s.anchorOf(laptop.DeviceID).String()
 			tc.revoke(s, alice, laptop)
 			if got := reason(s.family(laptop.DeviceID)); got != tc.reason {
 				t.Fatalf("revoke reason = %q, want %q", got, tc.reason)

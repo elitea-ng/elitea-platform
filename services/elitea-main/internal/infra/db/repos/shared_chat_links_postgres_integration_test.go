@@ -47,7 +47,7 @@ func sharedChatLinkInputPtr(token string, expiresAt *time.Time) sharedchat.Creat
 		ConversationID: objectids.ConversationIDFromTestNumber(4242),
 		Scope:          "all",
 		TokenHash:      sum[:],
-		CreatedBy:      "1",
+		CreatedBy:      "00000000-0000-0000-0000-000000000001",
 		ExpiresAt:      expiresAt,
 	}
 }
@@ -69,7 +69,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		if err != nil {
 			t.Fatalf("create: %v", err)
 		}
-		if link.ID == 0 {
+		if link.ID.IsZero() {
 			t.Fatalf("create returned no id: %+v", link)
 		}
 		resolved, err := repo.ResolveByTokenHash(ctx, hash("live-token"))
@@ -192,7 +192,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, password_hash,
 				 created_by, expires_at)
-			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'all', $2, '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'all', $2, '00000000-0000-0000-0000-000000000001', now() + interval '1 hour')`,
 			hash("half-password"), []byte("hash-with-no-salt"))
 		if err == nil {
 			t.Fatal("a password hash with no salt was accepted")
@@ -207,7 +207,7 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		_, err := pool.Exec(ctx, `
 			INSERT INTO elitea_chat.shared_chat_links
 				(token_hash, project_id, conversation_id, scope, created_by, expires_at)
-			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'everything', '1', now() + interval '1 hour')`,
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000004242', 'everything', '00000000-0000-0000-0000-000000000001', now() + interval '1 hour')`,
 			hash("bad-scope"))
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23514" {
@@ -259,30 +259,30 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, created_at)
-		VALUES ('shared transcript', 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
+		VALUES ('shared transcript', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 
-	var participantID int64
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-		VALUES (gen_random_uuid(), 'user', '{"id":"1","name":"Ada"}'::jsonb)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+		VALUES (gen_random_uuid(), 'user', '{"id":"00000000-0000-0000-0000-000000000001","name":"Ada"}'::jsonb)
 		RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
 
-	newGroup := func(text string) int64 {
+	newGroup := func(text string) objectids.MessageID {
 		t.Helper()
-		var groupID int64
+		var groupID objectids.MessageID
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, task_id, created_at)
+			INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, task_id, created_at)
 			VALUES (gen_random_uuid(), $1, $2, 'task-should-not-be-shared', now() AT TIME ZONE 'UTC')
 			RETURNING id`, participantID, conversationID).Scan(&groupID); err != nil {
 			t.Fatalf("seed group: %v", err)
 		}
-		var itemID int64
+		var itemID objectids.ObjectID
 		if err := pool.QueryRow(ctx, `
-			INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+			INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 			VALUES (gen_random_uuid(), 'text_message', 0, $1, now() AT TIME ZONE 'UTC') RETURNING id`, groupID).Scan(&itemID); err != nil {
 			t.Fatalf("seed item: %v", err)
 		}
@@ -316,7 +316,7 @@ func TestSharedChatTranscriptProjectsOnlyTheSharedFields(t *testing.T) {
 	})
 
 	t.Run("a partial share returns only the named groups", func(t *testing.T) {
-		_, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, []int64{second})
+		_, messages, err := repo.SharedTranscript(ctx, projectOneText, conversationID, []objectids.MessageID{second})
 		if err != nil {
 			t.Fatalf("transcript: %v", err)
 		}

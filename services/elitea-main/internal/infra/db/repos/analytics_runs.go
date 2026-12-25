@@ -443,9 +443,9 @@ ORDER BY count(*) DESC, user_id ASC`+cover.limit(), args...)
 
 // nameUsers puts the e-mail address and the name on the rows that name a user.
 func nameUsers(ctx context.Context, q analyticsQuerier, users []analytics.UserFigures) error {
-	ids := make([]int64, 0, len(users))
+	ids := make([]objectids.UserID, 0, len(users))
 	for _, user := range users {
-		if id, err := strconv.ParseInt(user.UserID, 10, 64); err == nil {
+		if id, err := objectids.ParseUserID(user.UserID); err == nil {
 			ids = append(ids, id)
 		}
 	}
@@ -744,7 +744,7 @@ const signedEvaluationIDs = `l.execution_id LIKE $2 ESCAPE '\'`
 
 // evaluationIDs matches every id of a run (alias l), on the request log and on
 // the usage ledger alike: the signed ids, and the agent runs of its cases.
-func evaluationIDs(schema string, run int64, found evalCaseRunSources) string {
+func evaluationIDs(schema string, run objectids.ObjectID, found evalCaseRunSources) string {
 	if !found.caseRuns {
 		return signedEvaluationIDs
 	}
@@ -786,12 +786,12 @@ func evalCaseRunSourcesOf(ctx context.Context, q analyticsQuerier, schema string
 // linked to a case's root run. Use it for the whole run and for the agent role,
 // never for the judge role: a judge call is always signed
 // `eval:<run>:judge:<case>`.
-func evaluationScopeWithCaseRuns(schema string, run int64, links bool) string {
+func evaluationScopeWithCaseRuns(schema string, run objectids.ObjectID, links bool) string {
 	return evaluationIDs(schema, run, evalCaseRunSources{caseRuns: true, links: links}) + lifetimeOnLog + inferenceRouteOnLog
 }
 
 // evaluationScopeFor picks the scope by what the project database has.
-func evaluationScopeFor(ctx context.Context, q analyticsQuerier, schema string, run int64) (string, evalCaseRunSources, error) {
+func evaluationScopeFor(ctx context.Context, q analyticsQuerier, schema string, run objectids.ObjectID) (string, evalCaseRunSources, error) {
 	found, err := evalCaseRunSourcesOf(ctx, q, schema)
 	if err != nil {
 		return "", evalCaseRunSources{}, err
@@ -808,8 +808,8 @@ func (r *AnalyticsRepo) GetEvaluationRunAnalytics(ctx context.Context, projectID
 	if err != nil {
 		return analytics.EvaluationRunAnalytics{}, err
 	}
-	run, err := strconv.ParseInt(runID, 10, 32)
-	if err != nil || run < 1 {
+	run, ok := objectids.Param[objectids.ObjectID](runID)
+	if !ok {
 		return analytics.EvaluationRunAnalytics{}, analytics.BadIDError("evaluation run", runID)
 	}
 
@@ -839,7 +839,7 @@ func (r *AnalyticsRepo) GetEvaluationRunAnalytics(ctx context.Context, projectID
 			"gateway.llm_request_logs has no execution_id column — shared migration 0100 has not run on this database")
 	}
 
-	result := analytics.EvaluationRunAnalytics{RunID: strconv.FormatInt(run, 10)}
+	result := analytics.EvaluationRunAnalytics{RunID: run.String()}
 	if err := tx.QueryRow(ctx, `
 SELECT application_id, application_version_id, status, created_by, created_at, finished_at
 FROM `+schema+`.eval_runs
@@ -947,7 +947,7 @@ WHERE id = $1`, run).Scan(&result.ApplicationID, &result.ApplicationVersionID, &
 // made UNSIGNED: by a pod of the previous release that ran the run after the
 // migration was applied but before the new release rolled out. The figures
 // are then not zero but unknown.
-func evaluationRunAnswered(ctx context.Context, q analyticsQuerier, schema string, run int64) (bool, error) {
+func evaluationRunAnswered(ctx context.Context, q analyticsQuerier, schema string, run objectids.ObjectID) (bool, error) {
 	present, err := checkRelations(ctx, q, schema+".eval_results")
 	if err != nil || !present {
 		return false, err
@@ -967,7 +967,7 @@ SELECT EXISTS (SELECT 1 FROM `+schema+`.eval_results WHERE run_id = $1 AND statu
 // `eval:<run>:<role>:<case>` id as before.
 type caseRunsSQL struct{ caseID, role, from, filter string }
 
-func caseRunsJoin(schema string, run int64, sources evalCaseRunSources) caseRunsSQL {
+func caseRunsJoin(schema string, run objectids.ObjectID, sources evalCaseRunSources) caseRunsSQL {
 	if !sources.caseRuns {
 		return caseRunsSQL{
 			caseID: `split_part(calls.execution_id, ':', 4)`, role: `split_part(calls.execution_id, ':', 3)`,
@@ -987,21 +987,21 @@ func caseRunsJoin(schema string, run int64, sources evalCaseRunSources) caseRuns
 // agent and judge roles side by side. The case id is the fourth `:` segment
 // of `eval:<run>:<role>:<case>`.
 //
-// It returns at most evaluationCaseRowsLimit cases, in case-id order, and
-// says when it cut the list.
+// It returns at most evaluationCaseRowsLimit cases, in the order of their first
+// call, and says when it cut the list.
 func evaluationByCase(ctx context.Context, q analyticsQuerier, sources figuresSources, scope string, join caseRunsSQL, args ...any) ([]analytics.EvaluationCaseFigures, bool, error) {
 	rows, err := q.Query(ctx, figuresSource(sources, scope)+`, roles AS (
     SELECT calls.*, `+join.caseID+` AS case_id, `+join.role+` AS role
     FROM calls`+join.from+`
     WHERE `+join.filter+`split_part(calls.execution_id, ':', 3) IN ('case', 'judge')
 ), kept AS (
-    SELECT DISTINCT case_id FROM roles ORDER BY case_id LIMIT `+strconv.Itoa(evaluationCaseRowsLimit+1)+`
+    SELECT case_id, min(occurred_at) AS first_at, min(id) AS first_id
+    FROM roles GROUP BY case_id ORDER BY first_at, first_id LIMIT `+strconv.Itoa(evaluationCaseRowsLimit+1)+`
 )
-SELECT case_id, role, `+figuresColumns+`
-FROM roles
-WHERE case_id IN (SELECT case_id FROM kept)
-GROUP BY case_id, role
-ORDER BY case_id, role`, args...)
+SELECT roles.case_id, role, `+figuresColumns+`
+FROM roles JOIN kept ON kept.case_id = roles.case_id
+GROUP BY roles.case_id, role
+ORDER BY min(kept.first_at), min(kept.first_id), role`, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("analytics: evaluation cases: %w", err)
 	}

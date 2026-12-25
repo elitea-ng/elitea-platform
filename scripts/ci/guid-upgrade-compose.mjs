@@ -27,6 +27,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { checkKindsAfter, reportSeed, seedOldRelease } from "./guid-upgrade-kinds.mjs";
 import {
   RELEASES,
   Report,
@@ -145,6 +146,10 @@ async function leg(report) {
   if (stack(OLD_DIR, "up") !== 0) throw new Error("up of the old release failed");
   if (stack(OLD_DIR, "seed") !== 0) throw new Error("seed of the old release failed");
 
+  // A row of every kind that this release can hold, in its first two project schemas (tolerant: what the release lacks is skipped and reported).
+  const kindSeed = seedOldRelease(sql);
+  reportSeed(report, kindSeed, FROM);
+
   const before = {
     databases: sql("postgres", "SELECT datname || ':' || datallowconn FROM pg_database WHERE NOT datistemplate ORDER BY 1").split("\n"),
     projects: sql("elitea", "SELECT count(*) FROM centry.project"),
@@ -191,6 +196,7 @@ async function leg(report) {
   report.check("no copy is left under its working name", !dbs.some((d) => d.includes("_guid_new")), "");
   report.check("no project schema is named by a number, and one is named by a GUID", sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9]+$'") === "0" && Number(sql("elitea", "SELECT count(*) FROM pg_namespace WHERE nspname ~ '^p_[0-9a-f]{32}$'")) >= 1, "");
   report.check("the mapping table holds the old numbers", Number(sql("elitea", "SELECT count(*) FROM elitea_audit.guid_number_map")) > 0, "");
+  checkKindsAfter(sql, kindSeed, report, { label: "upgrade" });
   report.check("no project was lost", sql("elitea", "SELECT count(*) FROM centry.project") === before.projects, `before ${before.projects}`);
 
   const down = await waitUntil(() => (notRunning().length === 0 ? [] : null), { timeoutMs: 300_000, everyMs: 5_000, what: "every service to run" }).catch(() => notRunning());

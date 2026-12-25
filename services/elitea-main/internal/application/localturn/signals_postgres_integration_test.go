@@ -17,7 +17,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -42,7 +41,7 @@ import (
 // it.
 const deviceMarker = "nc-device-2700-5b8e1d4f"
 
-const deviceUser int64 = 4701
+var deviceUser = objectids.UserIDFromTestNumber(4701)
 
 // deviceProject is a project with a version 4 GUID: the security audit mirror of an
 // approval refuses a project GUID of any other version.
@@ -87,11 +86,11 @@ func newDeviceHarness(t *testing.T) *deviceHarness {
 	conversationID := db.SeedChat(t, deviceProject, dbtest.ChatSeed{Name: "device signals", AuthorID: deviceUser})
 	conversation := conversationID.String()
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + strconv.FormatInt(deviceUser, 10) + `}`}, {"dummy", `{}`},
+		{"user", `{"id": "` + deviceUser.String() + `"}`}, {"dummy", `{}`},
 	} {
-		var id int
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO `+db.Schema(deviceProject)+`.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO `+db.Schema(deviceProject)+`.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -148,7 +147,7 @@ func (h *deviceHarness) commitTurn(
 	h.questions++
 	question := fmt.Sprintf("6f1c2d3e-4a5b-4c6d-8e7f-%012d", 2700+h.questions)
 	started, err := h.service.Start(ctx, localturn.StartRequest{
-		ProjectID: deviceProject, ActorUserID: deviceUser, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: deviceProject, ActorUserID: deviceUser, TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: h.conversation, QuestionID: question, UserInput: "Fill in the form", AuditRoute: "/start",
 	})
 	if err != nil {
@@ -156,7 +155,7 @@ func (h *deviceHarness) commitTurn(
 	}
 	commit := localturn.CommitRequest{
 		ProjectID: deviceProject, ActorUserID: deviceUser, ExecutionID: started.ExecutionID,
-		Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
+		Credential:  localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"},
 		UserMessage: "Fill in the form", AssistantMessage: "I could not type into the password field.",
 		ToolCalls: json.RawMessage(toolCalls), HITLExchanges: exchanges, AuditRoute: "/commit",
 		SignalContract: contract,
@@ -402,7 +401,7 @@ func TestPostgresDeviceSecureFieldRefusedAfterTheCommit(t *testing.T) {
 			s.ProjectGUID != deviceProject.String() {
 			t.Fatalf("signal = %+v", s)
 		}
-		if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == strconv.FormatInt(deviceUser, 10) || s.Actor.Role != "subject" {
+		if s.Actor.Type != "user" || s.Actor.ID == "" || s.Actor.ID == deviceUser.String() || s.Actor.Role != "subject" {
 			t.Fatalf("actor %+v: want the person's surrogate", s.Actor)
 		}
 		if s.Correlation == nil || s.Correlation.CorrelationID != committed.ExecutionID {
@@ -618,7 +617,7 @@ func TestPostgresDeviceSignalFailureKeepsTheCommit(t *testing.T) {
 			_, committed := h.commitTurn(contractAt(1), steps, nil)
 			var messages, records int
 			if err := h.pool.QueryRow(context.Background(), `
-SELECT count(*) FROM `+dbtest.On(h.pool).Schema(deviceProject)+`.chat_message_group WHERE uuid = $1::uuid`, committed.ResponseMessageID).Scan(&messages); err != nil {
+SELECT count(*) FROM `+dbtest.On(h.pool).Schema(deviceProject)+`.chat_message_group WHERE id = $1::uuid`, committed.ResponseMessageID).Scan(&messages); err != nil {
 				t.Fatal(err)
 			}
 			if err := h.pool.QueryRow(context.Background(), `

@@ -50,7 +50,7 @@ function saveDisabled(view: PlatformDefaultModel | undefined, selected: string):
  * model as a default, read before the operator confirms, because after the
  * delete each of them falls back.
  */
-export function PlatformModelDeleteImpact({ modelId }: { readonly modelId: number }): ReactNode {
+export function PlatformModelDeleteImpact({ modelId }: { readonly modelId: string }): ReactNode {
   const usage = usePlatformModelDefaultUsage(modelId);
   // A failed count is said, not hidden: silence would read as "nobody uses it".
   const impact = usage.isError ? platformDefaultImpactUnknown() : platformDefaultImpact(usage.data);

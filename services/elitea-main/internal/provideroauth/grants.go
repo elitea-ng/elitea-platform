@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -44,13 +44,13 @@ type GrantKey struct {
 	TenantProjectID objectids.ProjectID
 	Provider        string
 	TargetBindingID string
-	SubjectUserID   int64
+	SubjectUserID   objectids.UserID
 	AgentBindingID  string
 }
 
 func (k GrantKey) valid() bool {
 	return k.TenantProjectID.Valid() && providerPattern.MatchString(k.Provider) && validUUID(k.TargetBindingID) &&
-		k.SubjectUserID > 0 && validUUID(k.AgentBindingID)
+		k.SubjectUserID.Valid() && validUUID(k.AgentBindingID)
 }
 
 func (k GrantKey) aad(grantID string) GrantAAD {
@@ -175,7 +175,7 @@ func grantEvent(k GrantKey, grantID string, at time.Time, action, reason string)
 	return securityaudit.SecurityEvent{
 		Type: securityaudit.TypeGrantChanged, Time: at,
 		Action: action, Effect: securityaudit.EffectAllow, Reasons: []string{reason, "provider." + k.Provider},
-		PrincipalRef: "user:" + strconv.FormatInt(k.SubjectUserID, 10), AgentBindingID: k.AgentBindingID,
+		PrincipalRef: userref.Ref(k.SubjectUserID), AgentBindingID: k.AgentBindingID,
 		ResourceType: "provider_oauth_grant", ResourceID: grantID,
 	}.InProject(uuid.UUID(k.TenantProjectID))
 }

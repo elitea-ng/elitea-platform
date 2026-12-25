@@ -53,7 +53,7 @@ func TestConsentPageLetsTheBrowserSendItsOriginToTheDecision(t *testing.T) {
 	page := httptest.NewRecorder()
 	browserauth.NewNativePages(nil).RenderConsent(page, httptest.NewRequest(http.MethodGet, "/", nil), browserauth.NativeConsent{
 		ClientName: "Agent", ClientID: testClientID, Email: "a@example.test", Platform: "ios",
-		Origin: testOrigin, Action: nativeapi.DecisionPath, Request: "handle", UserID: "7",
+		Origin: testOrigin, Action: nativeapi.DecisionPath, Request: "handle", UserID: "00000000-0000-0000-0000-000000000007",
 		FormAction: domain.FormActionSource(testRedirect),
 	})
 	if got := effectiveReferrerPolicy(page); got != "same-origin" {

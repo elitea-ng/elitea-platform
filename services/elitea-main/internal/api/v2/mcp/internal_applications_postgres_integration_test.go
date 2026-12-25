@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -19,7 +20,7 @@ func TestInternalInstructionPatchBacksUpEveryVersionScopedAttachment(t *testing.
 	executor := newPostgresInternalApplicationExecutor(pool)
 	original := "First rule.\nSecond rule."
 
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 		"application_id":               applicationID.String(),
 		"version_id":                   versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(original),
@@ -79,7 +80,7 @@ func TestInternalInstructionPatchBacksUpEveryVersionScopedAttachment(t *testing.
 		WHERE application_id = $1 AND name LIKE 'mcp-backup-%'`, applicationID).Scan(&backupCountBefore); err != nil {
 		t.Fatalf("count backups: %v", err)
 	}
-	stale, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+	stale, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 		"application_id":               applicationID.String(),
 		"version_id":                   versionID.String(),
 		"expected_instructions_sha256": instructionsSHA256(original),
@@ -108,7 +109,7 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 	applicationID, versionID := seedInternalApplicationVersion(t, pool)
 	executor := newPostgresInternalApplicationExecutor(pool)
 
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id":  applicationID.String(),
 		"version_id":      versionID.String(),
 		"welcome_message": "Ready.",
@@ -133,7 +134,7 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 	if settings["trigger"] != "manual" {
 		t.Fatalf("pipeline trigger was lost: %v", settings)
 	}
-	if response["author_id"] != "91" || response["welcome_message"] != "Ready." {
+	if response["author_id"] != "00000000-0000-0000-0000-000000000091" || response["welcome_message"] != "Ready." {
 		t.Fatalf("updated response = %v", response)
 	}
 
@@ -143,7 +144,7 @@ func TestInternalSettingsUpdateIsAtomicAndCannotBypassInstructionPatch(t *testin
 		WHERE application_id = $1 AND name LIKE 'mcp-backup-%'`, applicationID).Scan(&backupCount); err != nil {
 		t.Fatalf("count backups: %v", err)
 	}
-	rejected, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	rejected, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(),
 		"version_id":     versionID.String(),
 		"instructions":   "Bypass the hash guard.",
@@ -173,7 +174,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.application_versions
 			(id, application_id, name, status, author_id, agent_type, instructions, created_at)
-		VALUES (gen_random_uuid(), $1, 'selected', 'draft', 7, 'react', 'Selected instructions.', now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), $1, 'selected', 'draft', '00000000-0000-0000-0000-000000000007', 'react', 'Selected instructions.', now() AT TIME ZONE 'UTC')
 		RETURNING id`, applicationID).Scan(&defaultVersionID); err != nil {
 		t.Fatalf("seed selected version: %v", err)
 	}
@@ -185,7 +186,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 	}
 
 	executor := newPostgresInternalApplicationExecutor(pool)
-	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetApplication, map[string]any{
+	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalGetApplication, map[string]any{
 		"application_id": applicationID.String(),
 	})
 	if err != nil || result.status != 200 {
@@ -204,7 +205,7 @@ func TestInternalGetApplicationResolvesDefaultThenBaseVersion(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.applications SET meta = '{}'::jsonb WHERE id = $1`, applicationID); err != nil {
 		t.Fatalf("clear default version: %v", err)
 	}
-	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalGetApplication, map[string]any{
+	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalGetApplication, map[string]any{
 		"application_id": applicationID.String(),
 	})
 	if err != nil || result.status != 200 {
@@ -234,7 +235,7 @@ func seedInternalApplicationVersion(t *testing.T, pool *pgxpool.Pool) (objectids
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO `+schema+`.application_versions
 			(id, application_id, name, status, author_id, agent_type, instructions, pipeline_settings, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', 'draft', 7, 'pipeline', $2, '{"trigger":"manual"}'::jsonb, now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), $1, 'base', 'draft', '00000000-0000-0000-0000-000000000007', 'pipeline', $2, '{"trigger":"manual"}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, applicationID, "First rule.\nSecond rule.").Scan(&versionID); err != nil {
 		t.Fatalf("seed version: %v", err)
 	}
@@ -243,7 +244,7 @@ func seedInternalApplicationVersion(t *testing.T, pool *pgxpool.Pool) (objectids
 		VALUES ($1, 'old', 'value', now() AT TIME ZONE 'UTC')`, versionID); err != nil {
 		t.Fatalf("seed variable: %v", err)
 	}
-	var tagID int64
+	var tagID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `INSERT INTO `+schema+`.tags (name, data) VALUES ('old-tag', '{}') RETURNING id`).Scan(&tagID); err != nil {
 		t.Fatalf("seed tag: %v", err)
 	}
@@ -254,7 +255,7 @@ func seedInternalApplicationVersion(t *testing.T, pool *pgxpool.Pool) (objectids
 	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO `+schema+`.elitea_tools (id, name, type, owner_id, author_id, settings, created_at)
-		VALUES (gen_random_uuid(), 'fixture-tool', 'openapi', $1, 7, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, project).Scan(&toolID); err != nil {
+		VALUES (gen_random_uuid(), 'fixture-tool', 'openapi', $1, '00000000-0000-0000-0000-000000000007', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, project).Scan(&toolID); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -267,12 +268,12 @@ func seedInternalApplicationVersion(t *testing.T, pool *pgxpool.Pool) (objectids
 	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO `+schema+`.skills (id, name, description, owner_id, author_id, created_at)
-		VALUES (gen_random_uuid(), 'fixture-skill', 'fixture', $1, 7, now() AT TIME ZONE 'UTC') RETURNING id`, project).Scan(&skillID); err != nil {
+		VALUES (gen_random_uuid(), 'fixture-skill', 'fixture', $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, project).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO `+schema+`.skill_versions (id, skill_id, name, instructions, author_id, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', 'Use skill.', 7, now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&skillVersionID); err != nil {
+		VALUES (gen_random_uuid(), $1, 'base', 'Use skill.', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&skillVersionID); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -300,7 +301,7 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, settings, created_at)
-		VALUES (gen_random_uuid(), 'second-tool', 'openapi', $1, 7, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, dbtest.DefaultProject).Scan(&added); err != nil {
+		VALUES (gen_random_uuid(), 'second-tool', 'openapi', $1, '00000000-0000-0000-0000-000000000007', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, dbtest.DefaultProject).Scan(&added); err != nil {
 		t.Fatalf("seed second toolkit: %v", err)
 	}
 	backups := func() int {
@@ -312,7 +313,7 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 	}
 
 	// A toolkit that is not in this project: refused, nothing written, no backup.
-	refused, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	refused, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"tools": []any{map[string]any{"toolkit_id": added.String()}, map[string]any{"toolkit_id": guidText(987654)}},
 	})
@@ -326,7 +327,7 @@ func TestInternalVersionUpdateToolsAddToolkitsAndRefuseForeignOnes(t *testing.T)
 
 	// tools alone is a valid update: it adds, keeps the toolkit already linked,
 	// and keeps the old link's selection when the entry gives none.
-	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 91, internalUpdateVersion, map[string]any{
+	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(91), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(), "version_id": versionID.String(),
 		"tools": []any{
 			map[string]any{"toolkit_id": added.String(), "selected_tools": []any{"get", "list"}},

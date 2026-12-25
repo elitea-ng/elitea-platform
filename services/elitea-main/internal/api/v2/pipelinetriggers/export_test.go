@@ -19,7 +19,7 @@ type WebhookForTest struct {
 	VersionID     objectids.ApplicationVersionID
 	Name          string
 	TargetKind    string
-	OwnerID       int64
+	OwnerID       objectids.UserID
 	// AuthMode is `token` (the default), `hmac_sha256` or
 	// `standard_webhooks_hmac`; the two signing modes use the header of their
 	// GitHub and Standard Webhooks presets.

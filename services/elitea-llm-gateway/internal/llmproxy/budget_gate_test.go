@@ -1195,7 +1195,7 @@ func TestUserIDPropagatedToContext(t *testing.T) {
 		strings.NewReader(`{"model":"openai/gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set(headerProjectID, "00000000-0000-0000-0000-000000000099")
-	req.Header.Set(headerUserID, "user-abc")
+	req.Header.Set(headerUserID, "00000000-0000-0000-0000-000000000007")
 
 	rec := httptest.NewRecorder()
 	h.Chat(rec, req)
@@ -1207,9 +1207,9 @@ func TestUserIDPropagatedToContext(t *testing.T) {
 		t.Fatal("router never received a context (ChatCompletionRequest not called)")
 	}
 	got, ok := capture.gotCtx.Value(schemas.BifrostContextKeyUserID).(string) //nolint:staticcheck // SA1019: the key the handler sets
-	if !ok || got != "user-abc" {
+	if !ok || got != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("BifrostContextKeyUserID on context = %q (ok=%v), want %q — user id was not propagated",
-			got, ok, "user-abc")
+			got, ok, "00000000-0000-0000-0000-000000000007")
 	}
 }
 

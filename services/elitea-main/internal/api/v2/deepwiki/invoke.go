@@ -6,8 +6,8 @@ package deepwiki
 // three toolkits reference three different things, and each gets its own
 // rewrite (wikis.go names them):
 //
-//	Wikis        code_toolkit: 42   →  code_toolkit: {github_configuration: …}
-//	wikis_query  wikis_toolkit: 7   →  wikis_toolkit: {code_toolkit: {…}}
+//	Wikis        code_toolkit: id   →  code_toolkit: {github_configuration: …}
+//	wikis_query  wikis_toolkit: id  →  wikis_toolkit: {code_toolkit: {…}}
 //	wiki_query   (nothing)          →  llm_settings only; it reads a bucket
 //
 // The llm_settings substitution is UNCONDITIONAL on all three, and so is the
@@ -144,7 +144,7 @@ func NewInvokeRewriter(
 // Rewrite is the `Wikis` family's rewrite, and the fallback For returns for
 // a toolkit name this facade does not know.
 func (rw *InvokeRewriter) Rewrite(
-	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64,
+	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID,
 ) ([]byte, CallbackGrant, error) {
 	return rw.main.Rewrite(ctx, body, projectID, userID)
 }
@@ -153,7 +153,7 @@ func (rw *InvokeRewriter) Rewrite(
 // named, resolved under the caller's own project membership, with the
 // repository and branch the body carries.
 func (rw *InvokeRewriter) expandCodeToolkit(
-	ctx context.Context, project objectids.ProjectID, reference int32,
+	ctx context.Context, project objectids.ProjectID, reference objectids.ConfigurationID,
 	_ map[string]any, parameters map[string]json.RawMessage,
 ) (any, error) {
 	resolved, err := rw.credentials.Resolve(ctx, project, reference,

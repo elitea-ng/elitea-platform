@@ -122,12 +122,12 @@ type Version struct {
 
 	// Column-backed fields — these are the write surface, one per
 	// application_versions column (migrations/001_initial.sql).
-	AuthorID             int64          `json:"author_id,omitempty"`
-	AgentType            string         `json:"agent_type,omitempty"`
-	Instructions         string         `json:"instructions,omitempty"`
-	WelcomeMessage       string         `json:"welcome_message,omitempty"`
-	LLMSettings          map[string]any `json:"llm_settings,omitempty"`
-	ConversationStarters []any          `json:"conversation_starters,omitempty"`
+	AuthorID             objectids.UserID `json:"author_id,omitzero"`
+	AgentType            string           `json:"agent_type,omitempty"`
+	Instructions         string           `json:"instructions,omitempty"`
+	WelcomeMessage       string           `json:"welcome_message,omitempty"`
+	LLMSettings          map[string]any   `json:"llm_settings,omitempty"`
+	ConversationStarters []any            `json:"conversation_starters,omitempty"`
 	// Meta is the version's key bag: `step_limit`, `icon_meta`,
 	// `internal_tools`, `variables` (which have no column of their own) and
 	// the three fork-provenance keys. Each key belongs to a different
@@ -181,7 +181,7 @@ type Version struct {
 	// EditorID is the user who saves an UPDATE, recorded as the author of
 	// the version revision the save appends (ADR-0040 decision 2). It is a
 	// write option, not a column: zero records a revision with no author.
-	EditorID int64 `json:"-"`
+	EditorID objectids.UserID `json:"-"`
 }
 
 // VersionFieldSet marks which string-valued columns a version write carries.
@@ -263,7 +263,7 @@ type ListRequest struct {
 	// IDs narrows the list to these agents. An entry that is not a GUID is the
 	// nil GUID, which no agent has: it matches nothing, like an unknown GUID.
 	IDs      []objectids.ApplicationID `json:"ids,omitempty"`
-	AuthorID int64                     `json:"author_id,omitempty"`
+	AuthorID objectids.UserID          `json:"author_id,omitzero"`
 	Statuses []string                  `json:"statuses,omitempty"`
 	// Status narrows the list to agents in ONE publish state, `draft` or
 	// `published`, the state the row itself reports (`Application.Status`).

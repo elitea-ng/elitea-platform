@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
@@ -24,9 +25,9 @@ import (
 )
 
 // grant gives the person a new administration role that holds permissions.
-func (f *adminMCPFixture) grant(person int64, role string, permissions ...string) {
+func (f *adminMCPFixture) grant(person objectids.UserID, role string, permissions ...string) {
 	f.t.Helper()
-	var id int64
+	var id objectids.RoleID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__role (name, mode) VALUES ($1, 'administration') RETURNING id`, role).Scan(&id); err != nil {
 		f.t.Fatalf("seed a role: %v", err)
@@ -40,7 +41,7 @@ func (f *adminMCPFixture) grant(person int64, role string, permissions ...string
 // elevationSessions gives each elevation a browser session of its own.
 var elevationSessions int64 = 100
 
-func (f *adminMCPFixture) elevate(person int64, expires time.Duration) {
+func (f *adminMCPFixture) elevate(person objectids.UserID, expires time.Duration) {
 	f.t.Helper()
 	elevationSessions++
 	approver := f.user("approver-" + time.Now().Format("150405.000000000") + "@autotest.local")
@@ -85,7 +86,7 @@ type auditRow struct {
 	IsError                                                                             bool
 	ActingRoles                                                                         []string
 	TraceID                                                                             string
-	UserID                                                                              *int64
+	UserID                                                                              *objectids.UserID
 }
 
 // toolRows flushes the recorder and reads the rows of tool calls back.
@@ -99,7 +100,7 @@ func (f *adminMCPFixture) toolRows(recorder *audit.PostgresRecorder) []auditRow 
 	rows, err := f.pool.Query(ctx, `
 SELECT tool, COALESCE(via, ''), COALESCE(mcp_client, ''), COALESCE(credential_kind, ''), http_route, http_method,
        COALESCE(entity_type, ''), COALESCE(entity_name, ''), action, status_code, is_error,
-       COALESCE(acting_roles, ARRAY[]::text[]), trace_id, user_id
+       COALESCE(acting_roles, ARRAY[]::text[]), trace_id, user_guid
 FROM centry.audit_events WHERE tool IS NOT NULL ORDER BY id`)
 	if err != nil {
 		f.t.Fatalf("read the tool rows: %v", err)
@@ -254,7 +255,7 @@ func TestAnActiveElevationRefusesEveryToolButWhoamiAndWhoamiSaysWhy(t *testing.T
 		t.Fatalf("an expired elevation refused a call: %+v", answer)
 	}
 
-	var reserved int64
+	var reserved objectids.UserID
 	if err := f.pool.QueryRow(context.Background(), `
 		INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'reserved')
 		ON CONFLICT (email) DO UPDATE SET suspended = false RETURNING id`, adminaccess.ReservedBreakGlassEmail).Scan(&reserved); err != nil {
@@ -291,7 +292,7 @@ func TestToolRefusalsRaiseTheirSignalsAndTheReadLimitTrips(t *testing.T) {
 	var kinds []accesssignal.Kind
 	for _, signal := range f.signals.take() {
 		kinds = append(kinds, signal.Kind)
-		if signal.Reason != "rate_limited" || signal.UserID != f.person || signal.EntityID != adminMCPClientID {
+		if signal.Reason != "rate_limited" || signal.UserGUID != f.person || signal.EntityID != adminMCPClientID {
 			t.Fatalf("signal %+v", signal)
 		}
 	}

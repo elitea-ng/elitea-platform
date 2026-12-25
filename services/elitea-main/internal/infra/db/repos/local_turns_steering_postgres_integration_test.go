@@ -7,7 +7,6 @@ package repos
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,7 +17,7 @@ import (
 func TestPostgresLocalTurnCommitStoresSteeringMessagesOnce(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const user int64 = 4601
+	var user = objectids.UserIDFromTestNumber(4601)
 
 	var conversationID objectids.ConversationID
 	var conversationUUID string
@@ -28,13 +27,13 @@ VALUES (gen_random_uuid(), 'local steering', $1, 'elitea', now() AT TIME ZONE 'U
 RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	participants := map[string]int64{}
+	participants := map[string]objectids.ParticipantID{}
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + strconv.FormatInt(user, 10) + `}`}, {"dummy", `{}`},
+		{"user", `{"id": "` + user.String() + `"}`}, {"dummy", `{}`},
 	} {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -52,7 +51,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 	if err != nil {
 		t.Fatal(err)
 	}
-	desktop := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
+	desktop := localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"}
 	started, err := service.Start(ctx, localturn.StartRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: desktop.TokenID, NativeClientID: desktop.NativeClientID,
 		ConversationUUID: conversationUUID, QuestionID: "7a1c2d3e-4a5b-4c6d-8e7f-901234567890",
@@ -75,22 +74,22 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 
 	type row struct {
 		uuid, text, origin, answer string
-		author                     int64
+		author                     objectids.ParticipantID
 		sameTime                   bool
 	}
 	read := func() []row {
 		t.Helper()
 		rows, err := pool.Query(ctx, `
-SELECT message.uuid::text, COALESCE(text.content, ''), message.author_participant_id,
+SELECT message.id::text, COALESCE(text.content, ''), message.author_participant_id,
        COALESCE(message.meta -> 'steering' ->> 'origin', ''),
        COALESCE(message.meta -> 'steering' ->> 'response_message_id', ''),
        message.created_at = question.created_at
 FROM p_00000000000000000000000000000001.chat_message_group AS message
-JOIN p_00000000000000000000000000000001.chat_message_group AS question ON question.uuid = $2::uuid
+JOIN p_00000000000000000000000000000001.chat_message_group AS question ON question.id = $2::uuid
 LEFT JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.message_group_id = message.id
 LEFT JOIN p_00000000000000000000000000000001.chat_messages_text AS text ON text.id = item.id
 WHERE message.conversation_id = $1
-ORDER BY message.created_at, message.id`, conversationID, turn.QuestionMessageID)
+ORDER BY message.created_at, message.seq`, conversationID, turn.QuestionMessageID)
 		if err != nil {
 			t.Fatalf("read messages: %v", err)
 		}

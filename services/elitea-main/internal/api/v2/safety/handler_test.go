@@ -3,13 +3,14 @@ package safety
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 
 	"github.com/go-chi/chi/v5"
 
@@ -29,7 +30,7 @@ func (f *fakeService) Create(_ context.Context, actor safetyapp.Actor, request s
 	if f.err != nil {
 		return safetyapp.Suspension{}, f.err
 	}
-	return safetyapp.Suspension{ID: 5, Target: request.Target, Reason: request.Reason, ActorID: actor.UserID,
+	return safetyapp.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](5), Target: request.Target, Reason: request.Reason, ActorID: actor.UserID,
 		Source: safetyapp.SourceManual, ResumeRequires: safetyapp.ResumeAnyAdmin, CreatedAt: time.Unix(0, 0)}, nil
 }
 
@@ -67,7 +68,7 @@ func do(t *testing.T, h http.Handler, method, path, body string) (*httptest.Resp
 	t.Helper()
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "42", UserID: "42"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})
 	recorder := httptest.NewRecorder()
 	h.ServeHTTP(recorder, request.WithContext(ctx))
 	annotation, _ := slot.Read()
@@ -82,12 +83,12 @@ func TestAdminCreateAnnotatesTheAuditRecordAndPassesTheConfirmation(t *testing.T
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d %s", recorder.Code, recorder.Body)
 	}
-	if !service.actors[0].PlatformAdmin || service.actors[0].UserID != 42 ||
+	if !service.actors[0].PlatformAdmin || service.actors[0].UserID != objectids.UserIDFromTestNumber(42) ||
 		service.requests[0].Confirmation != "STOP" || service.requests[0].ResumeRequires != safetyapp.ResumeTwoPerson {
 		t.Fatalf("actor = %+v, request = %+v", service.actors[0], service.requests[0])
 	}
 	if annotation.Action != AuditActionCreated || annotation.EntityType != "execution_suspension" ||
-		annotation.EntityID == nil || *annotation.EntityID != 5 || annotation.EntityName != "platform" {
+		annotation.EntityGUID == nil || annotation.EntityGUID.String() != objectids.V4FromTestNumber[objectids.ObjectID](5).String() || annotation.EntityName != "platform" {
 		t.Fatalf("annotation = %+v", annotation)
 	}
 	var body Suspension
@@ -133,14 +134,14 @@ func TestErrorsMapToTypedAnswers(t *testing.T) {
 	}{
 		{safetyapp.ErrConfirmationRequired, http.StatusBadRequest, "confirmation_required"},
 		{safetyapp.ErrResumeForbidden, http.StatusForbidden, "resume_forbidden"},
-		{&safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: 3, Target: safetyapp.Target{Scope: safetyapp.ScopePlatform}}}, http.StatusConflict, "already_suspended"},
+		{&safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), Target: safetyapp.Target{Scope: safetyapp.ScopePlatform}}}, http.StatusConflict, "already_suspended"},
 		{safetyapp.ErrNotFound, http.StatusNotFound, ""},
 		{safetyapp.ErrNotActive, http.StatusConflict, ""},
 		{safetyapp.ErrScopeForbidden, http.StatusForbidden, ""},
 	}
 	for _, tc := range cases {
 		recorder, annotation := do(t, router(t, &fakeService{err: tc.err}), http.MethodPost,
-			"/admin/execution_suspensions/9:resume", `{"reason":"fixed"}`)
+			"/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", `{"reason":"fixed"}`)
 		if recorder.Code != tc.status {
 			t.Errorf("%v: status = %d, want %d", tc.err, recorder.Code, tc.status)
 		}
@@ -151,7 +152,7 @@ func TestErrorsMapToTypedAnswers(t *testing.T) {
 			t.Errorf("%v: a refused resume must not be annotated as a resume", tc.err)
 		}
 	}
-	recorder, annotation := do(t, router(t, &fakeService{}), http.MethodPost, "/admin/execution_suspensions/9:resume", "")
+	recorder, annotation := do(t, router(t, &fakeService{}), http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusOK || annotation.Action != AuditActionResumed {
 		t.Fatalf("resume with no body: %d %+v", recorder.Code, annotation)
 	}
@@ -237,7 +238,7 @@ type approvingService struct {
 }
 
 func (a *approvingService) Resume(_ context.Context, _ safetyapp.Actor, request safetyapp.ResumeRequest) (safetyapp.Suspension, error) {
-	by, at := int64(42), time.Unix(20, 0)
+	by, at := objectids.UserIDFromTestNumber(42), time.Unix(20, 0)
 	return safetyapp.Suspension{
 		ID: request.ID, Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Source: safetyapp.SourceBreaker, ResumeRequires: safetyapp.ResumeTwoPerson, CreatedAt: time.Unix(0, 0),
@@ -250,18 +251,21 @@ func (a *approvingService) Resume(_ context.Context, _ safetyapp.Actor, request 
 func TestResumeOfASystemTwoPersonStop(t *testing.T) {
 	t.Parallel()
 	recorder, annotation := do(t, router(t, &approvingService{err: safetyapp.ErrResumeApprovalRecorded}),
-		http.MethodPost, "/admin/execution_suspensions/9:resume", "")
+		http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusAccepted || annotation.Action != AuditActionResumeApproved {
 		t.Fatalf("first approval: %d %+v %s", recorder.Code, annotation, recorder.Body)
 	}
 	var body Suspension
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || !body.Active || body.Breaker == nil ||
 		body.Breaker.Rule != "error_rate" || body.Breaker.Observed != 55 || body.Breaker.FailedRuns == nil ||
-		*body.Breaker.FailedRuns != 11 || body.ResumeApprovedBy == nil || *body.ResumeApprovedBy != 42 {
+		*body.Breaker.FailedRuns != 11 || body.ResumeApprovedBy == nil || *body.ResumeApprovedBy != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("body = %s", recorder.Body)
 	}
+	if !strings.Contains(recorder.Body.String(), `"actor_id":null`) {
+		t.Fatalf("a stop of the circuit breaker names a person: %s", recorder.Body)
+	}
 	recorder, annotation = do(t, router(t, &approvingService{err: safetyapp.ErrSecondPersonRequired}),
-		http.MethodPost, "/admin/execution_suspensions/9:resume", "")
+		http.MethodPost, "/admin/execution_suspensions/"+objectids.V4FromTestNumber[objectids.ObjectID](9).String()+":resume", "")
 	if recorder.Code != http.StatusForbidden || !strings.Contains(recorder.Body.String(), `"code":"second_person_required"`) ||
 		annotation.Action != "" {
 		t.Fatalf("same administrator again: %d %+v %s", recorder.Code, annotation, recorder.Body)

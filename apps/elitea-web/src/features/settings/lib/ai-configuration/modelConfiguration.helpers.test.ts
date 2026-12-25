@@ -75,9 +75,9 @@ describe('getModelCapabilities', () => {
     expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual(['Chat', 'Function Calling']);
   });
 
-  it('compares the two project ids as text, because elitea-main sends a number', () => {
-    const options = getConfigurationOptions([{ ...CURRENT_PLATFORM_MODEL, project_id: '00000007-0000-4000-8001-000000000000' }]);
-    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual(['Reasoning', 'Vision']);
+  it('takes a model whose project id is an old number as no model of the project', () => {
+    const options = getConfigurationOptions([{ ...CURRENT_PLATFORM_MODEL, project_id: 7 as never }]);
+    expect(getModelCapabilities(options, '00000007-0000-4000-8001-000000000000', 'gpt-4o')).toEqual([]);
   });
 
   it('reports nothing for a model with no capability set, so the section stays hidden', () => {
@@ -96,7 +96,7 @@ describe('buildConfigurationData', () => {
       userApiUrl: 'https://elitea.example.test/api/v2',
       projectId: '00000007-0000-4000-8001-000000000000',
       model: { model_name: 'gpt-4o', configuration_uid: '00000007-0000-4000-8001-000000000000', configuration_name: 'Project 00000007-0000-4000-8001-000000000000' },
-      configurationsBySections: { llm: [{ id: 1, type: 'openai', data: { name: 'gpt-4o' } }] },
+      configurationsBySections: { llm: [{ id: '00000001-0000-4000-8001-000000000000', type: 'openai', data: { name: 'gpt-4o' } }] },
       uniqueConfigurations: [CURRENT_PLATFORM_MODEL],
     });
     expect(payload['model_capabilities']).toEqual(['reasoning', 'vision']);

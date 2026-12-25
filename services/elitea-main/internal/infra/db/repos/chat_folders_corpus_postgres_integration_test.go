@@ -54,8 +54,8 @@ package repos
 import (
 	"context"
 	"errors"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
-	"strconv"
 	"testing"
 	"time"
 
@@ -78,7 +78,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	conversationsRepo := NewConversationsRepo(pool)
 
 	t.Run("the corpus alone creates the folder objects", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		// FoldersRepo.List swallows its query error and answers an empty slice
@@ -118,7 +118,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	})
 
 	t.Run("a conversation carries folder_id through Update and Get", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "assignment-target"})
@@ -159,7 +159,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 		// The FK has no ON DELETE, so a bare DELETE of a folder that still
 		// holds a conversation is refused rather than taking the conversation
 		// (or silently orphaning it) with the folder.
-		_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::int`, folder.ID)
+		_, err = pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_conversation_folders WHERE id = $1::uuid`, folder.ID)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
 			t.Fatalf("bare folder delete error = %v, want foreign_key_violation (23503)", err)
@@ -180,7 +180,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	})
 
 	t.Run("selecting a conversation round-trips and reselecting replaces", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		first, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "selected-one"})
@@ -192,7 +192,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 			t.Fatalf("create conversation: %v", err)
 		}
 
-		const userID = "4242"
+		const userID = "00000000-0000-0000-0000-000000004242"
 		if err := conversationsRepo.SelectConversation(ctx, chatFoldersCorpusProject, first.ID, userID); err != nil {
 			t.Fatalf("select conversation on a corpus-only database: %v", err)
 		}
@@ -246,7 +246,7 @@ SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversati
 	})
 
 	t.Run("attachment_participant_id exists and references chat_participants", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		conv, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "attachment-owner"})
@@ -254,9 +254,9 @@ SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversati
 			t.Fatalf("create conversation: %v", err)
 		}
 
-		var participantID int64
+		var participantID objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'attachment-store', '{}'::jsonb, '{}'::json)
 RETURNING id`).Scan(&participantID); err != nil {
 			t.Fatalf("create participant: %v", err)
@@ -271,7 +271,7 @@ UPDATE p_00000000000000000000000000000001.chat_conversations SET attachment_part
 		// The FK must be real: an id no participant carries has to be refused.
 		_, err = pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.chat_conversations SET attachment_participant_id = $1 WHERE id::text = $2`,
-			participantID+9_000_000, conv.ID)
+			objectids.ParticipantIDFromTestNumber(9_000_000), conv.ID)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
 			t.Fatalf("attachment_participant_id accepted a dangling participant: err = %v", err)
@@ -292,13 +292,13 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	}
 	fileUnder := func(t *testing.T, conversationID, folderID string) {
 		t.Helper()
-		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::int WHERE id = $2::uuid`, folderID, conversationID); err != nil {
+		if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.chat_conversations SET folder_id = $1::uuid WHERE id = $2::uuid`, folderID, conversationID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	folderOf := func(t *testing.T, conversationID string) *int {
+	folderOf := func(t *testing.T, conversationID string) *objectids.FolderID {
 		t.Helper()
-		var id *int
+		var id *objectids.FolderID
 		if err := pool.QueryRow(t.Context(), `SELECT folder_id FROM p_00000000000000000000000000000001.chat_conversations WHERE id = $1::uuid`, conversationID).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -306,9 +306,9 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	}
 
 	t.Run("delete unfiles the folder's conversations and keeps them", func(t *testing.T) {
-		ctx, cancel := asUser("1")
+		ctx, cancel := asUser("00000000-0000-0000-0000-000000000001")
 		defer cancel()
-		other, cancelOther := asUser("2")
+		other, cancelOther := asUser("00000000-0000-0000-0000-000000000002")
 		defer cancelOther()
 
 		doomed, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "doomed"})
@@ -351,7 +351,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
 			t.Fatalf("delete of another user's folder = %v, want 404", err)
 		}
-		if got := folderOf(t, inOthers.ID); got == nil || strconv.Itoa(*got) != othersFolder.ID {
+		if got := folderOf(t, inOthers.ID); got == nil || got.String() != othersFolder.ID {
 			t.Fatalf("a refused delete moved a conversation: folder_id %v", got)
 		}
 
@@ -360,13 +360,13 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		}
 		for _, id := range []string{mine.ID, theirs.ID} {
 			if got := folderOf(t, id); got != nil {
-				t.Fatalf("conversation %s still filed under %d", id, *got)
+				t.Fatalf("conversation %s still filed under %s", id, *got)
 			}
 		}
-		if got := folderOf(t, inKept.ID); got == nil || strconv.Itoa(*got) != kept.ID {
+		if got := folderOf(t, inKept.ID); got == nil || got.String() != kept.ID {
 			t.Fatalf("a conversation of another folder was unfiled: folder_id %v", got)
 		}
-		if got := folderOf(t, inOthers.ID); got == nil || strconv.Itoa(*got) != othersFolder.ID {
+		if got := folderOf(t, inOthers.ID); got == nil || got.String() != othersFolder.ID {
 			t.Fatalf("another user's folder lost its conversation: folder_id %v", got)
 		}
 		listed, err := foldersRepo.List(ctx, chatFoldersCorpusProject)
@@ -390,14 +390,14 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	})
 
 	t.Run("a pin is stored in meta, listed, and kept by a rename", func(t *testing.T) {
-		ctx, cancel := asUser("1")
+		ctx, cancel := asUser("00000000-0000-0000-0000-000000000001")
 		defer cancel()
 
 		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "to pin"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = '{"colour":"teal"}' WHERE id = $1::int`, folder.ID); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = '{"colour":"teal"}' WHERE id = $1::uuid`, folder.ID); err != nil {
 			t.Fatal(err)
 		}
 		pinned := true
@@ -444,7 +444,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		// A meta that is not a JSON object reads as `{}` and takes a pin, and
 		// does not fail the listing of every other folder (review of #3729).
 		for _, odd := range []string{`[]`, `"x"`, `null`} {
-			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = $1::jsonb WHERE id = $2::int`, odd, folder.ID); err != nil {
+			if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.chat_conversation_folders SET meta = $1::jsonb WHERE id = $2::uuid`, odd, folder.ID); err != nil {
 				t.Fatal(err)
 			}
 			if meta := listedMeta(); len(meta) != 0 {
@@ -458,7 +458,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 			}
 		}
 
-		other, cancelOther := asUser("2")
+		other, cancelOther := asUser("00000000-0000-0000-0000-000000000002")
 		defer cancelOther()
 		var apiErr *apierr.APIError
 		_, err = foldersRepo.Update(other, chatFoldersCorpusProject, folder.ID, folders.Folder{IsPinned: &pinned})
@@ -468,20 +468,20 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	})
 
 	t.Run("a folder another table still names is a 409 and stays", func(t *testing.T) {
-		ctx, cancel := asUser("1")
+		ctx, cancel := asUser("00000000-0000-0000-0000-000000000001")
 		defer cancel()
 
 		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "referenced"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.test_folder_reference (folder_id integer REFERENCES p_00000000000000000000000000000001.chat_conversation_folders(id))`); err != nil {
+		if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.test_folder_reference (folder_id uuid REFERENCES p_00000000000000000000000000000001.chat_conversation_folders(id))`); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
 			_, _ = pool.Exec(context.Background(), `DROP TABLE IF EXISTS p_00000000000000000000000000000001.test_folder_reference`)
 		})
-		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.test_folder_reference VALUES ($1::int)`, folder.ID); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.test_folder_reference VALUES ($1::uuid)`, folder.ID); err != nil {
 			t.Fatal(err)
 		}
 		conv, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "filed in referenced"})
@@ -496,7 +496,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 			t.Fatalf("delete of a folder another table names = %v, want 409", err)
 		}
 		// The transaction rolled back: the conversation is still filed.
-		if got := folderOf(t, conv.ID); got == nil || strconv.Itoa(*got) != folder.ID {
+		if got := folderOf(t, conv.ID); got == nil || got.String() != folder.ID {
 			t.Fatalf("a refused delete unfiled a conversation: folder_id %v", got)
 		}
 	})

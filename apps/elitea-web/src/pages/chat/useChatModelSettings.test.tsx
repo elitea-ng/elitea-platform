@@ -49,7 +49,7 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: {
           variables: { locale: 'en' },
           llm_settings: { model_name: 'gpt-5.4-mini', model_project_id: '00000077-0000-4000-8001-000000000000', temperature: 0.2, max_tokens: 4000 },
@@ -57,7 +57,7 @@ describe('useChatModelSettings', () => {
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -117,13 +117,13 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const onError = vi.fn();
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9', onError }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000', onError }),
       { wrapper },
     );
 
@@ -148,7 +148,7 @@ describe('useChatModelSettings', () => {
       }),
     );
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation: { isNew: true }, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: { isNew: true }, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -171,10 +171,10 @@ describe('useChatModelSettings', () => {
     // 77, find nothing and show "None".
     const activeConversation = {
       id: '00000005-0000-4000-8001-000000000000',
-      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: {} }],
+      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: {} }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -188,12 +188,12 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { llm_settings: { model_name: 'gpt-shared', model_project_id: '00000001-0000-4000-8001-000000000000' } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -216,12 +216,12 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { llm_settings: { reasoning_effort: 'medium', temperature: null } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation: reasoningEffortConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: reasoningEffortConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -230,7 +230,7 @@ describe('useChatModelSettings', () => {
 
     const freshReasoning = { isNew: true };
     const { result: freshResult } = renderHook(
-      () => useChatModelSettings({ activeConversation: freshReasoning, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation: freshReasoning, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
     await waitFor(() => expect(freshResult.current.settings).not.toHaveProperty('temperature'));
@@ -252,12 +252,12 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -282,12 +282,12 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { llm_settings: { model_name: 'retired-haiku', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -315,12 +315,12 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { llm_settings: { model_name: 'global.openai.gpt-5.6-terra', model_project_id: '00000001-0000-4000-8001-000000000000', temperature: 0.6 } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -349,10 +349,10 @@ describe('useChatModelSettings', () => {
     );
     const activeConversation = {
       id: '00000005-0000-4000-8001-000000000000',
-      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { temperature: 0.6 } } }],
+      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { temperature: 0.6 } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -375,10 +375,10 @@ describe('useChatModelSettings', () => {
     );
     const activeConversation = {
       id: '00000005-0000-4000-8001-000000000000',
-      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: null } } }],
+      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: null } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -393,10 +393,10 @@ describe('useChatModelSettings', () => {
   it('does not seed a temperature beside a saved reasoning effort', () => {
     const activeConversation = {
       id: '00000005-0000-4000-8001-000000000000',
-      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: 0.6 } } }],
+      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: '00000009-0000-4000-8001-000000000000' }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: 0.6 } } }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9' }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000' }),
       { wrapper },
     );
 
@@ -415,12 +415,12 @@ describe('useChatModelSettings', () => {
       participants: [{
         id: 'p-user',
         entity_name: 'user',
-        entity_meta: { id: 9 },
+        entity_meta: { id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: '00000001-0000-4000-8001-000000000000', reasoning_effort: 'medium' } },
       }],
     };
     const { result } = renderHook(
-      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '9', onError }),
+      () => useChatModelSettings({ activeConversation, projectId: '00000077-0000-4000-8001-000000000000', userId: '00000009-0000-4000-8001-000000000000', onError }),
       { wrapper },
     );
 

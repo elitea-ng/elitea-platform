@@ -127,8 +127,8 @@ type App struct {
 	ProjectIDs       []objectids.ProjectID
 	State            State
 	StateReason      string
-	CreatedBy        *int
-	UpdatedBy        *int
+	CreatedBy        *objectids.UserID
+	UpdatedBy        *objectids.UserID
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 	Revision         int

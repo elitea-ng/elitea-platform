@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import type { ObjectId } from '@/api/ids';
+import { isObjectId, objectIdSchema, type ObjectId } from '@/api/ids';
 
 /**
  * The caller's own memories in a project (client contract 1.3:
@@ -24,12 +24,11 @@ export interface Memory {
   updatedAt: string;
 }
 
-const MEMORY_ID = /^[A-Za-z0-9_-]{1,64}$/;
 /** The server refuses longer content (memories.MaxContentBytes); a longer row is cut for display. */
 const MAX_CONTENT = 4000;
 
 const Row = z.looseObject({
-  id: z.string().regex(MEMORY_ID),
+  id: objectIdSchema,
   content: z.string(),
   tags: z.array(z.string().max(200)).max(64).nullish(),
   enabled: z.boolean().optional(),
@@ -109,7 +108,7 @@ export async function fetchMemories(projectId: ObjectId, client: ApiClient = ses
 
 /** Deletes one memory. Idempotent on the server: an id already gone is a 204 too. */
 export async function deleteMemory(projectId: ObjectId, memoryId: string, client: ApiClient = sessionApiClient()): Promise<void> {
-  if (!MEMORY_ID.test(memoryId)) throw new MemoryError('failed');
+  if (!isObjectId(memoryId)) throw new MemoryError('failed');
   try {
     await unwrap(
       client.DELETE('/elitea_core/memory/prompt_lib/{project_id}/{memory_id}', {

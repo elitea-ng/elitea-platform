@@ -174,13 +174,13 @@ func TestGovernedResolverNeverLeavesTheRunsTenant(t *testing.T) {
 		}
 	}
 
-	scope := &currentExpansionScopeStub{publicID: 1, personalID: 99}
+	scope := &currentExpansionScopeStub{publicID: objectids.ProjectIDFromTestNumber(1), personalID: objectids.ProjectIDFromTestNumber(99)}
 	finder := &currentExpansionFinderStub{}
 	legacy, err := NewCurrentExpansionService(scope, finder, &currentExpansionUnsecreterStub{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	userID := int32(5)
+	userID := objectids.UserIDFromTestNumber(5)
 	_, err = legacy.Expand(ctx, CurrentExpansionRequest{
 		Payload:          map[string]any{"elitea_title": "jira-prod", "private": true},
 		CurrentProjectID: objectids.ProjectIDFromTestNumber(governedTenant), UserID: &userID,

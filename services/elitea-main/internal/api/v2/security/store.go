@@ -99,7 +99,7 @@ const confidenceRankSQL = `CASE c.d #>> '{signal,confidence}'
 // triageStateSQL is the current triage state of the ledger row s: the
 // state of its newest review row (shared 0361), or new with none.
 const triageStateSQL = `coalesce((SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
-                  WHERE r.signal_id = s.id ORDER BY r.id DESC LIMIT 1), 'new')`
+                  WHERE r.signal_id = s.id ORDER BY r.seq DESC LIMIT 1), 'new')`
 
 // rowProjectSQL is the project GUID a stored row belongs to: its own column
 // after the switch, the project the switch closed its old partition to before.
@@ -217,7 +217,8 @@ func (s *PostgresStore) ResolveReference(ctx context.Context, reference string, 
 		sigEvent                      *string
 		sigOccurred, sigRecorded      *time.Time
 		canonical                     []byte
-		winID, winCount               *int64
+		winCount                      *int64
+		winID                         *objectids.ObjectID
 		winType                       *string
 		winStart, winEnd, first, last *time.Time
 		closedAt                      *time.Time
@@ -296,23 +297,23 @@ INSERT INTO elitea_runtime.security_signal_reviews
 VALUES ($1, $2,
         coalesce(nullif($3::text, ''),
                  (SELECT r.state FROM elitea_runtime.security_signal_reviews AS r
-                   WHERE r.signal_id = $1 ORDER BY r.id DESC LIMIT 1),
+                   WHERE r.signal_id = $1 ORDER BY r.seq DESC LIMIT 1),
                  'acknowledged'),
         nullif($4::text, ''), nullif($5::text, ''), nullif($6::text, ''), $7, $8, $9)
 RETURNING state, reason_code, note, action, suspension_id, response_id, created_at`
 
 // AppendReview appends one review row.
 func (s *PostgresStore) AppendReview(ctx context.Context, review NewReview) (Review, error) {
-	var suspension, responseID *int64
+	var suspension, responseID *objectids.ObjectID
 	var project *objectids.ProjectID
 	if review.Signal.ProjectID.Valid() {
 		p := review.Signal.ProjectID
 		project = &p
 	}
-	if review.SuspensionID > 0 {
+	if review.SuspensionID.Valid() {
 		suspension = &review.SuspensionID
 	}
-	if review.ResponseID > 0 {
+	if review.ResponseID.Valid() {
 		responseID = &review.ResponseID
 	}
 	out := Review{SignalID: review.Signal.EventID}

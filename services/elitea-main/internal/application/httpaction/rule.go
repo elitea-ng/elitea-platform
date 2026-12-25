@@ -40,26 +40,27 @@ const (
 // Rule is one project-scoped HTTP action rule. Origin, path, method and
 // credential live only here; pipeline YAML names the rule by Name.
 type Rule struct {
-	ID              int64               `json:"id,omitempty"`
-	ProjectID       objectids.ProjectID `json:"-"`
-	Revision        int64               `json:"revision,omitempty"`
-	SchemaVersion   string              `json:"schema_version"`
-	Name            string              `json:"name"`
-	Origin          string              `json:"origin"`
-	PathTemplate    string              `json:"path_template"`
-	Method          string              `json:"method"`
-	QueryNames      []string            `json:"query_names"`
-	ConfigurationID int32               `json:"configuration_id"`
-	Toolkit         string              `json:"toolkit"`
-	Tool            string              `json:"tool"`
-	OutputBucket    string              `json:"output_bucket,omitempty"`
-	Replay          string              `json:"replay,omitempty"`
-	Enabled         bool                `json:"enabled"`
+	ID            objectids.ObjectID  `json:"id,omitzero"`
+	ProjectID     objectids.ProjectID `json:"-"`
+	Revision      int64               `json:"revision,omitempty"`
+	SchemaVersion string              `json:"schema_version"`
+	Name          string              `json:"name"`
+	Origin        string              `json:"origin"`
+	PathTemplate  string              `json:"path_template"`
+	Method        string              `json:"method"`
+	QueryNames    []string            `json:"query_names"`
+	// ConfigurationID is nil for a rule without a credential.
+	ConfigurationID *objectids.ConfigurationID `json:"configuration_id"`
+	Toolkit         string                     `json:"toolkit"`
+	Tool            string                     `json:"tool"`
+	OutputBucket    string                     `json:"output_bucket,omitempty"`
+	Replay          string                     `json:"replay,omitempty"`
+	Enabled         bool                       `json:"enabled"`
 	// UpdatedBy records the last user who wrote this rule (DB column
 	// updated_by). It is never serialized on the wire; credential resolution
 	// uses it to ensure a private configuration belongs to both the actor and
 	// the rule's last writer.
-	UpdatedBy int64 `json:"-"`
+	UpdatedBy objectids.UserID `json:"-"`
 }
 
 // RuleError names the invalid field. It never echoes the submitted value.
@@ -140,8 +141,8 @@ func (r Rule) Validate() error {
 		}
 		seen[name] = true
 	}
-	if r.ConfigurationID < 0 {
-		return &RuleError{"configuration_id", "must be 0 (none) or a configuration id"}
+	if r.ConfigurationID != nil && !r.ConfigurationID.Valid() {
+		return &RuleError{"configuration_id", "must be null (none) or a configuration id"}
 	}
 	if !ruleToolPattern.MatchString(r.Toolkit) {
 		return &RuleError{"toolkit", "must be 1-128 letters, digits and _.:-"}
@@ -212,10 +213,14 @@ func (r Rule) Retryable(request Request) bool {
 // (identity, revision and every field). The effect row stores it so recovery
 // re-renders the request with the rule that produced it.
 func (r Rule) PolicyWire() []byte {
+	var configurationID any
+	if r.ConfigurationID != nil {
+		configurationID = r.ConfigurationID.String()
+	}
 	return canonicalValue(map[string]any{
-		"schema_version": RuleSchema, "id": ruleNumber(r.ID), "project_id": r.ProjectID.String(), "revision": ruleNumber(r.Revision),
+		"schema_version": RuleSchema, "id": r.ID.String(), "project_id": r.ProjectID.String(), "revision": ruleNumber(r.Revision),
 		"name": r.Name, "origin": r.Origin, "path_template": r.PathTemplate, "method": r.Method,
-		"query_names": stringsAny(r.QueryNames), "configuration_id": ruleNumber(int64(r.ConfigurationID)),
+		"query_names": stringsAny(r.QueryNames), "configuration_id": configurationID,
 		"toolkit": r.Toolkit, "tool": r.Tool, "output_bucket": r.OutputBucket, "replay": r.Replay, "enabled": r.Enabled,
 	})
 }
@@ -234,7 +239,7 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	var stored struct {
 		Rule
-		ID        int64               `json:"id"`
+		ID        objectids.ObjectID  `json:"id"`
 		ProjectID objectids.ProjectID `json:"project_id"`
 		Revision  int64               `json:"revision"`
 	}
@@ -245,7 +250,7 @@ func DecodePolicyWire(wire []byte) (Rule, error) {
 	}
 	rule := stored.Rule
 	rule.ID, rule.ProjectID, rule.Revision = stored.ID, stored.ProjectID, stored.Revision
-	if rule.ID <= 0 || !rule.ProjectID.Valid() || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
+	if !rule.ID.Valid() || !rule.ProjectID.Valid() || rule.Revision <= 0 || rule.Validate() != nil || !bytes.Equal(rule.PolicyWire(), wire) {
 		return Rule{}, ErrInvalid
 	}
 	return rule, nil

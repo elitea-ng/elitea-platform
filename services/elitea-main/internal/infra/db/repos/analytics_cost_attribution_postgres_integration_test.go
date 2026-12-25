@@ -225,7 +225,7 @@ func TestCostEstimateExcludesToolCallsWithoutAnExecutionID(t *testing.T) {
 		ProjectID: agentAnalyticsProject, Source: ToolCallSourceExplicitRun, SourceRef: "exec-explicit-1",
 		ToolkitID: objectids.ToolkitIDFromTestNumber(9), ToolkitType: "github", ToolName: "list_issues",
 		StartedAt: started, FinishedAt: started.Add(200 * time.Millisecond),
-		ActorUserID: 1, ExecutionID: "exec-explicit-1",
+		ActorUserID: objectids.UserIDFromTestNumber(1), ExecutionID: "exec-explicit-1",
 	})
 
 	estimate := costAttributionEstimate(t, router, now)

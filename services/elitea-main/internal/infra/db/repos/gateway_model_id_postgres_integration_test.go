@@ -67,9 +67,9 @@ func TestTheCatalogueStatesTheIDTheGatewayLists(t *testing.T) {
 			document, _ := json.Marshal(data)
 			if _, err := pool.Exec(t.Context(), `
 INSERT INTO `+schema+`.configuration
-    (id, uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
-VALUES ($1, gen_random_uuid(), $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, $7, $8, 'test', now() AT TIME ZONE 'UTC')`,
-				index+1, projectID, row.Title, cmp.Or(row.Type, "llm_model"), cmp.Or(row.Section, "llm"),
+    (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
+VALUES ($1, $2, 'Label', $3, $4, $5, $6::jsonb, '{}'::jsonb, $7, $8, 'test', now() AT TIME ZONE 'UTC')`,
+				objectids.ConfigurationIDFromTestNumber(uint64(index+1)), projectID, row.Title, cmp.Or(row.Type, "llm_model"), cmp.Or(row.Section, "llm"),
 				string(document), shared, !row.Disabled); err != nil {
 				t.Fatalf("store %+v: %v", row, err)
 			}

@@ -19,6 +19,7 @@ package llmproxy
 
 import (
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -35,7 +36,7 @@ import (
 
 const (
 	// journeyFlooder is user C, whose requests the rate limit refuses.
-	journeyFlooder = "736251453"
+	journeyFlooder = "00000000-0000-0000-0000-000736251453"
 	// floodBatches is the number of fold seconds the flood spans.
 	floodBatches = 10
 )
@@ -67,7 +68,7 @@ func newFloodJourney(t *testing.T, classifierURL string) *floodJourney {
 	})
 	rows := []policy.Row{
 		govRow(policy.TypeRateLimit, "cap", map[string]any{
-			"scope":      map[string]any{"user_ids": []any{736251453.0}},
+			"scope":      map[string]any{"user_ids": []any{journeyFlooder}},
 			"rate_limit": map[string]any{"requests_per_min": 1.0},
 		}),
 		floodClassifierRow(classifierURL),
@@ -191,7 +192,7 @@ func buildFloodJourneyMessages(t *testing.T, classifierURL string) (signalpub.Si
 			injection = s
 			found++
 		case signalRateLimited:
-			if s.Count != floodRefusals/floodBatches || s.UserID != 736251453 {
+			if s.Count != floodRefusals/floodBatches || s.UserID != objectids.UserIDFromTestNumber(736251453) {
 				t.Fatalf("a folded refusal %+v; want one second's batch of user C", s)
 			}
 			folded = append(folded, s)

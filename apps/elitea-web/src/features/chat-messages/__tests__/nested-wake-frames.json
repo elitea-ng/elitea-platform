@@ -39,9 +39,9 @@
    "type": "partial_message",
    "response_metadata": {
     "additional_response_meta": {},
-    "chat_project_id": 9,
+    "chat_project_id": "00000009-0000-4000-8001-000000000000",
     "invoked_skills": [],
-    "project_id": 17,
+    "project_id": "00000017-0000-4000-8001-000000000000",
     "thinking_steps": [
      {
       "message": {
@@ -108,9 +108,9 @@
    "type": "partial_message",
    "response_metadata": {
     "additional_response_meta": {},
-    "chat_project_id": 9,
+    "chat_project_id": "00000009-0000-4000-8001-000000000000",
     "invoked_skills": [],
-    "project_id": 17,
+    "project_id": "00000017-0000-4000-8001-000000000000",
     "thinking_steps": [],
     "thread_id": "thread-1",
     "tool_calls": {
@@ -668,7 +668,7 @@
   {
    "type": "agent_hitl_interrupt",
    "response_metadata": {
-    "chat_project_id": 9,
+    "chat_project_id": "00000009-0000-4000-8001-000000000000",
     "fanout_parked_v1": {
      "decision_revision_seen": 0,
      "pending": [
@@ -732,9 +732,9 @@
    "type": "partial_message",
    "response_metadata": {
     "additional_response_meta": {},
-    "chat_project_id": 9,
+    "chat_project_id": "00000009-0000-4000-8001-000000000000",
     "invoked_skills": [],
-    "project_id": 17,
+    "project_id": "00000017-0000-4000-8001-000000000000",
     "thinking_steps": [
      {
       "message": {
@@ -801,9 +801,9 @@
    "type": "partial_message",
    "response_metadata": {
     "additional_response_meta": {},
-    "chat_project_id": 9,
+    "chat_project_id": "00000009-0000-4000-8001-000000000000",
     "invoked_skills": [],
-    "project_id": 17,
+    "project_id": "00000017-0000-4000-8001-000000000000",
     "thinking_steps": [],
     "thread_id": "thread-1",
     "tool_calls": {
@@ -1087,7 +1087,7 @@
   {
    "type": "agent_hitl_interrupt",
    "response_metadata": {
-    "chat_project_id": 9,
+    "chat_project_id": "00000009-0000-4000-8001-000000000000",
     "fanout_parked_v1": {
      "decision_revision_seen": 1,
      "pending": [

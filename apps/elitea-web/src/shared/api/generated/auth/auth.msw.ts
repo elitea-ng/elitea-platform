@@ -277,10 +277,10 @@ export const getAdministrationPermissionListResponseMock = (): Permission[] =>
 
 export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
   {
-    id: 31,
+    id: "00000000-0000-4000-8000-010000000031",
     uuid: "0b8f6c3e-5d1a-4c2b-9e7f-1a2b3c4d5e6f",
     expires: null,
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     name: "nightly-sync",
     project_id: null,
     token: "…",
@@ -289,10 +289,10 @@ export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
     admin_scopes: ["llm.usage.view"],
   },
   {
-    id: 42,
+    id: "00000000-0000-4000-8000-010000000042",
     uuid: "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
     expires: "2027-02-01T00:00:00Z",
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     name: "usage-report",
     project_id: null,
     token: "elitea_pat_42_…",
@@ -301,10 +301,10 @@ export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
     admin_scopes: ["access.roles.view", "llm.usage.view"],
   },
   {
-    id: 43,
+    id: "00000000-0000-4000-8000-010000000043",
     uuid: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
     expires: "2026-12-24T00:00:00Z",
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     name: "ci",
     project_id: "8cd8d0b9-8950-48ca-9a54-518df80eef19",
     token: "elitea_pat_43_…",
@@ -315,10 +315,10 @@ export const getListPersonalTokensResponseMock = (): PersonalAccessToken[] => [
 ];
 
 export const getCreatePersonalTokenResponseMock = (): PersonalAccessToken => ({
-  id: 42,
+  id: "00000000-0000-4000-8000-010000000042",
   uuid: "7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
   expires: "2027-02-01T00:00:00Z",
-  user_id: 11,
+  user_id: "00000000-0000-4000-8000-001000000011",
   name: "usage-report",
   project_id: null,
   token: "elitea_pat_42_q3Vt0bJx8yK2pZ5cR7nL1wE9sF4hD6gA0mT3vU8iO2k",
@@ -339,10 +339,10 @@ export const getGetPersonalTokenAdminScopeOfferResponseMock =
 
 export const getSetPersonalTokenAdminScopesResponseMock =
   (): PersonalAccessToken => ({
-    id: 31,
+    id: "00000000-0000-4000-8000-010000000031",
     uuid: "0b8f6c3e-5d1a-4c2b-9e7f-1a2b3c4d5e6f",
     expires: null,
-    user_id: 11,
+    user_id: "00000000-0000-4000-8000-001000000011",
     name: "nightly-sync",
     project_id: null,
     token: "…",
@@ -354,7 +354,7 @@ export const getSetPersonalTokenAdminScopesResponseMock =
 export const getGetPersonalTokenResponseMock = (
   overrideResponse: Partial<Extract<PersonalAccessToken, object>> = {},
 ): PersonalAccessToken => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   uuid: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,
@@ -363,7 +363,7 @@ export const getGetPersonalTokenResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     null,
   ]),
-  user_id: faker.number.int(),
+  user_id: faker.string.uuid(),
   name: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     null,

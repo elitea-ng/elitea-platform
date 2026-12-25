@@ -132,7 +132,7 @@ func (admission *CurrentProviderAdmission) AdmitCurrentProviderConfiguration(
 		EffectID:          currentProviderAdmissionEffectID(snapshot),
 		Revision:          1,
 		ProjectID:         snapshot.ProjectID,
-		ConfigurationUUID: snapshot.UUID,
+		ConfigurationUUID: snapshot.ID.String(),
 		Section:           snapshot.Section,
 		Configuration:     snapshot,
 	})
@@ -152,5 +152,5 @@ func (admission *CurrentProviderAdmission) AdmitCurrentProviderConfiguration(
 // contract. The resolution is read-only, so any two calls for the same row are
 // interchangeable.
 func currentProviderAdmissionEffectID(snapshot CurrentConfigurationLifecycleSnapshot) string {
-	return "admission:" + snapshot.UUID + ":" + currentLifecycleEffectProviderResolve
+	return "admission:" + snapshot.ID.String() + ":" + currentLifecycleEffectProviderResolve
 }

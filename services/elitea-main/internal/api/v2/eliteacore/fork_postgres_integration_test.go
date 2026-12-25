@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
@@ -102,7 +101,7 @@ JOIN p_00000000000000000000000000000001.applications a ON a.id = v.application_i
 	for key, want := range map[string]any{
 		"parent_entity_id":  app(77).String(),
 		"parent_project_id": projectOf(9).String(),
-		"parent_author_id":  strconv.Itoa(importLinkPrincipal),
+		"parent_author_id":  importLinkPrincipal.String(),
 	} {
 		if meta[key] != want {
 			t.Errorf("meta.%s = %v, want %v", key, meta[key], want)
@@ -239,7 +238,7 @@ func forkRouter(handler *eliteacore.Handler, withPrincipal bool) chi.Router {
 	if withPrincipal {
 		router.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-				user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+				user := auth.User{ID: importLinkPrincipal.String()}
 				next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 			})
 		})

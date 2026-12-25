@@ -65,10 +65,10 @@ func (s *suite) chatEnrichment(t *testing.T) {
 	if len(first) != 1 || len(retry) != 1 || first[0]["id"] != retry[0]["id"] {
 		t.Fatalf("add then retry answered %v then %v, want the same single row", first, retry)
 	}
-	participantID, _ := asInt64(first[0]["id"])
+	participantID, _ := first[0]["id"].(string)
 	conversation := mustJSON(t, need(t)(api.Get(ctx, client.ConversationItemPath(s.projectID, s.conversationUUID))), http.StatusOK)
 	if !hasParticipant(conversation, participantID) {
-		t.Fatalf("participant %d is not on the conversation: %v", participantID, conversation["participants"])
+		t.Fatalf("participant %q is not on the conversation: %v", participantID, conversation["participants"])
 	}
 
 	// Candidates: the caller is a member and already a participant.
@@ -132,7 +132,7 @@ func (s *suite) chatEnrichment(t *testing.T) {
 	}
 
 	// Remove the participant added above.
-	remove := fmt.Sprintf("/api/v2/elitea_core/participant/prompt_lib/%s/%s/%d", s.projectID, s.conversationUUID, participantID)
+	remove := fmt.Sprintf("/api/v2/elitea_core/participant/prompt_lib/%s/%s/%s", s.projectID, s.conversationUUID, participantID)
 	if response := need(t)(api.Do(ctx, http.MethodDelete, remove, nil, nil)); response.Status != http.StatusNoContent {
 		t.Fatalf("remove participant: %s", response)
 	}
@@ -151,11 +151,11 @@ func participantRows(t *testing.T, response *client.Response) []map[string]any {
 	return rows
 }
 
-func hasParticipant(conversation map[string]any, id int64) bool {
+func hasParticipant(conversation map[string]any, id string) bool {
 	participants, _ := conversation["participants"].([]any)
 	for _, raw := range participants {
 		participant, _ := raw.(map[string]any)
-		if got, ok := asInt64(participant["id"]); ok && got == id {
+		if id != "" && participant["id"] == id {
 			return true
 		}
 	}

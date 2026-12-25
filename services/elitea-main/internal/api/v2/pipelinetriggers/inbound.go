@@ -148,25 +148,25 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	// The audit row's entity type is the trigger's KIND once the row is
 	// read, so an agent's webhook calls are not listed as pipeline calls.
 	entityType := TargetKindPipeline
-	record := func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string) {
+	record := func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string) {
 		h.recordInbound(r, started, InboundPath, status, entityType, projectID, userID, versionID, reason)
 	}
 
 	if h.pool == nil {
-		record(http.StatusServiceUnavailable, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "no database on this deployment")
+		record(http.StatusServiceUnavailable, objectids.ProjectID{}, objectids.UserID{}, objectids.ApplicationVersionID{}, "no database on this deployment")
 		writeError(w, http.StatusServiceUnavailable, "triggers are not available on this deployment")
 		return
 	}
 	projectID, ok := objectids.Param[objectids.ProjectID](projectIDText)
 	if !ok {
-		record(http.StatusUnauthorized, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "malformed project id")
+		record(http.StatusUnauthorized, objectids.ProjectID{}, objectids.UserID{}, objectids.ApplicationVersionID{}, "malformed project id")
 		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	}
 	schema, err := tenantschema.Quote(projectID.String())
 	if err != nil {
-		record(http.StatusUnauthorized, objectids.ProjectID{}, 0, objectids.ApplicationVersionID{}, "malformed project id")
+		record(http.StatusUnauthorized, objectids.ProjectID{}, objectids.UserID{}, objectids.ApplicationVersionID{}, "malformed project id")
 		signalRefusalPresented(r, SignalReasonProjectIDMalformed)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
@@ -188,7 +188,7 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 	// GitHub call before the row that says so was even looked up.
 	raw, err := readInboundRaw(r)
 	if err != nil {
-		record(http.StatusRequestEntityTooLarge, projectID, 0, objectids.ApplicationVersionID{}, "body too large")
+		record(http.StatusRequestEntityTooLarge, projectID, objectids.UserID{}, objectids.ApplicationVersionID{}, "body too large")
 		writeError(w, http.StatusRequestEntityTooLarge, "the request body is too large")
 		return
 	}
@@ -205,14 +205,14 @@ func (h *Handler) Trigger(w http.ResponseWriter, r *http.Request) {
 		// digest to compare against — and it is not an oracle for the SECRET,
 		// only for whether a 32-hex token id exists at all, which an attacker
 		// would have to guess 128 bits to reach.
-		record(http.StatusUnauthorized, projectID, 0, objectids.ApplicationVersionID{}, "no such trigger")
+		record(http.StatusUnauthorized, projectID, objectids.UserID{}, objectids.ApplicationVersionID{}, "no such trigger")
 		// The platform partition: no row resolved the project.
 		signalRefusalPresented(r, SignalReasonTriggerUnknown)
 		writeError(w, http.StatusUnauthorized, refusal)
 		return
 	case err != nil:
 		h.log().Error("pipelinetriggers: inbound lookup failed", "err", err)
-		record(http.StatusServiceUnavailable, projectID, 0, objectids.ApplicationVersionID{}, "trigger lookup failed")
+		record(http.StatusServiceUnavailable, projectID, objectids.UserID{}, objectids.ApplicationVersionID{}, "trigger lookup failed")
 		writeError(w, http.StatusServiceUnavailable, "this trigger could not be checked")
 		return
 	}
@@ -234,7 +234,7 @@ type inboundCall struct {
 	trigger   triggerRow
 	raw       []byte
 	body      inboundBody
-	record    func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string)
+	record    func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string)
 	// refusalText is the body of the single refusal: the route's own sentence.
 	refusalText string
 	// note is the list of deliveries of a webhook; nil for a legacy trigger.
@@ -878,7 +878,7 @@ func bodyVariables(body inboundBody) map[string]json.RawMessage {
 // outlive every rotation.
 func (h *Handler) recordInbound(
 	r *http.Request, started time.Time, route string, status int, entityType string,
-	projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string,
+	projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string,
 ) {
 	if h == nil || h.recorder == nil {
 		return
@@ -903,8 +903,8 @@ func (h *Handler) recordInbound(
 	if projectID.Valid() {
 		event.ProjectID = &projectID
 	}
-	if userID > 0 {
-		event.UserID = audit.ID(userID)
+	if userID.Valid() {
+		event.UserGUID = audit.UserGUID(userID)
 	}
 	if versionID.Valid() {
 		event.EntityGUID = audit.GUID(versionID)

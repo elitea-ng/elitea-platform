@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
@@ -51,7 +52,7 @@ func InitialGlobalAdminsIgnored(ctx context.Context, db sqlcgen.DBTX, admins []s
 func initialAdministrationRoleDue(
 	ctx context.Context,
 	db sqlcgen.DBTX,
-	userID int32,
+	userID objectids.UserID,
 	mode string,
 	entryShape string,
 ) (bool, error) {

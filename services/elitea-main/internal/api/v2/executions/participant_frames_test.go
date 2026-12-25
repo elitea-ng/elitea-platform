@@ -6,12 +6,14 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func agentEvent(cursor uint64, data string) DurableEvent {
 	return DurableEvent{
 		Cursor: cursor, Type: nodeEventType, Data: json.RawMessage(data),
-		Participant: &EventParticipant{ID: 7, AddressedTo: []int64{}},
+		Participant: &EventParticipant{ID: objectids.ParticipantIDFromTestNumber(7), AddressedTo: []objectids.ParticipantID{}},
 	}
 }
 
@@ -49,7 +51,7 @@ func TestParticipantStampAddsKeysAndDerivesStates(t *testing.T) {
 	for index, frame := range frames {
 		served, state := states.stamp(agentEvent(uint64(index+1), frame.data))
 		body := decode(t, served.Data)
-		if body["participant_id"] != float64(7) {
+		if body["participant_id"] != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("frame %d: participant_id = %v", index, body["participant_id"])
 		}
 		if addressed, ok := body["addressed_to"].([]any); !ok || len(addressed) != 0 {
@@ -66,7 +68,7 @@ func TestParticipantStampAddsKeysAndDerivesStates(t *testing.T) {
 		}
 		stateBody := decode(t, state.Data)
 		if stateBody["type"] != agentStateFrameType || stateBody["state"] != frame.state ||
-			stateBody["participant_id"] != float64(7) || state.Cursor != 0 || state.Type != nodeEventType {
+			stateBody["participant_id"] != "00000000-0000-0000-0000-000000000007" || state.Cursor != 0 || state.Type != nodeEventType {
 			t.Fatalf("frame %d: state frame %s at %d, want %s", index, state.Data, state.Cursor, frame.state)
 		}
 	}
@@ -93,7 +95,7 @@ func TestParticipantStampFailureIsError(t *testing.T) {
 	var states participantStates
 	failed := DurableEvent{
 		Cursor: 3, Type: executionFailedType, Data: json.RawMessage(`{"code":"CANCELLED","safe_message":"x","retryable":false}`),
-		Participant: &EventParticipant{ID: 7},
+		Participant: &EventParticipant{ID: objectids.ParticipantIDFromTestNumber(7)},
 	}
 	served, state := states.stamp(failed)
 	if string(served.Data) != string(failed.Data) {
@@ -110,15 +112,15 @@ func TestParticipantStampLeavesOtherEventsAlone(t *testing.T) {
 	if served, state := states.stamp(plain); string(served.Data) != string(plain.Data) || state != nil {
 		t.Fatalf("an event without a participant was changed")
 	}
-	reset := DurableEvent{Cursor: 3, Type: "execution.replay_reset", Data: json.RawMessage(`{}`), Participant: &EventParticipant{ID: 7}}
+	reset := DurableEvent{Cursor: 3, Type: "execution.replay_reset", Data: json.RawMessage(`{}`), Participant: &EventParticipant{ID: objectids.ParticipantIDFromTestNumber(7)}}
 	if served, state := states.stamp(reset); string(served.Data) != "{}" || state != nil {
 		t.Fatalf("a reset event was changed")
 	}
 }
 
 func TestAppendParticipantKeysEmptyObject(t *testing.T) {
-	out, ok := appendParticipantKeys(json.RawMessage(`{ }`), 4, []int64{2, 3})
-	if !ok || string(out) != `{"participant_id":4,"addressed_to":[2,3]}` {
+	out, ok := appendParticipantKeys(json.RawMessage(`{ }`), objectids.ParticipantIDFromTestNumber(4), []objectids.ParticipantID{objectids.ParticipantIDFromTestNumber(2), objectids.ParticipantIDFromTestNumber(3)})
+	if !ok || string(out) != `{"participant_id":"00000000-0000-0000-0000-000000000004","addressed_to":["00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-000000000003"]}` {
 		t.Fatalf("got %s %v", out, ok)
 	}
 }
@@ -172,7 +174,7 @@ func TestEventHandlerRestatesTheStateOfAResumedStream(t *testing.T) {
 	handler.Stream(response, request)
 
 	body := response.Body.String()
-	seed := "event: execution.node_event\ndata: {\"addressed_to\":[],\"participant_id\":7,\"response_metadata\":{},\"state\":\"working\",\"type\":\"agent_state\"}\n\n"
+	seed := "event: execution.node_event\ndata: {\"addressed_to\":[],\"participant_id\":\"00000000-0000-0000-0000-000000000007\",\"response_metadata\":{},\"state\":\"working\",\"type\":\"agent_state\"}\n\n"
 	if !strings.HasPrefix(body, seed) {
 		t.Fatalf("the resumed stream does not start with the seeded state:\n%s", body)
 	}

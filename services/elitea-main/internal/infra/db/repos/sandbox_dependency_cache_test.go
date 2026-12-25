@@ -162,7 +162,7 @@ func (s *depCacheExecStub) QueryRow(_ context.Context, sql string, _ ...any) sql
 			if s.projection != nil {
 				*dest[2].(*objectids.ProjectID) = *s.projection
 			}
-			*dest[3].(*string) = "11"
+			*dest[3].(*string) = objectids.UserIDFromTestNumber(11).String()
 			*dest[4].(*string) = "resp-1"
 			*dest[5].(*string) = "bundle-1"
 			*dest[6].(*string) = "spiffe://elitea.test/worker/native"

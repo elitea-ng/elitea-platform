@@ -153,7 +153,7 @@ func TestCurrentApplicationStartBuildsAuthoritativeParityInputAndTurn(t *testing
 	if submitted.CapabilityID != executiondomain.AgentApplicationCapability ||
 		submitted.SIOEvent != "chat_predict" || submitted.IdempotencyKey != request.QuestionID ||
 		submitted.Identity.TenantID != objectids.ProjectIDFromTestNumber(7).String() || submitted.Identity.ResourceProjectID != objectids.ProjectIDFromTestNumber(7).String() ||
-		submitted.Identity.ProjectionProjectID != objectids.ProjectIDFromTestNumber(7).String() || submitted.Identity.ActorID != "11" {
+		submitted.Identity.ProjectionProjectID != objectids.ProjectIDFromTestNumber(7).String() || submitted.Identity.ActorID != "00000000-0000-0000-0000-000000000011" {
 		t.Fatalf("admission identity or capability drifted: %+v", submitted)
 	}
 	if submitted.CurrentTurn == nil || submitted.CurrentTurn.Validate() != nil ||
@@ -163,7 +163,7 @@ func TestCurrentApplicationStartBuildsAuthoritativeParityInputAndTurn(t *testing
 		t.Fatalf("current turn=%+v outcome=%+v", submitted.CurrentTurn, outcome)
 	}
 	if len(freezer.calls) != 1 || freezer.calls[0].ProjectID != objectids.ProjectIDFromTestNumber(7) ||
-		freezer.calls[0].ActorUserID != 11 {
+		freezer.calls[0].ActorUserID != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("version freezer calls=%+v", freezer.calls)
 	}
 	if !bytes.Equal(submitted.Input.GetNextInputSuggestion(), []byte(`null`)) {
@@ -397,9 +397,9 @@ func TestCurrentApplicationStartRejectsUnsupportedTargetBeforeAdmission(t *testi
 
 func validCurrentApplicationStartRequest() CurrentApplicationStartRequest {
 	return CurrentApplicationStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		UserInput:           "hello",
 		InteractionUUID:     "31df012a-300d-4722-9be2-521d987c63a8",

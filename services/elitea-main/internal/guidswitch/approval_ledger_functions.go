@@ -37,7 +37,7 @@ BEGIN
               JOIN elitea_runtime.legal_holds lh
                 ON lh.released_at IS NULL
                AND (   (lh.scope = 'project' AND lh.project_guid IN (h.project_id, p_project))
-                    OR (lh.scope = 'user' AND lh.user_id = h.actor_user_id)
+                    OR (lh.scope = 'user' AND lh.user_guid = h.actor_user_id)
                     OR (lh.scope = 'agent' AND lh.project_guid = h.project_id AND lh.agent_guid = h.application_id))
              WHERE h.run_id = p_execution);
     END IF;

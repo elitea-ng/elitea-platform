@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -160,8 +161,8 @@ func exportFilename(name, conversationID, extension string) string {
 // the participating entity rather than to this route. A participant that
 // carries neither simply has no name, and its messages fall back to the role
 // label.
-func participantNames(participants []Participant) map[int]string {
-	names := make(map[int]string, len(participants))
+func participantNames(participants []Participant) map[objectids.ParticipantID]string {
+	names := make(map[objectids.ParticipantID]string, len(participants))
 	for _, p := range participants {
 		for _, candidate := range []any{p.Meta["user_name"], p.EntityMeta["name"], p.EntityMeta["display_name"]} {
 			if value, ok := candidate.(string); ok && strings.TrimSpace(value) != "" {
@@ -277,10 +278,8 @@ func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, co
 		return exportDocument{}, nil, err
 	}
 
-	// Every downstream read keys off `conv.ID`, never the path segment: the
-	// path may carry a UUID, and messages and participants join on the
-	// numeric id only. Handler.Get already does this; getting it wrong here
-	// would export an empty transcript for every UUID deep link.
+	// Every downstream read keys off `conv.ID`, never the path segment, as
+	// Handler.Get does.
 	messages, err := h.collectExportMessages(r, projectID, conv.ID)
 	if err != nil {
 		return exportDocument{}, nil, err

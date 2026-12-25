@@ -212,7 +212,7 @@ function pipelineDetailBody(instructions: string): Record<string, unknown> {
     name: PIPELINE_NAME,
     description: 'Fixed document for the @visual pipeline-editor baselines.',
     icon: '',
-    owner_id: '1',
+    owner_id: testGuid(1),
     created_at: '2026-01-01T00:00:00Z',
     versions: [
       {

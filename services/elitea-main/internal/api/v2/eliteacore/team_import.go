@@ -283,7 +283,7 @@ func (h *Handler) TeamImportPost(w http.ResponseWriter, r *http.Request) {
 		writeTeamImportRefusal(w, http.StatusUnprocessableEntity, teamImportInvalid, err.Error(), nil)
 		return
 	}
-	teamID, err := repos.InsertTeam(ctx, tx, project, userID.Int64(), team)
+	teamID, err := repos.InsertTeam(ctx, tx, project, userID.ID(), team)
 	if errors.Is(err, agentteams.ErrNameTaken) {
 		writeTeamImportRefusal(w, http.StatusConflict, teamImportNameTaken, err.Error(), nil)
 		return

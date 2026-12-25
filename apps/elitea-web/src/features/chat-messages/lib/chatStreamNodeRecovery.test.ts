@@ -12,7 +12,7 @@ const initial: ChatMessage = { id: response, role: 'assistant', name: 'Pipeline'
   executionGeneration: '1', isStreaming: true, isLoading: true, isRegenerating: true };
 const frame = { type: 'agent_node_recovery_required', message_id: response, execution_generation: '1',
   response_metadata: { node_recovery_required_v1: receipt } };
-const row = { id: 1, uuid: response, role: 'assistant', content: '', is_streaming: true, created_at: '',
+const row = { id: '00000001-0000-4000-8001-000000000000', uuid: response, role: 'assistant', content: '', is_streaming: true, created_at: '',
   meta: { execution_generation: '1', node_recovery_required_v1: receipt } } as MessageGroupWire;
 
 describe('node recovery pause event and restore', () => {
@@ -21,7 +21,7 @@ describe('node recovery pause event and restore', () => {
     expect(paused[0]).toMatchObject({ isStreaming: true, isLoading: false, isRegenerating: false });
     expect(currentNodeRecoveryBinding(paused)).toEqual({ responseMessageId: response, executionGeneration: '1', receipt });
     expect(isTurnTerminalFrame(frame)).toBe(false);
-    expect(isObserverTerminalFrame(frame, '1')).toBe(false);
+    expect(isObserverTerminalFrame(frame, '00000001-0000-4000-8001-000000000000')).toBe(false);
   });
   it('can bind an early pause with no previous frame', () => {
     expect(currentNodeRecoveryBinding(applyChatStreamFrame([], frame))?.receipt).toEqual(receipt);

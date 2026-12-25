@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"regexp"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
@@ -34,8 +33,7 @@ const MaxCredentialChangeBytes = 256
 //
 //   - OwnerProjectID and ConfigurationID: one ai_credentials row of that
 //     project changed or was deleted (its secret fields, its shared flag, its
-//     status). ConfigurationID is the gateway's id expression,
-//     COALESCE(uuid::text, id::text).
+//     status). ConfigurationID is the id of the row, a GUID.
 //   - OwnerProjectID alone: that project's secret vault changed or was
 //     removed, so every row that names one of its secrets can resolve to
 //     another value.
@@ -58,17 +56,17 @@ var (
 	ErrCredentialChangeVersion   = errors.New("credential change: unknown payload version")
 )
 
-// credentialConfigurationID is the shape of a configuration id: a row uuid or
-// a positive numeric id, the two forms of COALESCE(uuid::text, id::text).
-var credentialConfigurationID = regexp.MustCompile(`^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[1-9][0-9]{0,18})$`)
-
 // Valid reports whether c names a project and, when it names a row,
 // a configuration id of the accepted shape. A models event names no row.
 func (c CredentialChange) Valid() bool {
 	if !c.OwnerProjectID.Valid() || (c.Models && c.ConfigurationID != "") {
 		return false
 	}
-	return c.ConfigurationID == "" || credentialConfigurationID.MatchString(c.ConfigurationID)
+	if c.ConfigurationID == "" {
+		return true
+	}
+	_, ok := objectids.Param[objectids.ConfigurationID](c.ConfigurationID)
+	return ok
 }
 
 // EncodeCredentialChange writes the payload of c at the current version. A

@@ -4,6 +4,10 @@ Each release of `pi-elitea-ng` has one entry. The newest entry must be for the
 version in `package.json` (`scripts/ci/check-pi-elitea-release.mjs` fails the
 pull request otherwise). `whats-new.json` is the short, user-facing list and is kept by hand.
 
+## 2.0.1 - 2026-12-25
+
+- People and the participants of a chat have GUIDs too. A chat that an older version remembered for a session is not continued: the next question starts a new one, and `/elitea-chats` still finds the old one.
+
 ## 2.0.0 - 2026-12-23
 
 - The version number is 2.0.0 because a server of client contract 2.0 refuses an older version of this extension. Nothing else about the version line changes.

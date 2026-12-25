@@ -21,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 )
@@ -86,7 +87,7 @@ func assertNoSecret(t *testing.T, where string, texts ...string) {
 // is refused with a stable code, writes nothing, and names no value.
 func TestSinkWriteWithASecretFailsClosedWithoutTheMasterKey(t *testing.T) {
 	svc := newUnitSinkService(t, nil, true)
-	actor := SinkActor{UserID: 7}
+	actor := SinkActor{UserID: objectids.UserIDFromTestNumber(7)}
 	in := SinkInput{Name: "admin_siem", Type: SinkTypeWebhook, Target: "https://siem.acme.example/in",
 		Secrets: map[string]SinkSecret{SecretHMACKeys: NewSinkSecret(testHMACDocument())}}
 	_, err := svc.Create(context.Background(), in, actor)
@@ -115,7 +116,7 @@ func TestSinkWriteWithASecretFailsClosedWithoutTheMasterKey(t *testing.T) {
 // administrator_sinks_disabled before anything is read.
 func TestAdministratorSinksDisabledRefusesCreateAndUpdate(t *testing.T) {
 	svc := newUnitSinkService(t, nil, false)
-	actor := SinkActor{UserID: 7}
+	actor := SinkActor{UserID: objectids.UserIDFromTestNumber(7)}
 	var refusal *SinkError
 	if _, err := svc.Create(context.Background(), SinkInput{Name: "admin_siem", Type: SinkTypeWebhook}, actor); !errors.As(err, &refusal) ||
 		refusal.Code != SinkErrAdministratorSinksDisabled {
@@ -188,7 +189,7 @@ func TestSinkCreateRefusals(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := svc.Create(context.Background(), c.in, SinkActor{UserID: 7})
+			_, err := svc.Create(context.Background(), c.in, SinkActor{UserID: objectids.UserIDFromTestNumber(7)})
 			var refusal *SinkError
 			if !errors.As(err, &refusal) || refusal.Code != c.code {
 				t.Fatalf("Create: %v, want code %s", err, c.code)

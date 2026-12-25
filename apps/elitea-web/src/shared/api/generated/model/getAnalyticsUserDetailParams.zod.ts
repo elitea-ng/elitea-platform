@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const GetAnalyticsUserDetailParams = zod.object({
-  user_id: zod.string().optional(),
+  user_id: zod.uuid().optional(),
   date_from: zod.iso.date().optional(),
   date_to: zod.iso.date().optional(),
 });

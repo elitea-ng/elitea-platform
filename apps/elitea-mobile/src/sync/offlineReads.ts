@@ -18,7 +18,7 @@ import {
   type Notification,
 } from '@/db/repo';
 import type { Db } from '@/db/sql';
-import type { ObjectId } from '@/api/ids';
+import { parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * Offline reads: what the list, thread and notification queries show when the
@@ -34,13 +34,13 @@ import type { ObjectId } from '@/api/ids';
  * records (the legacy projection); this is the subset the thread reads.
  */
 export interface MessageGroup {
-  id: number;
+  id: ObjectId;
   uuid: string;
-  author_participant_id: number;
+  author_participant_id: ObjectId | null;
   is_streaming: boolean;
   created_at: string;
   content: string;
-  message_items: { id: number; item_type: string; order_index: number; item_details: Record<string, unknown> }[];
+  message_items: { id: string; item_type: string; order_index: number; item_details: Record<string, unknown> }[];
 }
 type Participant = components['schemas']['ConversationParticipant'];
 
@@ -181,19 +181,19 @@ export async function offlineConversationRows(
  * becomes one text item, followed by the row's own (attachment) items.
  */
 export function toMessageGroup(row: ConversationMessage): MessageGroup | null {
-  const id = Number(row.id);
-  if (!Number.isSafeInteger(id) || id <= 0) return null;
+  const id = parseObjectId(row.id);
+  if (id === null) return null;
   const items = Array.isArray(row.message_items) ? row.message_items : [];
   const text = typeof row.content === 'string' && row.content !== '' ? row.content : null;
   return {
     id,
     uuid: typeof row.uid === 'string' ? row.uid : '',
-    author_participant_id: typeof row.author_participant_id === 'number' ? row.author_participant_id : 0,
+    author_participant_id: parseObjectId(row.author_participant_id),
     is_streaming: row.is_streaming === true,
     created_at: typeof row.created_at === 'string' ? row.created_at : '',
     content: text ?? '',
     message_items: [
-      ...(text === null ? [] : [{ id: 0, item_type: 'text_message', order_index: -1, item_details: { content: text } }]),
+      ...(text === null ? [] : [{ id: 'text', item_type: 'text_message', order_index: -1, item_details: { content: text } }]),
       ...(items as MessageGroup['message_items']),
     ],
   };
@@ -205,10 +205,10 @@ export function toMessageGroup(row: ConversationMessage): MessageGroup | null {
  * without the saved read's agent participant and uuid anyway).
  */
 function participantsFromRows(rows: readonly ConversationMessage[]): Participant[] {
-  const seen = new Map<number, Participant>();
+  const seen = new Map<ObjectId, Participant>();
   for (const row of rows) {
-    const id = row.author_participant_id;
-    if (typeof id !== 'number' || seen.has(id)) continue;
+    const id = parseObjectId(row.author_participant_id);
+    if (id === null || seen.has(id)) continue;
     seen.set(id, { id, entity_name: row.role === 'user' ? 'user' : 'assistant', meta: null });
   }
   return [...seen.values()];

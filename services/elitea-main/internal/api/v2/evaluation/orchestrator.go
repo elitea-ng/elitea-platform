@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -572,7 +571,7 @@ func (o *Orchestrator) walk(ctx context.Context, ref RunRef, run Run, progress *
 		// The agent run is signed, authorized and billed as the person who
 		// started the run. A run with no recorded author would fail every case
 		// the same way, so it is refused once, here.
-		if run.CreatedBy == nil || *run.CreatedBy <= 0 {
+		if run.CreatedBy == nil || !run.CreatedBy.Valid() {
 			return errors.New("a runtime_plane run needs the person who started it as the author of its agent runs, and this run has none recorded; start the run again")
 		}
 	}
@@ -1014,7 +1013,7 @@ func actor(run Run) string {
 	if run.CreatedBy == nil {
 		return ""
 	}
-	return strconv.Itoa(*run.CreatedBy)
+	return run.CreatedBy.String()
 }
 
 func roundTo2(value float64) float64 {
