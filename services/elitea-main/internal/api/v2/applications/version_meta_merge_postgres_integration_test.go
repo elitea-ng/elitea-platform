@@ -60,7 +60,7 @@ func createBodyWithFullMeta(name string) map[string]any {
 func TestHandlerPostgres_SavingVariablesKeepsTheRestOfTheVersionMeta(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	recorder, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		createBodyWithFullMeta("autotest_meta_merge"))
@@ -135,7 +135,7 @@ func TestHandlerPostgres_SavingVariablesKeepsTheRestOfTheVersionMeta(t *testing.
 func TestHandlerPostgres_AVersionSaveKeepsTheMetaKeysTheClientDoesNotModel(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001",
 		createBodyWithFullMeta("autotest_meta_partial"))

@@ -22,7 +22,7 @@ func applicationsToolRouter(t *testing.T, permissions []string, executor interna
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})
+			ctx := auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})

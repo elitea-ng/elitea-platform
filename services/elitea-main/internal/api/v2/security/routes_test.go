@@ -112,7 +112,7 @@ func routesRouter(service RouteService) http.Handler {
 
 const teamRoute = `{"name":"Security team","enabled":true,"min_severity":"medium","min_confidence":"high",` +
 	`"categories":["access"],"project_ids":["00000000-0000-0000-0000-000000000012"],"include_platform":true,"include_floor_types":false,"include_derived":true,` +
-	`"recipients":{"kind":"users","permission":null,"roles":[],"user_ids":[31,32]},` +
+	`"recipients":{"kind":"users","permission":null,"roles":[],"user_ids":["00000000-0000-0000-0000-000000000031","00000000-0000-0000-0000-000000000032"]},` +
 	`"channels":["bell","email_digest"],"rate_cap_per_hour":5,"digest_hour_utc":6}`
 
 // defaultRouteBody is the default route as the editor sends it, with

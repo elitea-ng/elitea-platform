@@ -27,7 +27,7 @@ func TestCallPlatformToolRunsTheCategoryOperationAsTheCaller(t *testing.T) {
 	}}
 	handler.internalNotifications = executor
 	request := httptest.NewRequest(http.MethodPost, "/", nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "41", UserID: "41", AuthType: "token"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041", AuthType: "token"}))
 
 	outcome, err := handler.CallPlatformTool(request, objectids.ProjectIDFromTestNumber(7), "mcp_elitea_internal_notifications", "internal_notification_test", json.RawMessage(`{"limit":3}`))
 	if err != nil || outcome.IsError || outcome.Text != `{"rows":[]}` {

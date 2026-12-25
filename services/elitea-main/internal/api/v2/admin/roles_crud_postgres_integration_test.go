@@ -267,7 +267,7 @@ func TestANewCentralRoleReachesExistingProjectsThroughApplyToProjects(t *testing
 
 	// Every SHARED project, and not the personal one. `publicProjectID` is the
 	// sync's own exclusion (it is the matrix the central default one already
-	// is), and project 3 is `project_user_9`.
+	// is), and project 3 is `project_user_00000000-0000-0000-0000-000000000009`.
 	got := projectsWithRole(t, pool, newRole)
 	want := []objectids.ProjectID{sharedProjectID, supportProjectID, wildcardNameProjectID}
 	if !slices.Equal(got, want) {

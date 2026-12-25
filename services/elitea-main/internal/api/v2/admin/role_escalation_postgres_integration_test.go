@@ -322,7 +322,7 @@ func TestTheModesRouteAppliesTheSubsetRule(t *testing.T) {
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'admin.auth.users' FROM public.auth_core__role WHERE name = 'legacy_dev' AND mode = 'developer'`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__user_role (user_id, role_id)
-			SELECT %s, id FROM public.auth_core__role WHERE name = 'legacy_dev' AND mode = 'developer'`, plain),
+			SELECT '%s', id FROM public.auth_core__role WHERE name = 'legacy_dev' AND mode = 'developer'`, plain),
 	} {
 		if _, err := env.pool.Exec(context.Background(), statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -423,7 +423,7 @@ func TestARenameCannotWidenTheCallerThroughTheTemplateFallback(t *testing.T) {
 			SELECT id, 'models.beta.edit' FROM public.auth_core__role WHERE name = 'power' AND mode = 'default'`,
 		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('{{public}}', 'helper')`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			SELECT '{{public}}', %s, id FROM public.auth_core__project_role WHERE project_id = '{{public}}' AND name = 'helper'`,
+			SELECT '{{public}}', '%s', id FROM public.auth_core__project_role WHERE project_id = '{{public}}' AND name = 'helper'`,
 			env.ids[escalationAdmin]),
 		// The admin's viewer membership would hide the gain: drop it.
 		fmt.Sprintf(`DELETE FROM public.auth_core__project_user_role assignment

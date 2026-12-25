@@ -86,7 +86,7 @@ func serve(h *Handler, method, path, body string) *httptest.ResponseRecorder {
 	router.Get(SettingsPath, h.Settings)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
 	router.ServeHTTP(rec, req)
 	return rec
 }

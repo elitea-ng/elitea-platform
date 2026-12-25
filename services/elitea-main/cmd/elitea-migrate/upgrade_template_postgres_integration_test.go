@@ -39,19 +39,19 @@ import (
 // one that a step of the conversion treats on its own.
 const filledLegacyRows = `
 INSERT INTO p_1.applications (name, owner_id) VALUES ('a1', 1), ('a2', 1);
-INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', 1), (2, 'v2', 1);
-INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, 1);
-INSERT INTO p_1.chat_conversations (name, author_id) VALUES ('c1', 1);
-INSERT INTO p_1.skills (name, description, owner_id, author_id) VALUES ('s1', 'd', 1, 1);
+INSERT INTO p_1.application_versions (application_id, name, author_id) VALUES (1, 'v1', '00000000-0000-0000-0000-000000000001'), (2, 'v2', '00000000-0000-0000-0000-000000000001');
+INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, '00000000-0000-0000-0000-000000000001');
+INSERT INTO p_1.chat_conversations (name, author_id) VALUES ('c1', '00000000-0000-0000-0000-000000000001');
+INSERT INTO p_1.skills (name, description, owner_id, author_id) VALUES ('s1', 'd', 1, '00000000-0000-0000-0000-000000000001');
 INSERT INTO elitea_runtime.security_signal_heads (partition) VALUES ('1');
 INSERT INTO elitea_runtime.security_signals (partition, epoch, partition_seq, event_id, project_id, signal_type, category, severity, occurred_at, canonical, prev_hash, hash)
 VALUES ('1', 1, 1, gen_random_uuid(), 1, 'access.authz_denied', 'access', 'low', now(), '\x7b7d',
         decode(repeat('00', 32), 'hex'), decode(repeat('22', 32), 'hex'));
 UPDATE elitea_runtime.security_signal_heads SET last_seq = 1, last_hash = decode(repeat('22', 32), 'hex') WHERE partition = '1';
-INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, actor_user_id) VALUES ('run-1', 1, 1, 1);
+INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, actor_user_id) VALUES ('run-1', 1, 1, '00000000-0000-0000-0000-000000000001');
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, application_id, kind, actor, started_at, ended_at, prev_hash, hash)
-VALUES ('run-1', 1, gen_random_uuid(), 1, 1, 1, 'output', 'user:1', now(), now(), decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'));
-INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 1, 1, 'hold', 1);
+VALUES ('run-1', 1, gen_random_uuid(), 1, 1, 1, 'output', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001', now(), now(), decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'));
+INSERT INTO elitea_runtime.legal_holds (scope, project_id, agent_id, reason, created_by) VALUES ('agent', 1, 1, 'hold', '00000000-0000-0000-0000-000000000001');
 `
 
 func TestTheUpgradeOfAFilledLegacyDatabaseGivesTheCatalogOfTheTemplate(t *testing.T) {

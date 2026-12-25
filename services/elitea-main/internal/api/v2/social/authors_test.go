@@ -102,7 +102,7 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 				currentAuthorsPermissionResolverFunc(
 					func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 						permissionCalls++
-						if user.TokenID != "91" || user.UserID != "41" ||
+						if user.TokenID != "00000000-0000-0000-0000-000000000091" || user.UserID != "00000000-0000-0000-0000-000000000041" ||
 							mode != auth.PermissionModeDefault || projectID != testProjectGUID {
 							t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 						}
@@ -318,6 +318,6 @@ func authorizedCurrentAuthorsPermissions() auth.PermissionResolver {
 func currentAuthorsRequest(target string) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request.RemoteAddr = "10.0.0.8:43120"
-	authtest.BearerToken(request, "91", "41")
+	authtest.BearerToken(request, "00000000-0000-0000-0000-000000000091", "00000000-0000-0000-0000-000000000041")
 	return request
 }

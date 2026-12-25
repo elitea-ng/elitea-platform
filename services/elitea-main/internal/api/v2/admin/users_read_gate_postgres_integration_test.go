@@ -130,20 +130,20 @@ func prepareReadGateFixture(t *testing.T, pool *pgxpool.Pool) {
 
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(1, 'admin', 'default'),
-			(2, 'editor', 'default'),
-			(3, 'viewer', 'default')`,
+			('00000000-0000-0000-0000-000000000001', 'admin', 'default'),
+			('00000000-0000-0000-0000-000000000002', 'editor', 'default'),
+			('00000000-0000-0000-0000-000000000003', 'viewer', 'default')`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(1, 'dev@elitea.ai', 'Dev User'),
-			(2, 'read-gate-member@autotest.local', 'Read Gate Member'),
-			(3, 'read-gate-outsider@autotest.local', 'Read Gate Outsider')`,
+			('00000000-0000-0000-0000-000000000001', 'dev@elitea.ai', 'Dev User'),
+			('00000000-0000-0000-0000-000000000002', 'read-gate-member@autotest.local', 'Read Gate Member'),
+			('00000000-0000-0000-0000-000000000003', 'read-gate-outsider@autotest.local', 'Read Gate Outsider')`,
 		// The dev account holds the default-mode admin role, exactly as
 		// 001_initial.sql seeds it.
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (1, 1)`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
 		// The member holds the default-mode admin role TOO. That is the whole
 		// point of the pairing: "admin of a project" must not imply "may read
 		// every account on the platform", and before the gate it did.
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (2, 1)`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001')`,
 		`SELECT setval('auth_core__user_id_seq', (SELECT MAX(id) FROM public.auth_core__user) + 1, false)`,
 		`SELECT setval('auth_core__role_id_seq', (SELECT MAX(id) FROM public.auth_core__role) + 1, false)`,
 	} {

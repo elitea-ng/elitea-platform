@@ -34,7 +34,7 @@ func TestPostgresTokenRepositoryLifecycle(t *testing.T) {
 	pool := dbtest.New(t).Pool
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, suspended)
-VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false), ('00000000-0000-0000-0000-000000000042', 'collision@example.test', false);`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -93,7 +93,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	forwarded, err := principalValidator.ValidatePrincipal(ctx, identity.User{
 		ID:       created.ID.String(),
 		TokenID:  created.ID.String(),
-		UserID:   "7",
+		UserID:   "00000000-0000-0000-0000-000000000007",
 		Email:    "-",
 		AuthType: "token",
 	})
@@ -105,7 +105,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	}
 	session, err := principalValidator.ValidatePrincipal(ctx, identity.User{
 		ID:       "42",
-		UserID:   "7",
+		UserID:   "00000000-0000-0000-0000-000000000007",
 		Email:    "untrusted@example.test",
 		AuthType: "session",
 	})
@@ -128,7 +128,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	var nullableMetadataID objectids.TokenID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__token (uuid, user_id, name)
-VALUES (gen_random_uuid()::text, 7, NULL)
+VALUES (gen_random_uuid()::text, '00000000-0000-0000-0000-000000000007', NULL)
 RETURNING id`).Scan(&nullableMetadataID); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ RETURNING id`).Scan(&nullableMetadataID); err != nil {
 	var deviceAnchorID objectids.TokenID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__token (uuid, user_id, name)
-VALUES (NULL, 7, 'native:test-client')
+VALUES (NULL, '00000000-0000-0000-0000-000000000007', 'native:test-client')
 RETURNING id`).Scan(&deviceAnchorID); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ RETURNING id`).Scan(&deviceAnchorID); err != nil {
 		t.Fatalf("deleted token get error = %v, want errTokenNotFound", err)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET suspended = true WHERE id = 7`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET suspended = true WHERE id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repository.Create(ctx, tokenCreateInput{OwnerID: objectids.UserIDFromTestNumber(7), Name: stringAddress("blocked-token")}); !errors.Is(err, errTokenForbidden) {
@@ -210,15 +210,15 @@ func TestPostgresTokenProjectBindingLifecycle(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`, nil},
+		{`INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false)`, nil},
 		{`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    ($1, 'member-project', 7, '{}'::json, true, false),
-    ($2, 'other-project', 7, '{}'::json, true, false),
-    ($3, 'suspended-project', 7, '{}'::json, true, true)`, []any{member, other, suspendedProject}},
+    ($1, 'member-project', '00000000-0000-0000-0000-000000000007', '{}'::json, true, false),
+    ($2, 'other-project', '00000000-0000-0000-0000-000000000007', '{}'::json, true, false),
+    ($3, 'suspended-project', '00000000-0000-0000-0000-000000000007', '{}'::json, true, true)`, []any{member, other, suspendedProject}},
 		{`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'admin'), ($2, 'admin')`,
 			[]any{member, suspendedProject}},
 		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT role.project_id, 7, role.id FROM public.auth_core__project_role AS role
+SELECT role.project_id, '00000000-0000-0000-0000-000000000007', role.id FROM public.auth_core__project_role AS role
 WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspendedProject}},
 	} {
 		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -504,7 +504,7 @@ func newTokenScopesDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t).Pool
 	if _, err := pool.Exec(t.Context(),
-		`INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -586,7 +586,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 	tokenSubject := fmt.Sprintf("token/%s", created.ID)
 	events := tokenScopeEvents(t, pool)
 	if len(events) != 1 || events[0].subject != tokenSubject || events[0].action != "admin.access.token_scopes" ||
-		events[0].principal != "user:7" || len(events[0].before) != 0 ||
+		events[0].principal != "user:00000000-0000-0000-0000-000000000007" || len(events[0].before) != 0 ||
 		strings.Join(events[0].after, ",") != "access.roles.view,admin.auth.users" ||
 		strings.Join(events[0].fields, ",") != "created" {
 		t.Fatalf("events after the create = %+v", events)
@@ -643,7 +643,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 	// Another user's token is not found, and nothing changes.
 	other := freshSession
 	other.user.ID, other.user.UserID = objectids.UserIDFromTestNumber(8).String(), "8"
-	if _, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (8, 'other@example.test', false)`); err != nil {
+	if _, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000008', 'other@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := do(other, http.MethodPut, target, `{"admin_access":"scoped","admin_scopes":["admin.auth.users"]}`); status != http.StatusBadRequest {
@@ -819,7 +819,7 @@ func mustDeleteToken(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id o
 func newV2TokenDatabase(ctx context.Context, t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t).Pool
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool

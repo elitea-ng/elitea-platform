@@ -142,7 +142,7 @@ func TestStream_ForwardsEachTypeOnlyFromItsOwnFamily(t *testing.T) {
 	}()
 
 	gateway := []natsbus.Event{
-		{Type: "conversation.created", Payload: json.RawMessage(`{"name":"secret-conversation","created_by":9}`)},
+		{Type: "conversation.created", Payload: json.RawMessage(`{"name":"secret-conversation","created_by":"00000000-0000-0000-0000-000000000009"}`)},
 		{Type: "canvas.editors", Payload: json.RawMessage(`{"editors":["secret-forged-by-the-gateway"]}`)},
 		{Type: "", Payload: json.RawMessage(`{"forged":"secret-empty-type"}`)},
 		{Type: "budget.soft_alert ", Payload: json.RawMessage(`{"forged":"secret-near-miss"}`)},
@@ -396,7 +396,7 @@ func (f permissionResolverFunc) ResolvePermissions(
 // withTestUser stands in for apimw.Auth, which router.go wraps this mount in.
 func withTestUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"})))
 	})
 }
 
@@ -618,8 +618,8 @@ func TestStream_WorkspaceHandoffReachesOnlyItsAudience(t *testing.T) {
 			close(done)
 		}()
 		frames := []string{
-			`{"conversation_uuid":"c-1","state":"CLOUD_RUNNING","epoch":2,"reclaim_pending":true,"audience":[11]}`,
-			`{"conversation_uuid":"c-2","state":"CLOUD_IDLE","epoch":5,"reclaim_pending":false,"audience":[12]}`,
+			`{"conversation_uuid":"c-1","state":"CLOUD_RUNNING","epoch":2,"reclaim_pending":true,"audience":["00000000-0000-0000-0000-000000000011"]}`,
+			`{"conversation_uuid":"c-2","state":"CLOUD_IDLE","epoch":5,"reclaim_pending":false,"audience":["00000000-0000-0000-0000-000000000012"]}`,
 			`{"conversation_uuid":"c-3","state":"LOCAL","epoch":4,"reclaim_pending":false}`,
 			`not json`,
 		}
@@ -631,7 +631,7 @@ func TestStream_WorkspaceHandoffReachesOnlyItsAudience(t *testing.T) {
 		<-done
 		return rec.Body.String()
 	}
-	owner := stream(&auth.User{ID: "11", UserID: "11"})
+	owner := stream(&auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"})
 	if !strings.Contains(owner, "event: workspace.handoff") ||
 		!strings.Contains(owner, `"conversation_uuid":"c-1"`) || !strings.Contains(owner, `"reclaim_pending":true`) {
 		t.Fatalf("the owner did not get their thread's change: %q", owner)
@@ -642,7 +642,7 @@ func TestStream_WorkspaceHandoffReachesOnlyItsAudience(t *testing.T) {
 		}
 	}
 	for name, user := range map[string]*auth.User{
-		"another viewer":    {ID: "13", UserID: "13"},
+		"another viewer":    {ID: "13", UserID: "00000000-0000-0000-0000-000000000013"},
 		"no user":           nil,
 		"a token, no owner": {ID: "t-1", TokenID: "t-1", AuthType: "token"},
 	} {
@@ -683,8 +683,8 @@ func TestStream_ConversationActivityReachesOnlyItsAudience(t *testing.T) {
 		if slices.Contains(subscribed, "project:7:conversations") {
 			for _, frame := range []string{
 				`{"conversation_id":1,"state":"running","audience_project":true}`,
-				`{"conversation_id":2,"state":"needs_you","audience":[12]}`,
-				`{"conversation_id":3,"unread_hint":false,"audience":[11]}`,
+				`{"conversation_id":2,"state":"needs_you","audience":["00000000-0000-0000-0000-000000000012"]}`,
+				`{"conversation_id":3,"unread_hint":false,"audience":["00000000-0000-0000-0000-000000000011"]}`,
 				`{"conversation_id":4,"state":"idle"}`,
 				`{"conversation_id":5,"state":"idle","audience_project":false}`,
 				`not json`,
@@ -700,7 +700,7 @@ func TestStream_ConversationActivityReachesOnlyItsAudience(t *testing.T) {
 		return rec.Body.String(), subscribed
 	}
 	list := []string{ConversationListPermission}
-	body, _ := stream(&auth.User{ID: "11", UserID: "11"}, list)
+	body, _ := stream(&auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, list)
 	for _, want := range []string{"event: conversation_activity", `"conversation_id":1`, `"conversation_id":3`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("user 11 lacks %q: %q", want, body)
@@ -711,11 +711,11 @@ func TestStream_ConversationActivityReachesOnlyItsAudience(t *testing.T) {
 			t.Fatalf("user 11's stream carries %q: %q", leaked, body)
 		}
 	}
-	body, _ = stream(&auth.User{ID: "12", UserID: "12"}, list)
+	body, _ = stream(&auth.User{ID: "00000000-0000-0000-0000-000000000012", UserID: "00000000-0000-0000-0000-000000000012"}, list)
 	if !strings.Contains(body, `"conversation_id":1`) || !strings.Contains(body, `"conversation_id":2`) || strings.Contains(body, `"conversation_id":3`) {
 		t.Fatalf("user 12 got the wrong frames: %q", body)
 	}
-	body, subscribed := stream(&auth.User{ID: "11", UserID: "11"}, []string{StreamPermission})
+	body, subscribed := stream(&auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, []string{StreamPermission})
 	if slices.Contains(subscribed, "project:7:conversations") || strings.Contains(body, "conversation_activity") {
 		t.Fatalf("a caller without %s was subscribed (%v): %q", ConversationListPermission, subscribed, body)
 	}
@@ -753,9 +753,9 @@ func TestStream_InterruptFramesReachOnlyConversationReaders(t *testing.T) {
 		src.mu.Unlock()
 		if subscribed {
 			for _, frame := range []natsbus.Event{
-				{Type: "agent_hitl_resolved", Payload: json.RawMessage(`{"action":"approve","conversation_id":"c-1","interrupt_id":"ask:1","interrupt_key":"k1","revision":2,"root_response_id":"r-1","schema":"elitea.pipeline.fanout-interrupt-resolved.v1","state":"DECIDED","audience":[7,8]}`)},
-				{Type: "agent_fanout_wake_admitted", Payload: json.RawMessage(`{"conversation_id":"c-1","execution_id":"e-1","generation":1,"root_response_id":"r-1","audience":[8]}`)},
-				{Type: "agent_hitl_resolved", Payload: json.RawMessage(`{"conversation_id":"c-2","root_response_id":"r-2","audience":[9]}`)},
+				{Type: "agent_hitl_resolved", Payload: json.RawMessage(`{"action":"approve","conversation_id":"c-1","interrupt_id":"ask:1","interrupt_key":"k1","revision":2,"root_response_id":"r-1","schema":"elitea.pipeline.fanout-interrupt-resolved.v1","state":"DECIDED","audience":["00000000-0000-0000-0000-000000000007","00000000-0000-0000-0000-000000000008"]}`)},
+				{Type: "agent_fanout_wake_admitted", Payload: json.RawMessage(`{"conversation_id":"c-1","execution_id":"e-1","generation":1,"root_response_id":"r-1","audience":["00000000-0000-0000-0000-000000000008"]}`)},
+				{Type: "agent_hitl_resolved", Payload: json.RawMessage(`{"conversation_id":"c-2","root_response_id":"r-2","audience":["00000000-0000-0000-0000-000000000009"]}`)},
 				{Type: "agent_hitl_resolved", Payload: json.RawMessage(`{"conversation_id":"c-3","root_response_id":"r-3"}`)},
 			} {
 				src.stream(channel) <- frame
@@ -766,7 +766,7 @@ func TestStream_InterruptFramesReachOnlyConversationReaders(t *testing.T) {
 		<-done
 		return rec.Body.String()
 	}
-	reader := stream(&auth.User{ID: "8", UserID: "8"}, "project:7:conversations")
+	reader := stream(&auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008"}, "project:7:conversations")
 	if strings.Count(reader, "event: agent_hitl_resolved") != 1 || strings.Count(reader, "event: agent_fanout_wake_admitted") != 1 ||
 		!strings.Contains(reader, `"interrupt_key":"k1"`) || !strings.Contains(reader, `"execution_id":"e-1"`) {
 		t.Fatalf("the reader did not get the conversation's frames: %q", reader)
@@ -777,7 +777,7 @@ func TestStream_InterruptFramesReachOnlyConversationReaders(t *testing.T) {
 		}
 	}
 	for name, user := range map[string]*auth.User{
-		"a project viewer outside the conversation": {ID: "13", UserID: "13"},
+		"a project viewer outside the conversation": {ID: "13", UserID: "00000000-0000-0000-0000-000000000013"},
 		"no user":           nil,
 		"a token, no owner": {ID: "t-1", TokenID: "t-1", AuthType: "token"},
 	} {
@@ -785,7 +785,7 @@ func TestStream_InterruptFramesReachOnlyConversationReaders(t *testing.T) {
 			t.Fatalf("%s got an interrupt frame: %q", name, body)
 		}
 	}
-	if body := stream(&auth.User{ID: "8", UserID: "8"}, "project:7:workspace"); strings.Contains(body, "agent_") {
+	if body := stream(&auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008"}, "project:7:workspace"); strings.Contains(body, "agent_") {
 		t.Fatalf("the workspace handoff family relayed an interrupt frame: %q", body)
 	}
 }
@@ -810,12 +810,12 @@ func TestStream_ProviderTokensReachOnlyTheInvokingUser(t *testing.T) {
 			close(done)
 		}()
 		for _, frame := range []natsbus.Event{
-			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_a","seq":0,"text":"Refunds ","audience":[11]}`)},
-			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_b","seq":0,"text":"secret","audience":[12]}`)},
+			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_a","seq":0,"text":"Refunds ","audience":["00000000-0000-0000-0000-000000000011"]}`)},
+			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_b","seq":0,"text":"secret","audience":["00000000-0000-0000-0000-000000000012"]}`)},
 			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_c","seq":0,"text":"nobody"}`)},
 			{Type: ProviderTokenEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_d","seq":0,"text":"everyone","audience_project":true}`)},
-			{Type: ProviderTokenEndEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_a","seq":1,"status":"Completed","complete":true,"tokens_in":30,"tokens_out":6,"duration_ms":900,"audience":[11]}`)},
-			{Type: ConversationActivityEventType, Payload: json.RawMessage(`{"conversation_id":1,"audience":[11]}`)},
+			{Type: ProviderTokenEndEventType, Payload: json.RawMessage(`{"invocation_id":"invocation_a","seq":1,"status":"Completed","complete":true,"tokens_in":30,"tokens_out":6,"duration_ms":900,"audience":["00000000-0000-0000-0000-000000000011"]}`)},
+			{Type: ConversationActivityEventType, Payload: json.RawMessage(`{"conversation_id":1,"audience":["00000000-0000-0000-0000-000000000011"]}`)},
 		} {
 			src.stream("project:7:provider_tokens") <- frame
 		}
@@ -824,7 +824,7 @@ func TestStream_ProviderTokensReachOnlyTheInvokingUser(t *testing.T) {
 		<-done
 		return rec.Body.String()
 	}
-	invoker := stream(&auth.User{ID: "11", UserID: "11"})
+	invoker := stream(&auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"})
 	for _, want := range []string{"event: provider_token\n", `"text":"Refunds "`, "event: provider_token_end", `"tokens_out":6`} {
 		if !strings.Contains(invoker, want) {
 			t.Fatalf("the invoking user lacks %q: %q", want, invoker)
@@ -836,7 +836,7 @@ func TestStream_ProviderTokensReachOnlyTheInvokingUser(t *testing.T) {
 		}
 	}
 	for name, user := range map[string]*auth.User{
-		"another viewer":    {ID: "13", UserID: "13"},
+		"another viewer":    {ID: "13", UserID: "00000000-0000-0000-0000-000000000013"},
 		"no user":           nil,
 		"a token, no owner": {ID: "t-1", TokenID: "t-1", AuthType: "token"},
 	} {

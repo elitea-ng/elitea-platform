@@ -321,7 +321,7 @@ func newRolesPool(t *testing.T) *pgxpool.Pool {
 //	central `administration`: super_admin, admin, editor, viewer with a few grants
 //	project 1 (public)     : roles, NO overrides  → inherits central default
 //	project 2 (shared)     : roles + its own overrides
-//	project 3 (personal)   : named `project_user_9`, must be skipped by sync
+//	project 3 (personal)   : named `project_user_00000000-0000-0000-0000-000000000009`, must be skipped by sync
 //	project 4 (support)    : roles, NO overrides
 //
 // `models.orphan.permission` is granted to a PROJECT role and to no central role
@@ -416,10 +416,10 @@ func rolesFixtureStatements() []string {
 			WHERE role.mode = 'administration' AND role.name = 'admin'`,
 
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES
-			('{{public}}', 'promptlib_public', 1, '{}', true),
-			('{{shared}}', 'a14-shared',       1, '{}', true),
-			('{{personal}}', 'project_user_9',   1, '{}', true),
-			('{{support}}', 'a14-support',      1, '{}', true),
+			('{{public}}', 'promptlib_public', '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{shared}}', 'a14-shared',       '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{personal}}', 'project_user_00000000-0000-0000-0000-000000000009',   '00000000-0000-0000-0000-000000000001', '{}', true),
+			('{{support}}', 'a14-support',      '00000000-0000-0000-0000-000000000001', '{}', true),
 			-- A SHARED project whose name matches 'project_user_%' only if the
 			-- underscores are treated as SQL wildcards. It must be synced.
 			('{{wildcard}}', 'projectAuserB-team', 1, '{}', true)`,

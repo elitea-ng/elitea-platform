@@ -93,8 +93,8 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     PRIMARY KEY (project_id, user_id, role_id)
 );
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (11, 'caller@example.com', 'Caller'),
-    (12, 'other@example.com', 'Other')
+    ('00000000-0000-0000-0000-000000000011', 'caller@example.com', 'Caller'),
+    ('00000000-0000-0000-0000-000000000012', 'other@example.com', 'Other')
 ON CONFLICT (id) DO NOTHING;
 SELECT setval(pg_get_serial_sequence('public.auth_core__user', 'id'), 100);
 INSERT INTO public.auth_core__project_role (project_id, name)
@@ -880,7 +880,7 @@ func TestTheDefaultVersionAnswersWhenTheOperatorPinsOne(t *testing.T) {
 	// A second, newer version, and the agent pinned to the OLD one.
 	if _, err := harness.pool.Exec(context.Background(), `
 INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, author_id, created_at)
-VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', 1, (now() AT TIME ZONE 'UTC') + interval '1 hour');
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'UTC') + interval '1 hour');
 UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("seed the second version: %v", err)
 	}
@@ -935,7 +935,7 @@ func TestANewDefaultVersionTakesEffectOnTheNextTurn(t *testing.T) {
 
 	if _, err := harness.pool.Exec(context.Background(), `
 INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, author_id, created_at)
-VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', 1, now() AT TIME ZONE 'UTC');
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC');
 UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("publish a new version: %v", err)
 	}

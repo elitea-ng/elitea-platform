@@ -113,7 +113,7 @@ func TestAManagedAssignmentIsNotRemovedThroughTheAssignmentRoutes(t *testing.T) 
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'modes.users' FROM public.auth_core__role WHERE name = 'r44_modes'`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__user_role (user_id, role_id)
-			SELECT %s, id FROM public.auth_core__role WHERE name = 'r44_modes'`, operator),
+			SELECT '%s', id FROM public.auth_core__role WHERE name = 'r44_modes'`, operator),
 	} {
 		_, err := pool.Exec(ctx, statement)
 		require.NoError(t, err)

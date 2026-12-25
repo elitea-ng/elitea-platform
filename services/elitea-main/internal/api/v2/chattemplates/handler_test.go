@@ -61,7 +61,7 @@ func serve(store *fakeStore, method, path, body string) *httptest.ResponseRecord
 	router.Put(chattemplates.TemplatePath, handler.Update)
 	router.Delete(chattemplates.TemplatePath, handler.Delete)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

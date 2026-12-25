@@ -270,7 +270,7 @@ func TestPlanSetBudgetOnlyReadsWhilePlanning(t *testing.T) {
 	r.budgets.projects[p12] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true, BudgetPeriod: "monthly"}
 	for _, arguments := range []string{
 		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":null}`,
-		`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"enabled":false}`,
+		`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":"00000000-0000-0000-0000-000000000034","enabled":false}`,
 		`{"alert_defaults":{"enabled":false,"threshold_pct":60}}`,
 		`{"project_id":"00000000-0000-0000-0000-000000000012","enabled":false,"alert_defaults":{"threshold_pct":60}}`,
 	} {
@@ -313,7 +313,7 @@ func TestAFieldLeftOutKeepsTheStoredValue(t *testing.T) {
 func TestAMemberAndAnAlertStepAreOnTheirOwnEntries(t *testing.T) {
 	r := newBudgetRig(t)
 	both := []string{readScope(adminaccess.ModelsAdminProjectBudgetsEdit), readScope(adminaccess.LLMAlertsManage)}
-	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"monthly_limit":40,"alert_defaults":{"enabled":false}}`, both...); err != nil {
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":"00000000-0000-0000-0000-000000000034","monthly_limit":40,"alert_defaults":{"enabled":false}}`, both...); err != nil {
 		t.Fatal(err)
 	}
 	steps := r.maker.made[0].Steps
@@ -347,14 +347,14 @@ func TestInputThatCannotBeAPlanIsRefusedNamingTheArgument(t *testing.T) {
 		`{}`: "change",
 		`{"project_id":"00000000-0000-0000-0000-000000000012"}`: "change",
 		`{"monthly_limit":10}`:                                                                 "project_id",
-		`{"user_id":34,"alert_defaults":{"enabled":true}}`:                                     "user_id",
+		`{"user_id":"00000000-0000-0000-0000-000000000034","alert_defaults":{"enabled":true}}`:                                     "user_id",
 		`{"project_id":0,"monthly_limit":1}`:                                                   "project_id",
 		`{"project_id":12,"monthly_limit":1}`:                                                  "project_id",
 		`{"project_id":"12","monthly_limit":1}`:                                                "project_id",
 		`{"project_id":"00000000-0000-0000-0000-000000000000","monthly_limit":1}`:              "project_id",
 		`{"project_id":"00000000-0000-0000-0000-00000000000A","monthly_limit":1}`:              "project_id",
 		`{"project_id":"00000000-0000-0000-0000-000000000099","monthly_limit":1}`:              "project_id",
-		`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":99,"monthly_limit":1}`: "user_id",
+		`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":"00000000-0000-0000-0000-000000000099","monthly_limit":1}`: "user_id",
 		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":-1}`:             "monthly_limit",
 		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":1.234}`:          "monthly_limit",
 		`{"project_id":"00000000-0000-0000-0000-000000000012","monthly_limit":1e3}`:            "monthly_limit",
@@ -522,7 +522,7 @@ func TestTheStateHashChangesWithTheStoredRowOnly(t *testing.T) {
 			t.Errorf("a change of %s did not change the hash", name)
 		}
 	}
-	member := json.RawMessage(`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"body":{}}`)
+	member := json.RawMessage(`{"project_id":"00000000-0000-0000-0000-000000000012","user_id":"00000000-0000-0000-0000-000000000034","body":{}}`)
 	mBefore := hash(KindBudgetMember, member)
 	r.budgets.members[memberKey{p12, objectids.UserIDFromTestNumber(34)}] = budgets.Authored{Exists: true, MonthlyLimit: &limit, Enabled: true}
 	if hash(KindBudgetMember, member) == mBefore {
@@ -550,7 +550,7 @@ func TestAStepWritesOnlyWhatTheRouteValidationAccepts(t *testing.T) {
 	if err := run(KindBudgetProject, `{"project_id":"00000000-0000-0000-0000-000000000012","body":{"soft_alert_pct":200}}`); err == nil {
 		t.Error("a threshold of 200 was written")
 	}
-	if err := run(KindBudgetMember, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"body":{"budget_period":"monthly"}}`); err == nil {
+	if err := run(KindBudgetMember, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":"00000000-0000-0000-0000-000000000034","body":{"budget_period":"monthly"}}`); err == nil {
 		t.Error("a project-only field was written to a member")
 	}
 	if err := run(KindBudgetAlerts, `{"alerts":{"threshold_pct":0}}`); err == nil {
@@ -568,7 +568,7 @@ func TestAStepWritesOnlyWhatTheRouteValidationAccepts(t *testing.T) {
 	if err := run(KindBudgetProject, `{"project_id":"00000000-0000-0000-0000-000000000012","base":"`+projectBase+`","body":{"monthly_limit":10,"enabled":true}}`); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(KindBudgetMember, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"base":"`+memberBase+`","body":{"monthly_limit":3,"enabled":true}}`); err != nil {
+	if err := run(KindBudgetMember, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":"00000000-0000-0000-0000-000000000034","base":"`+memberBase+`","body":{"monthly_limit":3,"enabled":true}}`); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(KindBudgetAlerts, `{"base":"`+alertBase+`","alerts":{"threshold_pct":60}}`); err != nil {
@@ -628,7 +628,7 @@ func TestAChangeBetweenThePlanReadAndTheStateReadMakesThePlanStale(t *testing.T)
 func TestAStepDoesNotOverwriteARowThatChangedAfterTheCheck(t *testing.T) {
 	r := newBudgetRig(t)
 	deps := BudgetDeps{Budgets: r.budgets, Alerts: r.alerts}
-	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":34,"monthly_limit":3,"alert_defaults":{"threshold_pct":55}}`,
+	if _, err := r.call(t, `{"project_id":"00000000-0000-0000-0000-000000000012","user_id":"00000000-0000-0000-0000-000000000034","monthly_limit":3,"alert_defaults":{"threshold_pct":55}}`,
 		readScope(adminaccess.ModelsAdminProjectBudgetsEdit), readScope(adminaccess.LLMAlertsManage)); err != nil {
 		t.Fatal(err)
 	}

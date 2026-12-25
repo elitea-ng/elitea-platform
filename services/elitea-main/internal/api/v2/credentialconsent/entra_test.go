@@ -99,7 +99,7 @@ func entraServe(h *Handler, resolver auth.PermissionResolver, method, target, bo
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "11", UserID: "11"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec

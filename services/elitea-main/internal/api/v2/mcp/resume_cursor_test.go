@@ -102,7 +102,7 @@ func TestResumeGETChecksCallerScopeAndCurrentExportWithoutStartingWork(t *testin
 			handler := NewHandler(nil, nil, start, permissions, WithResumeCursorCodec(codec))
 			handler.source = source
 			request := httptest.NewRequest(http.MethodGet, test.path, nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 			request.Header.Set("Accept", test.accept)
 			request.Header.Set("Last-Event-ID", encoded)
 			response := httptest.NewRecorder()
@@ -201,7 +201,7 @@ func TestToolkitResumeGETUsesOnlyOriginalResultReference(t *testing.T) {
 				return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 			}}
 			request := httptest.NewRequest(http.MethodGet, "/app/00000000-0000-0000-0000-000000000002/mcp", nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 			request.Header.Set("Accept", "text/event-stream")
 			request.Header.Set("Last-Event-ID", encoded)
 			response := httptest.NewRecorder()
@@ -244,7 +244,7 @@ func TestResumeStreamKeepsAnIdleWaitAlive(t *testing.T) {
 		return []Tool{{Name: cursor.ToolName, toolkitID: objectids.ToolkitIDFromTestNumber(31), toolkitToolName: "echo_marker"}}, nil
 	}}
 	request := httptest.NewRequest(http.MethodGet, "/app/00000000-0000-0000-0000-000000000002/mcp", nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	request.Header.Set("Accept", "text/event-stream")
 	request.Header.Set("Last-Event-ID", encoded)
 	response := httptest.NewRecorder()

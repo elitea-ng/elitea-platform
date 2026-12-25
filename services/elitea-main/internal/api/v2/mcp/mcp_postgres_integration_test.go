@@ -198,7 +198,7 @@ func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name, description strin
 	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %q.application_versions (id, application_id, name, status, author_id, agent_type, created_at)
-		VALUES (gen_random_uuid(), $1, 'latest', 'draft', 7, 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
+		VALUES (gen_random_uuid(), $1, 'latest', 'draft', '00000000-0000-0000-0000-000000000007', 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
 	for _, tag := range tags {
@@ -238,7 +238,7 @@ func seedToolkit(t *testing.T, pool *pgxpool.Pool, schema, name, toolkitType str
 	var toolkitID objectids.ToolkitID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
 		INSERT INTO %q.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES (gen_random_uuid(), $1, $2, 'seeded toolkit', $5, 7, $3::jsonb, jsonb_build_object('selected_tools', $4::jsonb), now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), $1, $2, 'seeded toolkit', $5, '00000000-0000-0000-0000-000000000007', $3::jsonb, jsonb_build_object('selected_tools', $4::jsonb), now() AT TIME ZONE 'UTC')
 		RETURNING id`, schema), name, toolkitType, meta, string(selected), projectOfSchema(t, schema)).Scan(&toolkitID); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
@@ -251,7 +251,7 @@ func seedMCPToolkitWithURL(t *testing.T, pool *pgxpool.Pool, schema, toolkitType
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
 		INSERT INTO %q.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES (gen_random_uuid(), $1, $1, 'seeded mcp toolkit', $3, 7, '{}'::jsonb, jsonb_build_object('url', $2::text), now() AT TIME ZONE 'UTC')`, schema),
+		VALUES (gen_random_uuid(), $1, $1, 'seeded mcp toolkit', $3, '00000000-0000-0000-0000-000000000007', '{}'::jsonb, jsonb_build_object('url', $2::text), now() AT TIME ZONE 'UTC')`, schema),
 		toolkitType, url, projectOfSchema(t, schema)); err != nil {
 		t.Fatalf("seed mcp toolkit: %v", err)
 	}

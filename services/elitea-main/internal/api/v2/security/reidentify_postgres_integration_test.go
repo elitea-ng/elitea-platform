@@ -53,7 +53,7 @@ func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) in
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by)
-VALUES ('user', $1, 'matter 17', 1) RETURNING id`, userID).Scan(&id); err != nil {
+VALUES ('user', $1, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, userID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -225,7 +225,7 @@ func TestReidentifyAnErasurePendingPersonOnlyForTheirActiveHold(t *testing.T) {
 	hold := placeUserHold(t, pool, held)
 	otherHold := placeUserHold(t, pool, other)
 	released := placeUserHold(t, pool, held)
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, released); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE id = $1`, released); err != nil {
 		t.Fatal(err)
 	}
 	// The person is deleted while the hold is active: the mapping is kept,

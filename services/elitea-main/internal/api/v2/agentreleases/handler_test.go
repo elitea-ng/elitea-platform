@@ -59,7 +59,7 @@ func serve(t *testing.T, handler *Handler, method, target, body string, signedIn
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
 	if signedIn {
-		ctx = auth.ContextWithUser(ctx, auth.User{ID: "4", UserID: "4"})
+		ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004"})
 	}
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request.WithContext(ctx))

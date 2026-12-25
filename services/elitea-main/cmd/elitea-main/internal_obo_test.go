@@ -99,7 +99,7 @@ func (bootActorIssuer) MintActorToken(context.Context, objectids.UserID) (string
 type bootTokenValidator struct{}
 
 func (bootTokenValidator) ValidateToken(context.Context, string) (auth.User, error) {
-	return auth.User{ID: "41", UserID: "41", TokenID: "9", AuthType: "token"}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041", TokenID: "00000000-0000-0000-0000-000000000009", AuthType: "token"}, nil
 }
 
 type bootSecretsReader struct{}
@@ -120,7 +120,7 @@ func TestInternalOBOAtBootSignerWiresIntoEliteaClientTokenService(t *testing.T) 
 	svc, err := storage.NewEliteaClientTokenService(
 		bootRuntimeAuthorizer{auth: storage.RuntimeContextAuthorization{
 			ResourceProjectID: objectids.ProjectIDFromTestNumber(7),
-			ActorID:           "41",
+			ActorID:           "00000000-0000-0000-0000-000000000041",
 			Initiator:         "user",
 			LeaseExpiresAt:    time.Now().UTC().Add(5 * time.Minute),
 		}},

@@ -246,7 +246,7 @@ func authAll() auth.PermissionResolution {
 
 func (f *registryFixture) do(method, path, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.Header.Set("Content-Type", "application/json")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()

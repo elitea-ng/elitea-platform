@@ -43,7 +43,7 @@ func prepareEscalationFixture(t *testing.T, pool *pgxpool.Pool) {
 	}
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('%s', 'escalation', 1, '{}', true) ON CONFLICT (id) DO NOTHING`, usersWriteProjectID),
+			VALUES ('%s', 'escalation', '00000000-0000-0000-0000-000000000001', '{}', true) ON CONFLICT (id) DO NOTHING`, usersWriteProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 			SELECT role.project_id, role.id, grant_row.permission
 			FROM public.auth_core__project_role role

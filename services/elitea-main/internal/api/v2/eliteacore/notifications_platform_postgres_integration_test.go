@@ -33,10 +33,10 @@ func TestCompositionNotificationsIncludeTheCallersPlatformRows(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at) VALUES
-    ('40000000-0000-4000-8000-000000000001', FALSE, NULL, 7, '{}', 'personal_access_token_expiring', now() AT TIME ZONE 'UTC'),
-    ('40000000-0000-4000-8000-000000000002', FALSE, '`+projectOf(3).String()+`', 7, '{}', 'run_finished', now() AT TIME ZONE 'UTC'),
-    ('40000000-0000-4000-8000-000000000003', FALSE, '`+projectOf(4).String()+`', 7, '{}', 'run_finished', now() AT TIME ZONE 'UTC'),
-    ('40000000-0000-4000-8000-000000000004', FALSE, NULL, 8, '{}', 'personal_access_token_expiring', now() AT TIME ZONE 'UTC')`); err != nil {
+    ('40000000-0000-4000-8000-000000000001', FALSE, NULL, '00000000-0000-0000-0000-000000000007', '{}', 'personal_access_token_expiring', now() AT TIME ZONE 'UTC'),
+    ('40000000-0000-4000-8000-000000000002', FALSE, '`+projectOf(3).String()+`', '00000000-0000-0000-0000-000000000007', '{}', 'run_finished', now() AT TIME ZONE 'UTC'),
+    ('40000000-0000-4000-8000-000000000003', FALSE, '`+projectOf(4).String()+`', '00000000-0000-0000-0000-000000000007', '{}', 'run_finished', now() AT TIME ZONE 'UTC'),
+    ('40000000-0000-4000-8000-000000000004', FALSE, NULL, '00000000-0000-0000-0000-000000000008', '{}', 'personal_access_token_expiring', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
 	handler := eliteacore.NewHandler(pool)
@@ -79,10 +79,10 @@ INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, even
 	}
 
 	do(http.MethodPut)
-	if got := count(`is_seen AND user_id = 7`); got != 2 {
+	if got := count(`is_seen AND user_id = '00000000-0000-0000-0000-000000000007'`); got != 2 {
 		t.Fatalf("mark all seen marked %d of the caller's rows, want 2 (project 3 and platform)", got)
 	}
-	if got := count(`is_seen AND (user_id = 8 OR project_id = '` + projectOf(4).String() + `')`); got != 0 {
+	if got := count(`is_seen AND (user_id = '00000000-0000-0000-0000-000000000008' OR project_id = '` + projectOf(4).String() + `')`); got != 0 {
 		t.Fatalf("mark all seen reached another user's or another project's row")
 	}
 	do(http.MethodDelete)

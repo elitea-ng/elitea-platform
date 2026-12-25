@@ -92,7 +92,7 @@ func (f *convertFixture) seedOldForm() {
 	ctx := context.Background()
 	pool := f.copyPool()
 	for _, sql := range []string{
-		`INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', 1, true)`,
+		`INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'two', '00000000-0000-0000-0000-000000000001', true)`,
 		`SELECT create_tenant_schema('p_2')`,
 	} {
 		_, err := pool.Exec(ctx, sql)
@@ -193,9 +193,9 @@ func TestAServiceDatabaseOfItsOwnIsConvertedWithTheMap(t *testing.T) {
 	f.c.lookup = lookupOf(map[string]string{upgrade.EnvMainDatabaseURL: f.dsn, envUpgradeAdminURL: f.dsn, upgrade.EnvAgentStateURL: f.dsn})
 	require.NoError(t, f.c.Migrate(ctx, f.env, upgrade.OnCopy))
 	f.seedOldForm()
-	_, err := f.copyPool().Exec(ctx, `INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, 1)`)
+	_, err := f.copyPool().Exec(ctx, `INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, '00000000-0000-0000-0000-000000000001')`)
 	require.NoError(t, err)
-	_, err = f.copyPool().Exec(ctx, `INSERT INTO p_2.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, 1)`)
+	_, err = f.copyPool().Exec(ctx, `INSERT INTO p_2.elitea_tools (name, type, owner_id, author_id) VALUES ('t1', 'x', 1, '00000000-0000-0000-0000-000000000001')`)
 	require.NoError(t, err)
 	admin, err := pgx.Connect(ctx, f.dsn)
 	require.NoError(t, err)

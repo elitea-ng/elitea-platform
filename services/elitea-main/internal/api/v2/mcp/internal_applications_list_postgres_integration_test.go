@@ -13,7 +13,7 @@ import (
 func TestInternalApplicationListFiltersReachSharedRepository(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	appID, _ := seedInternalApplicationVersion(t, pool)
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,41,'2026-01-15')`, appID); err != nil {
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.social_likes(entity_name,entity_id,user_id,created_at) VALUES('application',$1,'00000000-0000-0000-0000-000000000041','2026-01-15')`, appID); err != nil {
 		t.Fatal(err)
 	}
 	permission := "models.applications.applications.list"

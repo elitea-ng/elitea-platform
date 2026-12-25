@@ -361,7 +361,7 @@ func TestEntityMetaTextReadsOnlyText(t *testing.T) {
 func resolvedRequest(method, path, body string, settings platformconfig.SupportAssistant) *http.Request {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	request = request.WithContext(withSettings(request.Context(), settings))
-	return withUser(request, auth.User{ID: "11", UserID: "11", Name: "Caller"})
+	return withUser(request, auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", Name: "Caller"})
 }
 
 // EVERY REQUEST THE ROUTE CAN REFUSE ON ITS OWN IS REFUSED AS THE CLIENT'S
@@ -427,7 +427,7 @@ func TestPredictRefusesWithoutItsDependencies(t *testing.T) {
 	recorder = httptest.NewRecorder()
 	NewHandler(nil).Predict(recorder,
 		withUser(httptest.NewRequest(http.MethodPost, "/predict/"+sampleUUID, strings.NewReader(`{}`)),
-			auth.User{ID: "11", UserID: "11"}))
+			auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", recorder.Code)
 	}

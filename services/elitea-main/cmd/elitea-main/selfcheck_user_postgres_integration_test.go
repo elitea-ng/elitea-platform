@@ -32,10 +32,10 @@ func TestSelfCheckUserMayViewAProjectOfItsOwn(t *testing.T) {
 	outsider := db.SeedUser(t, "outsider@example.com", "Outsider")
 	reader := db.SeedUser(t, "reader@example.com", "Reader")
 	member := db.SeedUser(t, "member@example.com", "Member")
-	db.Exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (990001, $1, 'selfcheck-other'), (990002, $1, 'selfcheck-viewer')`, project)
-	db.Exec(t, `INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, 990001, 'models.something.else'), ($1, 990002, $2)`,
+	db.Exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000990001', $1, 'selfcheck-other'), ('00000000-0000-0000-0000-000000990002', $1, 'selfcheck-viewer')`, project)
+	db.Exec(t, `INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, '00000000-0000-0000-0000-000000990001', 'models.something.else'), ($1, '00000000-0000-0000-0000-000000990002', $2)`,
 		project, v2projects.CurrentProjectListPermission)
-	db.Exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, 990001), ($1, $3, 990002)`, project, reader, member)
+	db.Exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000990001'), ($1, $3, '00000000-0000-0000-0000-000000990002')`, project, reader, member)
 
 	got, found, err := selfCheckUser(ctx, db.Pool)
 	require.NoError(t, err)

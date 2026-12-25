@@ -96,7 +96,7 @@ func pushRequest(t *testing.T, route http.Handler, method, path string, body any
 	request := httptest.NewRequest(method, path, reader)
 	request.Header.Set("Content-Type", "application/json")
 	if signedIn {
-		authtest.SignIn(request, "42")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 	}
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)

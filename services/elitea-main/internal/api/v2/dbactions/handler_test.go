@@ -146,7 +146,7 @@ func serve(t *testing.T, h *Handler, method, path string, body any) *httptest.Re
 	router.Mount("/dbactions/prompt_lib/{projectID}", h.Routes())
 	request := httptest.NewRequest(method, path, strings.NewReader(raw))
 	request.Header.Set("Content-Type", "application/json")
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -342,7 +342,7 @@ func TestMalformedIDsAuditAndConfigurationPermission(t *testing.T) {
 	router.Mount("/dbactions/prompt_lib/{projectID}", h.Routes())
 	encoded, _ := json.Marshal(validBody())
 	request := httptest.NewRequest(http.MethodPost, rulesPath, strings.NewReader(string(encoded)))
-	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request.WithContext(ctx))
 	if response.Code != http.StatusCreated {

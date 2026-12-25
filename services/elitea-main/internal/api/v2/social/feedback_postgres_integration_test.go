@@ -57,9 +57,9 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:   "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType: "token",
 			authID:   "91",
-			userID:   "41",
+			userID:   "00000000-0000-0000-0000-000000000041",
 			body: `{"description":"admin feedback","rating":5,"location":"/app/chat",` +
-				`"user_id":999,"referrer":"https://attacker.invalid/body",` +
+				`"user_id":"00000000-0000-0000-0000-000000000999","referrer":"https://attacker.invalid/body",` +
 				`"user_agent":"forged"}`,
 			referrer:   "https://elitea.example/app/chat",
 			userAgent:  "EliteaUI/current",
@@ -71,7 +71,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:     "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
 			authID:     "42",
-			userID:     "42",
+			userID:     "00000000-0000-0000-0000-000000000042",
 			body:       `{"description":"editor feedback","rating":4,"referrer":"https://attacker.invalid/body"}`,
 			wantStatus: http.StatusCreated,
 			wantBody:   "{\"id\":2}\n",
@@ -81,7 +81,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
 			authID:     "43",
-			userID:     "43",
+			userID:     "00000000-0000-0000-0000-000000000043",
 			body:       `{"description":"","rating":0}`,
 			wantStatus: http.StatusCreated,
 			wantBody:   "{\"id\":3}\n",
@@ -145,7 +145,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
 			authID:     "44",
-			userID:     "44",
+			userID:     "00000000-0000-0000-0000-000000000044",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -154,7 +154,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
 			authID:     "45",
-			userID:     "45",
+			userID:     "00000000-0000-0000-0000-000000000045",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
@@ -163,7 +163,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008",
 			authType:   "user",
 			authID:     "41",
-			userID:     "41",
+			userID:     "00000000-0000-0000-0000-000000000041",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -172,7 +172,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000009",
 			authType:   "user",
 			authID:     "49",
-			userID:     "49",
+			userID:     "00000000-0000-0000-0000-000000000049",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -181,7 +181,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			target:     "/api/v2/social/feedbacks/default/007",
 			authType:   "user",
 			authID:     "41",
-			userID:     "41",
+			userID:     "00000000-0000-0000-0000-000000000041",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -202,7 +202,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			)
 			request.Body = body
 			if test.forged {
-				authtest.ForgeXAuth(request, "41")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000041")
 			}
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -409,7 +409,7 @@ func prepareCurrentFeedbackDatabase(t *testing.T, pool *pgxpool.Pool) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name)
-VALUES (91, 'feedback-token-91', NULL, 41, 'feedback-integration')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000091', 'feedback-token-91', NULL, '00000000-0000-0000-0000-000000000041', 'feedback-integration')`); err != nil {
 		t.Fatalf("seed the token: %v", err)
 	}
 	seedProjectRole(t, pool, seven, 101, "admin", "models.social.feedbacks.create")

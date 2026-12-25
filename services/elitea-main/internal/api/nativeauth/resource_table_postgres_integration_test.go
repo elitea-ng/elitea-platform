@@ -51,7 +51,7 @@ func (s *stack) project(id int64) {
 	s.t.Helper()
 	if _, err := s.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::uuid, 'project_' || ($2::bigint)::text, 1, '{}', true)`, gid(id), id); err != nil {
+		VALUES ($1::uuid, 'project_' || ($2::bigint)::text, '00000000-0000-0000-0000-000000000001', '{}', true)`, gid(id), id); err != nil {
 		s.t.Fatalf("seed project %d: %v", id, err)
 	}
 }

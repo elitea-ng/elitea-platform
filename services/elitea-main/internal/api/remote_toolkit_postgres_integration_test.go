@@ -82,14 +82,14 @@ func TestAViewerReachesTheRemoteToolkitCallOnACleanDatabase(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), credentialJourneyDeadline)
 	defer cancel()
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO public.auth_core__user (id, email, name) VALUES (%[1]s, 'remote-viewer@test.local', 'Remote viewer')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('%[1]s', 'remote-viewer@test.local', 'Remote viewer')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'viewer')
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT '00000000-0000-0000-0000-000000000001'::uuid, %[1]s, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'viewer'
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, '%[1]s', id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'viewer'
 ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]s, 'remote-viewer-pat', %[1]s, 'desktop');`, remoteToolkitViewerID)); err != nil {
+INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ('%[1]s', 'remote-viewer-pat', '%[1]s', 'desktop');`, remoteToolkitViewerID)); err != nil {
 		t.Fatalf("seed the viewer: %v", err)
 	}
 	var overrides int
@@ -173,14 +173,14 @@ func TestAPlatformMCPToolRunsAsTheCallerOnACleanDatabase(t *testing.T) {
 	defer cancel()
 	for id, role := range map[objectids.UserID]string{remoteToolkitViewerID: "viewer", remoteToolkitEditorID: "editor"} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
-INSERT INTO public.auth_core__user (id, email, name) VALUES (%[1]s, 'platform-%[2]s@test.local', 'Platform %[2]s')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('%[1]s', 'platform-%[2]s@test.local', 'Platform %[2]s')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', '%[2]s')
 ON CONFLICT (project_id, name) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT '00000000-0000-0000-0000-000000000001'::uuid, %[1]s, id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = '%[2]s'
+SELECT '00000000-0000-0000-0000-000000000001'::uuid, '%[1]s', id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = '%[2]s'
 ON CONFLICT DO NOTHING;
-INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES (%[1]s, 'platform-%[2]s-pat', %[1]s, 'desktop')
+INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ('%[1]s', 'platform-%[2]s-pat', '%[1]s', 'desktop')
 ON CONFLICT (id) DO NOTHING;`, id, role)); err != nil {
 			t.Fatalf("seed the %s: %v", role, err)
 		}

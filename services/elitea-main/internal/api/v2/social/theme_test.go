@@ -24,7 +24,7 @@ func themeRequest(t *testing.T, method, body string, user *auth.User) *httptest.
 	return recorder
 }
 
-var themeUser = &auth.User{ID: "7", UserID: "7", Email: "theme@autotest.local"}
+var themeUser = &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "theme@autotest.local"}
 
 func TestValidThemeMode(t *testing.T) {
 	for _, mode := range []string{"system", "light", "dark"} {

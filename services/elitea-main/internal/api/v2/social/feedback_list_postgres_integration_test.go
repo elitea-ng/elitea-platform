@@ -50,7 +50,7 @@ INSERT INTO public.auth_core__role (name, mode)
 SELECT 'super_admin', 'administration'
 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration');
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 50, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
+SELECT '00000000-0000-0000-0000-000000000050', id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatalf("prepare feedback list database: %v", err)
 	}
 	seedProjectRole(t, pool, eight, 202, "viewer", "models.social.feedbacks.list", "models.social.feedbacks.create")
@@ -341,7 +341,7 @@ func TestFeedbackStatementsRefuseANonMemberThemselves(t *testing.T) {
 	if _, err := repository.ListCurrentFeedback(ctx, objectids.UserIDFromTestNumber(43), objectids.ProjectIDFromTestNumber(7), false, page); err != nil {
 		t.Fatalf("member list: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE user_id = 43`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE user_id = '00000000-0000-0000-0000-000000000043'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repository.ListCurrentFeedback(ctx, objectids.UserIDFromTestNumber(43), objectids.ProjectIDFromTestNumber(7), false, page); !errors.Is(err, dbrepos.ErrSocialFeedbackForbidden) {

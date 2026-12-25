@@ -77,7 +77,7 @@ func put(t *testing.T, h *Handler, body string) *httptest.ResponseRecorder {
 	route.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
 	route.URLParams.Add("applicationID", "00000000-0000-0000-0000-000000000031")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, route)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "11", UserID: "11"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"})
 	recorder := httptest.NewRecorder()
 	h.Put(recorder, request.WithContext(ctx))
 	return recorder

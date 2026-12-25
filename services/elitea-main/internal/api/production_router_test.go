@@ -321,7 +321,7 @@ func TestProductionRouterMountsOnlyCurrentPromptContextGETs(t *testing.T) {
 	} {
 		request := httptest.NewRequest(test.method, test.path, nil)
 		request.RemoteAddr = "10.0.0.8:43120"
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 		if response.Code != test.want {
@@ -554,7 +554,7 @@ func TestProductionRouterMountsOnlyExactCurrentSocialAuthorsPaths(t *testing.T) 
 	} {
 		request := httptest.NewRequest(http.MethodGet, target, nil)
 		request.RemoteAddr = "10.0.0.8:43120"
-		authtest.SignIn(request, "41")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000041")
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, request)
 		if recorder.Code != http.StatusOK || recorder.Body.String() != "[]\n" {
@@ -614,7 +614,7 @@ func (productionProjectInfoPermissionResolver) ResolvePermissions(
 	mode string,
 	projectID string,
 ) (auth.PermissionResolution, error) {
-	if user.UserID != "11" || mode != projectinfoapi.CurrentProjectInfoMode ||
+	if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != projectinfoapi.CurrentProjectInfoMode ||
 		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New("unexpected project-info authorization input")
 	}
@@ -676,7 +676,7 @@ func TestProductionRouterMountsOnlyExactCurrentProjectInfoPathWhenComposed(t *te
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(test.method, test.path, nil)
 			if test.authenticated {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != test.want {
@@ -736,7 +736,7 @@ func (productionIndexTypesPermissionResolver) ResolvePermissions(
 	mode string,
 	projectID string,
 ) (auth.PermissionResolution, error) {
-	if user.UserID != "11" || mode != indextypesapi.CurrentIndexTypesMode ||
+	if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != indextypesapi.CurrentIndexTypesMode ||
 		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New("unexpected index-types authorization input")
 	}
@@ -798,7 +798,7 @@ func TestProductionRouterMountsOnlyExactCurrentIndexTypesPathWhenComposed(t *tes
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(test.method, test.path, nil)
 			if test.authenticated {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != test.want {
@@ -883,7 +883,7 @@ func (productionApplicationSkillsPermissionResolver) ResolvePermissions(
 	mode string,
 	projectID string,
 ) (auth.PermissionResolution, error) {
-	if user.UserID != "11" ||
+	if user.UserID != "00000000-0000-0000-0000-000000000011" ||
 		mode != applicationskillsapi.CurrentApplicationSkillsMode ||
 		projectID != "00000000-0000-0000-0000-000000000007" {
 		return auth.PermissionResolution{}, errors.New(
@@ -989,7 +989,7 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(test.method, test.path, nil)
 			if test.authenticated {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != test.want {
@@ -2724,7 +2724,7 @@ func TestProductionAuthCandidatesRejectEveryForgedCredentialShape(t *testing.T) 
 				case "invalid":
 					request.Header.Set("Authorization", "Bearer invalid")
 				case "forwarded":
-					authtest.SignIn(request, "1")
+					authtest.SignIn(request, "00000000-0000-0000-0000-000000000001")
 				case "session":
 					request.AddCookie(&http.Cookie{Name: "elitea_session", Value: "forged.session"})
 				}

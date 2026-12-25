@@ -80,10 +80,10 @@ func TestAdministrationModeRowsRecordTheRoleUse(t *testing.T) {
 	// The token row's admin_access, a scoped token of user 1, and user 2, the
 	// account the requests suspend.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000002', 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__token (id, uuid, user_id, name, admin_access, admin_scopes)
-VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', ARRAY['admin.auth.users'])`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000001', 'automation', 'scoped', ARRAY['admin.auth.users'])`); err != nil {
 		t.Fatalf("seed the target and the token: %v", err)
 	}
 
@@ -96,7 +96,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		}
 	})
 	tokenUser := auth.User{
-		ID: "41", UserID: "1", TokenID: "41", Email: "admin@test.local", AuthType: "token",
+		ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000041", Email: "admin@test.local", AuthType: "token",
 		CredentialKind: auth.CredentialKindToken,
 	}
 	router := NewRouter(RouterConfig{
@@ -106,7 +106,7 @@ VALUES (41, '00000000-0000-0000-0000-000000000041', 1, 'automation', 'scoped', A
 		PrincipalValidator: testPrincipalValidator{},
 		AuditRecorder:      recorder,
 		Auth: AuthDeps{SessionStore: consoleTestSessions, FormSessions: roleUseFormSessions{user: auth.User{
-			ID: "1", UserID: "1", Email: "admin@test.local", AuthType: "session",
+			ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "admin@test.local", AuthType: "session",
 		}}},
 	})
 	session := asConsoleSession(router, privilegedAuditTestUser())
@@ -209,7 +209,7 @@ func TestARefusedAdministrationRequestRecordsAnEmptyRoleSet(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (9001, 'nobody@test.local', 'Nobody')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000009001', 'nobody@test.local', 'Nobody')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestARoleChangeLeavesBothAuditChainsVerifiable(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), auditEmitterDeadline)
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'target@test.local', 'Target')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000002', 'target@test.local', 'Target')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ ON CONFLICT DO NOTHING`, adminaccess.ModelsAdminAuditTrailView); err != nil {
 	session := asConsoleSession(router, privilegedAuditTestUser())
 
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/admin/auth_users/administration",
-		strings.NewReader(`{"action":"set_admin_role","user_id":2,"role_name":"admin"}`))
+		strings.NewReader(`{"action":"set_admin_role","user_id":"00000000-0000-0000-0000-000000000002","role_name":"admin"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(adminaccess.ReasonCodeHeader, adminaccess.ReasonIncident)
 	response := httptest.NewRecorder()

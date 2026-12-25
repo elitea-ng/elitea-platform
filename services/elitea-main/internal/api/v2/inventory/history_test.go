@@ -44,7 +44,7 @@ func askRequest(toolkitName, toolName string) *http.Request {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(inventory.ChatHistory.ChatHeader, "ask-session-1")
 	request.Header.Set(inventory.ChatHistory.ToolkitHeader, "00000000-0000-0000-0000-000000000007")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	return request
 }
 

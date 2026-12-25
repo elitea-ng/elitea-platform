@@ -664,7 +664,7 @@ func gatedProviderRouter(t *testing.T, handler *Handler, resolver auth.Permissio
 		// Stands in for apimw.Auth. Without a user in the context every gate
 		// answers 401, and the 403 this file is about would never be reached.
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"})))
 		})
 	})
 	gate := func(names ...string) func(http.Handler) http.Handler {

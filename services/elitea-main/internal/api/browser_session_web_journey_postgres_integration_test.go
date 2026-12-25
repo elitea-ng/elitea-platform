@@ -190,7 +190,7 @@ func newBrowserSessionJourneyPool(t *testing.T) *pgxpool.Pool {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES (3, 'admin@centry.user', 'Admin')
+VALUES ('00000000-0000-0000-0000-000000000003', 'admin@centry.user', 'Admin')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed the session's account: %v", err)
 	}

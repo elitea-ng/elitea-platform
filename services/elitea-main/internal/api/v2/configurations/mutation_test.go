@@ -164,7 +164,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: authorID, Permissions: []string{handler.CurrentConfigurationCreatePermission}}, nil
@@ -184,7 +184,7 @@ func TestCurrentConfigurationCreateUsesAuthenticatedAuthorAndReturnsSealedDTO(t 
 	for _, fragment := range []string{
 		`"id":9`, `"project_id":"00000000-0000-0000-0000-000000000007"`, `"elitea_title":"team_github"`, `"label":"Team GitHub"`,
 		`"type":"github"`, `"section":"credentials"`, `"password":"{{secret.configuration.9.password}}"`,
-		`"status_ok":true`, `"source":"user"`, `"author_id":42`, `"is_pinned":false`,
+		`"status_ok":true`, `"source":"user"`, `"author_id":"00000000-0000-0000-0000-000000000042"`, `"is_pinned":false`,
 	} {
 		if !strings.Contains(response.Body.String(), fragment) {
 			t.Fatalf("response %s does not contain %s", response.Body.String(), fragment)
@@ -420,7 +420,7 @@ func TestCurrentConfigurationMutationAuthenticatesAndAuthorizesBeforeReadingBody
 			request.Header.Set("Content-Type", "application/json")
 			request.RemoteAddr = "10.0.0.8:43120"
 			if test.authorized {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			deniedRoute.ServeHTTP(response, request)
@@ -485,7 +485,7 @@ func newCurrentConfigurationMutationRoute(
 ) *handler.CurrentConfigurationMutationRoute {
 	t.Helper()
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "11" || user.AuthType != "session" {
+		if user.ID != "11" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("unexpected forwarded principal: %+v", user)
 		}
 		return user, nil
@@ -514,7 +514,7 @@ func allowCurrentMutationPermission(permission string, userID objectids.UserID) 
 
 func currentMutationRequest(method, path, body string) *http.Request {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.Header.Set("Content-Type", "application/json")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request

@@ -49,7 +49,7 @@ func newStartRequest(t *testing.T, query, body string, authenticated bool) *http
 	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	if authenticated {
-		ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", UserID: "7", AuthType: "user"})
+		ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"})
 	}
 	return request.WithContext(ctx)
 }

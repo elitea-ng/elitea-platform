@@ -206,6 +206,6 @@ func currentReadAuth(t *testing.T) apimw.AuthConfig {
 }
 
 func signInCurrentRead(request *http.Request) {
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 }

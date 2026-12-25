@@ -1182,7 +1182,7 @@ func TestBuilderSkillReadMultiFileRoundtripDriftAndPartialFailure(t *testing.T) 
 	noFilesR := chi.NewRouter()
 	noFilesR.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	noFilesR.Post("/app/{projectID}/mcp/*", noFilesHandler.Endpoint)

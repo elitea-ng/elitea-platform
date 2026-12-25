@@ -109,7 +109,7 @@ func TestInterruptLiveEventsPublishOnTheAudienceFamily(t *testing.T) {
 	newInterruptLiveEvents(bus).PublishInterruptEvent(context.Background(), objectids.ProjectIDFromTestNumber(7), "agent_hitl_resolved",
 		map[string]any{"conversation_id": "c-1", "root_response_id": "r-1", "audience": []int64{11}})
 	if bus.channel != "project:"+objectids.ProjectIDFromTestNumber(7).String()+":conversations" || bus.eventType != "agent_hitl_resolved" ||
-		string(bus.payload) != `{"audience":[11],"conversation_id":"c-1","root_response_id":"r-1"}` {
+		string(bus.payload) != `{"audience":["00000000-0000-0000-0000-000000000011"],"conversation_id":"c-1","root_response_id":"r-1"}` {
 		t.Fatalf("published %q %q %s", bus.channel, bus.eventType, bus.payload)
 	}
 }

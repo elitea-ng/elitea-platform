@@ -69,7 +69,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 				projectID string,
 			) (auth.PermissionResolution, error) {
 				permissionCalls++
-				if user.UserID != "11" || mode != auth.PermissionModeDefault ||
+				if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault ||
 					projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf(
 						"permission input user=%+v mode=%q project=%q",

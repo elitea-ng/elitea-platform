@@ -159,7 +159,7 @@ VALUES ($1, 'a seeded agent', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE '
 		meta = `{"capabilities":{"can_review_agents":true}}`
 	}
 	if _, err := f.pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.application_versions (application_id, name, status, author_id, meta, created_at)
-VALUES ($1, 'v1', 'published', 1, $2::jsonb, now() AT TIME ZONE 'UTC')`, schemaOf(project)), id, meta); err != nil {
+VALUES ($1, 'v1', 'published', '00000000-0000-0000-0000-000000000001', $2::jsonb, now() AT TIME ZONE 'UTC')`, schemaOf(project)), id, meta); err != nil {
 		f.t.Fatalf("seed the agent version: %v", err)
 	}
 	return id

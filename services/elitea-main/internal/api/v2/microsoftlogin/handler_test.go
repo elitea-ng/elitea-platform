@@ -60,7 +60,7 @@ func serve(h *Handler, method, path, body string, signedIn bool) *httptest.Respo
 	r.Get(CallbackPath, h.Callback)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	if signedIn {
-		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "11", UserID: "11"}))
+		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	}
 	recorder := httptest.NewRecorder()
 	r.ServeHTTP(recorder, request)

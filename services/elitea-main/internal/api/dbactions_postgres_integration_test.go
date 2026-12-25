@@ -48,7 +48,7 @@ func TestDBActionRulesAuthorizationMatrixOnACleanDatabase(t *testing.T) {
 INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
 VALUES ($1,'60000000-0000-4000-8000-000000000741','00000000-0000-0000-0000-000000000001','matrix_sql','sql','credentials',
  '{"host":"warehouse.example.com","port":5432,"username":"etl","password":"{{secret.PASS}}"}'::jsonb,
- '{}'::jsonb,true,true,'user',17301,now() AT TIME ZONE 'UTC')`, sqlConfigID); err != nil {
+ '{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000017301',now() AT TIME ZONE 'UTC')`, sqlConfigID); err != nil {
 		t.Fatal(err)
 	}
 

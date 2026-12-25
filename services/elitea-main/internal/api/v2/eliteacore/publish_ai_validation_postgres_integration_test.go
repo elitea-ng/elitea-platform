@@ -83,7 +83,7 @@ type publishValidationBody struct {
 // the PUBLIC project (#908 — a model_name with no model_project_id is now a
 // Critical of its own, and a project that is not the public one always was).
 const publishAIFixtureSQL = `
-INSERT INTO auth_core__user (id, email, name) VALUES (7302, 'publisher@autotest.local', 'Publisher');
+INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000007302', 'publisher@autotest.local', 'Publisher');
 INSERT INTO %[1]s.applications (id, name, description, owner_id, created_at, updated_at)
 VALUES ('00000000-0000-0000-0000-000000000081', 'Payroll Helper', 'Answers payroll questions.', '00000000-0000-0000-0000-000000007301', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC');
 INSERT INTO %[1]s.application_versions

@@ -333,7 +333,7 @@ func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 	requester := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(requesterID), UserID: fmt.Sprint(requesterID)})
 	operator := projectRequestRouter(handler, auth.User{ID: fmt.Sprint(operatorID), UserID: fmt.Sprint(operatorID)})
 
-	for _, name := range []string{"project_user_90012", " Project_User_90012 "} {
+	for _, name := range []string{"project_user_00000000-0000-0000-0000-000000090012", " Project_User_90012 "} {
 		refused := doJSON(t, requester, http.MethodPost, projectRequestCreateURL,
 			map[string]string{"name": name, "description": "Reserved."})
 		if refused.Code != http.StatusBadRequest {
@@ -351,7 +351,7 @@ func TestProjectRequestAppliesTheReservedNameRule(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || created.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, err = %v, body = %s", created.Code, err, created.Body.String())
 	}
-	const reserved = "project_user_900129"
+	const reserved = "project_user_00000000-0000-0000-0000-000000900129"
 	if _, err := pool.Exec(t.Context(), `UPDATE centry.moderation_state SET entity_id = $1 WHERE id = $2`, reserved, row.ID); err != nil {
 		t.Fatal(err)
 	}

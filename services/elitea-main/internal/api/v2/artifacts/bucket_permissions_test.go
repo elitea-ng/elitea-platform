@@ -86,7 +86,7 @@ func TestSetBucketPermissions_StoresAndListsTheException(t *testing.T) {
 	h, repo, _ := newACLFixture(t)
 	router := newACLTestRouter(h)
 
-	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{"reports":["read"]}}`)
+	payload := bytes.NewBufferString(`{"user_id":"00000000-0000-0000-0000-000000000007","bucket_permissions":{"reports":["read"]}}`)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), objectids.UserIDFromTestNumber(1)))
 	if rr.Code != http.StatusOK {
@@ -126,7 +126,7 @@ func TestSetBucketPermissions_NoAccessSurvivesAsEmptyArray(t *testing.T) {
 	h, _, _ := newACLFixture(t)
 	router := newACLTestRouter(h)
 
-	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{"reports":[]}}`)
+	payload := bytes.NewBufferString(`{"user_id":"00000000-0000-0000-0000-000000000007","bucket_permissions":{"reports":[]}}`)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), objectids.UserIDFromTestNumber(1)))
 	if rr.Code != http.StatusOK {
@@ -149,7 +149,7 @@ func TestSetBucketPermissions_ReplacesRatherThanMerges(t *testing.T) {
 	router := newACLTestRouter(h)
 	repo.setException(1, objectids.UserIDFromTestNumber(7), "reports", []string{"read"})
 
-	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{}}`)
+	payload := bytes.NewBufferString(`{"user_id":"00000000-0000-0000-0000-000000000007","bucket_permissions":{}}`)
 	rr := httptest.NewRecorder()
 	router.ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), objectids.UserIDFromTestNumber(1)))
 	if rr.Code != http.StatusOK {
@@ -167,7 +167,7 @@ func TestSetBucketPermissions_ReplacesRatherThanMerges(t *testing.T) {
 
 func TestSetBucketPermissions_RejectsAnUnknownVerb(t *testing.T) {
 	h, _, _ := newACLFixture(t)
-	payload := bytes.NewBufferString(`{"user_id":7,"bucket_permissions":{"reports":["admin"]}}`)
+	payload := bytes.NewBufferString(`{"user_id":"00000000-0000-0000-0000-000000000007","bucket_permissions":{"reports":["admin"]}}`)
 	rr := httptest.NewRecorder()
 	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodPut, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), objectids.UserIDFromTestNumber(1)))
 	if rr.Code != http.StatusBadRequest {
@@ -189,7 +189,7 @@ func TestDeleteBucketPermission_RemovesOneEntry(t *testing.T) {
 	h, repo, _ := newACLFixture(t)
 	repo.setException(1, objectids.UserIDFromTestNumber(7), "reports", []string{"read"})
 
-	payload := bytes.NewBufferString(`{"user_id":7,"bucket":"reports"}`)
+	payload := bytes.NewBufferString(`{"user_id":"00000000-0000-0000-0000-000000000007","bucket":"reports"}`)
 	rr := httptest.NewRecorder()
 	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodDelete, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), objectids.UserIDFromTestNumber(1)))
 	if rr.Code != http.StatusNoContent {
@@ -202,7 +202,7 @@ func TestDeleteBucketPermission_RemovesOneEntry(t *testing.T) {
 
 func TestDeleteBucketPermission_AbsentEntryIs404(t *testing.T) {
 	h, _, _ := newACLFixture(t)
-	payload := bytes.NewBufferString(`{"user_id":7,"bucket":"reports"}`)
+	payload := bytes.NewBufferString(`{"user_id":"00000000-0000-0000-0000-000000000007","bucket":"reports"}`)
 	rr := httptest.NewRecorder()
 	newACLTestRouter(h).ServeHTTP(rr, withMember(httptest.NewRequest(http.MethodDelete, "/bucket_permissions/00000000-0000-0000-0000-000000000001", payload), objectids.UserIDFromTestNumber(1)))
 	if rr.Code != http.StatusNotFound {

@@ -318,7 +318,7 @@ func TestServiceDescriptorRoutesRefuseACallerWithoutThePermission(t *testing.T) 
 	pool := newAuditPool(t)
 	// User 9 exists and holds NO administration role.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO auth_core__user (id, email, name) VALUES (9, 'nobody@autotest.local', 'Nobody')
+		`INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000009', 'nobody@autotest.local', 'Nobody')
          ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed unprivileged user: %v", err)
 	}

@@ -48,7 +48,7 @@ func newToolRunRequest(t *testing.T, path, projectID, toolID, body string) *http
 		routeContext.URLParams.Add("toolID", guidOfNumber(toolID))
 	}
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", UserID: "7", AuthType: "user"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"})
 	return request.WithContext(ctx)
 }
 

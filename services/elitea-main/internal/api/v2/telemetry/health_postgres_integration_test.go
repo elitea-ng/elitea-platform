@@ -115,7 +115,7 @@ func TestClientHealthVersionsAreAtMostTwenty(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.client_telemetry_recent
     (received_at, client_kind, app_version, platform, error_class, message, user_id)
-SELECT now() - (g * interval '1 second'), 'web', '1.0.' || g, 'web', 'Error', 'seeded', 7
+SELECT now() - (g * interval '1 second'), 'web', '1.0.' || g, 'web', 'Error', 'seeded', '00000000-0000-0000-0000-000000000007'
   FROM generate_series(1, 30) AS g`); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestClientHealthTopErrorsAreAtMostTen(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.client_telemetry_recent
     (received_at, client_kind, app_version, platform, error_class, message, user_id)
-SELECT now() - (g * interval '1 minute'), 'web', '1.0.0', 'web', 'Error' || g, 'seeded', 7
+SELECT now() - (g * interval '1 minute'), 'web', '1.0.0', 'web', 'Error' || g, 'seeded', '00000000-0000-0000-0000-000000000007'
   FROM generate_series(1, 15) AS g`); err != nil {
 		t.Fatal(err)
 	}

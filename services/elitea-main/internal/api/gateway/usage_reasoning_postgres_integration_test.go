@@ -32,7 +32,7 @@ INSERT INTO gateway.llm_usage_events
     (event_id, project_id, user_id, provider, model,
      prompt_tokens, completion_tokens, reasoning_tokens, cost_usd,
      period_start, period_end, occurred_at)
-VALUES ($1, '00000000-0000-0000-0000-000000000042', 7, 'openai', 'gpt-5.1', 100, 800, $2, 0.5, $3, $4, $5)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000007', 'openai', 'gpt-5.1', 100, 800, $2, 0.5, $3, $4, $5)`,
 			row.id, row.reasoning, start, start.AddDate(0, 1, 0), now.Add(-time.Minute)); err != nil {
 			t.Fatalf("plant usage event: %v", err)
 		}

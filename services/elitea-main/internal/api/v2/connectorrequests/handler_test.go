@@ -36,7 +36,7 @@ func postCreate(t *testing.T, handler *Handler, body string) *httptest.ResponseR
 	routes := chi.NewRouteContext()
 	routes.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routes)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"})
 	recorder := httptest.NewRecorder()
 	handler.Create(recorder, request.WithContext(ctx))
 	return recorder

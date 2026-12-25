@@ -73,19 +73,19 @@ type patExpiryNotificationRow struct {
 //	                        its own owner and to nobody else.
 const patExpiryFixtureSQL = `
 INSERT INTO auth_core__user (id, email, name) VALUES
-    (9101, 'pat-owner@autotest.local', 'PAT Owner'),
-    (9102, 'pat-bystander@autotest.local', 'PAT Bystander');
+    ('00000000-0000-0000-0000-000000009101', 'pat-owner@autotest.local', 'PAT Owner'),
+    ('00000000-0000-0000-0000-000000009102', 'pat-bystander@autotest.local', 'PAT Bystander');
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-VALUES ('00000000-0000-0000-0000-000000009100', 'pat expiry fixture', 9101, '{}', true);
+VALUES ('00000000-0000-0000-0000-000000009100', 'pat expiry fixture', '00000000-0000-0000-0000-000000009101', '{}', true);
 INSERT INTO auth_core__token (id, uuid, expires, user_id, name) VALUES
-    (9001, '00000000-0000-4000-8000-000000009001', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', 9101, 'ci-deploy-key'),
-    (9002, '00000000-0000-4000-8000-000000009002', (NOW() AT TIME ZONE 'UTC') + INTERVAL '12 hours', 9101, 'short-lived'),
-    (9003, '00000000-0000-4000-8000-000000009003', NULL,                       9101, 'never-expires'),
-    (9004, '00000000-0000-4000-8000-000000009004', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', 9102, 'bystander-key');
+    ('00000000-0000-0000-0000-000000009001', '00000000-0000-4000-8000-000000009001', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', '00000000-0000-0000-0000-000000009101', 'ci-deploy-key'),
+    ('00000000-0000-0000-0000-000000009002', '00000000-0000-4000-8000-000000009002', (NOW() AT TIME ZONE 'UTC') + INTERVAL '12 hours', '00000000-0000-0000-0000-000000009101', 'short-lived'),
+    ('00000000-0000-0000-0000-000000009003', '00000000-0000-4000-8000-000000009003', NULL,                       '00000000-0000-0000-0000-000000009101', 'never-expires'),
+    ('00000000-0000-0000-0000-000000009004', '00000000-0000-4000-8000-000000009004', (NOW() AT TIME ZONE 'UTC') + INTERVAL '30 days', '00000000-0000-0000-0000-000000009102', 'bystander-key');
 INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES
-    (9001, NOW() - INTERVAL '40 days'),
-    (9002, NOW()),
-    (9004, NOW() - INTERVAL '40 days');
+    ('00000000-0000-0000-0000-000000009001', NOW() - INTERVAL '40 days'),
+    ('00000000-0000-0000-0000-000000009002', NOW()),
+    ('00000000-0000-0000-0000-000000009004', NOW() - INTERVAL '40 days');
 `
 
 func seedPATExpiryFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -298,7 +298,7 @@ func TestPATExpiryNoticeProductionWindowExcludesADistantExpiry(t *testing.T) {
 	// The same tokens, moved to within a day, ARE announced — otherwise the
 	// assertion above would pass for a pass that can never find anything.
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE auth_core__token SET expires = (NOW() AT TIME ZONE 'UTC') + INTERVAL '3 hours' WHERE id = 9001`); err != nil {
+		`UPDATE auth_core__token SET expires = (NOW() AT TIME ZONE 'UTC') + INTERVAL '3 hours' WHERE id = '00000000-0000-0000-0000-000000009001'`); err != nil {
 		t.Fatalf("move the token inside the window: %v", err)
 	}
 	if result := runPATExpiryPass(t, handler, ""); result.Produced != 1 {

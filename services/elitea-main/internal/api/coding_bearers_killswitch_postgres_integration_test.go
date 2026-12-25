@@ -106,7 +106,7 @@ func TestTheModelEndpointNamesThePersonAndTheProjectToTheGateway(t *testing.T) {
 	}
 
 	// A project the person does not belong to is never the project of the call.
-	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000009', 'project_9', 1, '{}', true)`)
+	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000009', 'project_9', '00000000-0000-0000-0000-000000000001', '{}', true)`)
 	other := probe{method: http.MethodPost, path: "/llm/v1/chat/completions", headers: map[string]string{"X-Project-Id": "9"}, body: `{"model":"m"}`}
 	f.send(bearer(token), other)
 	if _, project, _ := f.gateway.take(); project != codingProject(codingProjectA).String() {

@@ -152,8 +152,8 @@ func TestEnsurePersonalProjectAsksOnlyForARealAccount(t *testing.T) {
 		userID string
 		want   []objectids.UserID
 	}{
-		{name: "a real account", userID: "42", want: []objectids.UserID{objectids.UserIDFromTestNumber(42)}},
-		{name: "zero", userID: "0"},
+		{name: "a real account", userID: "00000000-0000-0000-0000-000000000042", want: []objectids.UserID{objectids.UserIDFromTestNumber(42)}},
+		{name: "zero", userID: "00000000-0000-0000-0000-000000000000"},
 		{name: "negative", userID: "-1"},
 		{name: "not a number", userID: "system"},
 		{name: "empty", userID: ""},

@@ -38,7 +38,7 @@ func metaNotesOf(t *testing.T, body map[string]any) string {
 func TestHandlerPostgres_VersionNotesRoundTripThroughTheTopLevelField(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-toplevel"))
 	applicationID := created["id"].(string)
@@ -73,7 +73,7 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughTheTopLevelField(t *testing
 func TestHandlerPostgres_VersionNotesRoundTripThroughMeta(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-meta"))
 	applicationID := created["id"].(string)
@@ -109,7 +109,7 @@ func TestHandlerPostgres_VersionNotesRoundTripThroughMeta(t *testing.T) {
 func TestHandlerPostgres_VersionNotesSurviveASaveThatDoesNotNameThem(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-untouched"))
 	applicationID := created["id"].(string)
@@ -138,7 +138,7 @@ func TestHandlerPostgres_VersionNotesSurviveASaveThatDoesNotNameThem(t *testing.
 func TestHandlerPostgres_VersionNotesRefuseMoreThanAThousandCharacters(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("notes-ceiling"))
 	applicationID := created["id"].(string)

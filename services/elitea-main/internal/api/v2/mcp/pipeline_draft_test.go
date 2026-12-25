@@ -182,7 +182,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -729,7 +729,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -863,7 +863,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -1070,7 +1070,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		r := chi.NewRouter()
 		r.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 			})
 		})
 		r.Post("/app/{projectID}/mcp/*", h.Endpoint)

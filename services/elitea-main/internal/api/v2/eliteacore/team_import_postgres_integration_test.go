@@ -198,7 +198,7 @@ func TestTeamImportRefusesATakenTeamNameAndKeepsNothing(t *testing.T) {
 	pool := newImportLinkPool(t)
 	router := teamImportRouter(eliteacore.NewHandler(pool))
 	ctx := t.Context()
-	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES ($1, 'DEV TEAM', 7)`, projectOf(1)); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES ($1, 'DEV TEAM', '00000000-0000-0000-0000-000000000007')`, projectOf(1)); err != nil {
 		t.Fatalf("seed the team: %v", err)
 	}
 

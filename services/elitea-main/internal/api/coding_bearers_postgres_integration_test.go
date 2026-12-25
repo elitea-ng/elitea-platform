@@ -83,7 +83,7 @@ func newCodingRig(t *testing.T, open bool) *codingRig {
 
 func (f *codingRig) seed() {
 	for _, id := range []int{codingProjectA, codingProjectB} {
-		f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ($1, $2, 1, '{}', true)`,
+		f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', '{}', true)`,
 			codingProject(id), "project_"+strconv.Itoa(id))
 		f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ($1, $2, 'admin')`, id*100, codingProject(id))
 		f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`, codingProject(id), f.person, id*100)

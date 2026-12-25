@@ -132,7 +132,7 @@ func TestRunBriefServesOnlyTheOwnersDesktopChain(t *testing.T) {
 
 func TestRunBriefRefusesBadCallers(t *testing.T) {
 	h := &handler{useCase: &fakeUseCase{}, goals: desktopChain()}
-	session := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	if response := serve(t, h.runBrief, session, briefURL, RunBriefPath, briefBody(briefRoot)); response.Code != http.StatusForbidden {
 		t.Fatalf("session: status = %d", response.Code)
 	}

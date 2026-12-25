@@ -61,7 +61,7 @@ func serve(t *testing.T, service *fakeService, method, target, body string, sign
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	if signedIn {
-		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "42"}))
+		request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000042"}))
 	}
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -111,7 +111,7 @@ func TestAnUnexpectedErrorIsAnInternalFaultThatLeaksNothing(t *testing.T) {
 
 func TestTheProposerIsTheSignedInUserNotTheBody(t *testing.T) {
 	service := &fakeService{}
-	recorder := serve(t, service, http.MethodPost, "/changes", `{"target_mode":"audit","note":"a long enough note","proposed_by":"7"}`, true)
+	recorder := serve(t, service, http.MethodPost, "/changes", `{"target_mode":"audit","note":"a long enough note","proposed_by":"00000000-0000-0000-0000-000000000007"}`, true)
 	if recorder.Code != http.StatusCreated && recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 	}

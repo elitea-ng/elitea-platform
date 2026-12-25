@@ -57,7 +57,7 @@ func defaultVersionID(t *testing.T, body map[string]any) string {
 func TestHandlerPostgres_GetReportsWhichVersionIsDefault(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("default-readback"))
 	applicationID := created["id"].(string)
@@ -108,7 +108,7 @@ func TestHandlerPostgres_GetReportsWhichVersionIsDefault(t *testing.T) {
 func TestHandlerPostgres_ExactlyOneVersionIsDefault(t *testing.T) {
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("default-moves"))
 	applicationID := created["id"].(string)

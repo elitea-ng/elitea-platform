@@ -141,13 +141,13 @@ func TestEveryWriteThroughTheHandlerRecordsThePersonWhoSavedIt(t *testing.T) {
 			router, store := newGrantRouter(t)
 			// Create by 100 with a client that tries to name someone else.
 			send(t, router, http.MethodPost, "/tools/prompt_lib/00000000-0000-0000-0000-000000000007", "100",
-				inventoryBody(`{"auto_refresh":true,"actor_user_id":1,"enabled_by":1,"author_id":1}`))
+				inventoryBody(`{"auto_refresh":true,"actor_user_id":"00000000-0000-0000-0000-000000000001","enabled_by":1,"author_id":"00000000-0000-0000-0000-000000000001"}`))
 			if got := actorOf(store); got != objectids.UserIDFromTestNumber(100) {
 				t.Fatalf("created by 100, runs as %s", got)
 			}
 			// Saved by 200 without changing what is read: still 100.
 			send(t, router, method, "/tool/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000040", "200",
-				inventoryBody(`{"auto_refresh":true,"actor_user_id":1,"enabled_by":1,"author_id":1}`))
+				inventoryBody(`{"auto_refresh":true,"actor_user_id":"00000000-0000-0000-0000-000000000001","enabled_by":1,"author_id":"00000000-0000-0000-0000-000000000001"}`))
 			if got := actorOf(store); got != objectids.UserIDFromTestNumber(100) {
 				t.Fatalf("a save that changed nothing moved the authority to %s", got)
 			}

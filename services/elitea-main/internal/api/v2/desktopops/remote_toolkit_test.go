@@ -153,7 +153,7 @@ func (f *fakeToolRuns) RunTool(_ context.Context, request toolkitcalltoolapp.Run
 const remoteURL = "/api/v2/elitea_core/remote_toolkit_call/prompt_lib/00000000-0000-0000-0000-000000000003/00000000-0000-0000-0000-000000000061"
 
 func desktopToken() *auth.User {
-	return &auth.User{ID: "7", UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
+	return &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
 }
 
 func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
@@ -176,7 +176,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 	}
 	// The turn is read for the caller's credential family (a native session's
 	// anchor token and client), which must be the one that started it.
-	if turns.credential != (localturn.Credential{TokenID: "70", NativeClientID: "ai.elitea.desktop"}) {
+	if turns.credential != (localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000070", NativeClientID: "ai.elitea.desktop"}) {
 		t.Fatalf("turn read with credential %+v", turns.credential)
 	}
 	// The authorization is asked of the TURN's agent, for the version and
@@ -209,7 +209,7 @@ func TestRemoteToolkitRunsTheCallersToolThroughTheSharedUseCase(t *testing.T) {
 func TestRemoteToolkitRefusesABrowserSession(t *testing.T) {
 	runs := &fakeToolRuns{}
 	h, _, _, _ := remoteHandler(runs, "")
-	session := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	response := serveWith(t, http.MethodPost, RemoteToolkitPath, remoteURL, remoteBody(`"tool_name":"t"`), session, h.serve)
 	if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), remoteToolkitRequiresToken) || runs.calls != 0 {
 		t.Fatalf("status = %d, body %s, calls %d", response.Code, response.Body, runs.calls)
@@ -545,7 +545,7 @@ func TestRemoteToolkitRateLimitsEachCaller(t *testing.T) {
 	if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") == "" || runs.calls != 2 {
 		t.Fatalf("third call: status = %d, runs %d", response.Code, runs.calls)
 	}
-	other := &auth.User{ID: "8", UserID: "8", TokenID: "80", AuthType: "token"}
+	other := &auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008", TokenID: "00000000-0000-0000-0000-000000000080", AuthType: "token"}
 	if response := serveWith(t, http.MethodPost, RemoteToolkitPath, remoteURL, remoteBody(`"tool_name":"t"`), other, h.serve); response.Code != http.StatusOK {
 		t.Fatalf("another caller: status = %d", response.Code)
 	}

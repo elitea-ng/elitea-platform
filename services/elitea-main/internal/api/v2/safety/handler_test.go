@@ -68,7 +68,7 @@ func do(t *testing.T, h http.Handler, method, path, body string) (*httptest.Resp
 	t.Helper()
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "42", UserID: "42"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})
 	recorder := httptest.NewRecorder()
 	h.ServeHTTP(recorder, request.WithContext(ctx))
 	annotation, _ := slot.Read()

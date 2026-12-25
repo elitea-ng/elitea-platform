@@ -50,7 +50,7 @@ func TestStartMapsCurrentAsyncShapeWithoutTrustingClientToolkitSettings(t *testi
 		"stream_id":"stream-1",
 		"message_id":"message-1",
 		"project_id":"00000000-0000-0000-0000-000000000999",
-		"user_id":999,
+		"user_id":"00000000-0000-0000-0000-000000000999",
 		"project_auth_token":"` + canary + `",
 		"unknown_current_extension":true
 	}`
@@ -227,7 +227,7 @@ func currentRequest(body string) *http.Request {
 func currentRequestWith(body, contentType, query string) *http.Request {
 	request := httptest.NewRequest(http.MethodPost, "/?"+query, strings.NewReader(body))
 	request.Header.Set("Content-Type", contentType)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "11", UserID: "11", AuthType: "user"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", AuthType: "user"}))
 	routeContext := chi.NewRouteContext()
 	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000007")
 	return request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))

@@ -123,7 +123,7 @@ func (elevationFormSessions) AuthenticateFormSession(r *http.Request) (auth.User
 	if at, ok := r.Context().Value(signedInKey{}).(time.Time); ok {
 		signedIn = at
 	}
-	return auth.User{ID: "31", UserID: "31", Email: "elevated@test.local", AuthType: "session",
+	return auth.User{ID: "00000000-0000-0000-0000-000000000031", UserID: "00000000-0000-0000-0000-000000000031", Email: "elevated@test.local", AuthType: "session",
 		BrowserSessionRef: elevationTestSessionRef, BrowserSessionProvider: browsersession.ProviderForm,
 		BrowserSessionAuthenticatedAt: signedIn, BrowserSessionAuthenticationProven: true}, nil
 }

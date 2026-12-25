@@ -34,7 +34,7 @@ const pullRequestCredentialURL = "/api/v2/elitea_core/workspace_handoff_pull_req
 func TestPullRequestCredentialIsSetAndClearedByTheOwnerFromAnyClient(t *testing.T) {
 	handoff := &fakeForgeHandoff{available: true}
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
-	browser := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	browser := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	response := serve(t, h.setPullRequestCredential, browser, []string{SendPermission}, http.MethodPut,
 		PullRequestCredentialPath, pullRequestCredentialURL, `{"credential":{"type":"gitlab","elitea_title":"gh-team","private":true}}`)
 	answer := decode(t, response)

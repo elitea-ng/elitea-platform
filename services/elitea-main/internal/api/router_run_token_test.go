@@ -40,7 +40,7 @@ func TestRouterScopesARunTokenToItsRouteGroups(t *testing.T) {
 	// The PAT validator would admit anything: the refusal below is the
 	// audience, not a bad credential.
 	cfg := buildGatewayRouterConfig(t, &stubTokenValidator{user: auth.User{
-		ID: "9", UserID: "9", TokenID: "11", AuthType: "token",
+		ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009", TokenID: "00000000-0000-0000-0000-000000000011", AuthType: "token",
 	}}, &stubProjectResolver{id: extProject(42)}, proxy)
 	cfg.RunTokens = validator
 	router := api.NewRouter(cfg)

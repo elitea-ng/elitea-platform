@@ -226,7 +226,7 @@ func TestARunNowOutlivesItsRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	req := httptest.NewRequest(http.MethodPost, runBase, nil).WithContext(ctx)
-	req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), auth.User{ID: "7", UserID: "7", Name: "admin", AuthType: "session"}, auth.AuthenticationSourceSession))
+	req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Name: "admin", AuthType: "session"}, auth.AuthenticationSourceSession))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	if len(starter.targets) != 1 || starter.ctxErr != nil {
 		t.Fatalf("targets %d, the run's context error = %v", len(starter.targets), starter.ctxErr)

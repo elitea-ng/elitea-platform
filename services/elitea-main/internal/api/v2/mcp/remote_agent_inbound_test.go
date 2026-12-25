@@ -58,7 +58,7 @@ func newInbound(t *testing.T, verifier AssertionVerifier, audit *remoteAuditStub
 
 func patContext() context.Context {
 	return auth.ContextWithAuthenticatedUser(context.Background(),
-		auth.User{ID: "42", UserID: "42", TokenID: "7", AuthType: "token"}, auth.AuthenticationSourceToken)
+		auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token"}, auth.AuthenticationSourceToken)
 }
 
 func oauthContext() context.Context {

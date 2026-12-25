@@ -142,7 +142,7 @@ SELECT (SELECT count(*) FROM elitea_runtime.security_signal_counters),
 func dryRun(t *testing.T, h http.Handler, body string) security.DryRunView {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/admin/security_signal_rules/"+dryRunRule+":dry_run", strings.NewReader(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

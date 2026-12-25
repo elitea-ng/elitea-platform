@@ -245,7 +245,7 @@ func TestCurrentNotificationRouteBindsEveryMethodToCurrentPermission(t *testing.
 			store := &currentNotificationStoreStub{}
 			route := newCurrentNotificationAPITestRoute(t, store, test.permission)
 			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
-			authtest.SignIn(request, "42")
+			authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 			request.RemoteAddr = "10.0.0.8:43120"
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -260,7 +260,7 @@ func TestCurrentNotificationRouteRejectsCrossProjectPermission(t *testing.T) {
 	store := &currentNotificationStoreStub{}
 	route := newCurrentNotificationAPITestRoute(t, store, "different.permission")
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil)
-	authtest.SignIn(request, "42")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -310,7 +310,7 @@ func currentNotificationAPIRequest(
 	notificationID string,
 ) *http.Request {
 	request := httptest.NewRequest(method, target, body)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "42", UserID: "42"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"}))
 	if notificationID == "" {
 		return request
 	}

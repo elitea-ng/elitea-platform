@@ -318,7 +318,7 @@ func TestCarriesUserIDIgnoresUUIDs(t *testing.T) {
 	}{
 		{`{"actor":{"id":"ae5936f4-3977-4242-bcde-0123456789ab"}}`, false},
 		{`{"actor":{"id":4242}}`, true},
-		{`{"labels":["user:4242"]}`, true},
+		{`{"labels":["user:00000000-0000-0000-0000-000000004242"]}`, true},
 		{`{"actor":{"id":"4242"}}`, true},
 		{`{"count":42420}`, false},
 	} {

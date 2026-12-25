@@ -35,7 +35,7 @@ const (
 // service as given); one that may not, or a deployment without the view,
 // gets 404 and the service is never asked.
 func TestChangesReadsAreForTheConversationsReaders(t *testing.T) {
-	session := &auth.User{ID: "9", UserID: "9", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009", AuthType: "session"}
 	changes := &fakeChanges{}
 	h := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}, changes: changes}
 	response := serve(t, h.changesView, session, []string{ReadPermission}, http.MethodGet, ChangesPath, changesURL, "")
@@ -67,7 +67,7 @@ func TestChangesReadsAreForTheConversationsReaders(t *testing.T) {
 // TestChangesErrorsMapToTheContractCodes: invalid → 400, not found (also a
 // hidden path) → 404 diff_not_found, anything else → 503 with Retry-After.
 func TestChangesErrorsMapToTheContractCodes(t *testing.T) {
-	session := &auth.User{ID: "9", UserID: "9", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009", AuthType: "session"}
 	for err, want := range map[error]int{
 		workspacechanges.ErrInvalid:     http.StatusBadRequest,
 		workspacechanges.ErrNotFound:    http.StatusNotFound,

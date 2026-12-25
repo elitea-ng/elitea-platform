@@ -357,7 +357,7 @@ func TestYankTellsHoldersAndAnAdministratorMayAlsoSuspend(t *testing.T) {
 	}
 	var message string
 	if err := h.pool.QueryRow(ctx, `
-SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = 11`).Scan(&message); err != nil ||
+SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = '00000000-0000-0000-0000-000000000011'`).Scan(&message); err != nil ||
 		!strings.Contains(message, "was yanked") || !strings.Contains(message, "leaks data") {
 		t.Fatalf("yank notification = %q (%v)", message, err)
 	}
@@ -370,7 +370,7 @@ SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplac
 		t.Fatalf("second yank = %d", status)
 	}
 	var n int
-	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = 11`).Scan(&n); err != nil || n != 1 {
+	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = '00000000-0000-0000-0000-000000000011'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("yank notifications for the hirer = %d (%v), want 1", n, err)
 	}
 
@@ -526,7 +526,7 @@ func TestForkWithNoOriginVersionGetsATwoWayDiff(t *testing.T) {
 	}
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta, created_at)
-VALUES ($1, 'base', 'draft', 7, 'our own instructions', 'agent', 'hello',
+VALUES ($1, 'base', 'draft', '00000000-0000-0000-0000-000000000007', 'our own instructions', 'agent', 'hello',
         jsonb_build_object('parent_entity_id', $2::text, 'parent_project_id', $3::text), now() AT TIME ZONE 'UTC')`,
 		forkApp, catalogueAgent.String(), projectOf(1).String()); err != nil {
 		t.Fatal(err)

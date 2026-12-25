@@ -42,7 +42,7 @@ func serveHandlerAsToken(t *testing.T, h *Handler, method, target, body string) 
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, s := audit.ContextWithAnnotationSlot(r.Context())
 			slot = s
-			ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
+			ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"})
 			ctx = adminaccess.ContextWithTokenCaller(ctx,
 				adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped})
 			next.ServeHTTP(w, r.WithContext(ctx))

@@ -48,7 +48,7 @@ func seedMigrateWorld(t *testing.T, pool *pgxpool.Pool) {
 	database.CreateProject(t, migrateProject, "migrate")
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-  (7, 'operator7@example.com', 'Operator Seven'), (100, 'operator@example.com', 'Operator')
+  ('00000000-0000-0000-0000-000000000007', 'operator7@example.com', 'Operator Seven'), ('00000000-0000-0000-0000-000000000100', 'operator@example.com', 'Operator')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed users: %v", err)
 	}
@@ -241,7 +241,7 @@ func TestMigrateReferencesApplyStagesOnlyAndIsIdempotent(t *testing.T) {
 	if n := countRefs(t, pool, "tenant_project_id = '"+migrateProject.String()+"'"); n != 3 {
 		t.Fatalf("references = %d, want 3", n)
 	}
-	if n := countRefs(t, pool, "state = 'staged' AND staged_by = '100' AND activated_by IS NULL"); n != 3 {
+	if n := countRefs(t, pool, "state = 'staged' AND staged_by = '00000000-0000-0000-0000-000000000100' AND activated_by IS NULL"); n != 3 {
 		t.Fatalf("staged references by the operator = %d, want 3", n)
 	}
 	var settings string
@@ -519,7 +519,7 @@ func TestMigrateReferencesOperatorIsACanonicalKnownUser(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
 	}
-	if n := countRefs(t, pool, "staged_by = 7 AND last_transition_by = 7"); n != 3 {
+	if n := countRefs(t, pool, "staged_by = '00000000-0000-0000-0000-000000000007' AND last_transition_by = '00000000-0000-0000-0000-000000000007'"); n != 3 {
 		t.Fatalf("references staged by user 7 = %d, want 3", n)
 	}
 	var stagedBy string
@@ -531,7 +531,7 @@ func TestMigrateReferencesOperatorIsACanonicalKnownUser(t *testing.T) {
 		t.Fatalf("staged_by = %q, want the canonical 7", stagedBy)
 	}
 	// The database refuses user 7 as the activator under any spelling.
-	if _, err := pool.Exec(context.Background(), `UPDATE elitea_identity.credential_references SET activated_by = '007'::bigint
+	if _, err := pool.Exec(context.Background(), `UPDATE elitea_identity.credential_references SET activated_by = '00000000-0000-0000-0000-000000000007'::bigint
 WHERE id = $1::uuid`, byToolkit(items)[objectids.ToolkitIDFromTestNumber(1)].CredentialReferenceID); err == nil || !strings.Contains(err.Error(), "credential_references_activator_not_stager") {
 		t.Fatalf("activated_by 007 over staged_by 7: %v", err)
 	}

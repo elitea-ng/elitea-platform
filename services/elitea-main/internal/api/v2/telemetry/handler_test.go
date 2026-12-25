@@ -70,10 +70,10 @@ func (a fixedAddress) Resolve(*http.Request) (string, bool) { return string(a), 
 
 // The callers.
 var (
-	webUser = auth.User{ID: "7", UserID: "7", Email: "u@example.test", CredentialKind: auth.CredentialKindSession}
-	macUser = auth.User{ID: "7", UserID: "7", TokenID: "70", Email: "u@example.test", CredentialKind: auth.CredentialKindNative,
+	webUser = auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.test", CredentialKind: auth.CredentialKindSession}
+	macUser = auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", Email: "u@example.test", CredentialKind: auth.CredentialKindNative,
 		NativeClientID: "ai.elitea.desktop", NativePlatform: "macos"}
-	patUser = auth.User{ID: "7", UserID: "7", TokenID: "71", AuthType: "token", CredentialKind: auth.CredentialKindToken}
+	patUser = auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 )
 
 func openPolicy() platformconfig.ClientTelemetryPolicy {
@@ -334,7 +334,7 @@ func TestBodyBoundsCredentialAndShape(t *testing.T) {
 	if recorder := h.post(nil, mustJSON(t, baseReport())); recorder.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated = %d", recorder.Code)
 	}
-	other := auth.User{ID: "7", UserID: "7", TokenID: "72", CredentialKind: auth.CredentialKindNative,
+	other := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000072", CredentialKind: auth.CredentialKindNative,
 		NativeClientID: "x.y.z", NativePlatform: "other"}
 	if recorder := h.post(&other, mustJSON(t, baseReport())); recorder.Code != http.StatusForbidden {
 		t.Fatalf("a native session of no kind = %d", recorder.Code)

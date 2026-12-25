@@ -74,7 +74,7 @@ func newFakeReidentify(outcome string) *fakeReidentify {
 
 func postReidentify(t *testing.T, h *ReidentifyHandler, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "5", UserID: "5"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"})
 	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/admin"+AdminReidentifyPath, strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	h.Reidentify(rec, req)
@@ -237,7 +237,7 @@ func TestReidentifyLogsAndAuditsNoPerson(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, never := range []string{"Ada Lovelace", "ada@example.com", `"user_id":42`, "user:42", reidentifySurrogate} {
+	for _, never := range []string{"Ada Lovelace", "ada@example.com", `"user_id":"00000000-0000-0000-0000-000000000042"`, "user:00000000-0000-0000-0000-000000000042", reidentifySurrogate} {
 		if strings.Contains(logs.String(), never) {
 			t.Errorf("a log line holds %q: %s", never, logs.String())
 		}
@@ -247,7 +247,7 @@ func TestReidentifyLogsAndAuditsNoPerson(t *testing.T) {
 	}
 	want := []string{"reason:legal_hold", "hold:11", "role:actor", "outcome:resolved"}
 	if strings.Join(event.Reasons, " ") != strings.Join(want, " ") || event.Type != securityaudit.TypeSubjectReidentified ||
-		event.Action != ActionReidentifyResolve || event.PrincipalRef != "user:5" || event.ResourceID != "9" || event.Project() != objectids.V4FromTestNumber[objectids.ProjectID](7) {
+		event.Action != ActionReidentifyResolve || event.PrincipalRef != "user:00000000-0000-0000-0000-000000000005" || event.ResourceID != "9" || event.Project() != objectids.V4FromTestNumber[objectids.ProjectID](7) {
 		t.Fatalf("event %+v", event)
 	}
 	event.ID, event.Source, event.Time = "0190b1a2-0000-7000-8000-000000000001", "elitea-main", time.Now()

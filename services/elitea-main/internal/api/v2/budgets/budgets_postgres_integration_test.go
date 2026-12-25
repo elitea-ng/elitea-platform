@@ -214,20 +214,20 @@ func newBudgetsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	defer cancel()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(%s, 'ada@example.com', 'Ada'),
-			(%s, 'bo@example.com', 'Bo'),
-			(%s, 'cy@example.com', 'Cy'),
-			(9001, 'system_user_1@centry.user', 'service account')`,
+			('%s', 'ada@example.com', 'Ada'),
+			('%s', 'bo@example.com', 'Bo'),
+			('%s', 'cy@example.com', 'Cy'),
+			('00000000-0000-0000-0000-000000009001', 'system_user_1@centry.user', 'service account')`,
 			budgetAdminUser, budgetMemberUser, budgetOutsider),
 		fmt.Sprintf(`UPDATE centry.project SET name = 'alpha-team', owner_id = %s WHERE id = '%s'`,
 			budgetAdminUser, budgetProjectID),
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('%s', 'project_user_%s', %s, '{}', true)`,
+			VALUES ('%s', 'project_user_%s', '%s', '{}', true)`,
 			budgetOtherID, budgetMemberUser, budgetMemberUser),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-			(9103, '%s', 'admin') ON CONFLICT DO NOTHING`, budgetOtherID),
+			('00000000-0000-0000-0000-000000009103', '%s', 'admin') ON CONFLICT DO NOTHING`, budgetOtherID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-			(9102, '%s', 'editor') ON CONFLICT DO NOTHING`, budgetProjectID),
+			('00000000-0000-0000-0000-000000009102', '%s', 'editor') ON CONFLICT DO NOTHING`, budgetProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 			SELECT r.project_id, v.user_id, r.id
 			  FROM (VALUES ('%[1]s'::uuid, %[3]s, 'admin'), ('%[1]s'::uuid, %[4]s, 'editor'),

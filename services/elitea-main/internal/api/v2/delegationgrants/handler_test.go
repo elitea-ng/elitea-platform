@@ -59,7 +59,7 @@ func serve(t *testing.T, f Service, method, target, body string) *httptest.Respo
 	r.Delete("/g/{projectID}/{applicationID}/{grantID}", h.Revoke)
 	r.Post("/g/{projectID}/{applicationID}/{grantID}/approve", h.Approve)
 	req := httptest.NewRequest(method, target, strings.NewReader(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec

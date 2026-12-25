@@ -43,7 +43,7 @@ func TestTheCentralMemberRoutesDeriveMembershipSignals(t *testing.T) {
 
 	// The actor leaves the project; its writes now reach in from outside.
 	if _, err := pool.Exec(context.Background(),
-		`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 1`, usersWriteProjectID); err != nil {
+		`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = '00000000-0000-0000-0000-000000000001'`, usersWriteProjectID); err != nil {
 		t.Fatal(err)
 	}
 	if recorder := usersWriteDo(t, router, http.MethodPost, central,

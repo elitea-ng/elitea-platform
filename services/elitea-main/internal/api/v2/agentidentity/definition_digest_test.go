@@ -61,7 +61,7 @@ func digestRouter(t *testing.T, service Service, definitions DefinitionDigests) 
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7", UserID: "42"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-7", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	r.Get("/agent_identities", h.ListBindings)

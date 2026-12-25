@@ -337,7 +337,7 @@ func rotateRouter(t *testing.T, rotator Rotator) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-1", UserID: "100"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-1", UserID: "00000000-0000-0000-0000-000000000100"})))
 		})
 	})
 	r.Post("/credential_references/{id}:rotate", h.Rotate)
@@ -440,7 +440,7 @@ func TestTransitionsRetireTheSupersededVersion(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-1", UserID: "200"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "token-1", UserID: "00000000-0000-0000-0000-000000000200"})))
 		})
 	})
 	r.Post("/credential_references/{id}:activate", h.Activate)

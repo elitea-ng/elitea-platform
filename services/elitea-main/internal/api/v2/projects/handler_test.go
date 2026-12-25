@@ -119,7 +119,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 			},
 			{
 				ID:             objectids.PG(objectids.ProjectIDFromTestNumber(2)),
-				Name:           "project_user_00000000-0000-0000-0000-000000000007",
+				Name:           "project_user_00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007",
 				OwnerID:        objectids.PG(objectids.UserIDFromTestNumber(7)),
 				Plugins:        nil,
 				KeycloakGroups: []byte(`{}`),
@@ -143,7 +143,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 	if contentType := recorder.Header().Get("Content-Type"); contentType != "application/json" {
 		t.Fatalf("Content-Type = %q, want application/json", contentType)
 	}
-	want := `[{"id":"00000000-0000-0000-0000-000000000001","name":"promptlib_public","owner_id":"00000000-0000-0000-0000-000000000001","plugins":["configuration","models"],"keycloak_groups":{"platform":"public"},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]},{"id":"00000000-0000-0000-0000-000000000002","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":null,"keycloak_groups":{},"create_success":true,"suspended":true,"groups":[]}]`
+	want := `[{"id":"00000000-0000-0000-0000-000000000001","name":"promptlib_public","owner_id":"00000000-0000-0000-0000-000000000001","plugins":["configuration","models"],"keycloak_groups":{"platform":"public"},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]},{"id":"00000000-0000-0000-0000-000000000002","name":"project_user_00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":null,"keycloak_groups":{},"create_success":true,"suspended":true,"groups":[]}]`
 	if got := strings.TrimSpace(recorder.Body.String()); got != want {
 		t.Fatalf("body = %s\nwant = %s", got, want)
 	}

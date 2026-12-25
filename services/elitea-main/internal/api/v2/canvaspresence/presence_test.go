@@ -169,7 +169,7 @@ func TestHeartbeatPublishesTheRosterOnThePresenceChannel(t *testing.T) {
 		t.Fatalf("editors = %#v, want exactly the caller", response.Editors)
 	}
 	editor := response.Editors[0]
-	if editor.UserID != "42" || editor.UserName != "ada@example.com" || editor.State != v2canvaspresence.StateEditing {
+	if editor.UserID != "00000000-0000-0000-0000-000000000042" || editor.UserName != "ada@example.com" || editor.State != v2canvaspresence.StateEditing {
 		t.Fatalf("editor = %#v, want the server-derived principal in the editing state", editor)
 	}
 	if response.CanvasUUID != "aaaaaaaa-0000-4000-8000-000000000001" {
@@ -213,7 +213,7 @@ func TestTwoCallersSeeEachOtherOnOneCanvas(t *testing.T) {
 	if len(response.Editors) != 2 {
 		t.Fatalf("editors = %#v, want both callers", response.Editors)
 	}
-	if response.Editors[0].UserID != "1" || response.Editors[1].UserID != "2" {
+	if response.Editors[0].UserID != "00000000-0000-0000-0000-000000000001" || response.Editors[1].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("editors = %#v, want a stable order by user id", response.Editors)
 	}
 }
@@ -252,7 +252,7 @@ func TestLeaveRemovesTheEditorImmediately(t *testing.T) {
 	// to close a tab stays present until the whole key expires.
 	left := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"left"}`, "1", "ada@example.com")
 	response := decodeResponse(t, left)
-	if len(response.Editors) != 1 || response.Editors[0].UserID != "2" {
+	if len(response.Editors) != 1 || response.Editors[0].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("editors after leave = %#v, want only the caller who stayed", response.Editors)
 	}
 }
@@ -278,7 +278,7 @@ func TestExpiredEditorLeavesTheRoster(t *testing.T) {
 
 	recorder := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "2", "grace@example.com")
 	response := decodeResponse(t, recorder)
-	if len(response.Editors) != 1 || response.Editors[0].UserID != "2" {
+	if len(response.Editors) != 1 || response.Editors[0].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("editors = %#v, want the expired tab gone and the live one kept", response.Editors)
 	}
 }
@@ -386,7 +386,7 @@ func TestTheBodyCannotNameTheProjectOrTheCanvas(t *testing.T) {
 
 	// Every field the prototype trusted, sent at once.
 	body := `{"state":"editing","project_id":"8","canvas_uuid":"bbbbbbbb-0000-4000-8000-000000000002",` +
-		`"user_id":"999","user_name":"mallory@example.com","message_group_uuid":"forged"}`
+		`"user_id":"00000000-0000-0000-0000-000000000999","user_name":"mallory@example.com","message_group_uuid":"forged"}`
 	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", body, "1", "ada@example.com")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %q)", recorder.Code, recorder.Body.String())
@@ -402,7 +402,7 @@ func TestTheBodyCannotNameTheProjectOrTheCanvas(t *testing.T) {
 	if response.MessageGroupUUID == "forged" {
 		t.Fatal("message_group_uuid was echoed from the body; it must come from the resolver")
 	}
-	if response.Editors[0].UserID != "1" || response.Editors[0].UserName != "ada@example.com" {
+	if response.Editors[0].UserID != "00000000-0000-0000-0000-000000000001" || response.Editors[0].UserName != "ada@example.com" {
 		t.Fatalf("editor = %#v; identity must come from the authenticated principal", response.Editors[0])
 	}
 	if bus.published[0].channel != events.PresenceChannel("7") {
@@ -472,17 +472,17 @@ func TestTheEditorNameFallsBackToEmailThenToTheID(t *testing.T) {
 	router := route(v2canvaspresence.NewHandler(twoProjectResolver()))
 
 	named := postAs(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`,
-		auth.User{ID: "1", Name: "  ", Email: "ada@example.com"})
+		auth.User{ID: "00000000-0000-0000-0000-000000000001", Name: "  ", Email: "ada@example.com"})
 	if got := decodeResponse(t, named).Editors[0].UserName; got != "ada@example.com" {
 		t.Fatalf("user_name = %q, want the e-mail when the display name is blank", got)
 	}
 
 	anonymous := postAs(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`,
-		auth.User{ID: "9"})
+		auth.User{ID: "00000000-0000-0000-0000-000000000009"})
 	roster := decodeResponse(t, anonymous).Editors
 	var nameless string
 	for _, editor := range roster {
-		if editor.UserID == "9" {
+		if editor.UserID == "00000000-0000-0000-0000-000000000009" {
 			nameless = editor.UserName
 		}
 	}

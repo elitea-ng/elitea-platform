@@ -56,7 +56,7 @@ func TestEachStateWritesARowAndTheNewestIsTheState(t *testing.T) {
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE signal_id = $1 AND project_id = $2 AND reviewer_user_id = 42`,
+		`SELECT count(*) FROM elitea_runtime.security_signal_reviews WHERE signal_id = $1 AND project_id = $2 AND reviewer_user_id = '00000000-0000-0000-0000-000000000042'`,
 		signal.ID, objectids.ProjectIDFromTestNumber(7)).Scan(&rows); err != nil || rows != 3 {
 		t.Fatalf("%d review rows (%v), want 3", rows, err)
 	}

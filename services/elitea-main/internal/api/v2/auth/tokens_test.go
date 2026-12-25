@@ -530,8 +530,8 @@ func authenticatedTokenRequest(method, target, body string) *http.Request {
 	req := httptest.NewRequest(method, target, bytes.NewBufferString(body))
 	principal := identity.User{
 		ID:       "42",
-		TokenID:  "42",
-		UserID:   "7",
+		TokenID:  "00000000-0000-0000-0000-000000000042",
+		UserID:   "00000000-0000-0000-0000-000000000007",
 		AuthType: "token",
 	}
 	return req.WithContext(identity.ContextWithUser(req.Context(), principal))
@@ -541,7 +541,7 @@ func authenticatedTokenRequest(method, target, body string) *http.Request {
 // session, the credential that may mint a personal access token (issue 2559).
 func browserSessionTokenRequest(target, body string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, target, bytes.NewBufferString(body))
-	principal := identity.User{ID: "7", UserID: "7", BrowserSessionRef: 3}
+	principal := identity.User{ID: "7", UserID: "00000000-0000-0000-0000-000000000007", BrowserSessionRef: 3}
 	return req.WithContext(identity.ContextWithAuthenticatedUser(
 		req.Context(), principal, identity.AuthenticationSourceSession))
 }
@@ -595,7 +595,7 @@ type scopeCaller struct {
 func browserScopeCaller(kind identity.CredentialKind, provider string, signedInAgo time.Duration) scopeCaller {
 	return scopeCaller{
 		user: identity.User{
-			ID: "7", UserID: "7", AuthType: "session", CredentialKind: kind, BrowserSessionRef: 3,
+			ID: "7", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session", CredentialKind: kind, BrowserSessionRef: 3,
 			BrowserSessionProvider: provider, BrowserSessionAuthenticationProven: true,
 			BrowserSessionAuthenticatedAt: scopeClock.Add(-signedInAgo),
 		},
@@ -608,17 +608,17 @@ var (
 	staleSession = browserScopeCaller(identity.CredentialKindSession, "saml", time.Hour)
 	sealedCaller = browserScopeCaller(identity.CredentialKindSealed, "sealed", time.Minute)
 	noneToken    = scopeCaller{
-		user: identity.User{ID: "7", UserID: "7", TokenID: "42", AuthType: "token",
+		user: identity.User{ID: "7", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000042", AuthType: "token",
 			CredentialKind: identity.CredentialKindToken},
 		source: identity.AuthenticationSourceToken, bearer: "eyJhbGciOiJIUzUxMiJ9.e30.sig",
 	}
 	nativeSession = scopeCaller{
-		user: identity.User{ID: "7", UserID: "7", TokenID: "44", AuthType: "token",
+		user: identity.User{ID: "7", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000044", AuthType: "token",
 			CredentialKind: identity.CredentialKindNative, NativeClientID: "elitea-desktop"},
 		source: identity.AuthenticationSourceToken, bearer: "elnat_abc",
 	}
 	runToken = scopeCaller{
-		user: identity.User{ID: "7", UserID: "7", TokenID: "43", AuthType: "token",
+		user: identity.User{ID: "7", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000043", AuthType: "token",
 			CredentialKind: identity.CredentialKindRun},
 		source: identity.AuthenticationSourceToken, bearer: "elrun_abc",
 	}
@@ -980,7 +980,7 @@ func TestTokenCreateRefusesTheReservedAccount(t *testing.T) {
 			}},
 		}
 		req := httptest.NewRequest(http.MethodPost, "/token/", bytes.NewBufferString(`{"name":"x"}`))
-		principal := identity.User{ID: "7", UserID: "7", Email: email, BrowserSessionRef: 3}
+		principal := identity.User{ID: "7", UserID: "00000000-0000-0000-0000-000000000007", Email: email, BrowserSessionRef: 3}
 		req = req.WithContext(identity.ContextWithAuthenticatedUser(
 			req.Context(), principal, identity.AuthenticationSourceSession))
 		rec := httptest.NewRecorder()

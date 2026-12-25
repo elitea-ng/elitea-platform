@@ -43,17 +43,17 @@ func seedCloudSwitchCallers(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__user (id, email, name)
-VALUES (9201, 'ce-admin@autotest.local', 'Admin'), (9202, 'ce-viewer@autotest.local', 'Viewer'),
-       (9203, 'ce-plain@autotest.local', 'Plain') ON CONFLICT (id) DO NOTHING`,
+VALUES ('00000000-0000-0000-0000-000000009201', 'ce-admin@autotest.local', 'Admin'), ('00000000-0000-0000-0000-000000009202', 'ce-viewer@autotest.local', 'Viewer'),
+       ('00000000-0000-0000-0000-000000009203', 'ce-plain@autotest.local', 'Plain') ON CONFLICT (id) DO NOTHING`,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 9201, role.id FROM public.auth_core__role AS role WHERE role.mode = 'administration' AND role.name = 'admin'
+SELECT '00000000-0000-0000-0000-000000009201', role.id FROM public.auth_core__role AS role WHERE role.mode = 'administration' AND role.name = 'admin'
 ON CONFLICT (user_id, role_id) DO NOTHING`,
 		`INSERT INTO public.auth_core__role (name, mode) VALUES ('ce_projects_viewer', 'administration')`,
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 SELECT id, 'projects.projects.projects.view' FROM public.auth_core__role
 WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
 		`INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 9202, id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
+SELECT '00000000-0000-0000-0000-000000009202', id FROM public.auth_core__role WHERE name = 'ce_projects_viewer' AND mode = 'administration'`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed the callers: %v\n%s", err, statement)

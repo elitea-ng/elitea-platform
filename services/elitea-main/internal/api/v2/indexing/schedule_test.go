@@ -46,7 +46,7 @@ func TestCurrentIndexScheduleRoutePreservesPathPermissionDefaultsAndRawResponse(
 		user auth.User,
 		mode, projectID string,
 	) (auth.PermissionResolution, error) {
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
@@ -381,7 +381,7 @@ func TestCurrentIndexScheduleRouteRestrictsPersonalScopeAndUsesSafeBoundedErrors
 
 	request := currentScheduleRequest(
 		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs",
-		`{"cron":"0 3 * * *","timezone":"UTC","user_id":12}`,
+		`{"cron":"0 3 * * *","timezone":"UTC","user_id":"00000000-0000-0000-0000-000000000012"}`,
 	)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -397,7 +397,7 @@ func TestCurrentIndexScheduleRouteRestrictsPersonalScopeAndUsesSafeBoundedErrors
 
 	request = currentScheduleRequest(
 		"/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009/docs",
-		`{"cron":"0 3 * * *","timezone":"UTC","user_id":11}`,
+		`{"cron":"0 3 * * *","timezone":"UTC","user_id":"00000000-0000-0000-0000-000000000011"}`,
 	)
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -637,7 +637,7 @@ func newCurrentScheduleRoute(
 func currentScheduleRequest(path, body string) *http.Request {
 	request := httptest.NewRequest(http.MethodPatch, path, bytes.NewBufferString(body))
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }

@@ -122,7 +122,7 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		`"id":5`,
 		`"uuid":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
 		`"project_id":"00000000-0000-0000-0000-000000000008"`,
-		`"user_id":42`,
+		`"user_id":"00000000-0000-0000-0000-000000000042"`,
 		`"meta":{"message":"Scheduled indexing completed"}`,
 		`"created_at":"2026-07-31T16:30:00Z"`,
 		`"updated_at":null`,
@@ -309,7 +309,7 @@ func currentNotificationRequest(ctx context.Context, projectID string) *http.Req
 	request = withCurrentNotificationProject(request, projectID)
 	request = request.WithContext(auth.ContextWithAuthenticatedUser(
 		request.Context(),
-		auth.User{ID: "42", UserID: "42"},
+		auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"},
 		auth.AuthenticationSourceSession,
 	))
 	return request

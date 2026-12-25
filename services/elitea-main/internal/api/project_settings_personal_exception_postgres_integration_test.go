@@ -50,9 +50,9 @@ VALUES ($1, 'settings-caller@autotest.local', 'Caller'),
        ($2, 'settings-other@autotest.local', 'Other')
 ON CONFLICT (id) DO NOTHING`, []any{settingsCaller, settingsOther}},
 		{`INSERT INTO centry.project (id, name, owner_id, create_success)
-VALUES ($1, 'project_user_' || $4::int::text, $4::int, true),
-       ($2, 'project_user_' || $5::int::text, $5::int, true),
-       ($3, 'project_user_' || $4::int::text, $5::int, true)
+VALUES ($1, 'project_user_' || $4::int::text, $4::uuid, true),
+       ($2, 'project_user_' || $5::int::text, $5::uuid, true),
+       ($3, 'project_user_' || $4::int::text, $5::uuid, true)
 ON CONFLICT (id) DO NOTHING`, []any{projectOf(settingsOwnPersonal), projectOf(settingsOtherPersonal), projectOf(settingsSquatted), settingsCaller, settingsOther}},
 		{`INSERT INTO public.auth_core__project_role (project_id, name)
 SELECT project_id, 'editor' FROM unnest($1::uuid[]) AS project_id

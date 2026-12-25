@@ -18,7 +18,7 @@ func (g grantedPermissions) ResolvePermissions(context.Context, auth.User, strin
 // models.project_settings.edit as well as the configuration permission; every
 // other type is not affected.
 func TestCloudExecutorSettingNeedsTheProjectSettingsPermission(t *testing.T) {
-	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "3", AuthType: "token"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000003", AuthType: "token"})
 	editor := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create"}}
 	admin := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create", ProjectSettingsEditPermission}}
 	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "cloud_executor") {
@@ -41,7 +41,7 @@ func TestCloudExecutorSettingNeedsTheProjectSettingsPermission(t *testing.T) {
 // The worker egress project setting (ADR-0044 decision 2) widens what a
 // project's runs reach, so its writes take the same gate.
 func TestWorkerEgressSettingNeedsTheProjectSettingsPermission(t *testing.T) {
-	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "3", AuthType: "token"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000003", AuthType: "token"})
 	editor := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create"}}
 	admin := &Handler{permissionResolver: grantedPermissions{"configurations.configuration.create", ProjectSettingsEditPermission}}
 	if !editor.projectSettingsWriteForbidden(ctx, "00000000-0000-0000-0000-000000000007", "worker_egress") {
@@ -66,7 +66,7 @@ func TestWorkerEgressSettingNeedsTheProjectSettingsPermission(t *testing.T) {
 // types it is about to write, so a body the gate read differently from the
 // handler cannot carry a credential in.
 func TestACentrallyAdmittedWriteIsHeldToTheGuardedTypes(t *testing.T) {
-	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "3", AuthType: "token"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000003", AuthType: "token"})
 	ctx = context.WithValue(ctx, centralSettingsAdmittedKey{}, true)
 	central := &Handler{permissionResolver: grantedPermissions{"projects.settings.manage"}}
 	for _, typeName := range []string{"github", "open_ai", "jira", ""} {

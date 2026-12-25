@@ -70,7 +70,7 @@ func newServer(t *testing.T) (http.Handler, *targetStore, *runmandatetest.Store)
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "1", UserID: "1"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})))
 		})
 	})
 	r.Put("/pipeline_schedules/{projectID}/{versionID}", handler.AttachPipelineSchedule)

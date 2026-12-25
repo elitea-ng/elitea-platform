@@ -25,7 +25,7 @@ func TestUpdateVersionAuditsOnlyAChangeOfTheStoredSetting(t *testing.T) {
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
 	sink := &auditSink{}
 	h := handler.NewHandler(repos.NewApplicationsRepo(pool), pool).WithAuditRecorder(sink)
-	user := auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {

@@ -110,28 +110,28 @@ func seedAccessReview(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	for _, statement := range []string{
 		`INSERT INTO auth_core__user (id, email, name, suspended) VALUES
-			(701, 'auditor@example.com', 'Auditor', false),
-			(702, 'holder@example.com', '=Holder', false),
-			(703, 'granter@example.com', 'Granter', false)`,
+			('00000000-0000-0000-0000-000000000701', 'auditor@example.com', 'Auditor', false),
+			('00000000-0000-0000-0000-000000000702', 'holder@example.com', '=Holder', false),
+			('00000000-0000-0000-0000-000000000703', 'granter@example.com', 'Granter', false)`,
 		`INSERT INTO auth_core__user_role (user_id, role_id)
-			SELECT 701, id FROM auth_core__role WHERE mode = 'administration' AND name = 'security_auditor'
+			SELECT '00000000-0000-0000-0000-000000000701', id FROM auth_core__role WHERE mode = 'administration' AND name = 'security_auditor'
 			UNION ALL
 			SELECT 702, id FROM auth_core__role WHERE mode = 'administration' AND name = 'admin'`,
 		`INSERT INTO elitea_auth.admin_role_grants
 			(user_id, role_name, role_mode, action, actor_user_id, occurred_at, reason, source) VALUES
-			(702, 'admin', 'administration', 'granted', 703, '2025-06-01T00:00:00Z', NULL, 'console'),
-			(702, 'admin', 'administration', 'revoked', 703, '2025-07-01T00:00:00Z', NULL, 'console'),
-			(702, 'admin', 'administration', 'granted', 703, '2026-01-10T00:00:00Z', '` + reviewSecretGrant + `', 'console')`,
+			('00000000-0000-0000-0000-000000000702', 'admin', 'administration', 'granted', '00000000-0000-0000-0000-000000000703', '2025-06-01T00:00:00Z', NULL, 'console'),
+			('00000000-0000-0000-0000-000000000702', 'admin', 'administration', 'revoked', '00000000-0000-0000-0000-000000000703', '2025-07-01T00:00:00Z', NULL, 'console'),
+			('00000000-0000-0000-0000-000000000702', 'admin', 'administration', 'granted', '00000000-0000-0000-0000-000000000703', '2026-01-10T00:00:00Z', '` + reviewSecretGrant + `', 'console')`,
 		`INSERT INTO auth_core__token (uuid, user_id, name, admin_access, admin_scopes) VALUES
-			('` + reviewTokenUUID + `', 702, 'audit-reader', 'scoped', '{access.roles.view}'),
-			('00000000-0000-4000-8000-000000000002', 702, 'plain', 'none', '{}'),
-			(NULL, 702, 'device', 'none', '{}')`,
+			('` + reviewTokenUUID + `', '00000000-0000-0000-0000-000000000702', 'audit-reader', 'scoped', '{access.roles.view}'),
+			('00000000-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000702', 'plain', 'none', '{}'),
+			(NULL, '00000000-0000-0000-0000-000000000702', 'device', 'none', '{}')`,
 		`INSERT INTO elitea_auth.admin_elevations
 			(id, user_id, browser_session_ref, level, path, reason_code, reason, ticket,
 			 requester_user_id, approver_user_id, requested_at, decision, decided_at,
 			 started_at, expires_at, ended_at, end_reason, review_state)
-			VALUES ('11111111-2222-4333-8444-555555555555', 702, 9, 'admin', 'approved', 'incident',
-			 '` + reviewSecretReason + `', 'INC-42', 702, 703,
+			VALUES ('11111111-2222-4333-8444-555555555555', '00000000-0000-0000-0000-000000000702', 9, 'admin', 'approved', 'incident',
+			 '` + reviewSecretReason + `', 'INC-42', '00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000703',
 			 '2026-01-15T10:00:00Z', 'approved', '2026-01-15T10:05:00Z',
 			 '2026-01-15T10:06:00Z', '2026-01-15T12:06:00Z', '2026-01-15T11:00:00Z', 'holder', 'review_pending')`,
 		`UPDATE elitea_auth.admin_elevations SET review_state = 'reviewed'
@@ -141,12 +141,12 @@ func seedAccessReview(t *testing.T, pool *pgxpool.Pool) {
 			(id, user_id, browser_session_ref, level, path, reason_code, reason, ticket,
 			 requester_user_id, approver_user_id, requested_at, decision, decided_at,
 			 started_at, expires_at)
-			VALUES ('22222222-2222-4333-8444-555555555555', 702, 10, 'admin', 'approved', 'incident',
-			 'expired without an end', 'INC-43', 702, 703,
+			VALUES ('22222222-2222-4333-8444-555555555555', '00000000-0000-0000-0000-000000000702', 10, 'admin', 'approved', 'incident',
+			 'expired without an end', 'INC-43', '00000000-0000-0000-0000-000000000702', '00000000-0000-0000-0000-000000000703',
 			 '2026-02-10T10:00:00Z', 'approved', '2026-02-10T10:05:00Z',
 			 '2026-02-10T10:06:00Z', '2026-02-10T12:06:00Z')`,
 		`INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, outcome, note, created_at)
-			VALUES ('11111111-2222-4333-8444-555555555555', 'review', 701, 'justified',
+			VALUES ('11111111-2222-4333-8444-555555555555', 'review', '00000000-0000-0000-0000-000000000701', 'justified',
 			 '` + reviewSecretNote + `', '2026-01-16T09:00:00Z')`,
 	} {
 		if _, err := pool.Exec(context.Background(), statement); err != nil {

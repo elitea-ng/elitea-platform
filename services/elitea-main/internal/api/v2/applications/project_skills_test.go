@@ -59,7 +59,7 @@ func projectSkillsRouter(repo applications.Repository, sink *auditSink) *chi.Mux
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(),
-				auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})))
 		})
 	})
 	r.Post("/applications/prompt_lib/{projectID}", h.Create)

@@ -108,9 +108,9 @@ func newPublishedAgentsEnvironment(t *testing.T) chi.Router {
 			meta = '{"adoption":{"conversation_count":12,"project_count":3}}'::jsonb WHERE id = $1`, []any{app(1), objectids.ProjectIDFromTestNumber(7)}},
 		{`UPDATE p_00000000000000000000000000000001.applications SET shared_owner_id = $2 WHERE id = $1`, []any{app(2), objectids.ProjectIDFromTestNumber(8)}},
 		{`UPDATE p_00000000000000000000000000000001.applications SET shared_owner_id = $2 WHERE id = $1`, []any{app(3), objectids.ProjectIDFromTestNumber(9)}},
-		{`UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"published_by": 42}'::jsonb WHERE id = $1`, []any{version(10)}},
+		{`UPDATE p_00000000000000000000000000000001.application_versions SET meta = '{"published_by": "00000000-0000-0000-0000-000000000042"}'::jsonb WHERE id = $1`, []any{version(10)}},
 		{`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, created_at)
-			VALUES ($1, 'v2', 'published', 1, now() AT TIME ZONE 'UTC'), ($1, 'wip', 'draft', 1, now() AT TIME ZONE 'UTC')`, []any{app(1)}},
+			VALUES ($1, 'v2', 'published', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC'), ($1, 'wip', 'draft', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`, []any{app(1)}},
 	} {
 		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
 			t.Fatalf("seed %q: %v", statement.sql, err)

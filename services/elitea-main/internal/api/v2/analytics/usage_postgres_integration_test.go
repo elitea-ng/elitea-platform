@@ -124,7 +124,7 @@ func plantLatency(
 INSERT INTO gateway.llm_request_logs
     (project_id, user_id, occurred_at, route, method, status,
      duration_ms, provider, model, streaming, prompt_tokens, completion_tokens)
-VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, $3, $4, $5, $6, 1, 1)`,
+VALUES ($1, '00000000-0000-0000-0000-000000000007', $2, '/llm/v1/chat/completions', 'POST', 200, $3, $4, $5, $6, 1, 1)`,
 		projectID, at, durationMS, provider, model, streaming)
 	if err != nil {
 		t.Fatalf("plant latency row: %v", err)
@@ -447,12 +447,12 @@ func TestAdoptionIgnoresACollidingCentralRoleGrant(t *testing.T) {
 		t.Fatalf("create central role table: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name)
-VALUES (90, 'user90@example.com', 'User 90') ON CONFLICT (id) DO NOTHING`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000090', 'user90@example.com', 'User 90') ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("plant the non-member: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 90, id FROM public.auth_core__project_role WHERE project_id = $1 LIMIT 1`,
+SELECT '00000000-0000-0000-0000-000000000090', id FROM public.auth_core__project_role WHERE project_id = $1 LIMIT 1`,
 		usageProjectID); err != nil {
 		t.Fatalf("plant colliding central grant: %v", err)
 	}
@@ -673,7 +673,7 @@ func plantToolCall(t *testing.T, pool *pgxpool.Pool, projectID objectids.Project
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO elitea_runtime.tool_call_records
     (project_id, source, source_ref, toolkit_id, tool_name, started_at, finished_at, actor_user_id)
-VALUES ($1, 'explicit_run', $2, '00000000-0000-4000-8000-000000000003'::uuid, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::bigint)`,
+VALUES ($1, 'explicit_run', $2, '00000000-0000-4000-8000-000000000003'::uuid, $3, $4::timestamptz, $4::timestamptz + interval '200 milliseconds', $5::uuid)`,
 		projectID, ref, tool, at, actor); err != nil {
 		t.Fatalf("plant tool call: %v", err)
 	}
@@ -732,7 +732,7 @@ func TestUserDetailNamesOnlyAPersonTheProjectKnows(t *testing.T) {
 
 	plantMembership(t, pool, usageProjectID, map[int][]string{7: {"viewer"}})
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (9, 'stranger@example.com', 'Stranger')`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000009', 'stranger@example.com', 'Stranger')`); err != nil {
 		t.Fatalf("plant stranger: %v", err)
 	}
 	// The stranger is active, but in ANOTHER project.
@@ -785,7 +785,7 @@ VALUES ('exec-1', 'agent.execute.application.v1', $1, $1)`, usageProjectID); err
 INSERT INTO gateway.llm_request_logs
     (project_id, user_id, occurred_at, route, method, status,
      duration_ms, provider, model, streaming, prompt_tokens, completion_tokens, execution_id)
-VALUES ($1, 7, $2, '/llm/v1/chat/completions', 'POST', 200, 120, 'openai', 'gpt-4o', false, 1, 1, 'exec-1')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000007', $2, '/llm/v1/chat/completions', 'POST', 200, 120, 'openai', 'gpt-4o', false, 1, 1, 'exec-1')`,
 		usageProjectID, usageNow.Add(-time.Hour)); err != nil {
 		t.Fatalf("plant attributed call: %v", err)
 	}

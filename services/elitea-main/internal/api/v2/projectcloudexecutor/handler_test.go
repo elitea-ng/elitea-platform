@@ -35,7 +35,7 @@ func (f *fakeSwitch) Set(_ context.Context, id objectids.ProjectID, actorID obje
 const p7 = "00000000-0000-0000-0000-000000000007"
 
 func serve(handler *Handler, method, id, body string) *httptest.ResponseRecorder {
-	return serveAs(handler, &auth.User{ID: "41", UserID: "41"}, method, id, body)
+	return serveAs(handler, &auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}, method, id, body)
 }
 
 func serveAs(handler *Handler, user *auth.User, method, id, body string) *httptest.ResponseRecorder {
@@ -60,7 +60,7 @@ func TestHandlerPassesTheActor(t *testing.T) {
 	}
 	for name, user := range map[string]*auth.User{
 		"anonymous": nil,
-		"token":     {ID: "t", TokenID: "9", AuthType: "token"},
+		"token":     {ID: "t", TokenID: "00000000-0000-0000-0000-000000000009", AuthType: "token"},
 	} {
 		fake := &fakeSwitch{}
 		if got := serveAs(NewHandler(fake), user, http.MethodPut, p7, `{"enabled": false}`); got.Code != http.StatusUnauthorized || fake.set {

@@ -43,7 +43,7 @@ func TestUpsertMeteredPriceMarksOverriddenAndNamesTheAuthor(t *testing.T) {
 
 	r := httptest.NewRequest(http.MethodPut, "/metered-prices",
 		strings.NewReader(`{"provider":"tavily","operation":"web_search","unit":"credit","price_per_unit_usd":0.008}`))
-	r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "7", Email: "ops@example.com"}))
+	r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", Email: "ops@example.com"}))
 	rec := httptest.NewRecorder()
 	h.Routes(openLLMProxyGates).ServeHTTP(rec, r)
 

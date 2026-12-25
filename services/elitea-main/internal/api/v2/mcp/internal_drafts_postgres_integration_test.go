@@ -17,7 +17,7 @@ import (
 func TestInternalSkillDraftReadsSelectedVersionWithoutSaving(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	repo := repos.NewSkillsRepo(pool)
-	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "41", UserID: "41"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})
 	skill, err := repo.Create(ctx, homeProjectText, skillsapi.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "draft-source", Description: "Stored purpose", Instructions: "Base rules"})
 	if err != nil {
 		t.Fatal(err)

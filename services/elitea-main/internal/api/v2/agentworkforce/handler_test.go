@@ -62,7 +62,7 @@ func serve(t *testing.T, store *fakeStore, manager bool, method, path, body stri
 	router.Post(AppealDecidePath, handler.DecideAppeal)
 	router.Post(ReinstatePath, handler.Reinstate)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "4", UserID: "4", AuthType: "user"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", AuthType: "user"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -203,7 +203,7 @@ func serveRead(t *testing.T, store *readStore, manager bool, path string) *httpt
 	router.Get(ProposalsPath, handler.List)
 	router.Get(ProposalPath, handler.Get)
 	request := httptest.NewRequest(http.MethodGet, path, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "4", UserID: "4", AuthType: "user"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", AuthType: "user"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder

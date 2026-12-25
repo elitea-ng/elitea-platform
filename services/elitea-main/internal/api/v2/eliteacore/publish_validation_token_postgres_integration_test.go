@@ -255,7 +255,7 @@ func attachTestTool(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f cat
 	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, owner_id, author_id, created_at)
-VALUES ('late tool', $1, '', $2::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, toolType, settings).Scan(&toolID); err != nil {
+VALUES ('late tool', $1, '', $2::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, toolType, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -270,12 +270,12 @@ func attachTestSkill(ctx context.Context, t *testing.T, pool *pgxpool.Pool, vers
 	var skillID objectids.SkillID
 	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).Scan(&skillID); err != nil {
+INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, name).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, created_at)
-VALUES ($1, 'base', 'Answer in one short line.', 1, now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&skillVersionID); err != nil {
+VALUES ($1, 'base', 'Answer in one short line.', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&skillVersionID); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `

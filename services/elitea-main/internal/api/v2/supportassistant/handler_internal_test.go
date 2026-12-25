@@ -31,7 +31,7 @@ func TestConfigAnswersDisabledWithoutAPool(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.Config(recorder, withUser(
 		httptest.NewRequest(http.MethodGet, "/config/", nil),
-		auth.User{ID: "5", UserID: "5"}))
+		auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
@@ -171,7 +171,7 @@ func TestGatedRoutesRefuseWhenNotConfigured(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			routes.ServeHTTP(recorder, withUser(
 				httptest.NewRequest(testCase.method, testCase.path, nil),
-				auth.User{ID: "5", UserID: "5"}))
+				auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 			if recorder.Code != http.StatusServiceUnavailable {
 				t.Fatalf("status = %d, want 503 (body %s)", recorder.Code, recorder.Body.String())
 			}
@@ -185,7 +185,7 @@ func TestConfigIsReachableWhileEverythingElseRefuses(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	NewHandler(nil, WithPermissionResolver(stubResolver{})).Routes().ServeHTTP(recorder,
 		withUser(httptest.NewRequest(http.MethodGet, "/config/", nil),
-			auth.User{ID: "5", UserID: "5"}))
+			auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}

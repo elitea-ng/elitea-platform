@@ -66,7 +66,7 @@ INSERT INTO %s.applications (id, name, description, owner_id, created_at, update
 	}
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %s.application_versions (application_id, name, status, author_id, agent_type, meta, created_at)
-VALUES ($1, 'latest', 'published', 1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, schema), appID, agentType, string(encodedMeta)); err != nil {
+VALUES ($1, 'latest', 'published', '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, schema), appID, agentType, string(encodedMeta)); err != nil {
 		t.Fatalf("seed published version for %q: %v", name, err)
 	}
 	return appID

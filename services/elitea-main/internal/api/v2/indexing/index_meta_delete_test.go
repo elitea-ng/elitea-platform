@@ -54,7 +54,7 @@ func TestCurrentIndexMetaDeleteRoutePreservesCurrentContract(t *testing.T) {
 			user auth.User,
 			mode, projectID string,
 		) (auth.PermissionResolution, error) {
-			if user.UserID != "11" || mode != auth.PermissionModeDefault ||
+			if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault ||
 				projectID != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf(
 					"user=%+v mode=%q project=%q",
@@ -146,7 +146,7 @@ func TestCurrentIndexMetaDeleteRouteAuthorizesBeforeDelete(t *testing.T) {
 			if test.forged {
 				// The retired edge projection, and no session (#1359).
 				request.Header.Del("Cookie")
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -373,7 +373,7 @@ func TestCurrentIndexMetaDeleteRouteCurrentErrorsAndSafeCleanupDivergence(
 
 func currentIndexMetaDeleteRequest(path string) *http.Request {
 	request := httptest.NewRequest(http.MethodDelete, path, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }

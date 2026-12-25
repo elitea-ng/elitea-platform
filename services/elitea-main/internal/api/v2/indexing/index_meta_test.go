@@ -50,7 +50,7 @@ func TestCurrentIndexMetaRoutePreservesPathPermissionAndRawArray(t *testing.T) {
 		Stale:    false,
 	}}}
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{
@@ -61,7 +61,7 @@ func TestCurrentIndexMetaRoutePreservesPathPermissionAndRawArray(t *testing.T) {
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -84,7 +84,7 @@ func TestCurrentIndexMetaRouteAuthorizesBeforeReading(t *testing.T) {
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -102,7 +102,7 @@ func TestCurrentIndexMetaRouteMapsCurrentValidationFailures(t *testing.T) {
 	route := newCurrentIndexMetaRoute(t, reader, permissions)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/index_meta/prompt_lib/00000000-0000-0000-0000-000000000007/00000000-0000-0000-0000-000000000009", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)

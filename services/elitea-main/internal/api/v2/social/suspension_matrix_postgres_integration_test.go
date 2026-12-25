@@ -62,7 +62,7 @@ INSERT INTO public.auth_core__role (name, mode)
 SELECT 'super_admin', 'administration'
 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration');
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 66, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
+SELECT '00000000-0000-0000-0000-000000000066', id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatalf("prepare suspension matrix database: %v", err)
 	}
 	for _, grant := range []struct {
@@ -159,7 +159,7 @@ func TestSocialRoutesRefuseASuspendedMemberAndASuspendedProject(t *testing.T) {
 	allowed := http.StatusOK // stands for each route's own success status
 	t.Run("active project", func(t *testing.T) {
 		exec(`ALTER TABLE public.auth_core__user ALTER COLUMN suspended DROP NOT NULL;
-UPDATE public.auth_core__user SET suspended = NULL WHERE id = 67`)
+UPDATE public.auth_core__user SET suspended = NULL WHERE id = '00000000-0000-0000-0000-000000000067'`)
 		run(t, "active", map[string]int{
 			suspensionOwner:         allowed,
 			suspensionMember:        allowed,
@@ -210,7 +210,7 @@ UPDATE centry.project SET suspended = NULL WHERE id = '` + socialProject(7).Stri
 			"":                      http.StatusUnauthorized,
 		})
 		// The suspended account is admitted again once the flag is cleared.
-		exec(`UPDATE public.auth_core__user SET suspended = FALSE WHERE id IN (63, 67)`)
+		exec(`UPDATE public.auth_core__user SET suspended = FALSE WHERE id IN ('00000000-0000-0000-0000-000000000063', '00000000-0000-0000-0000-000000000067')`)
 		for _, actor := range []string{suspensionSuspendedUser, suspensionNullFlag} {
 			if got := feedbackDo(router, http.MethodGet, actor, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", "").Code; got != http.StatusOK {
 				t.Errorf("actor %s after the flag was cleared = %d, want 200", actor, got)

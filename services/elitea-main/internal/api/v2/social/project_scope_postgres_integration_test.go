@@ -47,7 +47,7 @@ func prepareProjectScopeDatabase(t *testing.T, pool *pgxpool.Pool) {
 	grantProjectRole(t, pool, eight, objectids.UserIDFromTestNumber(3), 801)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.social_users (user_id, avatar) VALUES (1, 'a1'), (2, 'a2'), (3, 'a3'), (4, 'a4'), (5, 'a5')
+INSERT INTO centry.social_users (user_id, avatar) VALUES ('00000000-0000-0000-0000-000000000001', 'a1'), ('00000000-0000-0000-0000-000000000002', 'a2'), ('00000000-0000-0000-0000-000000000003', 'a3'), ('00000000-0000-0000-0000-000000000004', 'a4'), ('00000000-0000-0000-0000-000000000005', 'a5')
 ON CONFLICT (user_id) DO UPDATE SET avatar = EXCLUDED.avatar`); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestSocialAuthorListingOfThePublicProjectShowsOnlyTheCallersEmail(t *testin
 	pool := newSocialDatabase(t, 7, 8).Pool
 	prepareProjectScopeDatabase(t, pool)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 2, 801)`, socialProject(8)); err != nil {
+		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000801')`, socialProject(8)); err != nil {
 		t.Fatal(err)
 	}
 	router := projectScopeRouter(pool)

@@ -94,7 +94,7 @@ func TestCurrentIndexTypesRoutePreservesUnchangedUIContract(t *testing.T) {
 				projectID string,
 			) (auth.PermissionResolution, error) {
 				permissionCalls++
-				if principal.UserID != "11" ||
+				if principal.UserID != "00000000-0000-0000-0000-000000000011" ||
 					mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf(
 						"permission principal=%+v mode=%q project=%q",

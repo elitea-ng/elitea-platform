@@ -67,7 +67,7 @@ func newLimitsFixture(t *testing.T) limitsFixture {
 	t.Helper()
 	pool := newHandlerTestPool(t)
 	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	return limitsFixture{pool, newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})}
+	return limitsFixture{pool, newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})}
 }
 
 // createPipeline makes a valid small pipeline application and answers its ids.

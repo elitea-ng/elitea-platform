@@ -369,7 +369,7 @@ func TestAuthUsersDeleteRemovesTheDeadLettersThatNameTheUser(t *testing.T) {
 
 	// An active legal hold on the person does not keep the dead letters.
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case 1', 1)`, id); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case 1', '00000000-0000-0000-0000-000000000001')`, id); err != nil {
 		t.Fatalf("place the hold: %v", err)
 	}
 

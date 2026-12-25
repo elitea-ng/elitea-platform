@@ -596,7 +596,7 @@ func TestNothingTheCallerSendsSelectsTheProjectOrTheIdentity(t *testing.T) {
 		"X-Project-Id":  "2", "X-User-Id": "1", "X-Elitea-Project": "2",
 	}
 	response := h.do(t, http.MethodPost, hookTarget(hook.id)+"?project_id=2&user_id=1",
-		`{"input":"x","project_id":2,"user_id":1,"version_id":999,"created_by":1}`, headers)
+		`{"input":"x","project_id":2,"user_id":"00000000-0000-0000-0000-000000000001","version_id":999,"created_by":"00000000-0000-0000-0000-000000000001"}`, headers)
 	if response.Code != http.StatusAccepted {
 		t.Fatalf("status = %d %s", response.Code, response.Body.String())
 	}
@@ -615,8 +615,8 @@ func seedProjectMembers(t *testing.T, pool *pgxpool.Pool) {
 	for _, statement := range []string{
 		`UPDATE centry.project SET owner_id = 52 WHERE id = $1`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-		   (51, 'admin@example.test', 'Admin'), (52, 'owner@example.test', 'Owner'),
-		   (53, 'member@example.test', 'Member'), (54, 'system@centry.user', 'System')
+		   ('00000000-0000-0000-0000-000000000051', 'admin@example.test', 'Admin'), ('00000000-0000-0000-0000-000000000052', 'owner@example.test', 'Owner'),
+		   ('00000000-0000-0000-0000-000000000053', 'member@example.test', 'Member'), ('00000000-0000-0000-0000-000000000054', 'system@centry.user', 'System')
 		 ON CONFLICT (id) DO NOTHING`,
 		`INSERT INTO public.auth_core__project_role (project_id, name) SELECT $1, name FROM (VALUES ('admin'), ('viewer')) AS role (name)
 		 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__project_role WHERE project_id = $1 AND name = role.name)`,

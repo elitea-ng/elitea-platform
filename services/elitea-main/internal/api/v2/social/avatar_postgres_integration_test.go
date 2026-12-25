@@ -215,8 +215,8 @@ func TestCurrentAvatarProductionHTTPPostgresParityAndNegativeSecurity(t *testing
 		wantStatus    int
 	}{
 		{name: "authentication required", method: http.MethodGet, withoutHeader: true, wantStatus: http.StatusUnauthorized},
-		{name: "wrong permission on GET", method: http.MethodGet, userID: "13", wantStatus: http.StatusForbidden},
-		{name: "wrong permission on PUT", method: http.MethodPut, userID: "12", wantStatus: http.StatusForbidden},
+		{name: "wrong permission on GET", method: http.MethodGet, userID: "00000000-0000-0000-0000-000000000013", wantStatus: http.StatusForbidden},
+		{name: "wrong permission on PUT", method: http.MethodPut, userID: "00000000-0000-0000-0000-000000000012", wantStatus: http.StatusForbidden},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var body io.Reader

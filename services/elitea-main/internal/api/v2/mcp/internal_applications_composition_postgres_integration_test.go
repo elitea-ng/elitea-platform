@@ -28,7 +28,7 @@ func seedComposedApplication(t *testing.T, pool *pgxpool.Pool, name, agentType, 
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', 'draft', 7, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, applicationID, agentType, instructions).Scan(&versionID); err != nil {
+		VALUES (gen_random_uuid(), $1, 'base', 'draft', '00000000-0000-0000-0000-000000000007', $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, applicationID, agentType, instructions).Scan(&versionID); err != nil {
 		t.Fatalf("seed version: %v", err)
 	}
 	return applicationID, versionID
@@ -40,7 +40,7 @@ func attachComposed(t *testing.T, pool *pgxpool.Pool, parentApp objectids.Applic
 	if _, err := pool.Exec(context.Background(), `
 WITH tool AS (
   INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-  VALUES (gen_random_uuid(), $1, 'application', '', jsonb_build_object('application_id', ($2::uuid)::text, 'application_version_id', ($3::uuid)::text), '{}'::jsonb, $6, 1, now() AT TIME ZONE 'UTC')
+  VALUES (gen_random_uuid(), $1, 'application', '', jsonb_build_object('application_id', ($2::uuid)::text, 'application_version_id', ($3::uuid)::text), '{}'::jsonb, $6, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
   RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 SELECT $4, 'agent', tool.id, $5, now() AT TIME ZONE 'UTC' FROM tool`, alias, childApp, childVersion, parentVersion, parentApp, dbtest.DefaultProject); err != nil {

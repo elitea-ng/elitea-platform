@@ -263,7 +263,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "project viewer",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 			wantBody:   `"name":"deploy"`,
 			forbidBody: `"name":"private-project-skill"`,
@@ -272,7 +272,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "project editor",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "16",
+			userID:     "00000000-0000-0000-0000-000000000016",
 			wantStatus: http.StatusOK,
 			wantBody:   `"name":"review"`,
 			forbidBody: `"name":"private-project-skill"`,
@@ -281,7 +281,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "other project viewer",
 			projectID:  "00000000-0000-0000-0000-000000000002",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "12",
+			userID:     "00000000-0000-0000-0000-000000000012",
 			wantStatus: http.StatusOK,
 			wantBody:   `"name":"private-project-skill"`,
 			forbidBody: `"name":"deploy"`,
@@ -290,7 +290,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "missing positive version remains empty",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "00000000-0000-0000-0000-000000999999",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 			exactBody:  "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
@@ -298,7 +298,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "zero version remains empty",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "0",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 			exactBody:  "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
@@ -306,7 +306,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "version beyond PostgreSQL integer remains empty",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "9999999999999999999999999999999999999999",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 			exactBody:  "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
@@ -314,7 +314,7 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "a version that is not a GUID reads as an unknown version",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "not-an-id",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 			exactBody:  "{\"items\":[],\"total\":0,\"page\":1,\"page_size\":0,\"total_pages\":0,\"skills\":[],\"max_skills\":50}\n",
 		},
@@ -322,49 +322,49 @@ func TestCurrentApplicationSkillsHTTPPostgresRBACAndTenantMatrix(t *testing.T) {
 			name:       "cross-project membership",
 			projectID:  "00000000-0000-0000-0000-000000000002",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "zero project fails current RBAC closed",
 			projectID:  "00000000-0000-0000-0000-000000000000",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "project beyond PostgreSQL integer fails current RBAC closed",
 			projectID:  "9999999999999999999999999999999999999999",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "project role without permission",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "13",
+			userID:     "00000000-0000-0000-0000-000000000013",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended principal",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "14",
+			userID:     "00000000-0000-0000-0000-000000000014",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "platform admin does not inherit project access",
 			projectID:  "00000000-0000-0000-0000-000000000001",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "15",
+			userID:     "00000000-0000-0000-0000-000000000015",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended project",
 			projectID:  "00000000-0000-0000-0000-000000000003",
 			appVersion: "00000000-0000-0000-0000-000000000301",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 		},
 	}
@@ -503,12 +503,12 @@ CREATE TABLE public.auth_core__user (
     suspended BOOLEAN NOT NULL DEFAULT FALSE
 );
 INSERT INTO public.auth_core__user (id, email, suspended) VALUES
-    (11, 'viewer-one@example.test', FALSE),
-    (12, 'viewer-two@example.test', FALSE),
-    (13, 'wrong-permission@example.test', FALSE),
-    (14, 'suspended@example.test', TRUE),
-    (15, 'platform-admin@example.test', FALSE),
-    (16, 'editor-one@example.test', FALSE);
+    ('00000000-0000-0000-0000-000000000011', 'viewer-one@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000012', 'viewer-two@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000013', 'wrong-permission@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000014', 'suspended@example.test', TRUE),
+    ('00000000-0000-0000-0000-000000000015', 'platform-admin@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000016', 'editor-one@example.test', FALSE);
 
 CREATE TABLE public.auth_core__role (
     id INTEGER PRIMARY KEY,
@@ -524,10 +524,10 @@ CREATE TABLE public.auth_core__user_role (
     role_id INTEGER NOT NULL
 );
 INSERT INTO public.auth_core__role (id, name, mode) VALUES
-    (1, 'super_admin', 'administration');
+    ('00000000-0000-0000-0000-000000000001', 'super_admin', 'administration');
 INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES
-    (1, 'models.applications.applications.details');
-INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (15, 1);
+    ('00000000-0000-0000-0000-000000000001', 'models.applications.applications.details');
+INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000001');
 
 CREATE TABLE public.auth_core__project_role (
     id INTEGER PRIMARY KEY,
@@ -545,28 +545,28 @@ CREATE TABLE public.auth_core__project_user_role (
     role_id INTEGER NOT NULL
 );
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, '00000000-0000-0000-0000-000000000001', 'viewer'),
-    (102, '00000000-0000-0000-0000-000000000001', 'editor'),
-    (103, '00000000-0000-0000-0000-000000000001', 'restricted'),
-    (201, '00000000-0000-0000-0000-000000000002', 'viewer'),
-    (301, '00000000-0000-0000-0000-000000000003', 'viewer');
+    ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', 'viewer'),
+    ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'editor'),
+    ('00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000001', 'restricted'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000002', 'viewer'),
+    ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000003', 'viewer');
 INSERT INTO public.auth_core__project_role_permission (
     project_id, role_id, permission
 ) VALUES
-    ('00000000-0000-0000-0000-000000000001', 101, 'models.applications.applications.details'),
-    ('00000000-0000-0000-0000-000000000001', 102, 'models.applications.applications.details'),
-    ('00000000-0000-0000-0000-000000000001', 103, 'models.applications.skills.list'),
-    ('00000000-0000-0000-0000-000000000002', 201, 'models.applications.applications.details'),
-    ('00000000-0000-0000-0000-000000000003', 301, 'models.applications.applications.details');
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101', 'models.applications.applications.details'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000102', 'models.applications.applications.details'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000103', 'models.applications.skills.list'),
+    ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000201', 'models.applications.applications.details'),
+    ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000301', 'models.applications.applications.details');
 INSERT INTO public.auth_core__project_user_role (
     project_id, user_id, role_id
 ) VALUES
-    ('00000000-0000-0000-0000-000000000001', 11, 101),
-    ('00000000-0000-0000-0000-000000000001', 13, 103),
-    ('00000000-0000-0000-0000-000000000001', 14, 101),
-    ('00000000-0000-0000-0000-000000000001', 16, 102),
-    ('00000000-0000-0000-0000-000000000002', 12, 201),
-    ('00000000-0000-0000-0000-000000000003', 11, 301);
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000103'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000016', '00000000-0000-0000-0000-000000000102'),
+    ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000201'),
+    ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000301');
 
 CREATE SCHEMA p_00000000000000000000000000000001;
 CREATE SCHEMA p_00000000000000000000000000000002;

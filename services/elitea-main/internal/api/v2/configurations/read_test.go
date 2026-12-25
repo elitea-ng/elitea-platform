@@ -150,7 +150,7 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
 		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
@@ -271,7 +271,7 @@ func TestCurrentConfigurationReadRouteRejectsBeforeServiceAndOtherMethods(t *tes
 			request := currentReadRequest(test.method, test.path, test.remoteAddr)
 			if test.forged {
 				request.Header.Del("Cookie")
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			route.ServeHTTP(response, request)
 			if response.Code != test.wantStatus {
@@ -291,7 +291,7 @@ func newCurrentConfigurationReadRoute(
 ) *handler.CurrentConfigurationReadRoute {
 	t.Helper()
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "11" || user.AuthType != "session" {
+		if user.ID != "11" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("unexpected forwarded principal: %+v", user)
 		}
 		return user, nil
@@ -311,7 +311,7 @@ func newCurrentConfigurationReadRoute(
 
 func currentReadRequest(method, path, remoteAddress string) *http.Request {
 	request := httptest.NewRequest(method, path, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = remoteAddress
 	return request
 }

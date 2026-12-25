@@ -53,9 +53,9 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 		role   string
 		userID string
 	}{
-		{role: "admin", userID: "11"},
-		{role: "editor", userID: "12"},
-		{role: "viewer", userID: "13"},
+		{role: "admin", userID: "00000000-0000-0000-0000-000000000011"},
+		{role: "editor", userID: "00000000-0000-0000-0000-000000000012"},
+		{role: "viewer", userID: "00000000-0000-0000-0000-000000000013"},
 	} {
 		t.Run(caller.role+" role receives exact current array", func(t *testing.T) {
 			response := httptest.NewRecorder()
@@ -113,28 +113,28 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 		{
 			name:       "wrong permission",
 			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
-			userID:     "14",
+			userID:     "00000000-0000-0000-0000-000000000014",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended principal",
 			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000007",
-			userID:     "15",
+			userID:     "00000000-0000-0000-0000-000000000015",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "cross-project membership",
 			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000008",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "suspended project",
 			target:     "/api/v2/social/authors/00000000-0000-0000-0000-000000000009",
-			userID:     "19",
+			userID:     "00000000-0000-0000-0000-000000000019",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -145,7 +145,7 @@ func TestCurrentAuthorsProductionHTTPPostgresParityAndNegativeSecurity(t *testin
 				request.Header.Del("Cookie")
 			}
 			if test.forged {
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -236,7 +236,7 @@ func prepareCurrentAuthorsDatabase(t *testing.T, pool *pgxpool.Pool) {
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET last_login = TIMESTAMP '2026-07-27 11:12:13' WHERE id = 11`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET last_login = TIMESTAMP '2026-07-27 11:12:13' WHERE id = '00000000-0000-0000-0000-000000000011'`); err != nil {
 		t.Fatalf("seed last login: %v", err)
 	}
 	seedProjectRole(t, pool, seven, 101, "admin", "models.social.authors.get")
@@ -257,11 +257,11 @@ func prepareCurrentAuthorsDatabase(t *testing.T, pool *pgxpool.Pool) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.social_users (user_id, avatar) VALUES
-    (11, 'avatar-admin'),
-    (13, 'avatar-viewer'),
-    (16, 'system-avatar'),
-    (18, 'tenant-eight-avatar'),
-    (99, 'social-only-canary')
+    ('00000000-0000-0000-0000-000000000011', 'avatar-admin'),
+    ('00000000-0000-0000-0000-000000000013', 'avatar-viewer'),
+    ('00000000-0000-0000-0000-000000000016', 'system-avatar'),
+    ('00000000-0000-0000-0000-000000000018', 'tenant-eight-avatar'),
+    ('00000000-0000-0000-0000-000000000099', 'social-only-canary')
 ON CONFLICT (user_id) DO UPDATE SET avatar = EXCLUDED.avatar`); err != nil {
 		t.Fatalf("prepare current Social authors database: %v", err)
 	}

@@ -39,7 +39,7 @@ func chatSendArguments() map[string]any {
 	return map[string]any{"project_id": guidText(2), "conversation_uuid": "11111111-1111-4111-8111-111111111111", "question_id": "22222222-2222-4222-8222-222222222222", "user_input": "hello", "participant_id": 7}
 }
 func chatSendContext() context.Context {
-	return auth.ContextWithUser(context.Background(), auth.User{ID: "token", UserID: "3"})
+	return auth.ContextWithUser(context.Background(), auth.User{ID: "token", UserID: "00000000-0000-0000-0000-000000000003"})
 }
 
 func TestInternalChatSendUsesOneSharedAdmissionAndBoundResponse(t *testing.T) {

@@ -81,13 +81,13 @@ func TestInternalChatCatalogAndEveryHandlerOperation(t *testing.T) {
 				folders:       probe,
 				traces:        stubChatTraceReader{},
 			}
-			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "99", TokenID: "99", UserID: "41", AuthType: "token"})
+			ctx := auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000099", TokenID: "00000000-0000-0000-0000-000000000099", UserID: "00000000-0000-0000-0000-000000000041", AuthType: "token"})
 			result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), tool.internalChatOperation, f.args)
 			if err != nil || result.status != 200 || probe.calls != 1 {
 				t.Fatalf("execute: status %d, error %v, calls %d, body %s", result.status, err, probe.calls, result.body)
 			}
 			actor, _ := probe.user.OwningUserID()
-			if actor != objectids.UserIDFromTestNumber(41) || probe.user.TokenID != "99" || probe.method != f.method || !strings.HasPrefix(probe.path, guidText(7)+"/") {
+			if actor != objectids.UserIDFromTestNumber(41) || probe.user.TokenID != "00000000-0000-0000-0000-000000000099" || probe.method != f.method || !strings.HasPrefix(probe.path, guidText(7)+"/") {
 				t.Fatalf("dispatch: %+v", probe)
 			}
 			if tool.internalChatOperation == internalChatParticipantsAdd && !strings.HasPrefix(probe.body, "[") {
@@ -133,7 +133,7 @@ func TestInternalChatProtocolUsesExactPermissionAndEndpointAuthority(t *testing.
 			router := chi.NewRouter()
 			router.Use(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-					next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41"})))
+					next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041"})))
 				})
 			})
 			router.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -164,7 +164,7 @@ func TestInternalChatProtocolSuccessfulMutationUsesSharedHandler(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	router.Post("/app/{projectID}/mcp/*", h.Endpoint)

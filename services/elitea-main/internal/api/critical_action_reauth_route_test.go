@@ -148,7 +148,7 @@ func TestOnlyTheCriticalActionOfARouteAsks(t *testing.T) {
 		t.Error("a user delete asked for a recent sign-in")
 	}
 	if answer := sendSignedIn(t, router, standingSuperAdmin(t), old, http.MethodPost, path,
-		`{"action":"set_admin_role","user_id":2,"role_names":["admin"]}`); !answer.asked() {
+		`{"action":"set_admin_role","user_id":"00000000-0000-0000-0000-000000000002","role_names":["admin"]}`); !answer.asked() {
 		t.Errorf("set_admin_role = %d %q, want the recent sign-in asked", answer.status, answer.code)
 	}
 }

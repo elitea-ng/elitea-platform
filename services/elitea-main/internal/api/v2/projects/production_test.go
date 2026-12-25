@@ -108,7 +108,7 @@ func TestCurrentProjectListRouteValidatesPeerPrincipalRBACBeforeQuery(t *testing
 
 	request := httptest.NewRequest(http.MethodGet, handler.CurrentProjectListPath, nil)
 	request.RemoteAddr = "10.0.0.8:43120"
-	authtest.SignIn(request, "7")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000007")
 	recorder := httptest.NewRecorder()
 
 	route.ServeHTTP(recorder, request)
@@ -144,9 +144,9 @@ func TestCurrentProjectListRouteRejectsForgedPeerAndMissingPermission(t *testing
 			request := httptest.NewRequest(http.MethodGet, handler.CurrentProjectListPath, nil)
 			if forged {
 				// The retired edge projection, and no session (#1359).
-				authtest.ForgeXAuth(request, "7")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000007")
 			} else {
-				authtest.SignIn(request, "7")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000007")
 			}
 			recorder := httptest.NewRecorder()
 

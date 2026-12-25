@@ -15,7 +15,7 @@ import (
 
 func TestInternalSkillVersionSelectionAndAtomicUpdatesPostgres(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
-	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "73"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000073"})
 	repo := repos.NewSkillsRepo(pool)
 	executor := newPostgresInternalSkillExecutor(pool)
 	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalCreateSkill, map[string]any{"name": "version-contract", "description": "Original purpose", "versions": []any{map[string]any{"name": "base", "instructions": "Base rules"}}})
@@ -152,7 +152,7 @@ func TestInternalSkillListDatabaseFailureIsNotEmptySuccessPostgres(t *testing.T)
 
 func TestInternalSkillListFiltersBeforePaginationAndHidesFolderContentPostgres(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
-	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "41"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000041"})
 	repo := repos.NewSkillsRepo(pool)
 	executor := newPostgresInternalSkillExecutor(pool)
 	type seededSkill struct{ id, versionID string }

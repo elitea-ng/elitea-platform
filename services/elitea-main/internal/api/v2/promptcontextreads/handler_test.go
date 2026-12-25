@@ -550,11 +550,11 @@ func currentRequest(method, path string, authenticated bool, remoteAddr string) 
 	request := httptest.NewRequest(method, path, nil)
 	request.RemoteAddr = remoteAddr
 	if authenticated {
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	} else {
 		// No credential, but the forged X-Auth-* identity the retired edge
 		// projection used: it must authenticate nobody (#1359).
-		authtest.ForgeXAuth(request, "11")
+		authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 	}
 	return request
 }

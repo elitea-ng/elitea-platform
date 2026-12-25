@@ -134,7 +134,7 @@ func gatedRouter(pool *pgxpool.Pool, resolver auth.PermissionResolver) http.Hand
 func call(t *testing.T, router http.Handler, method string, project int, body string) (int, map[string]any) {
 	t.Helper()
 	req := httptest.NewRequest(method, fmt.Sprintf("/security_content/prompt_lib/%s", objectids.V4FromTestNumber[objectids.ProjectID](uint64(project))), bytes.NewBufferString(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	out := map[string]any{}
@@ -239,7 +239,7 @@ func TestExcerptSwitchAuditsAndRaisesTheSignal(t *testing.T) {
 	if project, _ := s.Label(securitysignal.LabelProject); project != p7.String() || !s.ProjectID.IsZero() || s.Severity != securitysignal.SeverityHigh {
 		t.Fatalf("the signal: project label %q, partition %s, severity %s", project, s.ProjectID, s.Severity)
 	}
-	if events[0].ProjectGUID != p7.String() || events[0].PrincipalRef != "user:41" || !slices.Contains(events[0].Reasons, "excerpt_enabled:true") {
+	if events[0].ProjectGUID != p7.String() || events[0].PrincipalRef != "user:00000000-0000-0000-0000-000000000041" || !slices.Contains(events[0].Reasons, "excerpt_enabled:true") {
 		t.Fatalf("the audit event: %+v", events[0])
 	}
 	var stored bool

@@ -96,7 +96,7 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO public.auth_core__user (id, email, name)
-		VALUES (73, 'tracing-member@example.test', 'Tracing member')
+		VALUES ('00000000-0000-0000-0000-000000000073', 'tracing-member@example.test', 'Tracing member')
 		ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed tracing actor: %v", err)
 	}
@@ -153,10 +153,10 @@ func TestInternalConfigurationTracingContainmentMatchesCurrentPlatform(t *testin
 		t.Fatalf("editor tracing update: status=%d error=%v body=%s", updated.status, err, updated.body)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_73' WHERE id = $1`, dbtest.DefaultProject); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000073' WHERE id = $1`, dbtest.DefaultProject); err != nil {
 		t.Fatalf("mark personal project: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 73`, dbtest.DefaultProject); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = '00000000-0000-0000-0000-000000000073'`, dbtest.DefaultProject); err != nil {
 		t.Fatalf("remove personal-project role assignment: %v", err)
 	}
 	read, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalGetConfiguration, map[string]any{

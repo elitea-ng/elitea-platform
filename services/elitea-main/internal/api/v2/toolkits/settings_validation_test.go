@@ -100,7 +100,7 @@ func newSettingsValidationRouter(repo Repository, validator ToolkitSettingsValid
 			// A `user` principal with a positive numeric id: exactly what the
 			// edge's forwarded identity produces, and what OwningUserID names.
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(),
-				auth.User{ID: "7", UserID: "7", AuthType: "user"})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"})))
 		})
 	})
 	router.Post("/tools/prompt_lib/{projectID}", handler.Create)

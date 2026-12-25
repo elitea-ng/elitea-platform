@@ -91,12 +91,12 @@ func TestInternalCreateVersionCopiesExactSkills(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		var skillID objectids.SkillID
 		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at)
-			VALUES (gen_random_uuid(), $1, 'fixture', $2, 7, now() AT TIME ZONE 'UTC') RETURNING id`, fmt.Sprintf("copy-skill-%d", i), dbtest.DefaultProject).Scan(&skillID); err != nil {
+			VALUES (gen_random_uuid(), $1, 'fixture', $2, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, fmt.Sprintf("copy-skill-%d", i), dbtest.DefaultProject).Scan(&skillID); err != nil {
 			t.Fatal(err)
 		}
 		var versionID objectids.SkillVersionID
 		if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, author_id, created_at)
-			VALUES (gen_random_uuid(), $1, 'pinned', 'Exact revision.', 7, now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&versionID); err != nil {
+			VALUES (gen_random_uuid(), $1, 'pinned', 'Exact revision.', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&versionID); err != nil {
 			t.Fatal(err)
 		}
 		// Every second binding leaves the skill version unpinned.
@@ -195,7 +195,7 @@ func TestInternalCreateVersionIgnoresInvalidSkillSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(context.Background(), `INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, author_id, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', 7, now() AT TIME ZONE 'UTC') RETURNING id`, foreignApp).Scan(&foreignVersion); err != nil {
+		VALUES (gen_random_uuid(), $1, 'base', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, foreignApp).Scan(&foreignVersion); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.entity_skill_mapping

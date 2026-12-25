@@ -184,7 +184,7 @@ func TestChildTurnRequiresLiveParentExecution(t *testing.T) {
 	h, turns, _, _, _, _ := childHandler()
 	request := httptest.NewRequest(http.MethodPost, childStartURL, strings.NewReader(childBody("x", "k1")))
 	request.Header.Set("Content-Type", "application/json")
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7", AuthType: "session"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}))
 	mux := chi.NewRouter()
 	mux.Post(ChildTurnStartPath, h.start)
 	recorder := httptest.NewRecorder()

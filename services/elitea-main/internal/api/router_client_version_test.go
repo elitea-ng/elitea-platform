@@ -25,7 +25,7 @@ import (
 type prefixValidator struct{}
 
 func (prefixValidator) ValidateToken(_ context.Context, token string) (auth.User, error) {
-	user := auth.User{ID: "7", UserID: "7", TokenID: "70", Email: "u@example.test", AuthType: "token"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", Email: "u@example.test", AuthType: "token"}
 	if strings.HasPrefix(token, "native-") {
 		user.NativeClientID = "ai.elitea.ios"
 	}

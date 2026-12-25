@@ -68,7 +68,7 @@ INSERT INTO %[1]s.application_versions (application_id, author_id, agent_type)
 SELECT id, $1, $2 FROM a`, schema), 10, agentType)
 	}
 	for i := 0; i < toolkits; i++ {
-		authorExec(t, pool, fmt.Sprintf(`INSERT INTO %s.elitea_tools (author_id) VALUES (10)`, schema))
+		authorExec(t, pool, fmt.Sprintf(`INSERT INTO %s.elitea_tools (author_id) VALUES ('00000000-0000-0000-0000-000000000010')`, schema))
 	}
 	if collections > 0 {
 		authorExec(t, pool, fmt.Sprintf(`CREATE TABLE %s.prompt_collections (id serial PRIMARY KEY, author_id integer NOT NULL)`, schema))
@@ -88,12 +88,12 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     UNIQUE (project_id, user_id, role_id));
 CREATE TABLE IF NOT EXISTS centry.social_users (id serial PRIMARY KEY, user_id integer NOT NULL UNIQUE, avatar varchar, description varchar);
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (10, 'author@example.test', 'Author A'),
-    (11, 'colleague@example.test', 'Colleague B'),
-    (12, 'stranger@example.test', 'Stranger C'),
-    (13, 'loner@example.test', 'Loner D'),
-    (14, 'enrolled@example.test', 'Enrolled E');
-INSERT INTO centry.social_users (user_id, avatar, description) VALUES (10, 'avatar-a', 'about A');
+    ('00000000-0000-0000-0000-000000000010', 'author@example.test', 'Author A'),
+    ('00000000-0000-0000-0000-000000000011', 'colleague@example.test', 'Colleague B'),
+    ('00000000-0000-0000-0000-000000000012', 'stranger@example.test', 'Stranger C'),
+    ('00000000-0000-0000-0000-000000000013', 'loner@example.test', 'Loner D'),
+    ('00000000-0000-0000-0000-000000000014', 'enrolled@example.test', 'Enrolled E');
+INSERT INTO centry.social_users (user_id, avatar, description) VALUES ('00000000-0000-0000-0000-000000000010', 'avatar-a', 'about A');
 `)
 	authorExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member') ON CONFLICT DO NOTHING`, projectOf(1))
 	authorExec(t, pool, `
@@ -232,13 +232,13 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     id serial PRIMARY KEY, project_id uuid NOT NULL, user_id integer NOT NULL, role_id integer NOT NULL DEFAULT 1,
     UNIQUE (project_id, user_id, role_id));
 CREATE TABLE IF NOT EXISTS centry.social_users (id serial PRIMARY KEY, user_id integer NOT NULL UNIQUE, avatar varchar, description varchar);
-INSERT INTO public.auth_core__user (id, email, name) VALUES (10, 'author@example.test', 'Author A');`)
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000010', 'author@example.test', 'Author A');`)
 	for i := 0; i < authorMax+20; i++ {
 		project := 2000 + i
 		authorExec(t, pool, `INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member') ON CONFLICT DO NOTHING`, projectOf(project))
 		authorExec(t, pool, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT $1, 10, id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'member'`, projectOf(project))
+SELECT $1, '00000000-0000-0000-0000-000000000010', id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'member'`, projectOf(project))
 		schema := schemaOf(project)
 		authorExec(t, pool, fmt.Sprintf(`CREATE SCHEMA %[1]s;
 CREATE TABLE %[1]s.applications (id serial PRIMARY KEY, meta jsonb);

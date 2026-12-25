@@ -32,7 +32,7 @@ func TestInternalToolResultPreservesNoContentSuccess(t *testing.T) {
 			resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}}}
 			handler := NewHandler(nil, nil, nil, resolver)
 			request := httptest.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/chat", nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "41", UserID: "41"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
 			calls := 0
 			result := handler.callInternalTool(request, objectids.ProjectIDFromTestNumber(7), Tool{Name: "delete_elitea_core_participant", permission: permission}, nil, "chat", func(objectids.UserID) (internalApplicationExecution, error) {
 				calls++

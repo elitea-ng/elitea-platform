@@ -38,7 +38,7 @@ func do(t *testing.T, granter Granter, body string) (*httptest.ResponseRecorder,
 	r.Post(ProjectPath, NewHandler(granter).Grant)
 	request := httptest.NewRequest(http.MethodPost, "/run_cap_overrides/prompt_lib/00000000-0000-0000-0000-000000000007", strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "42", UserID: "42"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})
 	recorder := httptest.NewRecorder()
 	r.ServeHTTP(recorder, request.WithContext(ctx))
 	annotation, _ := slot.Read()

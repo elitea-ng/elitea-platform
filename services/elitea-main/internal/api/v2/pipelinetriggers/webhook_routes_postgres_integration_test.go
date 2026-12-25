@@ -104,7 +104,7 @@ func (h *harness) seedTool(t *testing.T, versionID objectids.ApplicationVersionI
 	t.Helper()
 	var tool objectids.ToolkitID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(
-		`INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('files', 'artifact', $1, 1, now() AT TIME ZONE 'UTC') RETURNING id`, homeSchema), homeProjectID,
+		`INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('files', 'artifact', $1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, homeSchema), homeProjectID,
 	).Scan(&tool); err != nil {
 		t.Fatalf("seed a tool: %v", err)
 	}

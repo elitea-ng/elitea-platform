@@ -361,13 +361,13 @@ func assertEntity(t *testing.T, pool *pgxpool.Pool, rowID int64, wantType string
 // have made every case in this file a 403 and quietly retired the authorised
 // path.
 func privilegedAuditTestUser() auth.User {
-	return auth.User{ID: "1", UserID: "1", Email: "admin@test.local", AuthType: "session"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "admin@test.local", AuthType: "session"}
 }
 
 // unprivilegedAuditTestUser holds no role at all, so the central permission
 // gate denies it. Same shape otherwise, so the refusal is the only difference.
 func unprivilegedAuditTestUser() auth.User {
-	return auth.User{ID: "9001", UserID: "9001", Email: "nobody@test.local", AuthType: "session"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000009001", UserID: "00000000-0000-0000-0000-000000009001", Email: "nobody@test.local", AuthType: "session"}
 }
 
 /* ── harness ───────────────────────────────────────────────────────────── */
@@ -394,7 +394,7 @@ DELETE FROM elitea_runtime.audit_events_chain_heads`); err != nil {
 	// the test says who that is, as a deployment's own setup does.
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'admin'
+SELECT '00000000-0000-0000-0000-000000000001', id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'admin'
 ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatalf("make user 1 an administrator: %v", err)
 	}
@@ -408,12 +408,12 @@ func userGrants(pool *pgxpool.Pool) string {
 	var roles, permissions string
 	_ = pool.QueryRow(context.Background(), `
 SELECT coalesce(string_agg(r.mode || '/' || r.name, ', ' ORDER BY r.mode, r.name), '(none)')
-  FROM public.auth_core__user_role ur JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = 1`).Scan(&roles)
+  FROM public.auth_core__user_role ur JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = '00000000-0000-0000-0000-000000000001'`).Scan(&roles)
 	_ = pool.QueryRow(context.Background(), `
 SELECT coalesce(string_agg(DISTINCT r.mode || '/' || r.name || ':' || p.permission, ', '), '(none)')
   FROM public.auth_core__user_role ur
   JOIN public.auth_core__role r ON r.id = ur.role_id
   JOIN public.auth_core__role_permission p ON p.role_id = r.id AND p.permission LIKE 'admin.auth.users%'
- WHERE ur.user_id = 1`).Scan(&permissions)
+ WHERE ur.user_id = '00000000-0000-0000-0000-000000000001'`).Scan(&permissions)
 	return "user 1 roles: " + roles + "; admin.auth.users rows: " + permissions
 }

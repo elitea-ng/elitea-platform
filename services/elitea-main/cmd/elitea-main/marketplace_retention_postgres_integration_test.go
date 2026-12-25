@@ -52,7 +52,7 @@ VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb, now() - inte
 		if held {
 			if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by)
-VALUES ($3, 'agent', $4, $1, $2, decode(repeat('ab', 32), 'hex'), 'install', 1)`, listing, objectids.ObjectIDFromTestNumber(uint64(100+entity)), marketplaceInstallProject, objectids.ObjectIDFromTestNumber(9)); err != nil {
+VALUES ($3, 'agent', $4, $1, $2, decode(repeat('ab', 32), 'hex'), 'install', '00000000-0000-0000-0000-000000000001')`, listing, objectids.ObjectIDFromTestNumber(uint64(100+entity)), marketplaceInstallProject, objectids.ObjectIDFromTestNumber(9)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -115,13 +115,13 @@ VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), '{}'::jsonb)`, listing, o
 	for entity, dismissed := range map[uint64]string{9: "NULL", 10: "now()"} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf(`
 INSERT INTO elitea_marketplace.installs (project_id, entity_kind, entity_id, listing_id, version_id, digest, mode, installed_by, dismissed_at)
-VALUES ($3, 'agent', $1, $2, $4, decode(repeat('ab', 32), 'hex'), 'install', 1, %s)`, dismissed), objectids.ObjectIDFromTestNumber(entity), listing, marketplaceInstallProject, objectids.ObjectIDFromTestNumber(100)); err != nil {
+VALUES ($3, 'agent', $1, $2, $4, decode(repeat('ab', 32), 'hex'), 'install', '00000000-0000-0000-0000-000000000001', %s)`, dismissed), objectids.ObjectIDFromTestNumber(entity), listing, marketplaceInstallProject, objectids.ObjectIDFromTestNumber(100)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_marketplace.listing_feedback (listing_id, version_id, kind, rating, author_kind, author_user_id, project_id)
-VALUES ($1, $2, 'review', 4, 'person', 5, $3)`, listing, objectids.ObjectIDFromTestNumber(100), marketplaceInstallProject); err != nil {
+VALUES ($1, $2, 'review', 4, 'person', '00000000-0000-0000-0000-000000000005', $3)`, listing, objectids.ObjectIDFromTestNumber(100), marketplaceInstallProject); err != nil {
 		t.Fatal(err)
 	}
 

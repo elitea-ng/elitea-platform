@@ -109,7 +109,7 @@ func serve(t *testing.T, store *fakeStore, gate fakeGate) chi.Router {
 
 func call(router http.Handler, method, path, role string, source auth.AuthenticationSource, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
-	user := auth.User{ID: "7", UserID: "7", Name: role, AuthType: "session"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Name: role, AuthType: "session"}
 	if source == auth.AuthenticationSourceToken {
 		user.AuthType, user.TokenID = "token", "99"
 	}

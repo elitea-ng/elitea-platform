@@ -264,9 +264,9 @@ func (f *piNativeFixture) call(route piNativeRoute, credential piCredential) *ht
 // grant leaves the member's role with these permissions only.
 func (f *piNativeFixture) grant(t *testing.T, permissions ...string) {
 	t.Helper()
-	f.exec(t, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = $1 AND role_id = 900`, dbtest.DefaultProject)
+	f.exec(t, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = $1 AND role_id = '00000000-0000-0000-0000-000000000900'`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-SELECT $2::uuid, 900, unnest($1::text[])`, permissions, dbtest.DefaultProject)
+SELECT $2::uuid, '00000000-0000-0000-0000-000000000900', unnest($1::text[])`, permissions, dbtest.DefaultProject)
 }
 
 func (f *piNativeFixture) grantEveryPermissionBut(t *testing.T, left string) {
@@ -321,11 +321,11 @@ func newPiNativeFixture(t *testing.T) *piNativeFixture {
 	// The default project of the converted catalog is the project of the test.
 	f.exec(t, `UPDATE centry.project SET create_success = true, suspended = false WHERE id = $1`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (901, 'member@example.test', 'Member'), (902, 'outsider@example.test', 'Outsider'), (903, 'admin@example.test', 'Admin')`)
-	f.exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (900, $1, 'pi_test')`, dbtest.DefaultProject)
-	f.exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 901, 900)`, dbtest.DefaultProject)
+    ('00000000-0000-0000-0000-000000000901', 'member@example.test', 'Member'), ('00000000-0000-0000-0000-000000000902', 'outsider@example.test', 'Outsider'), ('00000000-0000-0000-0000-000000000903', 'admin@example.test', 'Admin')`)
+	f.exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000900', $1, 'pi_test')`, dbtest.DefaultProject)
+	f.exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000901', '00000000-0000-0000-0000-000000000900')`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 903, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'super_admin'`)
+SELECT '00000000-0000-0000-0000-000000000903', id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'super_admin'`)
 
 	f.device = f.issue(t, objectids.UserIDFromTestNumber(901), time.Hour, false)
 	f.expired = f.issue(t, objectids.UserIDFromTestNumber(901), -time.Minute, false)

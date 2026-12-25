@@ -294,7 +294,7 @@ func TestServeSPA_PersonalisedPageIsNotCacheable(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
-	authtest.SignIn(req, "42")
+	authtest.SignIn(req, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	NewHandler(cfg).ServeSPA(rec, req)
 

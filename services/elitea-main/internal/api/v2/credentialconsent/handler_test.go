@@ -68,7 +68,7 @@ func serve(t *testing.T, h *Handler, resolver auth.PermissionResolver, method, p
 	r.With(DecodeStart).Post("/credential_consent/{provider}:start", h.Start)
 	r.Get("/credential_consent/{provider}:callback", h.Callback(resolver, "default"))
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "11", UserID: "11"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec

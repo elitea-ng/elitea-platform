@@ -52,7 +52,7 @@ func TestInternalSecretListUsesPathProjectAndAuthenticatedActor(t *testing.T) {
 		t.Fatalf("project path ID = %q, want 7", got)
 	}
 	user, ok := auth.UserFromContext(handler.request.Context())
-	if !ok || user.UserID != "41" {
+	if !ok || user.UserID != "00000000-0000-0000-0000-000000000041" {
 		t.Fatalf("request actor = %+v/%v, want user 41", user, ok)
 	}
 }

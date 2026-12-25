@@ -37,7 +37,7 @@ func post(t *testing.T, h *Handler, body string, user bool) *httptest.ResponseRe
 	t.Helper()
 	r := httptest.NewRequest(http.MethodPost, "/api/v2/admin"+ReanchorPath, strings.NewReader(body))
 	if user {
-		r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "12", UserID: "12", CredentialKind: auth.CredentialKindSession}))
+		r = r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000012", UserID: "00000000-0000-0000-0000-000000000012", CredentialKind: auth.CredentialKindSession}))
 	}
 	w := httptest.NewRecorder()
 	h.Reanchor(w, r)

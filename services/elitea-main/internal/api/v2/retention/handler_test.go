@@ -99,7 +99,7 @@ func serve(t *testing.T, h *Handler, method, pattern, target, body string) (*htt
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, s := audit.ContextWithAnnotationSlot(r.Context())
 			slot = s
-			ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
+			ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	})
@@ -170,7 +170,7 @@ func TestPolicyUpdateRequiresEveryField(t *testing.T) {
 func TestHoldCreateIsAnnotatedWithItsID(t *testing.T) {
 	store := &fakeStore{}
 	rec, annotation := serve(t, NewHandler(store), http.MethodPost, "/legal_holds", "/legal_holds",
-		`{"scope": "user", "user_id": 12, "reason": "matter 7"}`)
+		`{"scope": "user", "user_id": "00000000-0000-0000-0000-000000000012", "reason": "matter 7"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}

@@ -125,7 +125,7 @@ func (g grantResolver) ResolvePermissions(_ context.Context, user auth.User, _, 
 }
 
 func nativeUser() *auth.User {
-	return &auth.User{ID: "7", UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
+	return &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
 }
 
 // serve runs one handler as the router would: the principal on the context,
@@ -165,8 +165,8 @@ func TestBeginNeedsTheNativeTokenAndAnswersTheContractShape(t *testing.T) {
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
 	body := `{"device_id":"d1","history_mode":"none","stats":{"files":42,"bytes":1234567,"unpacked_bytes":5555555,"excluded":["./.env"],"scan_findings":0},"has_upstream":true,"note":"n"}`
 	for name, user := range map[string]*auth.User{
-		"a browser session": {ID: "7", UserID: "7", AuthType: "session"},
-		"a PAT":             {ID: "7", UserID: "7", TokenID: "71", AuthType: "token"},
+		"a browser session": {ID: "7", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"},
+		"a PAT":             {ID: "7", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token"},
 	} {
 		response := serve(t, h.begin, user, []string{SendPermission}, http.MethodPost, HandoffPath, handoffURL, body)
 		if response.Code != http.StatusForbidden || decode(t, response)["error"] != "handoff_requires_token" {
@@ -185,7 +185,7 @@ func TestBeginNeedsTheNativeTokenAndAnswersTheContractShape(t *testing.T) {
 		expected[workspacestore.RefBase] != nil {
 		t.Fatalf("begin answer = %v", answer)
 	}
-	if handoff.began.ActorUserID != objectids.UserIDFromTestNumber(7) || handoff.began.TokenID != "70" || handoff.began.Stats.Files != 42 ||
+	if handoff.began.ActorUserID != objectids.UserIDFromTestNumber(7) || handoff.began.TokenID != "00000000-0000-0000-0000-000000000070" || handoff.began.Stats.Files != 42 ||
 		handoff.began.Stats.Excluded[0] != "./.env" || !handoff.began.HasUpstream || handoff.began.DeviceID != "d1" {
 		t.Fatalf("begin request = %+v", handoff.began)
 	}
@@ -274,7 +274,7 @@ func TestErrorsMapToTheContractCodes(t *testing.T) {
 
 func TestStateAnswersLocalForAThreadNeverSentAndHidesAnUnreadableConversation(t *testing.T) {
 	h := &handler{handoff: &fakeHandoff{}, store: &fakeStore{}, conversations: fakeConversations{}}
-	session := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	response := serve(t, h.state, session, []string{ReadPermission}, http.MethodGet, HandoffPath, handoffURL, "")
 	if answer := decode(t, response); response.Code != http.StatusOK || answer["state"] != "LOCAL" || answer["epoch"] != float64(0) || len(answer) != 2 {
 		t.Fatalf("state = %d %v", response.Code, answer)
@@ -309,11 +309,11 @@ func TestStateShowsExcludedPathsToTheOwnerOnly(t *testing.T) {
 		}
 		return stats
 	}
-	owner := statsOf(&auth.User{ID: "7", UserID: "7", AuthType: "session"})
+	owner := statsOf(&auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"})
 	if paths, _ := owner["excluded"].([]any); len(paths) != 2 || paths[0] != "./.env" || owner["excluded_count"] != float64(2) {
 		t.Fatalf("owner stats = %v, want the paths", owner)
 	}
-	other := statsOf(&auth.User{ID: "8", UserID: "8", AuthType: "session"})
+	other := statsOf(&auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008", AuthType: "session"})
 	if _, present := other["excluded"]; present || other["excluded_count"] != float64(2) || other["files"] != float64(3) {
 		t.Fatalf("another reader's stats = %v, want the count only", other)
 	}
@@ -333,7 +333,7 @@ func TestEraseMarksAProjectAdministratorAsManager(t *testing.T) {
 	} {
 		handoff := &fakeHandoff{handoff: handoffapp.Handoff{State: workspacestore.StateLocal, Epoch: 3}}
 		h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
-		response := serve(t, h.erase, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, tc.granted,
+		response := serve(t, h.erase, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, tc.granted,
 			http.MethodDelete, HandoffPath, handoffURL, "")
 		if response.Code != http.StatusOK || handoff.erased.Manager != tc.manager || decode(t, response)["epoch"] != float64(3) {
 			t.Fatalf("granted %v: %d %s manager=%t", tc.granted, response.Code, response.Body, handoff.erased.Manager)
@@ -379,7 +379,7 @@ func TestRestTakeBackFieldsReachTheServiceAndTheState(t *testing.T) {
 	viewing := &handler{handoff: &fakeHandoff{view: handoffapp.View{Present: true, RestPending: true, Handoff: handoffapp.Handoff{
 		State: workspacestore.StateLocal, Epoch: 4, UpdatedAt: time.Unix(0, 0),
 	}}}, store: &fakeStore{}, conversations: fakeConversations{}}
-	response = serve(t, viewing.state, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, []string{ReadPermission},
+	response = serve(t, viewing.state, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, []string{ReadPermission},
 		http.MethodGet, HandoffPath, handoffURL, "")
 	if answer := decode(t, response); answer["rest_pending"] != true || answer["state"] != "LOCAL" {
 		t.Fatalf("state = %v, want rest_pending", answer)
@@ -462,7 +462,7 @@ func TestPolicyAnswersTheEffectivePolicy(t *testing.T) {
 		AllowUserInclude: true, EnvHarvest: true, EnvDeny: []string{"PATH"}, EnvAllow: &allow,
 		Limits: workspacestore.Limits{MaxSegmentBytes: 10, MaxProjectWorkspaceBytes: 5000},
 	}}, store: &fakeStore{}, conversations: fakeConversations{}}
-	response := serve(t, h.policy, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, []string{SendPermission},
+	response := serve(t, h.policy, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, []string{SendPermission},
 		http.MethodGet, PolicyPath, "/api/v2/elitea_core/workspace_handoff_policy/prompt_lib/00000000-0000-0000-0000-000000000001", "")
 	answer := decode(t, response)
 	limits, _ := answer["limits"].(map[string]any)

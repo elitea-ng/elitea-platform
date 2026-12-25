@@ -232,7 +232,7 @@ func call(t *testing.T, handler http.Handler, method, path string, body string) 
 		request = httptest.NewRequest(method, path, strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
 	}
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
@@ -308,7 +308,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	handler := route(t, cfg, deepwiki.ReadPermission)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	// A caller trying to be someone else, in every field of the scheme.
 	request.Header.Set(llmproxy.HeaderProjectID, "999")
 	request.Header.Set(llmproxy.HeaderUserID, "1")
@@ -352,7 +352,7 @@ func TestTheCallersCredentialsDoNotReachTheProvider(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", nil)
 	// The caller's bearer authenticates it; the cookie rides along.
-	authtest.BearerToken(request, "11", "11")
+	authtest.BearerToken(request, "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000011")
 	request.Header.Set("Cookie", "elitea_session=secret")
 	request.Header.Set("X-Secret", "legacy-shared-secret")
 	response := httptest.NewRecorder()
@@ -573,7 +573,7 @@ func TestThePermissionStringsMatchTheMigration(t *testing.T) {
 type stubTokenValidator struct{}
 
 func (stubTokenValidator) ValidateToken(context.Context, string) (auth.User, error) {
-	return auth.User{ID: "7"}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000007"}, nil
 }
 
 // successFor is the SPI's success status for a facade method: a cancel is a

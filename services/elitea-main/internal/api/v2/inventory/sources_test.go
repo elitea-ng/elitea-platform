@@ -674,7 +674,7 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 		strings.NewReader(`{"parameters":{"question":"who refunds?","llm_model":"gpt-x",`+
 			`"llm_settings":{"api_key":"sk-attacker"}}}`))
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	built.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -738,7 +738,7 @@ func grantRoute(
 func post(handler http.Handler, path, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
@@ -1005,7 +1005,7 @@ func invoke(
 	request := httptest.NewRequest(http.MethodPost,
 		"/api/v2/inventory/tools/00000000-0000-0000-0000-000000000042/inventory/"+tool+"/invoke", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	built.ServeHTTP(response, request)
 	return response, bodies

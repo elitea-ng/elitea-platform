@@ -327,7 +327,7 @@ func (h *marketplaceHarness) projectToolkit(projectID int, toolType string) obje
 	h.t.Helper()
 	var id objectids.ToolkitID
 	if err := h.pool.QueryRow(context.Background(), fmt.Sprintf(`
-INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ($1, $2, $3, 1, now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(projectID)),
+INSERT INTO %s.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, schemaOf(projectID)),
 		"project "+toolType, toolType, projectOf(projectID)).Scan(&id); err != nil {
 		h.t.Fatalf("seed a project toolkit: %v", err)
 	}
@@ -613,7 +613,7 @@ func TestPersonalProjectRefusesOrSelfApproves(t *testing.T) {
 	id := h.listingID("Release Writer")
 	versionID := h.currentVersionID(id)
 	ctx := context.Background()
-	if _, err := h.pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_11' WHERE id = '00000000-0000-0000-0000-000000000002'`); err != nil {
+	if _, err := h.pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000011' WHERE id = '00000000-0000-0000-0000-000000000002'`); err != nil {
 		t.Fatalf("make project 2 personal: %v", err)
 	}
 	toolkit := h.projectToolkit(2, "github")

@@ -53,7 +53,7 @@ func (t testTokenValidator) ValidateToken(_ context.Context, token string) (auth
 var _ apimw.TokenValidator = testTokenValidator{}
 
 func authenticatedTestUser() auth.User {
-	return auth.User{ID: "1", UserID: "1", Email: "member@test.local", AuthType: "token"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "member@test.local", AuthType: "token"}
 }
 
 // testAuthHeader presents a credential that testTokenValidator accepts.

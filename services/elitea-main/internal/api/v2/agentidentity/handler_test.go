@@ -287,7 +287,7 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 		}{
 			{"no user", nil, http.StatusUnauthorized},
 			{"compatibility id only", &auth.User{ID: "token-7"}, http.StatusForbidden},
-			{"blank user id", &auth.User{ID: "42", UserID: "  "}, http.StatusForbidden},
+			{"blank user id", &auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "  "}, http.StatusForbidden},
 		} {
 			service := &fakeService{}
 			h.service = service
@@ -310,7 +310,7 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 func TestDelegationNotUsableIsAConflict(t *testing.T) {
 	router := newRouter(t, &fakeService{err: mandate.ErrDelegationNotUsable}, PermissionMandatesManage)
 	body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"delegated_background","agent_binding_id":"` + bindingID +
-		`","subject_user_id":5,"delegation_id":"` + bindingID + `","operation_scopes":["a"]}`
+		`","subject_user_id":"00000000-0000-0000-0000-000000000005","delegation_id":"` + bindingID + `","operation_scopes":["a"]}`
 	if got := serve(router, http.MethodPost, "/api/v2/admin/mandates", body).Code; got != http.StatusConflict {
 		t.Fatalf("ErrDelegationNotUsable = %d, want 409", got)
 	}

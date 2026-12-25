@@ -163,7 +163,7 @@ func suspendedSQL(t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) bool
 // The shapes it deliberately creates:
 //   - `a14-team-alpha` has TWO admins besides its owner, so a join-based admin
 //     lookup would emit it twice.
-//   - `project_user_9001` is PERSONAL by the legacy `project_user_%` rule and
+//   - `project_user_00000000-0000-0000-0000-000000009001` is PERSONAL by the legacy `project_user_%` rule and
 //     its admin is an `editor`, which only counts on a personal project.
 //   - `a14-team-gamma` is `create_success = false`, the only source of the
 //     "failed" status.
@@ -175,37 +175,37 @@ func suspendedSQL(t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) bool
 //     forgot any of those four predicates shows a name it should not.
 const projectsFixtureSQL = `
 INSERT INTO auth_core__user (id, email, name, suspended) VALUES
-    (9001, 'a14-owner-alpha@autotest.local',  'Alpha Owner',   false),
-    (9002, 'a14-admin-one@autotest.local',    'Admin One',     false),
-    (9003, 'a14-admin-two@autotest.local',    'Admin Two',     false),
-    (9004, 'a14-viewer@autotest.local',       'Plain Viewer',  false),
-    (9005, 'system_user_9001@centry.user',    'System User',   false),
-    (9006, 'a14-owner-beta@autotest.local',   'Beta Owner',    false),
-    (9007, 'a14-personal-editor@autotest.local', 'Personal Editor', false),
-    (9008, 'a14-nameless@autotest.local',     NULL,            false),
-    (9009, 'a14-team-editor@autotest.local',  'Team Editor',   false);
+    ('00000000-0000-0000-0000-000000009001', 'a14-owner-alpha@autotest.local',  'Alpha Owner',   false),
+    ('00000000-0000-0000-0000-000000009002', 'a14-admin-one@autotest.local',    'Admin One',     false),
+    ('00000000-0000-0000-0000-000000009003', 'a14-admin-two@autotest.local',    'Admin Two',     false),
+    ('00000000-0000-0000-0000-000000009004', 'a14-viewer@autotest.local',       'Plain Viewer',  false),
+    ('00000000-0000-0000-0000-000000009005', 'system_user_9001@centry.user',    'System User',   false),
+    ('00000000-0000-0000-0000-000000009006', 'a14-owner-beta@autotest.local',   'Beta Owner',    false),
+    ('00000000-0000-0000-0000-000000009007', 'a14-personal-editor@autotest.local', 'Personal Editor', false),
+    ('00000000-0000-0000-0000-000000009008', 'a14-nameless@autotest.local',     NULL,            false),
+    ('00000000-0000-0000-0000-000000009009', 'a14-team-editor@autotest.local',  'Team Editor',   false);
 
 INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    ('00000000-0000-0000-0000-000000009101', 'a14-team-alpha',    9001, '{}', true,  false),
-    ('00000000-0000-0000-0000-000000009102', 'a14-team-beta',     9006, '{}', true,  true),
-    ('00000000-0000-0000-0000-000000009103', 'a14-team-gamma',    9008, '{}', false, false),
-    ('00000000-0000-0000-0000-000000009104', 'project_user_9001', 9001, '{}', true,  false);
+    ('00000000-0000-0000-0000-000000009101', 'a14-team-alpha',    '00000000-0000-0000-0000-000000009001', '{}', true,  false),
+    ('00000000-0000-0000-0000-000000009102', 'a14-team-beta',     '00000000-0000-0000-0000-000000009006', '{}', true,  true),
+    ('00000000-0000-0000-0000-000000009103', 'a14-team-gamma',    '00000000-0000-0000-0000-000000009008', '{}', false, false),
+    ('00000000-0000-0000-0000-000000009104', 'project_user_00000000-0000-0000-0000-000000009001', '00000000-0000-0000-0000-000000009001', '{}', true,  false);
 
 INSERT INTO auth_core__project_role (id, project_id, name) VALUES
-    (9201, '00000000-0000-0000-0000-000000009101', 'admin'),
-    (9202, '00000000-0000-0000-0000-000000009101', 'viewer'),
-    (9205, '00000000-0000-0000-0000-000000009101', 'editor'),
-    (9203, '00000000-0000-0000-0000-000000009104', 'editor'),
-    (9204, '00000000-0000-0000-0000-000000009104', 'admin');
+    ('00000000-0000-0000-0000-000000009201', '00000000-0000-0000-0000-000000009101', 'admin'),
+    ('00000000-0000-0000-0000-000000009202', '00000000-0000-0000-0000-000000009101', 'viewer'),
+    ('00000000-0000-0000-0000-000000009205', '00000000-0000-0000-0000-000000009101', 'editor'),
+    ('00000000-0000-0000-0000-000000009203', '00000000-0000-0000-0000-000000009104', 'editor'),
+    ('00000000-0000-0000-0000-000000009204', '00000000-0000-0000-0000-000000009104', 'admin');
 
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    ('00000000-0000-0000-0000-000000009101', 9002, 9201),
-    ('00000000-0000-0000-0000-000000009101', 9003, 9201),
-    ('00000000-0000-0000-0000-000000009101', 9004, 9202),
-    ('00000000-0000-0000-0000-000000009101', 9005, 9201),
-    ('00000000-0000-0000-0000-000000009101', 9009, 9205),
-    ('00000000-0000-0000-0000-000000009101', 9001, 9201),
-    ('00000000-0000-0000-0000-000000009104', 9007, 9203);
+    ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009002', '00000000-0000-0000-0000-000000009201'),
+    ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009003', '00000000-0000-0000-0000-000000009201'),
+    ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009004', '00000000-0000-0000-0000-000000009202'),
+    ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009005', '00000000-0000-0000-0000-000000009201'),
+    ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009009', '00000000-0000-0000-0000-000000009205'),
+    ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000009001', '00000000-0000-0000-0000-000000009201'),
+    ('00000000-0000-0000-0000-000000009104', '00000000-0000-0000-0000-000000009007', '00000000-0000-0000-0000-000000009203');
 `
 
 func prepareProjectsFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -318,8 +318,8 @@ func TestProjectsPersonalTabUsesTheNamePrefixAndEditorAdmins(t *testing.T) {
 	router := adminProjectsRouter(admin.NewHandler(pool))
 
 	personal := readProjects(t, router, "project_type=personal")
-	if names := projectNames(personal); len(names) != 1 || names[0] != "project_user_9001" {
-		t.Fatalf("personal tab = %v, want [project_user_9001]", names)
+	if names := projectNames(personal); len(names) != 1 || names[0] != "project_user_00000000-0000-0000-0000-000000009001" {
+		t.Fatalf("personal tab = %v, want [project_user_00000000-0000-0000-0000-000000009001]", names)
 	}
 	row := personal.Rows[0]
 	if !row.IsPersonal {
@@ -331,7 +331,7 @@ func TestProjectsPersonalTabUsesTheNamePrefixAndEditorAdmins(t *testing.T) {
 
 	team := readProjects(t, router, "project_type=team")
 	for _, name := range projectNames(team) {
-		if name == "project_user_9001" {
+		if name == "project_user_00000000-0000-0000-0000-000000009001" {
 			t.Errorf("team tab contains the personal project: %v", projectNames(team))
 		}
 	}
@@ -395,7 +395,7 @@ func TestProjectsSearchMatchesNameIDAndOwner(t *testing.T) {
 	// both — the same behaviour the legacy `auth_search_users` → `owner_ids`
 	// gives.
 	byOwner := projectNames(readProjects(t, router, "search="+url.QueryEscape("Alpha Owner")))
-	assertSameSet(t, `search="Alpha Owner"`, byOwner, []string{"a14-team-alpha", "project_user_9001"})
+	assertSameSet(t, `search="Alpha Owner"`, byOwner, []string{"a14-team-alpha", "project_user_00000000-0000-0000-0000-000000009001"})
 }
 
 func TestProjectsSortByNameIsStableAndReversible(t *testing.T) {
@@ -451,9 +451,9 @@ func TestProjectsPaginationDoesNotRepeatOrDropRowsOnTiedNames(t *testing.T) {
 	pool := newProjectsPool(t)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO auth_core__user (id, email, name, suspended)
-VALUES (9500, 'a14-tie@autotest.local', 'Tie Owner', false);
+VALUES ('00000000-0000-0000-0000-000000009500', 'a14-tie@autotest.local', 'Tie Owner', false);
 INSERT INTO centry.project (name, owner_id, keycloak_groups, create_success, suspended)
-SELECT 'a14-tied-name', 9500, '{}', true, false
+SELECT 'a14-tied-name', '00000000-0000-0000-0000-000000009500', '{}', true, false
 FROM generate_series(1, 10);`); err != nil {
 		t.Fatalf("seed tied-name projects: %v", err)
 	}

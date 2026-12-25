@@ -81,7 +81,7 @@ func (g grants) ResolvePermissions(context.Context, auth.User, string, string) (
 
 func person() auth.User {
 	return auth.User{
-		ID: "7", UserID: "7", Email: "ada@example.com", CredentialKind: auth.CredentialKindForm, BrowserSessionRef: 3,
+		ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "ada@example.com", CredentialKind: auth.CredentialKindForm, BrowserSessionRef: 3,
 		BrowserSessionProvider: browsersession.ProviderForm, BrowserSessionAuthenticationProven: true,
 		BrowserSessionAuthenticatedAt: time.Now().Add(-time.Minute),
 	}

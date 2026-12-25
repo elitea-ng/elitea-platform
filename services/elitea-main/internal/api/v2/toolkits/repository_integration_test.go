@@ -416,7 +416,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		stamp := instanceSeedCreatedAt(base, i)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, owner_id, author_id, meta, created_at)
-			VALUES ($6, $1, $2, NULLIF($3, ''), $7, 1, $4::jsonb, $5)`,
+			VALUES ($6, $1, $2, NULLIF($3, ''), $7, '00000000-0000-0000-0000-000000000001', $4::jsonb, $5)`,
 			seed.name, seed.typ, seed.desc, meta, stamp, id, dbtest.DefaultProject); err != nil {
 			t.Fatalf("seed %q: %v", seed.name, err)
 		}
@@ -574,7 +574,7 @@ func TestToolkitInstanceListFiltersAgainstPostgres(t *testing.T) {
 		newID := objectids.ToolkitIDFromTestNumber(1000)
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, owner_id, author_id, meta, created_at)
-			VALUES ($2, 'zzzz-just-created', 'github', $3, 1, '{}'::jsonb, $1)`,
+			VALUES ($2, 'zzzz-just-created', 'github', $3, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, $1)`,
 			base.Add(time.Hour), newID, dbtest.DefaultProject); err != nil {
 			t.Fatalf("seed the new toolkit: %v", err)
 		}

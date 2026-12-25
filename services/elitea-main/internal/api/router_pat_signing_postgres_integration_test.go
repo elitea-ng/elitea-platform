@@ -40,7 +40,7 @@ func TestRouterTokenRouteSignsNothing(t *testing.T) {
 
 	legacyUUID := "6b1c6f2e-3a4d-4e5f-8a9b-0c1d2e3f4a5b"
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, 1, 'legacy-token')`, legacyUUID); err != nil {
+INSERT INTO public.auth_core__token (uuid, user_id, name) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'legacy-token')`, legacyUUID); err != nil {
 		t.Fatalf("seed a legacy token: %v", err)
 	}
 	// A purpose token the runtime minted: never listed to its owner.
@@ -203,7 +203,7 @@ func newPATSigningPool(t *testing.T) *pgxpool.Pool {
 	// The token owner. authenticatedTestUser presents user 1.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES (1, 'member@test.local', 'Member')
+VALUES ('00000000-0000-0000-0000-000000000001', 'member@test.local', 'Member')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed the token owner: %v", err)
 	}

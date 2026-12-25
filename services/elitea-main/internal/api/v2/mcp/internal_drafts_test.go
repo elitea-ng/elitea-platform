@@ -36,7 +36,7 @@ func draftRouter(t *testing.T, operation internalDraftOperation, draft *draftsap
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	router.Post("/app/{projectID}/mcp/*", handler.Endpoint)
@@ -56,13 +56,13 @@ func TestInternalDraftProtocolUsesSharedHandlerAndAuthorizedIdentity(t *testing.
 			permission := internalDraftTool(tc.operation).permission
 			permissions := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: []string{permission}}}
 			router := draftRouter(t, tc.operation, draftsapi.NewHandler(completer), permissions)
-			wire := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_` + string(tc.operation) + `","arguments":{"user_description":"Refine this", "author_id":999,"llm_settings":{"model_name":"test-model","model_project_id":999,"max_tokens":4096,"temperature":0}` + tc.extra + `}}}`
+			wire := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"post_prompt_lib_` + string(tc.operation) + `","arguments":{"user_description":"Refine this", "author_id":"00000000-0000-0000-0000-000000000999","llm_settings":{"model_name":"test-model","model_project_id":999,"max_tokens":4096,"temperature":0}` + tc.extra + `}}}`
 			result := resultOf(t, post(t, router, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/skills", wire))
 			if result["isError"] == true || !json.Valid([]byte(textOf(t, result))) || completer.calls != 1 {
 				t.Fatalf("result=%v calls=%d", result, completer.calls)
 			}
 			req := completer.request
-			if req.ProjectID != guidText(7) || req.UserID != "41" || req.Model != "test-model" || req.MaxTokens == nil || *req.MaxTokens != 4096 || req.Temperature == nil || *req.Temperature != 0 {
+			if req.ProjectID != guidText(7) || req.UserID != "00000000-0000-0000-0000-000000000041" || req.Model != "test-model" || req.MaxTokens == nil || *req.MaxTokens != 4096 || req.Temperature == nil || *req.Temperature != 0 {
 				t.Fatalf("completion scope or settings=%+v", req)
 			}
 			if req.Messages[1].Content != "Refine this" || !strings.Contains(req.Messages[0].Content, "ONE JSON object") || !strings.Contains(req.Messages[0].Content, tc.prior) {
@@ -146,7 +146,7 @@ func TestInternalDraftEditPreservesTokenPermissionScope(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41", TokenID: "99", AuthType: "token"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041", TokenID: "00000000-0000-0000-0000-000000000099", AuthType: "token"})))
 		})
 	})
 	router.Post("/app/{projectID}/mcp/*", handler.Endpoint)

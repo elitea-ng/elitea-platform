@@ -91,7 +91,7 @@ VALUES ($1, $2, $3, $3)`, provider, fmt.Sprintf("m-%03d", i), 1.0); err != nil {
 	must(`UPDATE gateway.gateway_models SET price_overridden = true, price_overridden_at = now() WHERE provider = 'zeta' AND model_name = 'm-007'`)
 	must(`
 INSERT INTO gateway.llm_usage_events (event_id, project_id, user_id, provider, model, cost_usd, period_start, period_end, occurred_at, api_requests)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 1, 'azure', 'm-042', 0.5, date_trunc('month', now()), date_trunc('month', now()) + interval '1 month', now(), 3)`)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'azure', 'm-042', 0.5, date_trunc('month', now()), date_trunc('month', now()) + interval '1 month', now(), 3)`)
 	h := pagingHandler(pool)
 
 	// Walk the whole catalogue 100 rows at a time: every row once, in order.
@@ -225,7 +225,7 @@ func TestRequestLogPagesByOffsetAndAnswersTheTotal(t *testing.T) {
 		}
 		if _, err := pool.Exec(t.Context(), `
 INSERT INTO gateway.llm_request_logs (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model)
-VALUES (now(), '00000000-0000-0000-0000-000000000001', 1, '/llm/v1/chat', 'POST', $1, 10, 'p', 'm')`, status); err != nil {
+VALUES (now(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '/llm/v1/chat', 'POST', $1, 10, 'p', 'm')`, status); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 	}

@@ -219,7 +219,7 @@ func TestAProjectWithThePersonalNameThatTheyDoNotOwnIsNotPersonal(t *testing.T) 
 	f := newCodingFixture(t, 0)
 	if _, err := f.pool.Exec(t.Context(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($2::uuid, 'project_user_' || $1::text, 1, '{}', true)`, f.person.UserID, gid(3501)); err != nil {
+		VALUES ($2::uuid, 'project_user_' || $1::text, '00000000-0000-0000-0000-000000000001', '{}', true)`, f.person.UserID, gid(3501)); err != nil {
 		t.Fatal(err)
 	}
 	f.role(3501, f.userID(), "editor")

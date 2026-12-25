@@ -35,9 +35,9 @@ func TestAdminUIEmailsReadsTheOperatorsAddress(t *testing.T) {
 
 	seedAdminUIUsers(t, ctx, pool, `
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
-    (1, 'operator@example.com', 'Operator', false),
-    (2, NULL,                   'No Address', false),
-    (3, 'suspended@example.com','Suspended', true)`)
+    ('00000000-0000-0000-0000-000000000001', 'operator@example.com', 'Operator', false),
+    ('00000000-0000-0000-0000-000000000002', NULL,                   'No Address', false),
+    ('00000000-0000-0000-0000-000000000003', 'suspended@example.com','Suspended', true)`)
 
 	emails := adminUIEmails{pool: pool}
 

@@ -117,7 +117,7 @@ func newRunnableRouter(t *testing.T, source toolSource, start AgentStartUseCase,
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: "7", UserID: "7"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
@@ -297,7 +297,7 @@ func TestCallOfAToolkitToolRunsTheExactCatalogTarget(t *testing.T) {
 		request.ToolkitID != objectids.ToolkitIDFromTestNumber(73) || request.ToolName != "get_issue" ||
 		request.Arguments["issue"] != "EL-42" || request.Identity.TenantID != guidText(17) ||
 		request.Identity.ResourceProjectID != guidText(17) || request.Identity.ProjectionProjectID != guidText(17) ||
-		request.Identity.ActorID != "7" || request.IdempotencyKey == "" {
+		request.Identity.ActorID != "00000000-0000-0000-0000-000000000007" || request.IdempotencyKey == "" {
 		t.Fatalf("request = %#v calls = %d", request, executor.calls)
 	}
 }
@@ -410,7 +410,7 @@ func TestCallOfAToolkitToolFailsClosedBeforeExecutionWithoutPermission(t *testin
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "7", UserID: "7"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"})))
 		})
 	})
 	router.Post("/app/{projectID}/mcp", handler.Endpoint)
@@ -448,7 +448,7 @@ func routerWithPermissions(t *testing.T, start AgentStartUseCase, permissions au
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: "7", UserID: "7"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})

@@ -29,7 +29,7 @@ func TestHoldsRunPermissionIsTheOneRunIdentityCheck(t *testing.T) {
 	if ok, err := HoldsRunPermission(ctx, held, objectids.ProjectIDFromTestNumber(12), objectids.UserIDFromTestNumber(7)); err != nil || !ok {
 		t.Fatalf("a held run permission = %v, %v", ok, err)
 	}
-	if held.mode != RunPermissionMode || held.project != objectids.ProjectIDFromTestNumber(12).String() || held.user.ID != "7" || held.user.UserID != "7" {
+	if held.mode != RunPermissionMode || held.project != objectids.ProjectIDFromTestNumber(12).String() || held.user.ID != "7" || held.user.UserID != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("resolved as %+v", held)
 	}
 

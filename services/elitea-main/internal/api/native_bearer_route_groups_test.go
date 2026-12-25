@@ -66,7 +66,7 @@ func (p nativeDevicePermissions) ResolveMembershipPermissions(ctx context.Contex
 
 func nativeDevice() auth.User {
 	return auth.User{
-		ID: "1", UserID: "1", TokenID: "5", AuthType: "token", NativeClientID: "desktop",
+		ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005", AuthType: "token", NativeClientID: "desktop",
 		CredentialKind: auth.CredentialKindNative,
 	}
 }
