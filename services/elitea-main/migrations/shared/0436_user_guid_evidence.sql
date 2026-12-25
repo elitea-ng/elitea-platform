@@ -314,7 +314,11 @@ IF to_regclass('elitea_runtime.audit_events_chain_forms') IS NOT NULL THEN
 
     -- The nil partition goes on in form v6 from the row after its head. The
     -- table of the audit is locked, so no row is written between the read and
-    -- the insert; a re-run finds the row.
+    -- the insert; a re-run finds the row. A chain with no row yet has the form
+    -- v5 from position 1 already (0432), so two forms may begin at one position:
+    -- the later form wins (the function above reads the highest version first).
+    ALTER TABLE elitea_runtime.audit_events_chain_forms
+        DROP CONSTRAINT IF EXISTS audit_events_chain_forms_partition_key_from_seq_key;
     INSERT INTO elitea_runtime.audit_events_chain_forms (partition_key, form_version, from_seq)
     SELECT '00000000-0000-0000-0000-000000000000', 6, coalesce(
         (SELECT h.last_seq FROM elitea_runtime.audit_events_chain_heads h
