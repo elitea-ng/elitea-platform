@@ -20,9 +20,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-func seedNotification(t *testing.T, pool *pgxpool.Pool, project any, user objectids.UserID, seen bool, meta string) int {
+func seedNotification(t *testing.T, pool *pgxpool.Pool, project any, user objectids.UserID, seen bool, meta string) objectids.ObjectID {
 	t.Helper()
-	var id int
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, 'chat_user_mentioned', now(), now()) RETURNING id`,
@@ -32,7 +32,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, 'chat_user_mentioned', now(), 
 	return id
 }
 
-func notificationSyncAt(t *testing.T, pool *pgxpool.Pool, id int) time.Time {
+func notificationSyncAt(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) time.Time {
 	t.Helper()
 	var at time.Time
 	if err := pool.QueryRow(context.Background(), `SELECT sync_at FROM centry.notifications WHERE id = $1`, id).Scan(&at); err != nil {
@@ -50,11 +50,15 @@ func notificationCount(t *testing.T, pool *pgxpool.Pool, where string, args ...a
 	return n
 }
 
-func tombstoneCount(t *testing.T, pool *pgxpool.Pool, ids ...int) int {
+func tombstoneCount(t *testing.T, pool *pgxpool.Pool, ids ...objectids.ObjectID) int {
 	t.Helper()
 	var n int
+	texts := make([]string, len(ids))
+	for i, id := range ids {
+		texts[i] = id.String()
+	}
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM centry.notification_tombstones WHERE notification_id = ANY($1)`, ids).Scan(&n); err != nil {
+		`SELECT count(*) FROM centry.notification_tombstones WHERE notification_id = ANY($1::text[]::uuid[])`, texts).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

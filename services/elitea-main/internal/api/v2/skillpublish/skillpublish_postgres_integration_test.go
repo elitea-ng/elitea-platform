@@ -1042,7 +1042,7 @@ func TestSkillPublishRecordsAListingAndAddRefusesAYankedVersion(t *testing.T) {
 	publicVersionID := idField[objectids.SkillVersionID](t, published, "public_version_id")
 	sourceVersionID := idField[objectids.SkillVersionID](t, published, "source_version_id")
 
-	var listingID int
+	var listingID objectids.ListingID
 	var kind, category, notes string
 	if err := pool.QueryRow(ctx, `
 SELECT l.id, l.kind, l.category, v.release_notes FROM elitea_marketplace.listings l

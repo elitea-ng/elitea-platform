@@ -26,13 +26,13 @@ func (failingRouteEraser) EraseRouteRecipients(context.Context, pgx.Tx, []object
 	return errors.New("route erasure failed")
 }
 
-func seedNamedRoute(t *testing.T, pool *pgxpool.Pool, name string, users ...objectids.UserID) int64 {
+func seedNamedRoute(t *testing.T, pool *pgxpool.Pool, name string, users ...objectids.UserID) objectids.ObjectID {
 	t.Helper()
 	ids := make([]objectids.UserID, len(users))
 	for i, u := range users {
 		ids[i] = u
 	}
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.security_signal_notification_routes
     (name, min_severity, min_confidence, recipient_kind, recipient_user_ids, channels)
@@ -42,7 +42,7 @@ VALUES ($1, 'high', 'medium', 'users', $2, '{bell}') RETURNING id`, name, ids).S
 	return id
 }
 
-func routeUsers(t *testing.T, pool *pgxpool.Pool, id int64) []objectids.UserID {
+func routeUsers(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) []objectids.UserID {
 	t.Helper()
 	var users []objectids.UserID
 	if err := pool.QueryRow(context.Background(),
