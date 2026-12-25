@@ -106,3 +106,20 @@ func TestSwitchOfConnectorRequestsAndSignalRoutes(t *testing.T) {
 	require.ElementsMatch(t, windows, column(t, pool, `SELECT id::text FROM elitea_runtime.security_signal_windows`))
 	require.Equal(t, windows[1], scalar[string](t, pool, `SELECT window_id::text FROM elitea_runtime.security_signal_references`))
 }
+
+// A proposal of the workforce names an agent (a check of the table). When the
+// agent is gone, the proposal goes with it, and the upgrade does not stop.
+func TestSwitchRemovesAWorkforceProposalOfADeletedAgent(t *testing.T) {
+	pool := realDatabase(t)
+	exec(t, pool, realRows)
+	exec(t, pool, `
+INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, application_id, kind, stage, source, rationale, evidence_digest)
+VALUES (1, 1, 'dismiss', 'watch', 'person', 'kept', repeat('a', 64)),
+       (1, 987654, 'dismiss', 'watch', 'person', 'of an agent that is gone', repeat('b', 64));`)
+	apps := column(t, pool, `SELECT uuid::text FROM p_1.applications ORDER BY id`)
+
+	runCore(t, pool, 2)
+
+	require.Equal(t, []string{"kept"}, column(t, pool, `SELECT rationale FROM elitea_lifecycle.agent_workforce_proposals`))
+	require.Equal(t, apps[0], scalar[string](t, pool, `SELECT application_id::text FROM elitea_lifecycle.agent_workforce_proposals`))
+}
