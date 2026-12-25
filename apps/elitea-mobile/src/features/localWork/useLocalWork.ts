@@ -38,8 +38,8 @@ export interface LocalWorkState {
   erase: () => void;
   /** The owner's control over the cloud's push and pull-request credential (contract 1.29); null hides it. */
   credentialTitle: string | null;
-  /** The thread's uuid, for the credential sheet. */
-  uuid: string | null;
+  /** The thread's id, for the credential sheet. */
+  conversationId: string | null;
 }
 
 const REFUSED: Record<number, string> = {
@@ -79,10 +79,10 @@ export function useLocalWork({
   const queryClient = useQueryClient();
   const workspace = useWorkspaceInfo();
   const online = useOnline();
-  const uuid = typeof detail?.uuid === 'string' && detail.uuid !== '' ? detail.uuid : null;
+  const conversationId = detail?.id ? detail.id : null;
   const speaksHandoff = speaksContract(workspace?.discovery, HANDOFF_CONTRACT.major, HANDOFF_CONTRACT.minor);
   const local = isLocalWork(detail);
-  const live = useHandoffInfo(projectId, uuid, local && speaksHandoff && online && !offlineCopy);
+  const live = useHandoffInfo(projectId, conversationId, local && speaksHandoff && online && !offlineCopy);
   // The handoff read is the fresher of the two; the conversation's own field until it answers.
   const detailExecutor = executorOf(detail);
   const fresh = executorOfState(live.data?.state);
@@ -106,16 +106,16 @@ export function useLocalWork({
   const canErase = thread !== null && canEraseCloudCopy(thread, canEditSettings) && online && !offlineCopy;
   // The credential is the owner's choice, made while the cloud runs the thread, on a 1.29 server.
   const speaksForge = speaksContract(workspace?.discovery, FORGE_CREDENTIAL_CONTRACT.major, FORGE_CREDENTIAL_CONTRACT.minor);
-  const canChooseCredential = thread !== null && thread.executor === 'cloud' && thread.isOwner && speaksForge && online && !offlineCopy && uuid !== null;
+  const canChooseCredential = thread !== null && thread.executor === 'cloud' && thread.isOwner && speaksForge && online && !offlineCopy && conversationId !== null;
 
   const [requesting, setRequesting] = useState(false);
   const [requestedHere, setRequestedHere] = useState(false);
   const [erasing, setErasing] = useState(false);
 
   const takeBack = () => {
-    if (projectId === null || uuid === null || requesting) return;
+    if (projectId === null || conversationId === null || requesting) return;
     setRequesting(true);
-    requestReclaim(projectId, uuid)
+    requestReclaim(projectId, conversationId)
       .then(() => {
         setRequestedHere(true);
         notify('Sent to your laptop');
@@ -125,16 +125,16 @@ export function useLocalWork({
   };
 
   const doErase = () => {
-    if (projectId === null || uuid === null || erasing) return;
+    if (projectId === null || conversationId === null || erasing) return;
     setErasing(true);
-    eraseCloudCopy(projectId, uuid)
+    eraseCloudCopy(projectId, conversationId)
       .then(() => {
         notify('The cloud copy was erased');
         // Back on the laptop at once; the poll confirms (LOCAL always replaces the cloud state).
-        queryClient.setQueryData<HandoffInfo>(queryKeys.handoff(projectId, uuid), { state: 'LOCAL', epoch: 0 });
+        queryClient.setQueryData<HandoffInfo>(queryKeys.handoff(projectId, conversationId), { state: 'LOCAL', epoch: 0 });
         // The thread is the laptop's again: read the conversation, its handoff and the lists afresh.
         void queryClient.invalidateQueries({ queryKey: queryKeys.conversation(projectId, conversationRef) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.handoff(projectId, uuid) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.handoff(projectId, conversationId) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.localWork(projectId) });
       })
       .catch((error: unknown) => fail(failureText(error, "The cloud copy couldn't be erased. Try again.")))
@@ -164,6 +164,6 @@ export function useLocalWork({
     takeBack,
     erase,
     credentialTitle: canChooseCredential ? credentialButtonTitle(live.data?.pull_request_credential) : null,
-    uuid,
+    conversationId,
   };
 }

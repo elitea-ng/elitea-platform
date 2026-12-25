@@ -161,7 +161,6 @@ type WireCreateConversationRequest = components['schemas']['ConversationCreateRe
 
 const Created = z.looseObject({
   id: objectIdSchema,
-  uuid: z.string().nullish(),
 });
 
 export class StartConversationError extends Error {
@@ -180,7 +179,7 @@ export async function startConversationWithAgent(
   projectId: ObjectId,
   agent: Agent,
   client: ApiClient = sessionApiClient(),
-): Promise<{ id: ObjectId; uuid: string | null }> {
+): Promise<{ id: ObjectId }> {
   const versionId = await fetchAgentVersionId(projectId, agent.id, client);
   if (versionId === null) throw new StartConversationError('no_version');
   const body: CreateConversationRequest = {
@@ -202,5 +201,5 @@ export async function startConversationWithAgent(
   );
   const parsed = Created.safeParse(created);
   if (!parsed.success) throw new StartConversationError('bad_response');
-  return { id: parsed.data.id, uuid: parsed.data.uuid ?? null };
+  return { id: parsed.data.id };
 }

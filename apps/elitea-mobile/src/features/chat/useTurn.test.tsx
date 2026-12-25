@@ -140,8 +140,6 @@ describe('useTurn.send', () => {
     let problem: string | null = null;
     await act(async () => {
       problem = await result.current.continueWith('agent.continue.output-limit.v1', {
-        project_id: P,
-        conversation_uuid: UUID,
         message_id: 'resp-1',
       });
     });
@@ -156,7 +154,7 @@ describe('useTurn.send', () => {
     globalThis.fetch = ((input: RequestInfo, init?: RequestInit) => server.fetch(new Request(input, init))) as typeof fetch;
     const { result } = await renderTurn();
     await act(async () => {
-      await result.current.continueWith('agent.continue.output-limit.v1', { project_id: P, conversation_uuid: UUID, message_id: 'resp-1' });
+      await result.current.continueWith('agent.continue.output-limit.v1', { message_id: 'resp-1' });
     });
     expect(getLiveTurn(turnKey(P, UUID))?.getSnapshot().continuation).toBe(true);
   });
@@ -191,7 +189,7 @@ describe('useTurn settling', () => {
 describe('useTurn.stop', () => {
   const Q = '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b';
   const conversation = ['p', P, 'conversation', '42'];
-  function streaming(groupsAfterStop: { uuid: string }[] | ((c: QueryClient) => void), extra: Record<string, unknown> = {}) {
+  function streaming(groupsAfterStop: { id: string }[] | ((c: QueryClient) => void), extra: Record<string, unknown> = {}) {
     const snapshot = {
       questionId: Q,
       userText: 'stop me',
@@ -230,7 +228,7 @@ describe('useTurn.stop', () => {
   });
 
   it('a question that is still in the transcript (partial output kept) is not handed back', async () => {
-    streaming([{ uuid: Q }, { uuid: 'aa5ea578-4aae-55a8-a361-08dae0136a9e' }]);
+    streaming([{ id: Q }, { id: 'aa5ea578-4aae-55a8-a361-08dae0136a9e' }]);
     const { result } = await renderTurn();
     let outcome: unknown;
     await act(async () => {

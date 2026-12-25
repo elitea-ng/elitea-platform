@@ -30,14 +30,14 @@ function nativeFactory(): ActivityFactory | null {
   }
 }
 
-/** The conversation's title from the query cache (`<projectId>:<uuid>`), or null. */
+/** The conversation's title from the query cache (`<projectId>:<conversation id>`), or null. */
 export function cachedConversationTitle(key: string): string | null {
   const split = key.indexOf(':');
   const projectId = parseObjectId(key.slice(0, split));
-  const uuid = key.slice(split + 1).toLowerCase();
+  const conversationId = key.slice(split + 1).toLowerCase();
   if (projectId === null) return null;
-  for (const [, data] of queryClient.getQueriesData<{ uuid?: unknown; name?: unknown }>({ queryKey: ['p', projectId, 'conversation'] })) {
-    if (data && typeof data.uuid === 'string' && data.uuid.toLowerCase() === uuid && typeof data.name === 'string') return data.name;
+  for (const [, data] of queryClient.getQueriesData<{ id?: unknown; name?: unknown }>({ queryKey: ['p', projectId, 'conversation'] })) {
+    if (data && typeof data.id === 'string' && data.id.toLowerCase() === conversationId && typeof data.name === 'string') return data.name;
   }
   return null;
 }

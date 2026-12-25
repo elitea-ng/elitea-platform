@@ -19,13 +19,13 @@ describe('toChatMessages', () => {
     const messages = toChatMessages({
       participants,
       message_groups: [
-        { id: gid(11), uuid: 'b', author_participant_id: gid(2), is_streaming: false, created_at: '2026-10-04 12:00:01.5', message_items: [text(0, 'Hi!')] },
-        { id: gid(10), uuid: 'a', author_participant_id: gid(1), is_streaming: false, created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
+        { id: gid(11), author_participant_id: gid(2), is_streaming: false, created_at: '2026-10-04 12:00:01.5', message_items: [text(0, 'Hi!')] },
+        { id: gid(10), author_participant_id: gid(1), is_streaming: false, created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
       ],
     });
     expect(messages.map((m) => [m.key, m.role, m.author, m.text])).toEqual([
-      ['a', 'user', null, 'Hello'],
-      ['b', 'assistant', 'Helper', 'Hi!'],
+      [gid(10), 'user', null, 'Hello'],
+      [gid(11), 'assistant', 'Helper', 'Hi!'],
     ]);
   });
 
@@ -52,11 +52,11 @@ describe('toChatMessages', () => {
       message_groups: [
         null as never,
         { nonsense: true } as never,
-        { id: gid(12), uuid: 'c', author_participant_id: gid(99), is_streaming: true, created_at: 'garbage', message_items: 'nope' as never },
+        { id: gid(12), author_participant_id: gid(99), is_streaming: true, created_at: 'garbage', message_items: 'nope' as never },
       ],
     });
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toMatchObject({ key: 'c', role: 'assistant', author: null, text: '', isStreaming: true, createdAt: null });
+    expect(messages[0]).toMatchObject({ key: gid(12), id: gid(12), role: 'assistant', author: null, text: '', isStreaming: true, createdAt: null });
     expect(toChatMessages(undefined)).toEqual([]);
   });
 });
@@ -192,17 +192,17 @@ describe('authorship in a shared conversation (A2)', () => {
     { id: gid(2), entity_name: 'application', entity_meta: { id: gid(5), project_id: gid(7) }, meta: { name: 'Helper' } },
   ];
   const groups = [
-    { id: gid(10), uuid: 'q-alice', author_participant_id: gid(1), created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
-    { id: gid(11), uuid: 'q-bob', author_participant_id: gid(4), created_at: '2026-10-04 12:00:01', message_items: [text(0, 'Hi Alice')] },
-    { id: gid(12), uuid: 'r-1', author_participant_id: gid(2), created_at: '2026-10-04 12:00:02', message_items: [text(0, 'Hi both')] },
+    { id: gid(10), author_participant_id: gid(1), created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
+    { id: gid(11), author_participant_id: gid(4), created_at: '2026-10-04 12:00:01', message_items: [text(0, 'Hi Alice')] },
+    { id: gid(12), author_participant_id: gid(2), created_at: '2026-10-04 12:00:02', message_items: [text(0, 'Hi both')] },
   ];
 
   it('draws only my messages as mine, and names the other person', () => {
     const messages = toChatMessages({ participants: shared, message_groups: groups }, { selfUserId: gid(9) });
     expect(messages.map((m) => [m.key, m.role, m.mine, m.author])).toEqual([
-      ['q-alice', 'user', true, null],
-      ['q-bob', 'user', false, 'Bob'],
-      ['r-1', 'assistant', false, 'Helper'],
+      [gid(10), 'user', true, null],
+      [gid(11), 'user', false, 'Bob'],
+      [gid(12), 'assistant', false, 'Helper'],
     ]);
   });
 
@@ -238,7 +238,7 @@ describe('failed answers', () => {
   // As the 4.2.0 server stores a turn that failed: no text, the reason in the group's meta.
   const failed = {
     id: gid(38),
-    uuid: 'f',
+   
     author_participant_id: gid(2),
     content: '',
     is_streaming: false,
@@ -328,9 +328,9 @@ describe('a deleted toolkit (issue 4081)', () => {
 });
 
 describe('conversationWebUrl (issue 4458)', () => {
-  const uuid = '3f2a0000-0000-4000-8000-000000000001';
+  const id = '3f2a0000-0000-4000-8000-000000000001';
   it('names the project and the chat by its GUID', () => {
-    expect(conversationWebUrl('https://elitea.example', gid(3), { id: gid(7), uuid })).toBe(`https://elitea.example/app/${gid(3)}/chat/${uuid}`);
+    expect(conversationWebUrl('https://elitea.example', gid(3), { id })).toBe(`https://elitea.example/app/${gid(3)}/chat/${id}`);
   });
 
   it('falls back to the id, and gives nothing before the chat is read', () => {
@@ -367,7 +367,7 @@ describe('contract 1.38 authors (ADR-0050)', () => {
     { id: gid(2), entity_name: 'application', kind: 'agent', meta: { name: 'release-bot' }, persona: { display_name: 'Mira', role: 'Release manager' } },
     { id: gid(3), entity_name: 'application', kind: 'agent', meta: { name: 'CI Doctor' } },
   ];
-  const answer = (over: Record<string, unknown>) => ({ id: gid(20), uuid: 'a', author_participant_id: gid(2), reply_to_id: gid(19), message_items: [], created_at: '2026-11-06T00:00:00Z', ...over });
+  const answer = (over: Record<string, unknown>) => ({ id: gid(20), author_participant_id: gid(2), reply_to_id: gid(19), message_items: [], created_at: '2026-11-06T00:00:00Z', ...over });
 
   it('names an agent by its persona and reads its role and class', () => {
     const [message] = toChatMessages({ participants, message_groups: [answer({ author_kind: 'agent', cause: 'heartbeat' })] } as never);

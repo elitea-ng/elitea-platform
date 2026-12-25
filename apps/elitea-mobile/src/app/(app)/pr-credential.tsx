@@ -17,18 +17,18 @@ import { useSession } from '@/state/session';
  * or their own). Only the reference is sent; the handoff state is read again after a save.
  */
 export default function PullRequestCredentialScreen() {
-  const params = useLocalSearchParams<{ uuid?: string }>();
-  const uuid = typeof params.uuid === 'string' && params.uuid !== '' ? params.uuid : null;
+  const params = useLocalSearchParams<{ id?: string }>();
+  const conversationId = typeof params.id === 'string' && params.id !== '' ? params.id : null;
   const projectId = useSession((s) => s.projectId);
   const personalId = usePersonalProjectId();
   const queryClient = useQueryClient();
-  const enabled = projectId !== null && uuid !== null;
+  const enabled = projectId !== null && conversationId !== null;
   const choices = useQuery({
     queryKey: queryKeys.forgeCredentials(projectId, personalId),
     enabled,
     queryFn: ({ signal }) => loadCredentialChoices(requireId(projectId), personalId, signal),
   });
-  const current = enabled ? (queryClient.getQueryData<HandoffInfo>(queryKeys.handoff(projectId, uuid))?.pull_request_credential ?? null) : null;
+  const current = enabled ? (queryClient.getQueryData<HandoffInfo>(queryKeys.handoff(projectId, conversationId))?.pull_request_credential ?? null) : null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(enabled ? null : 'This thread cannot choose a credential here.');
 
@@ -36,9 +36,9 @@ export default function PullRequestCredentialScreen() {
     if (!enabled || saving) return;
     setSaving(true);
     setError(null);
-    setPullRequestCredential(projectId, uuid, credential)
+    setPullRequestCredential(projectId, conversationId, credential)
       .then(() => {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.handoff(projectId, uuid) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.handoff(projectId, conversationId) });
         if (router.canGoBack()) router.back();
       })
       .catch((failure: unknown) => setError(credentialFailure(isApiError(failure) && failure.kind === 'http' ? failure.status : undefined)))

@@ -71,7 +71,7 @@ jest.mock('@/state/selfIdentity', () => ({ usePersonalProjectId: () => require('
 const P = gid(90501);
 const LIST = '/elitea_core/public_applications/prompt_lib';
 const CREATE = `/elitea_core/conversations/prompt_lib/${P}`;
-const ADD = `/elitea_core/participants/prompt_lib/${P}/${createdConversation.uuid}`;
+const ADD = `/elitea_core/participants/prompt_lib/${P}/${createdConversation.id}`;
 
 function install(contract: '1.1' | '1.3'): FakeServer {
   const server = fakeServer();

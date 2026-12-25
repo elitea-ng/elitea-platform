@@ -118,9 +118,7 @@ describe('question_id and body', () => {
   it('builds the minimal application-contract body without llm_settings or attachments', () => {
     expect(JSON.parse(prepareTurn(request).bodyJson)).toEqual({
       payload: { user_input: 'Hi there' },
-      project_id: gid(7),
       participant_id: gid(12),
-      conversation_uuid: CONV,
       question_id: QID,
     });
   });
@@ -130,8 +128,6 @@ describe('question_id and body', () => {
     const model = { ...request, participantId: null, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) } };
     expect(JSON.parse(prepareTurn(model).bodyJson)).toEqual({
       payload: { user_input: 'Hi there' },
-      project_id: gid(7),
-      conversation_uuid: CONV,
       question_id: QID,
       llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: gid(90107), stream: true },
     });
@@ -144,7 +140,7 @@ describe('question_id and body', () => {
     expect(() => prepareTurn({ ...model, model: { name: ' ', projectId: null } })).toThrow(TurnInputError);
     // The outbox restores the exact bytes and the model.
     const prepared = prepareTurn(model);
-    expect(restorePreparedTurn(prepared.bodyJson)).toEqual({ request: { ...model }, bodyJson: prepared.bodyJson });
+    expect(restorePreparedTurn(prepared.bodyJson, model)).toEqual({ request: { ...model }, bodyJson: prepared.bodyJson });
   });
 
   it('refuses an uppercase question_id, an empty message and an oversize body', () => {
@@ -521,7 +517,7 @@ describe('continuations (A8)', () => {
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
     const stream = fakeStreamTransport();
     const onSettle = jest.fn(async () => {});
-    const body = { project_id: gid(7), conversation_uuid: CONV, message_id: 'resp-1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' };
+    const body = { message_id: 'resp-1', thread_id: 'thread-1', hitl_resume: true, hitl_action: 'approve' };
     const controller = TurnController.continuation({ projectId: gid(7), conversationUuid: CONV }, 'agent.continue.hitl.v1', body, {
       client,
       transport: stream.transport,

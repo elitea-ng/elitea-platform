@@ -1226,7 +1226,7 @@ export interface paths {
          * @description Creates a conversation owned by the caller, private unless
          *     `is_private: false` is sent, with the caller's personalization and the
          *     project's chat defaults applied. Answers 201 with the stored
-         *     conversation; its `uuid` is the id the chat send and the attachment
+         *     conversation; its `id` is the id the chat send and the attachment
          *     upload take.
          */
         post: operations["createConversation"];
@@ -1966,7 +1966,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The assistant answer to regenerate (its `uid`, the send's `response_message_id`). */
+                /** @description The assistant answer to regenerate (its `id`, the send's `response_message_id`). */
                 message_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -2048,7 +2048,7 @@ export interface paths {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to stop (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to stop (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -2100,7 +2100,7 @@ export interface paths {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to steer (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to steer (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -2608,13 +2608,11 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/projects/project/default/{public_project_id}": {
+    "/projects/project/default": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                public_project_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         /**
@@ -2627,7 +2625,8 @@ export interface paths {
          *
          *     The handler reads `check_public_role` as presence only. Any value, also
          *     `false`, sets the flag true. The flag reaches the query, which then
-         *     hides the public project from a caller who is not an admin of it.
+         *     hides the project `public_project_id` from a caller who is not an admin
+         *     of it. The list needs `public_project_id` for nothing else.
          */
         get: operations["listProjects"];
         put?: never;
@@ -3709,8 +3708,6 @@ export interface components {
             /** @description `authorize` or `skip` (agent.continue.authorization.v1, single request). */
             authorization_action?: string;
             authorization_request_id?: string;
-            /** Format: uuid */
-            conversation_uuid: string;
             /** @description The single-pause decision, one the pause frame's `available_actions` offered: `approve`, `reject`, `edit`, `block_with_comment` or `answer`. */
             hitl_action?: string;
             /** @description Per-interrupt decisions for a multi-pause frame, instead of `hitl_action`. */
@@ -3730,8 +3727,6 @@ export interface components {
              * @description The paused answer's message id.
              */
             message_id: string;
-            /** Format: uuid */
-            project_id: string;
             thread_id?: string;
             user_declined_mcp_servers?: string[];
             user_input?: string;
@@ -3784,7 +3779,7 @@ export interface components {
             execution_id: string;
             /**
              * Format: uuid
-             * @description The UUID of the assistant message group the turn writes (its `uid` in the message list).
+             * @description The UUID of the assistant message group the turn writes (its `id` in the message list).
              */
             response_message_id: string;
             /** @description Equal to `execution_id` (legacy name). */
@@ -3814,15 +3809,10 @@ export interface components {
             /** @enum {string} */
             source: "project";
         };
-        /** @description NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). `message_id` and `stream_id` must both equal the path's message id. */
+        /** @description NOTE(W2): internal/api/v2/agentexecution/route.go:183 (`currentRegenerationBody`). The path names the project and the answer. */
         ChatRegenerateRequest: {
             /** Format: uuid */
             conversation_uuid: string;
-            /**
-             * Format: uuid
-             * @description The answer being regenerated; equals the path's message id.
-             */
-            message_id: string;
             /** Format: uuid */
             participant_id?: string;
             payload: {
@@ -3834,8 +3824,6 @@ export interface components {
                 };
                 user_input: string;
             };
-            /** Format: uuid */
-            project_id: string;
             /**
              * Format: uuid
              * @description The question being re-answered (lowercase canonical UUID).
@@ -3846,28 +3834,22 @@ export interface components {
              * @description Client generated, lowercase canonical UUID: the idempotency key of this regeneration. A retry with the same id replays it.
              */
             regeneration_id: string;
-            /**
-             * Format: uuid
-             * @description Equals `message_id`.
-             */
-            stream_id: string;
             /** @description Absent or empty for a plain retry. One `text_message` item to regenerate from an EDITED question. */
             updated_items?: {
                 content: string;
+                /**
+                 * Format: uuid
+                 * @description The id of the question's stored text item, when the client has it.
+                 */
+                id?: string;
                 /** @description Must be `text_message`. */
                 item_type: string;
-                uuid?: string;
             }[];
         };
         /** @description The body of a chat send. NOTE(W2): internal/api/v2/agentexecution/route.go:143 (`currentApplicationStartBody`). The body must be ONE JSON value of at most 512 KiB. */
         ChatSendRequest: {
             /** @description ADR-0050 decision 7c — the agents this message is for, by participant id (unique). In a conversation with several agents the first answers now and the others answer after it, in order. Empty or absent: the floor decides, except that a message that mentions people (`user_ids`, `is_mentioning_everyone`) and addresses no agent is for those people alone and starts no turn (client contract 1.53). An id that is not an agent of the conversation answers 422 `addressee_not_in_conversation`. */
             addressed_to?: string[];
-            /**
-             * Format: uuid
-             * @description Must equal the path's conversation id.
-             */
-            conversation_uuid: string;
             /** Format: uuid */
             interaction_uuid?: string;
             /** @description `@everyone`: every project member except the sender is notified. */
@@ -3890,11 +3872,6 @@ export interface components {
                 skills?: components["schemas"]["ChatProjectSkillPick"][];
                 user_input: string;
             };
-            /**
-             * Format: uuid
-             * @description Must equal the path's project id.
-             */
-            project_id: string;
             /**
              * Format: uuid
              * @description REQUIRED, client generated, a LOWERCASE canonical UUID (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`; an upper-case spelling is refused). It is the admission idempotency key of the turn: generate it once per user message, persist it with the unsent message, and send the same value on every retry.
@@ -4210,7 +4187,7 @@ export interface components {
             elitea_title?: string;
             /**
              * Format: uuid
-             * @description The configuration's id, the same GUID as `uuid`. BOTH handlers emit it.
+             * @description The configuration's id. BOTH handlers emit it.
              */
             id?: string;
             /** @description `reviewed` only. */
@@ -4244,8 +4221,6 @@ export interface components {
             type: string;
             /** @description BOTH. */
             updated_at?: string | null;
-            /** @description BOTH. `compat` omits the key when the column is empty; `reviewed` emits an empty string instead. */
-            uuid?: string;
         };
         /** @description NOTE(W2): the `shared` block, read from the PUBLIC project's schema. `compat` always emits the block and leaves it empty when no public project is configured; `reviewed` omits the key instead. */
         ConfigurationSharedPage: {
@@ -4346,8 +4321,6 @@ export interface components {
             source?: string;
             /** Format: date-time */
             updated_at: string;
-            /** Format: uuid */
-            uuid?: string;
             /** @description Who runs the thread's turns now (ADR-0034): `local` (also when the thread was never sent), `cloud` (the cloud executor owns a handed-off Local work thread) or `returning` (a take back is under way). */
             workspace_executor?: string;
         };
@@ -4371,7 +4344,6 @@ export interface components {
             project_id: string;
             /** Format: date-time */
             updated_at: string;
-            uuid?: string;
         };
         ConversationExportMessage: {
             /** @description The display name of the participant that wrote the message, when the participant list resolves one. Absent for a message whose author cannot be named; the Markdown document then falls back to the role. */
@@ -4387,8 +4359,6 @@ export interface components {
             };
             /** @description `user` or `assistant` as the transcript stored it. Passed through rather than normalised, so an export records what was written. */
             role: string;
-            /** @description The message group's UUID, when it has one. */
-            uid?: string;
         };
         /** @description Client contract 1.11. The conversation this conversation was forked from (forkConversation), and the fork point. Absent when the conversation is not a fork. The source can be deleted, or become invisible to the reader, later; then the ids stay and `name` is absent. */
         ConversationForkedFrom: {
@@ -4406,12 +4376,7 @@ export interface components {
             conversation_id: string;
             /**
              * Format: uuid
-             * @description The source conversation's UUID.
-             */
-            conversation_uuid?: string;
-            /**
-             * Format: uuid
-             * @description The UUID of this conversation's copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind's branch summary after it when it rebuilds its session from the server.
+             * @description The id of this conversation's copy of the fork point message group, when there is one: the turns up to it are the copied history. A desktop places a rewind's branch summary after it when it rebuilds its session from the server.
              */
             cut_message_uuid?: string;
             /**
@@ -4419,11 +4384,6 @@ export interface components {
              * @description The id of the fork point message group. Absent when the whole conversation was forked.
              */
             message_id?: string;
-            /**
-             * Format: uuid
-             * @description The UUID of the fork point message group, when there is one.
-             */
-            message_uuid?: string;
             /** @description `fork` or `rewind` (forkConversation's `mode`). A fork made before rewinds existed reads `fork`. A client lists the source of a rewind under it as the earlier attempt. */
             mode?: string;
             /** @description getConversation only. The source conversation's current name. Present only when the source still exists and the reader can see it; a client shows the "Forked from" link only then. */
@@ -4464,7 +4424,7 @@ export interface components {
             created_at: string;
             /**
              * Format: uuid
-             * @description The message group's id, the same GUID as `uid`. A tombstone carries it as `id`.
+             * @description The message group's id. For an assistant answer this is the `response_message_id` the send returned. A tombstone carries it as `id`.
              */
             id: string;
             /** @description Present (true) only while the turn is in flight. */
@@ -4497,8 +4457,6 @@ export interface components {
             sent_to_id?: string;
             /** @description The in-flight turn's execution id; present only with `is_streaming`. */
             task_id?: string;
-            /** @description The message group's UUID. For an assistant answer this is the `response_message_id` the send returned. */
-            uid: string;
             /**
              * Format: date-time
              * @description When the group was last rewritten (an answer finalised or regenerated). Omitted when never.
@@ -4751,15 +4709,10 @@ export interface components {
             /** @description Client contract 1.12. For the CALLER: an answer of the conversation (a message that no user participant wrote, that does not stream, including a pause for the user) changed after the caller's read marker (markConversationRead). A message of a user never makes the conversation unread. The value is personal: two members can see different values on the same row. A server before 1.12 omits the field, which means read. */
             unread?: boolean;
             updated_at: string;
-            /**
-             * Format: uuid
-             * @description Client contract 1.11. The conversation's UUID, the id the chat send and the attachment routes take.
-             */
-            uuid?: string;
             /** @description Client contract 1.8 (ADR-0034). Who runs the thread's turns now: `local`, `cloud` or `returning`. A handoff transition re-delivers the row in the `changes_since` delta. */
             workspace_executor?: string;
         };
-        /** @description A conversation as the create route answers it (201). `id` and `uuid` are the same GUID. NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201). */
+        /** @description A conversation as the create route answers it (201). NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201). */
         CreatedConversation: {
             /** Format: date-time */
             created_at: string;
@@ -4783,8 +4736,6 @@ export interface components {
             source?: string;
             /** Format: date-time */
             updated_at: string;
-            /** Format: uuid */
-            uuid?: string;
         };
         /** @description An agent in the closure of an edge. */
         DelegationClosureNode: {
@@ -5891,7 +5842,6 @@ export interface components {
             updated_at: string | null;
             /** Format: uuid */
             user_id: string;
-            uuid: string;
         };
         /** @description NOTE(W2): internal/api/v2/notifications/api.go:405 (`decodeCurrentNotificationBulkDelete`). */
         NotificationBulkDeleteRequest: {
@@ -6447,11 +6397,7 @@ export interface components {
         /** @description Continue the original before/after occurrence. Main resolves its frozen checkpoint and version; the browser supplies neither. */
         StaticPipelineRootContinuation: {
             /** Format: uuid */
-            conversation_uuid: string;
-            /** Format: uuid */
             message_id: string;
-            /** Format: uuid */
-            project_id: string;
             static_pause_id: string;
             thread_id?: string;
             user_input: string;
@@ -6459,11 +6405,7 @@ export interface components {
         /** @description Continue only selected original saved-pipeline leaves. Main atomically retains every unselected occurrence. */
         StaticPipelineToolsContinuation: {
             /** Format: uuid */
-            conversation_uuid: string;
-            /** Format: uuid */
             message_id: string;
-            /** Format: uuid */
-            project_id: string;
             static_decisions: components["schemas"]["StaticPipelineLeafDecision"][];
             thread_id?: string;
         };
@@ -6620,8 +6562,6 @@ export interface components {
             id: string;
             /** @enum {string} */
             reason: "deleted" | "access_lost";
-            /** @description The removed item's uuid; null only where none was stored. */
-            uuid: string | null;
         };
         /** @description NOTE(W2): ListToolkits row (internal/api/v2/toolkits/handler.go:811-860). id/type/name are `elitea_tools` columns (internal/infra/db/migrations/001_initial.sql:177-179); description is COALESCE'd to `''` (never null, handler.go:822). created_at and author_id match the migration's `created_at TIMESTAMP NOT NULL` / `author_id INTEGER NOT NULL` (migration :182-183). The listing query intentionally selects only those migrated columns. */
         ToolkitInstance: {
@@ -6683,7 +6623,7 @@ export interface components {
             /** @description The new title, trimmed; 1 to 128 characters after trimming, no control characters. `null` does not rename. */
             name?: string | null;
         };
-        /** @description A conversation as updateConversation answers it. `id` and `uuid` are the same GUID. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE's RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer's meaning. */
+        /** @description A conversation as updateConversation answers it. NOTE(W2): internal/infra/db/repos/conversations.go:685 (`Update`) fills these from the UPDATE's RETURNING row. Any other key it carries (a `message_count` of 0, which is not counted here) is not part of the answer's meaning. */
         UpdatedConversation: {
             /** Format: date-time */
             created_at: string;
@@ -6703,8 +6643,6 @@ export interface components {
             project_id: string;
             /** Format: date-time */
             updated_at: string;
-            /** Format: uuid */
-            uuid: string;
         };
         UsageDailyEntry: {
             /** Format: int64 */
@@ -8645,7 +8583,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The new conversation, in the row shape of listConversations. `uuid`, `source`, `forked_from` and `forked_messages` are always present on this response. */
+            /** @description The new conversation, in the row shape of listConversations. `source`, `forked_from` and `forked_messages` are always present on this response. */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -10506,7 +10444,7 @@ export interface operations {
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
             path: {
-                /** @description The assistant answer to regenerate (its `uid`, the send's `response_message_id`). */
+                /** @description The assistant answer to regenerate (its `id`, the send's `response_message_id`). */
                 message_id: string;
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
@@ -10689,7 +10627,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to stop (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to stop (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -10757,7 +10695,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to steer (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to steer (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -10836,7 +10774,7 @@ export interface operations {
             path: {
                 /** @description Project identifier (extracted from URL path) */
                 project_id: components["parameters"]["ProjectId"];
-                /** @description The running answer to steer (its `uid`, the send's or the regeneration's `response_message_id`). */
+                /** @description The running answer to steer (its `id`, the send's or the regeneration's `response_message_id`). */
                 response_message_id: string;
             };
             cookie?: never;
@@ -12016,14 +11954,14 @@ export interface operations {
             query?: {
                 /** @description Presence-only flag. The handler ignores the value, so `check_public_role=false` also switches the check on. */
                 check_public_role?: boolean;
+                /** @description The public project, for `check_public_role`. Without it the check hides nothing. */
+                public_project_id?: string;
             };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];
             };
-            path: {
-                public_project_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

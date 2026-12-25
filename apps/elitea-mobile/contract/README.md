@@ -43,7 +43,7 @@ Every operation the app uses is defined upstream and tagged `client`. Two were
 renamed when they moved from the overlay: `startApplicationTurn` is now
 `sendChatMessage` (its body schema `ChatSendRequest`), and `updateNotifications`
 is now `markNotificationsSeen`. The path parameter of the transcript and send
-routes is `{conversation_id}` (it takes the conversation uuid).
+routes is `{conversation_id}` (it takes the conversation's id).
 
 | Area | operationIds |
 |---|---|

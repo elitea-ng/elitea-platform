@@ -56,7 +56,7 @@ jest.mock('@/features/chat/attachments/pickers', () => ({
 }));
 
 const P = gid(90107);
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const UUID = gid(3);
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 const UPLOAD = `/elitea_core/attachments/prompt_lib/${P}/${UUID}`;
 const SEND = `/elitea_core/messages/prompt_lib/${P}/${UUID}`;
@@ -68,7 +68,6 @@ function installServer(): FakeServer {
     status: 200,
     body: {
       id: gid(3),
-      uuid: UUID,
       project_id: String(P),
       name: 'files',
       created_by: gid(7),

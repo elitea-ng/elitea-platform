@@ -64,7 +64,7 @@ describe('a stored failed answer (ADR-0058 E6.6)', () => {
   const answer = (meta: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     toChatMessages({
       participants,
-      message_groups: [{ id: gid(38), uuid: 'f', author_participant_id: gid(2), content: '', is_streaming: false, created_at: '2026-12-06 10:00:00', message_items: [], meta, ...extra }],
+      message_groups: [{ id: gid(38), author_participant_id: gid(2), content: '', is_streaming: false, created_at: '2026-12-06 10:00:00', message_items: [], meta, ...extra }],
     } as never)[0];
   const props = { onActions: jest.fn(), highlight: { people: [] as string[], agents: [] as string[] }, opening: null, onOpenFile: null, tools: [], onOpenTool: jest.fn() };
 

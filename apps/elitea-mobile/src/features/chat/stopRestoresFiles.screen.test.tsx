@@ -94,7 +94,7 @@ jest.mock('@/features/chat/attachments/pickers', () => ({
 }));
 
 const P = gid(90107);
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const UUID = gid(3);
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 const Q = '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b';
 const ANSWER = 'aa5ea578-4aae-55a8-a361-08dae0136a9e';
@@ -105,7 +105,6 @@ const PICKED = 'file:///picked/notes.md';
 
 const conversation = (groups: unknown[]) => ({
   id: gid(3),
-  uuid: UUID,
   project_id: String(P),
   name: 'files',
   created_by: gid(7),
@@ -260,7 +259,7 @@ describe('Stop before any output with files (#29)', () => {
   });
 
   it('stopped elsewhere (another device): the turn ends stopped with no Stop of ours, and the held copy is deleted (SEC-1)', async () => {
-    installServer([{ ...questionGroup, uuid: Q, content: 'summarise this' }]);
+    installServer([{ ...questionGroup, id: Q, content: 'summarise this' }]);
     await renderWithQueries(<ThreadScreen />);
     await fireEvent.press(await screen.findByRole('button', { name: 'Attach files' }));
     await waitFor(() => expect(screen.getByLabelText(/notes\.md, ready/)).toBeTruthy());
@@ -281,7 +280,7 @@ describe('Stop before any output with files (#29)', () => {
   });
 
   it('a question the server kept (output was written): the file copy is deleted, nothing comes back', async () => {
-    const server = installServer([{ ...questionGroup, uuid: Q, content: 'summarise this' }]);
+    const server = installServer([{ ...questionGroup, id: Q, content: 'summarise this' }]);
     await sendWithNotesThenStop(server);
     await waitFor(() => expect(mockDeleted).toContain(PICKED));
     expect(screen.queryByLabelText(/notes\.md, /)).toBeNull();

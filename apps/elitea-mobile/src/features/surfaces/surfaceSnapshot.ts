@@ -51,7 +51,7 @@ export interface SurfaceSnapshot {
 }
 
 export interface PendingConversation {
-  /** The thread route reference (numeric id or uuid). */
+  /** The thread route reference (the conversation's id). */
   ref: string;
   name: string;
 }

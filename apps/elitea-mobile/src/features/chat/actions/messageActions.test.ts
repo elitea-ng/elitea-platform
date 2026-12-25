@@ -1,7 +1,7 @@
 import { answerGroupBefore } from '@/api/__fixtures__/chat13';
 import { SHARE_OUT_OFF, codeBlockLabel, codeBlocks, planActions } from '@/features/chat/actions/messageActions';
 
-const answer = { role: 'assistant' as const, text: answerGroupBefore.content, uuid: answerGroupBefore.uuid, isStreaming: false };
+const answer = { role: 'assistant' as const, text: answerGroupBefore.content, id: answerGroupBefore.id, isStreaming: false };
 const all = { shareOut: true, contract13: true, online: true, canSpeak: true, canRegenerate: true };
 
 describe('codeBlocks', () => {
@@ -58,7 +58,7 @@ describe('planActions', () => {
       expect(planActions(answer, context).actions).not.toContain('like');
     }
     expect(planActions({ ...answer, isStreaming: true }, all).actions).not.toContain('like');
-    expect(planActions({ ...answer, uuid: null }, all).actions).not.toContain('dislike');
+    expect(planActions({ ...answer, id: null }, all).actions).not.toContain('dislike');
     expect(planActions({ ...answer, role: 'user' }, all).actions).toEqual(['copy', 'share', 'read_aloud']);
   });
 });
@@ -66,12 +66,12 @@ describe('planActions', () => {
 describe('Fork from here (client contract 1.11)', () => {
   it('is offered on a settled question or answer when the screen allows it', () => {
     expect(planActions(answer, { ...all, canFork: true }).actions).toContain('fork');
-    expect(planActions({ role: 'user', text: 'hi', uuid: 'q', isStreaming: false }, { ...all, canFork: true }).actions).toContain('fork');
+    expect(planActions({ role: 'user', text: 'hi', id: 'q', isStreaming: false }, { ...all, canFork: true }).actions).toContain('fork');
     expect(planActions(answer, all).actions).not.toContain('fork');
   });
 
   it('never on a message still streaming or not persisted', () => {
     expect(planActions({ ...answer, isStreaming: true }, { ...all, canFork: true }).actions).not.toContain('fork');
-    expect(planActions({ ...answer, uuid: null }, { ...all, canFork: true }).actions).not.toContain('fork');
+    expect(planActions({ ...answer, id: null }, { ...all, canFork: true }).actions).not.toContain('fork');
   });
 });

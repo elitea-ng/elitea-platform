@@ -5,11 +5,11 @@ import { gid } from '@/test/ids';
  *
  * - conversation rows are the legacy list row (zoneless microsecond times,
  *   `duration: -1`, `meta` always an object); `total` is the whole list now;
- * - transcript rows carry the message GUID in `id` and `uid`, `role`,
+ * - transcript rows carry the message GUID in `id`, `role`,
  *   `content`; `message_items` only for attachments; `is_streaming` /
  *   `task_id` only while in flight; tombstones name the GUID of what was removed;
  * - notification rows as the legacy list (RFC 3339 seconds);
- * - tombstones `{id, uuid (nullable), reason: deleted | access_lost, deleted_at}`;
+ * - tombstones `{id, reason: deleted | access_lost, deleted_at}`;
  * - `next_cursor` is base64url(JSON) of `{v, s, scope, t, i, dt, di}`, opaque
  *   to the client; Go nil slices arrive as `null`.
  */
@@ -32,7 +32,6 @@ export const conversationRow = (id: number, overrides: Record<string, unknown> =
 
 export const messageRow = (id: number, overrides: Record<string, unknown> = {}) => ({
   id: gid(id),
-  uid: gid(id),
   conversation_id: gid(42),
   role: id % 2 === 1 ? 'user' : 'assistant',
   content: `message ${id}`,
@@ -45,7 +44,6 @@ export const messageRow = (id: number, overrides: Record<string, unknown> = {}) 
 
 export const notificationRow = (id: number, overrides: Record<string, unknown> = {}) => ({
   id: gid(id),
-  uuid: `10000000-0000-4000-8000-${String(id).padStart(12, '0')}`,
   is_seen: false,
   project_id: gid(7),
   user_id: gid(3),
@@ -57,16 +55,15 @@ export const notificationRow = (id: number, overrides: Record<string, unknown> =
 });
 
 /** The removal of a message or a notification; `conversationTombstone` is one of a conversation. */
-export const tombstone = (id: number, reason: 'deleted' | 'access_lost' = 'deleted', uuid: string | null = null) => ({
+export const tombstone = (id: number, reason: 'deleted' | 'access_lost' = 'deleted') => ({
   id: gid(id),
-  uuid,
   reason,
   deleted_at: '2026-10-04T12:00:01.5Z',
 });
 
-/** The removal of a conversation: its GUID in `id` and in `uuid`. */
+/** The removal of a conversation: its GUID in `id`. */
 export const conversationTombstone = (n: number, reason: 'deleted' | 'access_lost' = 'deleted') => ({
-  ...tombstone(n, reason, gid(n)),
+  ...tombstone(n, reason),
   id: gid(n),
 });
 

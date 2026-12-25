@@ -23,7 +23,7 @@ export interface ForkPointState {
   liveContinuation: boolean;
   /** The live turn's question text (to find it once persisted). */
   liveUserText: string | null;
-  /** The persisted answer a live regeneration rewrites, by uuid. */
+  /** The persisted answer a live regeneration rewrites, by id. */
   regeneratingUuid: string | null;
   /** The newest answer waits for the user (approval, sign-in, …). */
   paused: boolean;
@@ -36,7 +36,7 @@ function exchangeStart(messages: readonly Pick<ChatMessage, 'role'>[], at: numbe
 }
 
 /** The first index whose message is part of an exchange in flight (`messages.length` when none is). */
-export function unsettledFrom(messages: readonly Pick<ChatMessage, 'role' | 'text' | 'uuid' | 'isStreaming'>[], state: ForkPointState): number {
+export function unsettledFrom(messages: readonly Pick<ChatMessage, 'role' | 'text' | 'id' | 'isStreaming'>[], state: ForkPointState): number {
   let cut = messages.length;
   const last = messages.length - 1;
   const cutAt = (at: number) => {
@@ -48,7 +48,7 @@ export function unsettledFrom(messages: readonly Pick<ChatMessage, 'role' | 'tex
   if (state.paused) cutAt(last);
   if (state.liveActive) {
     if (state.liveContinuation) cutAt(last);
-    else if (state.regeneratingUuid !== null) cutAt(messages.findIndex((m) => m.uuid === state.regeneratingUuid));
+    else if (state.regeneratingUuid !== null) cutAt(messages.findIndex((m) => m.id === state.regeneratingUuid));
     else {
       let lastQuestion = -1;
       for (let i = last; i >= 0; i--) {
@@ -65,9 +65,9 @@ export function unsettledFrom(messages: readonly Pick<ChatMessage, 'role' | 'tex
 }
 
 /** The keys of the messages that can be a fork point now. */
-export function forkableKeys(messages: readonly Pick<ChatMessage, 'key' | 'role' | 'text' | 'uuid' | 'isStreaming'>[], state: ForkPointState): Set<string> {
+export function forkableKeys(messages: readonly Pick<ChatMessage, 'key' | 'role' | 'text' | 'id' | 'isStreaming'>[], state: ForkPointState): Set<string> {
   const cut = unsettledFrom(messages, state);
   const keys = new Set<string>();
-  for (let i = 0; i < cut; i++) if (messages[i].uuid !== null && !messages[i].isStreaming) keys.add(messages[i].key);
+  for (let i = 0; i < cut; i++) if (messages[i].id !== null && !messages[i].isStreaming) keys.add(messages[i].key);
   return keys;
 }

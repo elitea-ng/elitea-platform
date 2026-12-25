@@ -313,7 +313,7 @@ export class OutboxDrainer {
       }
       let prepared: PreparedTurn;
       try {
-        prepared = restorePreparedTurn(item.bodyJson);
+        prepared = restorePreparedTurn(item.bodyJson, item);
       } catch {
         await this.fail(db, item, 'invalid');
         result.failed++;

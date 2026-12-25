@@ -54,8 +54,7 @@ export function documentItem(id = 502, order = 2, name = 'report-c3d4.pdf') {
 /** A conversation-details message group (the thread's read). */
 export function detailsGroup(items: unknown[], text = 'what is in these?') {
   return {
-    id: gid(40),
-    uuid: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
+    id: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
     author_participant_id: gid(1),
     created_at: '2026-10-05 10:00:00',
     message_items: [{ id: gid(500), item_type: 'text_message', order_index: 0, item_details: { content: text } }, ...items],
@@ -65,8 +64,7 @@ export function detailsGroup(items: unknown[], text = 'what is in these?') {
 /** A listConversationMessages row (the delta sync's shape). */
 export function transcriptRow(items: unknown[]) {
   return {
-    id: gid(40),
-    uid: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
+    id: '0b7e5d3a-1c2f-4e6a-8b9d-0a1b2c3d4e5f',
     conversation_id: gid(3),
     role: 'user',
     author_participant_id: gid(1),

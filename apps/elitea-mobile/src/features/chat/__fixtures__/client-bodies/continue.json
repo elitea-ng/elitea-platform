@@ -2,8 +2,6 @@
   "tool_approve": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -20,8 +18,6 @@
   "tool_edit": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -38,8 +34,6 @@
   "tool_block_with_comment": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -56,8 +50,6 @@
   "parallel": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -80,8 +72,6 @@
   "fanout_child": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -98,8 +88,6 @@
   "ask_user": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -122,8 +110,6 @@
   "root_approve": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -133,8 +119,6 @@
   "root_edit": {
     "contract": "agent.continue.hitl.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "hitl_resume": true,
@@ -145,8 +129,6 @@
   "sign_in_skip": {
     "contract": "agent.continue.authorization.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "mcp_tokens": {},
@@ -163,8 +145,6 @@
   "sign_in_skip_several": {
     "contract": "agent.continue.authorization.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a",
       "thread_id": "thread-1",
       "mcp_tokens": {},
@@ -194,8 +174,6 @@
   "output_limit": {
     "contract": "agent.continue.output-limit.v1",
     "body": {
-      "project_id": "254d24d7-d582-43db-8eba-218657890e39",
-      "conversation_uuid": "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
       "message_id": "30e0913e-10d4-43db-b8d0-c7b79480935a"
     }
   }

@@ -25,7 +25,7 @@ jest.mock('expo-crypto', () => ({ randomUUID: () => '3f1c2a9e-7b4d-4c8e-9a10-5d6
 // "This conversation has no agent you can message from mobile."
 
 const P = gid(90107);
-const UUID = '7cbc0244-366e-40b9-ba65-35fcbfb50ce1';
+const UUID = gid(3);
 const MODEL = 'vllm/E2E-MOCK-MODEL';
 
 const catalogue = {
@@ -69,7 +69,7 @@ describe('chat with a model (no agent)', () => {
     const server = installServer();
     server.on('GET', `/elitea_core/applications/prompt_lib/${P}`, { status: 200, body: { total: 0, rows: [] } });
     server.on('GET', `/configurations/models/${P}`, { status: 200, body: catalogue });
-    server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: gid(5), uuid: UUID } });
+    server.on('POST', `/elitea_core/conversations/prompt_lib/${P}`, { status: 201, body: { id: gid(5) } });
 
     await renderWithQueries(<NewConversationScreen />);
     const choice = await screen.findByText(MODEL);
@@ -94,7 +94,6 @@ describe('chat with a model (no agent)', () => {
       status: 200,
       body: {
         id: gid(3),
-        uuid: UUID,
         project_id: String(P),
         name: 'curl smoke',
         created_at: '2026-10-05T07:00:00Z',
