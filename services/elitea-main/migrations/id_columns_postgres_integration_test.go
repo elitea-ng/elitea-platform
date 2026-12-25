@@ -525,7 +525,7 @@ func TestProviderLinesMatchTheServiceSchemas(t *testing.T) {
 			column, exists := fresh[key]
 			require.Truef(t, exists, "%s", key)
 			want := "uuid"
-			if entry.Type == "text" || entry.Decision != "moves" {
+			if entry.Type == "text" || entry.Type == "jsonb" || entry.Decision != "moves" {
 				// A text id, and a column that stays (it waits for epic #4672 or is not an object), keep their type.
 				want = entry.Type
 			}

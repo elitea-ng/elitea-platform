@@ -638,3 +638,19 @@ IF to_regprocedure('elitea_runtime.audit_tables_append_only_v1(text)') IS NOT NU
 END IF;
 END
 $outer$;
+
+-- A person has one personal project: the name is the only link between them
+-- (ADR-0068 Amendment 3). A database that already holds two with one name
+-- keeps working here; the upgrade creates the index after it renames them.
+DO $personal$
+BEGIN
+    IF to_regclass('centry.project') IS NOT NULL THEN
+        BEGIN
+            CREATE UNIQUE INDEX IF NOT EXISTS project_personal_name_uq
+                ON centry.project (name) WHERE name LIKE 'project\_user\_%';
+        EXCEPTION WHEN unique_violation THEN
+            RAISE NOTICE 'two personal projects have one name; the upgrade decides';
+        END;
+    END IF;
+END
+$personal$;

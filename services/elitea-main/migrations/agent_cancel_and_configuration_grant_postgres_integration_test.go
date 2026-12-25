@@ -276,7 +276,7 @@ func resolveDefaultModeFor(t *testing.T, pool *pgxpool.Pool, userID, projectID s
 // already there and a second one violates the (project_id, name) uniqueness.
 // The membership is then assigned against the id that EXISTS, which is what a
 // member of a Go-provisioned project has.
-func seedRoleMembership(t *testing.T, pool *pgxpool.Pool, roleID int, roleName string, userID int) int {
+func seedRoleMembership(t *testing.T, pool *pgxpool.Pool, roleID int, roleName string, userID int) any {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -284,19 +284,19 @@ func seedRoleMembership(t *testing.T, pool *pgxpool.Pool, roleID int, roleName s
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role (id, project_id, name)
 VALUES ($1, '00000000-0000-0000-0000-000000000001', $2)
-ON CONFLICT (project_id, name) DO NOTHING`, roleID, roleName); err != nil {
+ON CONFLICT (project_id, name) DO NOTHING`, seededID(pool, roleID), roleName); err != nil {
 		t.Fatalf("seed the %q project role: %v", roleName, err)
 	}
-	var assignedRoleID int
+	var assignedRoleID any
 	if err := pool.QueryRow(ctx,
-		`SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = $1`,
+		`SELECT id::text FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = $1`,
 		roleName).Scan(&assignedRoleID); err != nil {
 		t.Fatalf("resolve the %q project role: %v", roleName, err)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
-ON CONFLICT DO NOTHING`, userID, assignedRoleID); err != nil {
+ON CONFLICT DO NOTHING`, seededID(pool, userID), assignedRoleID); err != nil {
 		t.Fatalf("assign the %q project role: %v", roleName, err)
 	}
 	return assignedRoleID
