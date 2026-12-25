@@ -1630,8 +1630,10 @@ export const getStreamNotificationEventsUrl = (
 
 /**
  * Pushes each new notification of the caller as
- * `event: notifications_notify` with the Notification JSON as `data`
- * and its id as the SSE `id`. The first event is
+ * `event: notifications_notify` with the Notification JSON as `data`.
+ * The SSE `id` is the position of the event in the stream, a number that
+ * orders the stream and resumes it; it is not the notification's id (a
+ * GUID, in `data`). The first event is
  * `notifications_ready` with `{"cursor": N}` and `retry: 2000`; it is
  * also sent in place of a notification too large for the stream (then
  * read the list). Resume with `Last-Event-ID` or `?cursor=` (both and

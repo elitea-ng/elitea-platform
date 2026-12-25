@@ -9,6 +9,14 @@ The `id` of a tool in an agent version is the GUID of the toolkit (the same as `
 joins the version and the toolkit; that number is no longer in the API.
 Releases, change requests, proposals, Marketplace listings and administrator role changes keep their order: the latest release and the
 newest listing are the same rows as before the upgrade.
+A notification has one id, a GUID: `id` and `uuid` of a notification hold the same value, and the push links of the web push messages
+carry it. The `id` of an event of the notification stream (`/notifications/events/...`) is not a notification id any more: it is the
+position of the event in the stream, a number that a client sends back as `Last-Event-ID` or `cursor`, and the notification is in the
+event data. The bell lists the same notifications in the same order as before the upgrade.
+Buckets and stored objects, connector requests, requests of the moderation queue, the quota of a project, MCP servers and their tools,
+suspensions, notification routes of security signals, their responses and reviews have GUIDs, in the API and in the audit
+text of the actions that name them. A stored file keeps its key: no file is renamed or copied. A suspension, a connector request or a
+review is found by its GUID only; the old number is accepted nowhere.
 
 **Who is affected.** Everybody who calls the API with a user, message, configuration or other id, and everybody who uses the desktop app,
 the mobile app, the command line or the Pi extension.
