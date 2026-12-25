@@ -1,0 +1,6 @@
+./internal/guidswitch
+./internal/infra/db/migrate
+./internal/api/v2/notifications
+./internal/api/v2/artifacts
+./internal/api/v2/conversations
+./internal/runtimecomposition
