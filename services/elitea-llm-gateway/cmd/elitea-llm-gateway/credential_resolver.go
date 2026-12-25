@@ -62,8 +62,10 @@ func newCredentialResolver(cfg config.Config, logger *slog.Logger) (*account.Rem
 }
 
 // publicProjectBackoffMax is the longest wait between two questions to
-// elitea-main about the public project.
-const publicProjectBackoffMax = 15 * time.Second
+// elitea-main about the public project. It is short: the question is one small
+// call, and every second of the wait is a second in which a platform whose
+// elitea-main is up again cannot call a model.
+const publicProjectBackoffMax = 2 * time.Second
 
 // publicProjectBackoff is the wait after the n-th failed question (n from 1):
 // 1 s, doubling, up to publicProjectBackoffMax.
@@ -93,7 +95,7 @@ func refusedByMain(err error) bool {
 // before anything reads it. It does not give up: while elitea-main is not
 // reachable (a fresh install starts the two in either order, and a restart or a
 // rollout leaves a gap) the gateway stays live and NOT READY on its health
-// address, and asks again with a growing wait, until elitea-main answers or the
+// address, and asks again after a short wait, until elitea-main answers or the
 // process is stopped. Only an ANSWER that nothing translates the value stops it.
 // The gateway cannot resolve a credential without elitea-main anyway, so not
 // ready is the honest state.
@@ -104,15 +106,25 @@ func settlePublicProject(ctx context.Context, cfg *config.Config, logger *slog.L
 	if err := requireCredentialClient(*cfg); err != nil {
 		return err
 	}
-	client, conn, err := account.DialCredentialService(account.CredentialClientConfig{
+	dial := account.CredentialClientConfig{
 		Address: cfg.CredentialServiceAddr, CertFile: cfg.CredentialTLSCertFile,
 		KeyFile: cfg.CredentialTLSKeyFile, CAFile: cfg.CredentialTLSCAFile,
-	})
+	}
+	// Certificates that do not load stop the start-up; only the calls wait.
+	_, probe, err := account.DialCredentialService(dial)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close() }()
+	_ = probe.Close()
+	// Every question has its own connection. A connection that failed keeps its
+	// own growing pause and answers with the old error until the pause ends, so
+	// on a shared one a question can fail while elitea-main is already up.
 	ask := func(ctx context.Context) (config.PublicProjectResolution, error) {
+		client, conn, err := account.DialCredentialService(dial)
+		if err != nil {
+			return config.PublicProjectResolution{}, err
+		}
+		defer func() { _ = conn.Close() }()
 		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 		return config.ResolvePublicProject(callCtx, *cfg, client)

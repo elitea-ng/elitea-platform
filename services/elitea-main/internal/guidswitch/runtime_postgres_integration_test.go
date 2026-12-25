@@ -12,6 +12,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 
@@ -343,7 +344,12 @@ func TestRuntimeStepsAreKilledInTheMiddleAndContinue(t *testing.T) {
 			// The same command goes on with the finished units skipped.
 			resumed := map[string]bool{}
 			o := runtimeOptions(pool, agent)
-			o.BeforeCommit = func(step, unit string) { resumed[step+" "+unit] = true }
+			var mu sync.Mutex // units of one step run at the same time
+			o.BeforeCommit = func(step, unit string) {
+				mu.Lock()
+				defer mu.Unlock()
+				resumed[step+" "+unit] = true
+			}
 			require.NoError(t, guidswitch.Run(ctx, pool, platformmigrations.IDColumns, o))
 			for key := range recorded {
 				require.False(t, resumed[key], "%s ran again", key)

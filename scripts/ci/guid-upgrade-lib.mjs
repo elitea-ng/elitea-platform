@@ -97,9 +97,10 @@ export function killPlan(caseName) {
   if (caseName !== "killed-job") return [];
   return [
     { at: "copy", afterMs: 0 },
-    // The databases of this test convert in about ten seconds: three seconds in
-    // is the middle of the conversion.
-    { at: "work", afterMs: 3_000 },
+    // The databases of this test convert in four to ten seconds, and the kill
+    // itself needs up to a second. One second in is inside the conversion also on
+    // a fast machine; a later kill can hit a pod that has just finished.
+    { at: "work", afterMs: 1_000 },
   ];
 }
 
