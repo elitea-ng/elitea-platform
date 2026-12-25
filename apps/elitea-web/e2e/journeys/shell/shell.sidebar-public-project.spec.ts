@@ -15,13 +15,11 @@
  * to the VISUAL package regardless (issue #940's own D5 line says so).
  *
  * What DOES exist, and IS this port's real Public-project precondition, is
- * the sidebar's `useIsSelectedProjectPublic` gate: it hides the
- * `skills` nav row on a public project (old app: `isSelectedProjectPublic`),
- * and the SAME id comparison (`entities/project`'s `isPublicProject`) makes
- * `pages/agents/Applications.tsx` render four PUBLIC tabs (Latest/My liked/
- * Trending/Admin) in place of the six PRIVATE ones. This file asserts THAT
- * rendered state — the shell's actual behavioural fork for "this project is
- * public" — rather than a pixel diff of an icon this app does not draw.
+ * the `isPublicProject` id comparison: `pages/agents/Applications.tsx` renders
+ * the PUBLIC tabs (Latest) in place of the private ones. Skills visibility is
+ * now governed by backend RBAC (`models.applications.skills.list`) rather than
+ * an unconditional public-project hide, so a persona with a role in the public
+ * project sees the Skills link. This file asserts THAT rendered state.
  *
  * ── WHY THIS NEEDED ITS OWN SEEDED PROJECT ──────────────────────────────────
  *
@@ -45,7 +43,7 @@ function rail(page: Page) {
   return page.getByRole('navigation', { name: 'side-bar' });
 }
 
-/* onetest: ELITEA-1024 — the Public-project precondition, ported by use case: the shell's actual public-project fork (Skills hidden, Agents shows public tabs), not a pixel icon diff (which belongs to the @visual package per issue #940's own D5 line) */
+/* onetest: ELITEA-1024 — the Public-project precondition, ported by use case: Agents shows public tabs, and Skills follows RBAC (models.applications.skills.list) for role-holders in e2e-public */
 test('the sidebar and Agents list render the PUBLIC-project state, not the private one', async ({ page, request }) => {
   test.setTimeout(60_000);
 
@@ -68,10 +66,10 @@ test('the sidebar and Agents list render the PUBLIC-project state, not the priva
   await expect(rail(page).getByRole('link', { name: 'Agents', exact: true })).toBeVisible();
   await expect(rail(page).getByRole('link', { name: 'Pipelines', exact: true })).toBeVisible();
 
-  // The Skills row is gone from the nav rail — the sidebar's
-  // `useIsSelectedProjectPublic` gate, the one real "public project"
-  // branch this shell's sidebar has.
-  await expect(rail(page).getByRole('link', { name: 'Skills', exact: true })).toHaveCount(0);
+  // Skills follows RBAC (`models.applications.skills.list`) instead of being
+  // hidden unconditionally on the public project; every persona holds a role
+  // in `e2e-public`.
+  await expect(rail(page).getByRole('link', { name: 'Skills', exact: true })).toBeVisible();
 
   // Agents: the PUBLIC tab set renders (Latest), not the six private ones
   // (All/Drafts/Published/…) — `useApplicationTabs.tsx`'s own split, gated on

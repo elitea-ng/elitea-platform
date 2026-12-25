@@ -1,7 +1,7 @@
 /**
- * ROUTE-015 `/skills/:tab` -> `Skills`, wrapped in `SkillsPublicProjectGuard` (PERM-058).
- * The guard wraps the outlet, so it also covers `$tab/$skillId` (and its
- * `:version` child): a deep link straight to `/skills/all/some-id` still hits it.
+ * ROUTE-015 `/skills/:tab` -> `Skills`.
+ * Access is governed by backend RBAC (`models.applications.skills.list` in the
+ * sidebar and server-side checks on the skills routes).
  * Query params PARAM-088/090/092 (`newSkillId`, `return_url`,
  * `source_application_id`) — inherited by `$tab/$skillId` (PARAM-089/091/093
  * declare the identical set, no additions, so the child needs no extra
@@ -15,7 +15,6 @@ import { Skills } from '@/pages/skills/Skills';
 
 import { skillsLegacyIdRedirect } from '../../-guards/skillsGuard';
 import { ExclusiveOutlet } from '../../-ui/ExclusiveOutlet';
-import { SkillsPublicProjectGuard } from '../../-ui/PublicProjectGuards';
 import { RouteError, RoutePending } from '../../-ui/RouteStatus';
 import { pickParams } from '../../-search/params';
 
@@ -31,10 +30,8 @@ export const Route = createFileRoute('/_shell/skills/$tab')({
 
 function SkillsRoute() {
   return (
-    <SkillsPublicProjectGuard>
-      <ExclusiveOutlet>
-        <Skills />
-      </ExclusiveOutlet>
-    </SkillsPublicProjectGuard>
+    <ExclusiveOutlet>
+      <Skills />
+    </ExclusiveOutlet>
   );
 }

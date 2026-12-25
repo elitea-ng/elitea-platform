@@ -29,25 +29,24 @@ describe('visibleNavSections (SHELL-010)', () => {
   });
 
   it('drops a gated item whose permission is missing, without dropping ungated siblings', () => {
-    // No permissions at all: chat/agents/pipelines/credentials/toolkits/artifacts/mcps
-    // are all gated (mcps reuses the toolkits group) and disappear; skills,
+    // No permissions at all: chat/agents/pipelines/skills/credentials/toolkits/artifacts/mcps
+    // are all gated (mcps reuses the toolkits group) and disappear;
     // applications and the Marketplace have no PERMISSION_GROUPS entry and
     // always survive.
     const visible = visibleNavSections(navSections(), new Set());
     const values = visible.flatMap((section) => section.items.map((item) => item.value));
-    expect(values).toEqual(['skills', 'applications', 'marketplace']);
+    expect(values).toEqual(['applications', 'marketplace']);
   });
 
   it('drops an entire EMPTY section object, not just its (already-filtered) items', () => {
     const visible = visibleNavSections(navSections(), new Set());
     // Group 1 (chat/agents/pipelines) is entirely gated; group 2 survives via
-    // its two UNGATED items (skills, applications) and group 3 via the
-    // Marketplace — none has a PERMISSION_GROUPS entry. The gated section
-    // must be removed from the array (2 sections left, not 3 with one holding
-    // an empty `items: []`) — proven by asserting NO
-    // section has an empty items array, not merely that 'chat' is absent
-    // from the flattened item list (a mutation that drops item-level
-    // filtering but leaves stray empty sections would still pass that
+    // its UNGATED item (applications) and group 3 via the Marketplace — neither
+    // has a PERMISSION_GROUPS entry. The gated section must be removed from the
+    // array (2 sections left, not 3 with one holding an empty `items: []`) —
+    // proven by asserting NO section has an empty items array, not merely that
+    // 'chat' is absent from the flattened item list (a mutation that drops
+    // item-level filtering but leaves stray empty sections would still pass that
     // weaker check).
     expect(visible).toHaveLength(2);
     expect(visible.every((section) => section.items.length > 0)).toBe(true);
@@ -59,18 +58,20 @@ describe('visibleNavSections (SHELL-010)', () => {
     expect(visible.flatMap((s) => s.items.map((i) => i.value))).toContain('chat');
   });
 
-  it('R3: hides "skills" when isSelectedProjectPublic is true, in addition to the permission check', () => {
-    const all = new Set(Object.values(PERMISSION_GROUPS).flat());
-    const visible = visibleNavSections(navSections(), all, { isSelectedProjectPublic: true });
+  it('hides "skills" when models.applications.skills.list is missing', () => {
+    const withoutSkills = new Set(
+      Object.values(PERMISSION_GROUPS)
+        .flat()
+        .filter((permission) => permission !== PERMISSION_GROUPS.skills[0]),
+    );
+    const visible = visibleNavSections(navSections(), withoutSkills);
     const values = visible.flatMap((section) => section.items.map((item) => item.value));
     expect(values).not.toContain('skills');
-    // Ungated/unrelated siblings still survive.
     expect(values).toContain('toolkits');
   });
 
-  it('R3: shows "skills" when isSelectedProjectPublic is false (default) even with no options passed', () => {
-    const all = new Set(Object.values(PERMISSION_GROUPS).flat());
-    const visible = visibleNavSections(navSections(), all);
+  it('shows "skills" when models.applications.skills.list is held', () => {
+    const visible = visibleNavSections(navSections(), new Set(PERMISSION_GROUPS.skills));
     const values = visible.flatMap((section) => section.items.map((item) => item.value));
     expect(values).toContain('skills');
   });
