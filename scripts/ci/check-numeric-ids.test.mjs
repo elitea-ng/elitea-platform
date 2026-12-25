@@ -113,18 +113,18 @@ test('an entry added by the same pull request covers its column', () => {
 
 test('grouped parameters, pointers, slices and null types count in Go', () => {
   const go = 'package a\n\ntype A struct {\n\tToolkitIDs []int64\n\tAgentID *int64\n\tSkillID sql.NullInt64\n}\n\nfunc f(projectID, userID int64) {}\n';
-  assert.deepEqual(names(GO, go), ['ToolkitIDs', 'AgentID', 'SkillID', 'projectID']);
+  assert.deepEqual(names(GO, go), ['ToolkitIDs', 'AgentID', 'SkillID', 'projectID', 'userID']);
 });
 
 test('id types, text ids and ids of other objects pass', () => {
-  assert.deepEqual(names(GO, 'package a\n\ntype ProjectID int64\n\nfunc f(p ProjectID, projectID string, userID, messageID, folderID int64) {}\n'), []);
+  assert.deepEqual(names(GO, 'package a\n\ntype ProjectID int64\n\nfunc f(p ProjectID, projectID string, objectID, rowCount int64) {}\n'), []);
   assert.deepEqual(names('apps/elitea-web/src/a.ts', 'const a: { projectId: string; userId: number } = b;\n'), []);
   assert.deepEqual(names('libs/proto/a/v1/a.proto', 'message A {\n  string project_id = 1;\n  int64 user_id = 2;\n}\n'), []);
   assert.deepEqual(names(OPENAPI, '        project_id:\n          type: string\n        size:\n          type: integer\n'), []);
 });
 
 test('the name of a qualified id type in a parameter list is not a parameter name', () => {
-  assert.deepEqual(names(GO, 'package a\n\nfunc f(projectID objectids.ProjectID, actorUserID int64) {}\n'), []);
+  assert.deepEqual(names(GO, 'package a\n\nfunc f(projectID objectids.ProjectID, rowNumber int64) {}\n'), []);
   assert.deepEqual(names(GO, 'package a\n\nfunc f(a objectids.ProjectID, toolkitID int64) {}\n'), ['toolkitID']);
 });
 
@@ -138,10 +138,8 @@ test('an id of another product passes when its name says so', () => {
   assert.equal(isObjectID('jiraProjectID'), false);
   assert.equal(isObjectID('qtest_project_id'), false);
   assert.equal(isObjectID('model_project_id'), true);
-  assert.equal(isObjectID('user_id'), false);
-  // A listing and its versions keep their numbers (ADR-0068).
-  assert.equal(isObjectID('listing_version_id'), false);
-  assert.equal(isObjectID('listingVersionId'), false);
+  assert.equal(isObjectID('user_id'), true);
+  assert.equal(isObjectID('listing_version_id'), true);
   assert.equal(isObjectID('version_id'), true);
   assert.equal(isObjectID('listing_agent_id'), true);
   assert.equal(isObjectID('listingApplicationId'), true);
@@ -478,15 +476,14 @@ test('typeof id === "number" and a positive-number helper on an id fail; a guard
     "const user = typeof row.user_id === 'number' ? row.user_id : 0;",
     "const count = readNumber(record['max_tokens']);",
   ].join('\n');
-  assert.deepEqual(parsed(WEB, code), ['version_id', 'application_id', 'model_project_id', 'project_id']);
+  assert.deepEqual(parsed(WEB, code), ['version_id', 'user_id', 'application_id', 'model_project_id', 'project_id']);
 });
 
-test('text, comparison, a user id and another product are not read as an id parsed', () => {
+test('text, comparison and another product are not read as an id parsed', () => {
   const code = [
     'const path = `/p/${projectId}/x` + projectId + "/";',
     'const same = projectId === agentId;',
     'const rank = Number(set.has(agentId)) - Number(a.agentId === b);',
-    'const user = Number(userId) + messageId + 1;',
     'const other = Number(jiraProjectId);',
     'const t = Number(timeoutSeconds);',
   ].join('\n');
@@ -512,8 +509,8 @@ test('every object of the platform is known by name, and a new number for it fai
   for (const name of ['user_id', 'userId', 'token_id', 'message_group_id', 'run_id', 'release_id', 'bucket_id', 'signal_id']) {
     assert.equal(isObjectID(name), true, name);
   }
-  // Ids of other products, the listing versions and names that are too general stay out.
-  for (const name of ['jira_user_id', 'listing_version_id', 'object_id']) assert.equal(isObjectID(name), false, name);
+  // Ids of other products and names that are too general stay out.
+  for (const name of ['jira_user_id', 'object_id']) assert.equal(isObjectID(name), false, name);
 
   assert.deepEqual(names(GO, 'func f(userID int64, projectID int64) {}\n'), ['userID', 'projectID']);
   assert.deepEqual(names('services/elitea-main/internal/a/a.rs', 'fn f(token_id: i64) {}\n'), ['token_id']);
