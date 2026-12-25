@@ -16,18 +16,25 @@
 //!   GUID and (memory) the toolkit GUID. The old points stay until the
 //!   clean-up, so a return to the old platform finds its points as they were.
 //!
+//! The `owner` of a personal memory holds the person's number (`user:<number>`),
+//! and the owner is part of the point id. So a memory group is the points of ONE
+//! owner, and its copies get the owner `user:<GUID>` that the caller read from
+//! its table of users. An owner that is neither `project` nor `user:<number>`
+//! is refused: a point is never copied with an owner that was not mapped.
+//!
 //! This module holds what needs no Qdrant: the filters, the payload and the id
 //! of a copy. The calls are in `service::guid_move`.
 
 use std::collections::HashMap;
 
-use elitea_object_ids::{ProjectId, ToolkitId};
+use elitea_object_ids::{ProjectId, ToolkitId, UserId};
 use qdrant_client::Payload;
 use qdrant_client::qdrant::value::Kind;
 use qdrant_client::qdrant::{Condition, Filter, Value};
 use tonic::Status;
 use uuid::Uuid;
 
+use crate::auth::{PROJECT_OWNER, user_owner};
 use crate::layout::{self, Family, Space, key};
 use crate::pb;
 
@@ -93,7 +100,7 @@ pub fn sources_of(family: Family) -> &'static [pb::Source] {
 }
 
 /// The points that one group names: the points of one project number in one
-/// source and namespace of one collection.
+/// source and namespace of one collection, and for memory of one owner.
 #[derive(Clone, Debug)]
 pub struct Group {
     /// The project's number.
@@ -106,6 +113,9 @@ pub struct Group {
     pub space: Space,
     /// The namespace the points hold now.
     pub old_namespace: Uuid,
+    /// The owner the points hold now, for memory only. An empty text is the
+    /// points with no owner.
+    pub old_owner: Option<String>,
 }
 
 impl Group {
@@ -113,7 +123,7 @@ impl Group {
     ///
     /// # Errors
     /// `INVALID_ARGUMENT` for a number, a source, a space or a namespace that is
-    /// not valid.
+    /// not valid, and for an owner on a source that has none.
     pub fn from_proto(project_number: &str, group: &pb::OldKeyGroup) -> Result<Self, Status> {
         let source = pb::Source::try_from(group.source)
             .ok()
@@ -121,12 +131,22 @@ impl Group {
             .ok_or_else(|| Status::invalid_argument("group.source is required"))?;
         let family = Family::of(source)
             .ok_or_else(|| Status::invalid_argument("group.source is required"))?;
+        let old_owner = if source == pb::Source::Memory {
+            Some(group.owner.clone())
+        } else if group.owner.is_empty() {
+            None
+        } else {
+            return Err(Status::invalid_argument(
+                "group.owner belongs to a memory group",
+            ));
+        };
         Ok(Self {
             project_number: number(project_number, "project_number")?,
             source,
             family,
             space: Space::from_proto(group.space.as_ref())?,
             old_namespace: layout::namespace_uuid(&group.namespace_id)?,
+            old_owner,
         })
     }
 
@@ -153,14 +173,20 @@ impl Group {
     }
 
     fn old_conditions(&self) -> Vec<Condition> {
-        vec![
+        let mut must = vec![
             Condition::matches(old_key::PROJECT_ID, self.project_number.clone()),
             Condition::matches(key::SOURCE, self.source_name().to_owned()),
             Condition::matches(
                 key::NAMESPACE_ID,
                 self.old_namespace.hyphenated().to_string(),
             ),
-        ]
+        ];
+        match self.old_owner.as_deref() {
+            None => {}
+            Some("") => must.push(Condition::is_empty(key::OWNER)),
+            Some(owner) => must.push(Condition::matches(key::OWNER, owner.to_owned())),
+        }
+        must
     }
 }
 
@@ -213,9 +239,48 @@ pub enum Target {
     Copy {
         /// The new namespace.
         namespace: Uuid,
-        /// The memory toolkit, for memory only: its old number and its GUID.
-        toolkit: Option<(String, ToolkitId)>,
+        /// The keys that only a memory point has.
+        memory: Option<MemoryKeys>,
     },
+}
+
+/// The new keys of a memory group.
+#[derive(Clone, Debug)]
+pub struct MemoryKeys {
+    /// The toolkit's old number.
+    pub toolkit_number: String,
+    /// The toolkit's GUID.
+    pub toolkit: ToolkitId,
+    /// The owner of the copies: `project` or `user:<GUID>`.
+    pub owner: String,
+}
+
+/// The owner that the copies of a memory group get. `old` is the owner the points
+/// hold now and `user_guid` the GUID of the person, as the caller mapped it.
+///
+/// # Errors
+/// `INVALID_ARGUMENT` when `old` cannot be read, when a personal owner comes
+/// without the GUID of its person, or when another owner comes with one.
+fn new_owner(old: &str, user_guid: &str) -> Result<String, Status> {
+    if old == PROJECT_OWNER {
+        return if user_guid.is_empty() {
+            Ok(PROJECT_OWNER.to_owned())
+        } else {
+            Err(Status::invalid_argument(
+                "user_guid belongs to a group of personal memory",
+            ))
+        };
+    }
+    let old_number = old.strip_prefix("user:").ok_or_else(|| {
+        Status::invalid_argument("group.owner must be `project` or `user:<number>`")
+    })?;
+    number(old_number, "the user in group.owner")?;
+    let user = user_guid
+        .parse::<UserId>()
+        .ok()
+        .filter(|id| id.is_valid())
+        .ok_or_else(|| Status::invalid_argument("user_guid must be a canonical lower-case GUID"))?;
+    Ok(user_owner(user))
 }
 
 /// What one `RewriteKeys` call moves, after the request was checked.
@@ -264,6 +329,11 @@ impl Plan {
                 "toolkit_number and toolkit_guid belong to a memory group",
             ));
         }
+        if !memory && !request.user_guid.is_empty() {
+            return Err(Status::invalid_argument(
+                "user_guid belongs to a memory group",
+            ));
+        }
         if group.source == pb::Source::ToolkitIndex {
             return if request.new_namespace_id.is_empty() {
                 Ok(Target::InPlace)
@@ -274,7 +344,7 @@ impl Plan {
             };
         }
         let namespace = layout::namespace_uuid(&request.new_namespace_id)?;
-        let toolkit = if memory {
+        let memory = if let Some(old_owner) = &group.old_owner {
             let toolkit = request
                 .toolkit_guid
                 .parse::<ToolkitId>()
@@ -283,24 +353,31 @@ impl Plan {
                 .ok_or_else(|| {
                     Status::invalid_argument("toolkit_guid must be a canonical lower-case GUID")
                 })?;
-            Some((number(&request.toolkit_number, "toolkit_number")?, toolkit))
+            Some(MemoryKeys {
+                toolkit_number: number(&request.toolkit_number, "toolkit_number")?,
+                toolkit,
+                owner: new_owner(old_owner, &request.user_guid)?,
+            })
         } else {
             None
         };
-        Ok(Target::Copy { namespace, toolkit })
+        Ok(Target::Copy { namespace, memory })
     }
 
-    /// The points to move: the group's, and for memory only those of the toolkit
-    /// the request names.
+    /// The points to move: the group's (for memory those of one owner), and for
+    /// memory only those of the toolkit the request names.
     #[must_use]
     pub fn old_points(&self) -> Filter {
         let mut must = self.group.old_conditions();
         if let Target::Copy {
-            toolkit: Some((number, _)),
+            memory: Some(memory),
             ..
         } = &self.target
         {
-            must.push(Condition::matches(old_key::TOOLKIT_ID, number.clone()));
+            must.push(Condition::matches(
+                old_key::TOOLKIT_ID,
+                memory.toolkit_number.clone(),
+            ));
         }
         Filter::must(must)
     }
@@ -317,14 +394,18 @@ impl Plan {
                 ));
                 Filter::must(must)
             }
-            Target::Copy { namespace, toolkit } => {
+            Target::Copy { namespace, memory } => {
                 let mut must = vec![
                     Condition::matches(key::PROJECT_GUID, self.project.to_string()),
                     Condition::matches(key::SOURCE, self.group.source_name().to_owned()),
                     Condition::matches(key::NAMESPACE_ID, namespace.hyphenated().to_string()),
                 ];
-                if let Some((_, guid)) = toolkit {
-                    must.push(Condition::matches(key::TOOLKIT_GUID, guid.to_string()));
+                if let Some(memory) = memory {
+                    must.push(Condition::matches(
+                        key::TOOLKIT_GUID,
+                        memory.toolkit.to_string(),
+                    ));
+                    must.push(Condition::matches(key::OWNER, memory.owner.clone()));
                 }
                 Filter::must(must)
             }
@@ -343,8 +424,8 @@ impl Plan {
     /// The payload of the copy of a point.
     ///
     /// The number keys and the keys of the release before are left out. The text,
-    /// the metadata, the generation, the document keys, the chunk keys, the ACL
-    /// and the owner are copied as they are.
+    /// the metadata, the generation, the document keys, the chunk keys and the
+    /// ACL are copied as they are. A memory point gets its new owner.
     #[must_use]
     pub fn copied_payload(&self, old: &HashMap<String, Value>) -> Payload {
         let mut payload = Payload::new();
@@ -354,10 +435,11 @@ impl Plan {
             }
         }
         payload.insert(key::PROJECT_GUID, self.project.to_string());
-        if let Target::Copy { namespace, toolkit } = &self.target {
+        if let Target::Copy { namespace, memory } = &self.target {
             payload.insert(key::NAMESPACE_ID, namespace.hyphenated().to_string());
-            if let Some((_, guid)) = toolkit {
-                payload.insert(key::TOOLKIT_GUID, guid.to_string());
+            if let Some(memory) = memory {
+                payload.insert(key::TOOLKIT_GUID, memory.toolkit.to_string());
+                payload.insert(key::OWNER, memory.owner.clone());
             }
         }
         payload
@@ -371,13 +453,14 @@ impl Plan {
     /// `None` for an in-place move, which keeps the id.
     #[must_use]
     pub fn copied_id(&self, old: &HashMap<String, Value>) -> Option<Uuid> {
-        let Target::Copy { namespace, toolkit } = &self.target else {
+        let Target::Copy { namespace, memory } = &self.target else {
             return None;
         };
-        // A memory point's identity is its owner and its toolkit.
-        let identity = toolkit
+        // A memory point's identity is its owner and its toolkit, both in the
+        // new form: a write by the same person computes the same id.
+        let identity = memory
             .as_ref()
-            .map(|(_, guid)| format!("{}@{guid}", text_of(old, key::OWNER)))
+            .map(|memory| format!("{}@{}", memory.owner, memory.toolkit))
             .unwrap_or_default();
         let generation = text_of(old, key::GENERATION);
         Some(layout::point_id(
@@ -430,6 +513,7 @@ mod tests {
     const TOOLKIT: &str = "1c1f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5c";
     const OLD: &str = "2d2f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5d";
     const NEW: &str = "3e3f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5e";
+    const USER: &str = "4f4f8c1e-6c1a-4d8e-9b1a-2f6d1c3e4a5f";
 
     fn group(source: pb::Source) -> pb::OldKeyGroup {
         pb::OldKeyGroup {
@@ -439,7 +523,7 @@ mod tests {
             }),
             source: source as i32,
             namespace_id: OLD.to_owned(),
-            points: 0,
+            ..pb::OldKeyGroup::default()
         }
     }
 
@@ -453,12 +537,22 @@ mod tests {
         }
     }
 
-    fn memory_request() -> pb::RewriteKeysRequest {
+    /// The move of the memory of `owner`; `user_guid` is what the caller mapped.
+    fn memory_request_of(owner: &str, user_guid: &str) -> pb::RewriteKeysRequest {
         pb::RewriteKeysRequest {
             toolkit_number: "12".to_owned(),
             toolkit_guid: TOOLKIT.to_owned(),
+            user_guid: user_guid.to_owned(),
+            group: Some(pb::OldKeyGroup {
+                owner: owner.to_owned(),
+                ..group(pb::Source::Memory)
+            }),
             ..request(pb::Source::Memory)
         }
+    }
+
+    fn memory_request() -> pb::RewriteKeysRequest {
+        memory_request_of("user:7", USER)
     }
 
     fn string(text: &str) -> Value {
@@ -506,16 +600,88 @@ mod tests {
     }
 
     #[test]
-    fn a_memory_group_is_narrowed_by_the_toolkit_number() {
+    fn a_memory_group_is_narrowed_by_the_owner_and_the_toolkit_number() {
         let plan = Plan::from_request(&memory_request()).expect("valid");
         assert_eq!(
             field_keys(&plan.old_points()),
-            ["project_id", "source", "namespace_id", "toolkit_id"]
+            [
+                "project_id",
+                "source",
+                "namespace_id",
+                "owner",
+                "toolkit_id"
+            ]
         );
         assert_eq!(
             field_keys(&plan.done_points()),
-            ["project_guid", "source", "namespace_id", "toolkit_guid"]
+            [
+                "project_guid",
+                "source",
+                "namespace_id",
+                "toolkit_guid",
+                "owner"
+            ]
         );
+        // The old points are found by the number, the copies by the GUID.
+        let new_owner = format!("user:{USER}");
+        let (old, done) = (
+            format!("{:?}", plan.old_points()),
+            format!("{:?}", plan.done_points()),
+        );
+        assert!(old.contains("user:7") && !old.contains(USER));
+        assert!(done.contains(&new_owner) && !done.contains("user:7"));
+    }
+
+    #[test]
+    fn an_owner_is_mapped_or_refused_and_never_dropped() {
+        let owner_of = |owner: &str, user_guid: &str| {
+            Plan::from_request(&memory_request_of(owner, user_guid)).map(|plan| {
+                let payload: HashMap<String, Value> = plan.copied_payload(&old_point()).into();
+                text_of(&payload, key::OWNER)
+            })
+        };
+        assert_eq!(
+            owner_of("user:7", USER).expect("a person"),
+            format!("user:{USER}")
+        );
+        assert_eq!(owner_of("project", "").expect("shared"), "project");
+        for (owner, user_guid) in [
+            // No mapping, and a mapping that is no GUID of a user.
+            ("user:7", ""),
+            ("user:7", "7"),
+            ("user:7", "4F4F8C1E-6C1A-4D8E-9B1A-2F6D1C3E4A5F"),
+            ("user:7", "00000000-0000-0000-0000-000000000000"),
+            // An owner that cannot be read.
+            ("", USER),
+            ("", ""),
+            ("user:", USER),
+            ("user:0", USER),
+            ("user:07", USER),
+            ("user:x", USER),
+            ("7", USER),
+            ("Project", ""),
+            // Shared memory belongs to no person.
+            ("project", USER),
+        ] {
+            assert_eq!(
+                owner_of(owner, user_guid).expect_err("refused").code(),
+                tonic::Code::InvalidArgument,
+                "{owner:?} {user_guid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_group_without_an_owner_is_the_points_that_hold_none() {
+        let ownerless = Group::from_proto("7", &group(pb::Source::Memory)).expect("valid");
+        let filter = format!("{:?}", ownerless.old_points());
+        assert!(filter.contains("IsEmpty") && filter.contains("owner"));
+        // Only a memory group has an owner.
+        let wiki = pb::OldKeyGroup {
+            owner: "user:7".to_owned(),
+            ..group(pb::Source::Deepwiki)
+        };
+        assert!(Group::from_proto("7", &wiki).is_err());
     }
 
     #[test]
@@ -531,6 +697,11 @@ mod tests {
             // Only memory has a toolkit.
             pb::RewriteKeysRequest {
                 toolkit_number: "12".to_owned(),
+                ..request(pb::Source::Inventory)
+            },
+            // Only memory has an owner.
+            pb::RewriteKeysRequest {
+                user_guid: USER.to_owned(),
                 ..request(pb::Source::Inventory)
             },
             // Memory needs both forms of its toolkit.
@@ -606,6 +777,7 @@ mod tests {
         assert_eq!(text_of(&payload, key::PROJECT_GUID), PROJECT);
         assert_eq!(text_of(&payload, key::NAMESPACE_ID), NEW);
         assert_eq!(text_of(&payload, key::TOOLKIT_GUID), TOOLKIT);
+        assert_eq!(text_of(&payload, key::OWNER), format!("user:{USER}"));
         for gone in [
             old_key::PROJECT_ID,
             old_key::TOOLKIT_ID,
@@ -615,7 +787,6 @@ mod tests {
         }
         for kept in [
             key::SOURCE,
-            key::OWNER,
             key::GENERATION,
             key::DOCUMENT_KEY,
             key::CHUNK_ID,
@@ -640,8 +811,8 @@ mod tests {
         let old = old_point();
         let project: ProjectId = PROJECT.parse().expect("project");
         let new = Uuid::parse_str(NEW).expect("namespace");
-        // What a memory write computes today: the owner and the toolkit GUID are
-        // the identity.
+        // What a memory write computes today: the owner with the user's GUID and
+        // the toolkit GUID are the identity.
         let expected = layout::point_id(
             project,
             "memory",
@@ -650,7 +821,7 @@ mod tests {
             "doc",
             "0",
             "memory",
-            &format!("user:7@{TOOLKIT}"),
+            &format!("user:{USER}@{TOOLKIT}"),
         );
         assert_eq!(plan.copied_id(&old), Some(expected));
         // The old id: the number, the old namespace and the toolkit number.
@@ -660,6 +831,9 @@ mod tests {
             &["memory", "g1", "doc", "0", "memory", "user:7@12"],
         );
         assert_ne!(old_id, expected);
+        // Two people never share a copy.
+        let other = Plan::from_request(&memory_request_of("user:8", PROJECT)).expect("valid");
+        assert_ne!(other.copied_id(&old), Some(expected));
         let wiki = Plan::from_request(&request(pb::Source::Deepwiki)).expect("valid");
         assert!(wiki.copied_id(&old).is_some());
         let in_place = Plan::from_request(&pb::RewriteKeysRequest {

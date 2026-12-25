@@ -5726,6 +5726,8 @@ async fn the_key_move_calls_are_for_the_administrator_and_no_caller_can_filter_o
 // ── the move of old points to the GUID keys (ADR-0068) ─────────────────────
 
 mod key_move {
+    use std::collections::BTreeMap;
+
     use super::*;
     use qdrant_client::Payload;
     use qdrant_client::qdrant::{
@@ -6016,6 +6018,224 @@ mod key_move {
         assert_eq!(h.truth_of(PROJECT_A, "toolkit_index").await, 2);
     }
 
+    /// The numbers that Alice and Bob had before the switch.
+    const ALICE_OWNER: &str = "user:11";
+    const BOB_OWNER: &str = "user:12";
+    const BOB: &str = "00000000-0000-0000-0000-000000000012";
+    const TOOLKIT_NUMBER: &str = "41";
+
+    impl Harness {
+        /// Gives the memory points of [`PROJECT_A`] that `owner` holds the owner
+        /// `old_owner`, and the toolkit's number.
+        async fn make_owner_old(&self, owner: &str, old_owner: &str) {
+            let mut payload = Payload::new();
+            payload.insert("owner", old_owner.to_owned());
+            payload.insert("toolkit_id", TOOLKIT_NUMBER.to_owned());
+            self.qdrant
+                .set_payload(
+                    SetPayloadPointsBuilder::new(self.collection(), payload)
+                        .points_selector(Filter::must([
+                            Condition::matches("project_guid", guid(PROJECT_A)),
+                            Condition::matches("source", "memory".to_owned()),
+                            Condition::matches("owner", owner.to_owned()),
+                        ]))
+                        .wait(true),
+                )
+                .await
+                .expect("the old owner");
+        }
+
+        /// The memory groups of a project number, by owner.
+        async fn memory_groups(&mut self, number: &str) -> BTreeMap<String, pb::OldKeyGroup> {
+            let listed = self
+                .admin
+                .list_old_key_groups(pb::ListOldKeyGroupsRequest {
+                    project_number: number.to_owned(),
+                })
+                .await
+                .expect("groups")
+                .into_inner();
+            assert!(!listed.truncated);
+            listed
+                .groups
+                .into_iter()
+                .filter(|group| group.source == pb::Source::Memory as i32)
+                .map(|group| (group.owner.clone(), group))
+                .collect()
+        }
+
+        /// One call for a memory group, which goes to [`NAMESPACE_M2`].
+        async fn move_memory(
+            &mut self,
+            number: &str,
+            group: &pb::OldKeyGroup,
+            user_guid: &str,
+            check_only: bool,
+        ) -> Result<pb::RewriteKeysResponse, tonic::Status> {
+            self.admin
+                .rewrite_keys(pb::RewriteKeysRequest {
+                    project_number: number.to_owned(),
+                    project_guid: guid(PROJECT_A),
+                    group: Some(group.clone()),
+                    new_namespace_id: NAMESPACE_M2.to_owned(),
+                    toolkit_number: TOOLKIT_NUMBER.to_owned(),
+                    toolkit_guid: guid(TOOLKIT_M),
+                    user_guid: user_guid.to_owned(),
+                    check_only,
+                    ..pb::RewriteKeysRequest::default()
+                })
+                .await
+                .map(tonic::Response::into_inner)
+        }
+
+        /// The texts of the memories that `token` finds in [`NAMESPACE_M2`].
+        async fn moved_texts(&mut self, token: &str, scope: i32) -> Vec<String> {
+            self.memory_search(token, scope, NAMESPACE_M2)
+                .await
+                .expect("search")
+                .into_iter()
+                .map(|point| point.text)
+                .collect()
+        }
+    }
+
+    /// Alice's, Bob's and the project's memory as the release before the switch
+    /// wrote them; the project number they are under.
+    async fn old_memory(h: &mut Harness) -> String {
+        h.seed_memory().await;
+        let number = unique_number();
+        h.make_owner_old(&format!("user:{ALICE}"), ALICE_OWNER)
+            .await;
+        h.make_owner_old(&format!("user:{BOB}"), BOB_OWNER).await;
+        h.make_owner_old("project", "project").await;
+        h.make_old(PROJECT_A, "memory", &number).await;
+        number
+    }
+
+    #[tokio::test]
+    async fn a_person_finds_their_personal_memory_after_the_move_and_nobody_else_does() {
+        let _ = require_qdrant!();
+        let mut h = harness().await.expect("harness");
+        let number = old_memory(&mut h).await;
+        let groups = h.memory_groups(&number).await;
+        assert_eq!(
+            groups.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["project", ALICE_OWNER, BOB_OWNER],
+            "one group per owner"
+        );
+
+        // Only Alice's is moved: she finds it, and Bob finds nothing.
+        let alice = &groups[ALICE_OWNER];
+        let moved = h
+            .move_memory(&number, alice, ALICE, false)
+            .await
+            .expect("alice's");
+        assert_eq!(moved.written, 1);
+        assert_eq!(
+            h.moved_texts(TOKEN_ALICE, PERSONAL).await,
+            ["alice private pasta"]
+        );
+        assert!(h.moved_texts(TOKEN_BOB, PERSONAL).await.is_empty());
+        assert!(h.moved_texts(TOKEN_BOB, PROJECT).await.is_empty());
+
+        // The others follow, and each finds their own.
+        for (owner, user_guid) in [(BOB_OWNER, BOB), ("project", "")] {
+            h.move_memory(&number, &groups[owner], user_guid, false)
+                .await
+                .expect(owner);
+        }
+        for (token, scope, text) in [
+            (TOKEN_ALICE, PERSONAL, "alice private pasta"),
+            (TOKEN_BOB, PERSONAL, "bob private pasta"),
+            (TOKEN_BOB, PROJECT, "team shared pasta"),
+        ] {
+            assert_eq!(h.moved_texts(token, scope).await, [text], "{token}");
+        }
+
+        // A second run writes the same points, and the counts are equal.
+        for (owner, user_guid) in [(ALICE_OWNER, ALICE), (BOB_OWNER, BOB), ("project", "")] {
+            h.move_memory(&number, &groups[owner], user_guid, false)
+                .await
+                .expect("again");
+            let counts = h
+                .move_memory(&number, &groups[owner], user_guid, true)
+                .await
+                .expect("counts");
+            assert_eq!((counts.old_points, counts.done_points), (1, 1), "{owner}");
+        }
+        assert_eq!(h.truth_memory(PROJECT_A, None).await, 3);
+
+        // The copy has the id that a write by the same person computes: a new
+        // write of the key replaces it.
+        h.memory_upsert(
+            TOKEN_ALICE,
+            PERSONAL,
+            NAMESPACE_M2,
+            vec![memory_point("k", 1, "alice again", [1.0, 0.0, 0.0, 0.0])],
+        )
+        .await
+        .expect("a write after the move");
+        assert_eq!(h.moved_texts(TOKEN_ALICE, PERSONAL).await, ["alice again"]);
+        assert_eq!(h.old_truth(&number, "memory").await, 3, "the old ones stay");
+    }
+
+    #[tokio::test]
+    async fn an_owner_that_is_not_mapped_or_cannot_be_read_is_refused_and_shown_to_nobody() {
+        let _ = require_qdrant!();
+        let mut h = harness().await.expect("harness");
+        let number = old_memory(&mut h).await;
+        // Bob's point loses its owner in one way, Alice's in another.
+        h.qdrant
+            .delete_payload(
+                DeletePayloadPointsBuilder::new(h.collection(), vec!["owner".to_owned()])
+                    .points_selector(Filter::must([
+                        Condition::matches("project_id", number.clone()),
+                        Condition::matches("owner", BOB_OWNER.to_owned()),
+                    ]))
+                    .wait(true),
+            )
+            .await
+            .expect("no owner");
+        let groups = h.memory_groups(&number).await;
+        assert_eq!(
+            groups
+                .iter()
+                .map(|(owner, group)| (owner.as_str(), group.points))
+                .collect::<Vec<_>>(),
+            [("", 1), ("project", 1), (ALICE_OWNER, 1)],
+            "the point without an owner is listed as such"
+        );
+        let unreadable = pb::OldKeyGroup {
+            owner: "user:alice".to_owned(),
+            ..groups[ALICE_OWNER].clone()
+        };
+        for (group, user_guid) in [
+            (&groups[ALICE_OWNER], ""),
+            (&groups[ALICE_OWNER], "11"),
+            (&groups[""], ""),
+            (&groups[""], ALICE),
+            (&unreadable, ALICE),
+        ] {
+            let status = h
+                .move_memory(&number, group, user_guid, false)
+                .await
+                .expect_err("refused");
+            assert_eq!(status.code(), Code::InvalidArgument, "{user_guid:?}");
+        }
+        assert_eq!(
+            h.truth_memory(PROJECT_A, None).await,
+            0,
+            "nothing is copied"
+        );
+        for (token, scope) in [
+            (TOKEN_ALICE, PERSONAL),
+            (TOKEN_BOB, PERSONAL),
+            (TOKEN_BOB, PROJECT),
+        ] {
+            assert!(h.moved_texts(token, scope).await.is_empty(), "{token}");
+        }
+    }
+
     #[tokio::test]
     async fn a_request_that_does_not_fit_its_source_is_refused_before_anything_is_read() {
         let _ = require_qdrant!();
@@ -6024,7 +6244,7 @@ mod key_move {
             space: Some(h.space()),
             source: pb::Source::Deepwiki as i32,
             namespace_id: NAMESPACE_A.to_owned(),
-            points: 0,
+            ..pb::OldKeyGroup::default()
         };
         let refused = [
             // A wiki needs its new namespace.

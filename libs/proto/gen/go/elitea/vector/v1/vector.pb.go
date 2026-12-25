@@ -3145,7 +3145,12 @@ type OldKeyGroup struct {
 	// namespace_id is the namespace the points hold now, the old one.
 	NamespaceId string `protobuf:"bytes,3,opt,name=namespace_id,json=namespaceId,proto3" json:"namespace_id,omitempty"`
 	// points counts the points of the group. A request ignores it.
-	Points        uint64 `protobuf:"varint,4,opt,name=points,proto3" json:"points,omitempty"`
+	Points uint64 `protobuf:"varint,4,opt,name=points,proto3" json:"points,omitempty"`
+	// owner is the `owner` key that the points of a memory group hold now:
+	// `project`, or `user:<number>` for the personal memory of one person. A
+	// memory group with an empty owner is the points that hold no owner that can
+	// be read; they are never moved. Always empty for any other source.
+	Owner         string `protobuf:"bytes,5,opt,name=owner,proto3" json:"owner,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3206,6 +3211,13 @@ func (x *OldKeyGroup) GetPoints() uint64 {
 		return x.Points
 	}
 	return 0
+}
+
+func (x *OldKeyGroup) GetOwner() string {
+	if x != nil {
+		return x.Owner
+	}
+	return ""
 }
 
 type ListOldKeyProjectsRequest struct {
@@ -3470,7 +3482,13 @@ type RewriteKeysRequest struct {
 	// service lowers a larger value to its own bound.
 	Limit uint32 `protobuf:"varint,8,opt,name=limit,proto3" json:"limit,omitempty"`
 	// check_only counts and writes nothing: old_points and done_points only.
-	CheckOnly     bool `protobuf:"varint,9,opt,name=check_only,json=checkOnly,proto3" json:"check_only,omitempty"`
+	CheckOnly bool `protobuf:"varint,9,opt,name=check_only,json=checkOnly,proto3" json:"check_only,omitempty"`
+	// user_guid is the GUID of the person whose personal memory the group is. It
+	// must be set for a memory group with the owner `user:<number>` and empty for
+	// every other group. The copies get the owner `user:<user_guid>`, in the
+	// payload and in the point id. A memory group whose owner is neither
+	// `project` nor `user:<number>` is refused with INVALID_ARGUMENT.
+	UserGuid      string `protobuf:"bytes,10,opt,name=user_guid,json=userGuid,proto3" json:"user_guid,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3568,6 +3586,13 @@ func (x *RewriteKeysRequest) GetCheckOnly() bool {
 	return false
 }
 
+func (x *RewriteKeysRequest) GetUserGuid() string {
+	if x != nil {
+		return x.UserGuid
+	}
+	return ""
+}
+
 type RewriteKeysResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// written is the number of points the call wrote.
@@ -3578,7 +3603,8 @@ type RewriteKeysResponse struct {
 	OldPoints uint64 `protobuf:"varint,3,opt,name=old_points,json=oldPoints,proto3" json:"old_points,omitempty"`
 	// done_points is how many of them are moved: for a toolkit index the points
 	// that hold the project GUID, for any other source the points under the new
-	// namespace that hold the project GUID (and the toolkit GUID, for memory).
+	// namespace that hold the project GUID (and the toolkit GUID and the new
+	// owner, for memory).
 	DonePoints    uint64 `protobuf:"varint,4,opt,name=done_points,json=donePoints,proto3" json:"done_points,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -4066,12 +4092,13 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\x18DeleteMemoryUserResponse\x12 \n" +
 	"\vcollections\x18\x01 \x01(\rR\vcollections\"?\n" +
 	"\x1bDeleteMemoryToolkitResponse\x12 \n" +
-	"\vcollections\x18\x01 \x01(\rR\vcollections\"\xb2\x01\n" +
+	"\vcollections\x18\x01 \x01(\rR\vcollections\"\xc8\x01\n" +
 	"\vOldKeyGroup\x126\n" +
 	"\x05space\x18\x01 \x01(\v2 .elitea.vector.v1.EmbeddingSpaceR\x05space\x120\n" +
 	"\x06source\x18\x02 \x01(\x0e2\x18.elitea.vector.v1.SourceR\x06source\x12!\n" +
 	"\fnamespace_id\x18\x03 \x01(\tR\vnamespaceId\x12\x16\n" +
-	"\x06points\x18\x04 \x01(\x04R\x06points\"\x1b\n" +
+	"\x06points\x18\x04 \x01(\x04R\x06points\x12\x14\n" +
+	"\x05owner\x18\x05 \x01(\tR\x05owner\"\x1b\n" +
 	"\x19ListOldKeyProjectsRequest\"N\n" +
 	"\rOldKeyProject\x12%\n" +
 	"\x0eproject_number\x18\x01 \x01(\tR\rprojectNumber\x12\x16\n" +
@@ -4083,7 +4110,7 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\x0eproject_number\x18\x01 \x01(\tR\rprojectNumber\"o\n" +
 	"\x18ListOldKeyGroupsResponse\x125\n" +
 	"\x06groups\x18\x01 \x03(\v2\x1d.elitea.vector.v1.OldKeyGroupR\x06groups\x12\x1c\n" +
-	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"\xd4\x02\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated\"\xf1\x02\n" +
 	"\x12RewriteKeysRequest\x12%\n" +
 	"\x0eproject_number\x18\x01 \x01(\tR\rprojectNumber\x12!\n" +
 	"\fproject_guid\x18\x02 \x01(\tR\vprojectGuid\x123\n" +
@@ -4094,7 +4121,9 @@ const file_elitea_vector_v1_vector_proto_rawDesc = "" +
 	"\x06cursor\x18\a \x01(\tR\x06cursor\x12\x14\n" +
 	"\x05limit\x18\b \x01(\rR\x05limit\x12\x1d\n" +
 	"\n" +
-	"check_only\x18\t \x01(\bR\tcheckOnly\"\x90\x01\n" +
+	"check_only\x18\t \x01(\bR\tcheckOnly\x12\x1b\n" +
+	"\tuser_guid\x18\n" +
+	" \x01(\tR\buserGuid\"\x90\x01\n" +
 	"\x13RewriteKeysResponse\x12\x18\n" +
 	"\awritten\x18\x01 \x01(\x04R\awritten\x12\x1f\n" +
 	"\vnext_cursor\x18\x02 \x01(\tR\n" +

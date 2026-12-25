@@ -141,7 +141,7 @@ type VectorServiceClient interface {
 	// keys, with the number of points of each.
 	ListOldKeyProjects(ctx context.Context, in *ListOldKeyProjectsRequest, opts ...grpc.CallOption) (*ListOldKeyProjectsResponse, error)
 	// ListOldKeyGroups lists the groups of points of one project number: one
-	// group per collection, source and namespace.
+	// group per collection, source and namespace, and for memory one per owner.
 	ListOldKeyGroups(ctx context.Context, in *ListOldKeyGroupsRequest, opts ...grpc.CallOption) (*ListOldKeyGroupsResponse, error)
 	// RewriteKeys moves a page of one group to the GUID keys, or, with
 	// check_only, counts what is moved. It never changes a vector or a text.
@@ -412,7 +412,7 @@ type VectorServiceServer interface {
 	// keys, with the number of points of each.
 	ListOldKeyProjects(context.Context, *ListOldKeyProjectsRequest) (*ListOldKeyProjectsResponse, error)
 	// ListOldKeyGroups lists the groups of points of one project number: one
-	// group per collection, source and namespace.
+	// group per collection, source and namespace, and for memory one per owner.
 	ListOldKeyGroups(context.Context, *ListOldKeyGroupsRequest) (*ListOldKeyGroupsResponse, error)
 	// RewriteKeys moves a page of one group to the GUID keys, or, with
 	// check_only, counts what is moved. It never changes a vector or a text.
