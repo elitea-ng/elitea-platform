@@ -409,6 +409,17 @@ jobs:
       - name: Static API contract (handler response shapes)
         run: bash services/elitea-main/scripts/validate_contract_static.sh
 
+      # The format of encrypted objects (ADR-0063). `go test` in the shards runs
+      # the seeds of a fuzz target; this step lets each target explore for a
+      # bounded time. `-fuzz` takes one target per run. A failure prints the
+      # input and writes it under libs/go/objcrypt/testdata/fuzz: commit that
+      # file with the fix.
+      - name: Fuzz the object encryption format
+        working-directory: libs/go/objcrypt
+        run: |
+          go test -run '^$' -fuzz '^FuzzRange$' -fuzztime 20s .
+          go test -run '^$' -fuzz '^FuzzParseHeader$' -fuzztime 10s .
+
       # No `go vet` step: the lint job's golangci-lint runs govet over the same
       # go.work modules, with the same (default) build tags and test files,
       # and the same analyzers `go tool vet help` lists for Go 1.27, generated

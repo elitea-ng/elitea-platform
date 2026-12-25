@@ -399,6 +399,7 @@ export const CLOSED = [
   'libs/go/faults/httperr',
   'libs/go/faults/logx',
   'libs/go/guardrailoutcome',
+  'libs/go/objcrypt',
   'libs/go/observability',
   'libs/go/observability/grpctrace',
   'libs/go/observability/pgxstats',
