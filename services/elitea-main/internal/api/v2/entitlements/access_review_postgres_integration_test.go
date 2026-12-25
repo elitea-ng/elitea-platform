@@ -188,7 +188,7 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 		t.Fatalf("history of January = %+v, want the one grant", body.RoleHistory)
 	}
 	if len(body.Tokens) != 1 || body.Tokens[0].Name == nil || *body.Tokens[0].Name != "audit-reader" ||
-		body.Tokens[0].AdminAccess != "scoped" || len(body.Tokens[0].AdminScopes) != 1 {
+		body.Tokens[0].ID.String() != reviewTokenUUID || body.Tokens[0].AdminAccess != "scoped" || len(body.Tokens[0].AdminScopes) != 1 {
 		t.Fatalf("tokens = %+v, want only the scoped one", body.Tokens)
 	}
 	if len(body.Elevations) != 1 || body.Elevations[0].ReasonCode != "incident" ||
@@ -199,7 +199,7 @@ func TestASecurityAuditorExportsTheAccessReviewAndNothingChanges(t *testing.T) {
 	if body.Counts[domain.SetRoleHistory] != 1 || body.Counts[domain.SetTokens] != 1 || body.Counts[domain.SetElevations] != 1 {
 		t.Fatalf("counts = %v", body.Counts)
 	}
-	for _, secret := range []string{reviewSecretReason, reviewSecretNote, reviewSecretGrant, reviewTokenUUID} {
+	for _, secret := range []string{reviewSecretReason, reviewSecretNote, reviewSecretGrant, `"uuid"`} {
 		if strings.Contains(recorder.Body.String(), secret) {
 			t.Fatalf("the export carries %q", secret)
 		}

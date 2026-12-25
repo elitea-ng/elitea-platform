@@ -310,7 +310,7 @@ func ownedTokens(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []ow
 	t.Helper()
 	rows, err := pool.Query(context.Background(),
 		`SELECT COALESCE(name, ''), COALESCE(uuid, ''), expires IS NOT NULL
-		 FROM auth_core__token WHERE user_id = $1 ORDER BY id`, userID)
+		 FROM auth_core__token WHERE user_id = $1 ORDER BY lookup_no`, userID)
 	require.NoError(t, err)
 	defer rows.Close()
 

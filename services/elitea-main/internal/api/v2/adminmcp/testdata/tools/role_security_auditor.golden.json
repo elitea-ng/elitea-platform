@@ -144,8 +144,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -834,8 +836,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
@@ -1514,8 +1518,10 @@
               "type": "string"
             },
             "user_id": {
-              "description": "One person's id.",
-              "type": "integer"
+              "description": "One person's GUID.",
+              "maxLength": 36,
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
             },
             "view": {
               "description": "The view to read.",
