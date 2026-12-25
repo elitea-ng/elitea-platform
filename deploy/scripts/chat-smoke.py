@@ -107,15 +107,11 @@ def create_conversation(client: Client, project: str) -> tuple[str, str]:
     if status not in (200, 201):
         raise Fail(f"create conversation → HTTP {status}: {body[:200]}")
     conversation = json.loads(body)
-    # The two ids are NOT interchangeable and the APIs disagree on which they
-    # take: /participants/{conversationID} writes chat_participant_mapping
-    # .conversation_id, an integer FK, while /messages/{conversationID} resolves
-    # the turn by chat_conversations.uuid. Passing the uuid to participants is a
-    # bare 500.
-    numeric_id, uuid = conversation.get("id"), conversation.get("uuid")
-    if not numeric_id or not uuid:
-        raise Fail(f"create conversation returned no id/uuid pair: {body[:200]}")
-    return str(numeric_id), str(uuid)
+    # A conversation has one id, a GUID; `uuid` repeats it for older clients.
+    conversation_id, uuid = conversation.get("id"), conversation.get("uuid")
+    if not conversation_id or conversation_id != uuid:
+        raise Fail(f"create conversation returned no id: {body[:200]}")
+    return str(conversation_id), str(uuid)
 
 
 def add_participants(client: Client, project: str, conversation: str, user_id: int, model: str) -> None:
@@ -148,7 +144,7 @@ def start_turn(client: Client, project: str, conversation: str, prompt: str, mod
         # parses both before querying (currentPGUUID) and answers a flat
         # "invalid current agent start" — indistinguishable from "no such
         # conversation" — when either is absent or malformed.
-        {"project_id": project, "conversation_uuid": conversation, "participant_id": 0,
+        {"project_id": project, "conversation_uuid": conversation,
          "question_id": question_id, "interaction_uuid": interaction_id,
          "payload": {"user_input": prompt},
          "llm_settings": {"model_name": model, "temperature": 0.1, "max_tokens": 256, "stream": True}})
@@ -241,10 +237,6 @@ def assert_persisted(client: Client, project: str, conversation: str, expected: 
     A stream can be produced and never stored; asserting only on it would pass
     against a backend that forgets the turn the moment it ends.
     """
-    # The NUMERIC id again, not the uuid: ListMessages reads by
-    # chat_message_group.conversation_id. Passing the uuid returns 200 with an
-    # empty list, so this assertion would fail against a database that has the
-    # rows — which is exactly how it first failed.
     status, body, _ = client.request(
         "GET", f"/api/v2/elitea_core/messages/prompt_lib/{project}/{conversation}")
     if status != 200:
@@ -257,7 +249,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--token", required=True, help="A v2 PAT (elitea_pat_<id>_<secret>), verbatim.")
-    parser.add_argument("--user-id", required=True, type=int)
+    parser.add_argument("--user-id", required=True, help="the GUID of the token's user")
     parser.add_argument("--project", required=True, help="the GUID of the project")
     parser.add_argument("--model", default="vllm/E2E-MOCK-MODEL")
     parser.add_argument("--ca", default=None)

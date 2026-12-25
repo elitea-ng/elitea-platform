@@ -396,7 +396,7 @@ export async function main(env = process.env) {
     const guidOf = (kind, project, old) => rows.find((r) => r.kind === kind && r.project === project && r.old === old)?.guid;
     // A participant of a chat names its agent and project inside JSON.
     const p2 = projectGuid["2"].replaceAll("-", "");
-    const meta = JSON.parse(q(`SELECT entity_meta FROM p_${p2}.chat_participants WHERE entity_name = 'application' ORDER BY id LIMIT 1`));
+    const meta = JSON.parse(q(`SELECT entity_meta FROM p_${p2}.chat_participants WHERE entity_name = 'application' ORDER BY seq LIMIT 1`));
     check("the JSON of a participant holds the GUIDs of its agent and project", meta.id === guidOf("agent", 2, 1) && meta.project_id === projectGuid["2"], JSON.stringify(meta));
     // The same agent number in two projects is two GUIDs.
     check("agent 1 of project 2 and agent 1 of project 3 are two objects", guidOf("agent", 2, 1) && guidOf("agent", 2, 1) !== guidOf("agent", 3, 1), "the file has no such agents or one GUID");
