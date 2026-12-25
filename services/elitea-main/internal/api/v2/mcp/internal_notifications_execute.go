@@ -75,7 +75,7 @@ func (executor *handlerInternalNotificationExecutor) Execute(
 		}
 		return invokeInternalHandler(ctx, http.MethodGet, query, nil, params, executor.handler.List)
 	case internalGetNotification, internalMarkNotification:
-		notificationID, err := requiredNumberArgument(arguments, "notification_id")
+		notificationID, err := requiredIDArgument(arguments, "notification_id")
 		if err != nil {
 			return internalNotificationBadRequest(err.Error())
 		}

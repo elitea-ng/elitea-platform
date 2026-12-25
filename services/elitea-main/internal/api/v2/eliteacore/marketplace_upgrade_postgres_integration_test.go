@@ -162,7 +162,7 @@ func TestUpgradeToAnyVersionAtLowTierIsOneClick(t *testing.T) {
 	}
 	var kind, state string
 	if err := h.pool.QueryRow(ctx, `
-SELECT kind, state FROM elitea_lifecycle.change_requests WHERE application_id = $1 ORDER BY id DESC LIMIT 1`, appID).
+SELECT kind, state FROM elitea_lifecycle.change_requests WHERE application_id = $1 ORDER BY seq DESC LIMIT 1`, appID).
 		Scan(&kind, &state); err != nil || kind != "upgrade" || state != "approved" {
 		t.Errorf("change request = %q %q (%v), want an approved upgrade", kind, state, err)
 	}

@@ -173,7 +173,7 @@ func (h *heartbeatHarness) rows() []heartbeatRow {
 	h.t.Helper()
 	result, err := h.pool.Query(h.t.Context(), `
 SELECT outcome, reason_code, reason, execution_id, conversation_uuid::text, paused_until
-FROM elitea_runtime.agent_heartbeats WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031' ORDER BY id`)
+FROM elitea_runtime.agent_heartbeats WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031' ORDER BY seq`)
 	if err != nil {
 		h.t.Fatal(err)
 	}

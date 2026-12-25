@@ -72,7 +72,7 @@ type writtenNotification struct {
 func readNotifications(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []writtenNotification {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id, event_type, meta::text FROM centry.notifications WHERE project_id = $1 ORDER BY id`, projectID)
+SELECT user_id, event_type, meta::text FROM centry.notifications WHERE project_id = $1 ORDER BY seq`, projectID)
 	if err != nil {
 		t.Fatalf("read notifications: %v", err)
 	}

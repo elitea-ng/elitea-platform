@@ -511,7 +511,7 @@ UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (
 	}
 	var items string
 	if err := pool.QueryRow(t.Context(), `
-SELECT meta->'items'::text FROM centry.notifications WHERE event_type = $1 ORDER BY id DESC LIMIT 1`,
+SELECT meta->'items'::text FROM centry.notifications WHERE event_type = $1 ORDER BY seq DESC LIMIT 1`,
 		PermissionTrimmingNotificationEventType).Scan(&items); err != nil {
 		t.Fatal(err)
 	}

@@ -110,7 +110,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	var sources []string
 	rows, err := pool.Query(ctx, `SELECT source FROM elitea_auth.admin_role_grants
-		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted' ORDER BY id`, direct)
+		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted' ORDER BY seq`, direct)
 	require.NoError(t, err)
 	for rows.Next() {
 		var source string

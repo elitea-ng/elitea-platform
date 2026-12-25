@@ -106,14 +106,14 @@ func TestInternalNotificationDetailsAndMarkUseOnlyThePathIdentity(t *testing.T) 
 			handler := &recordingInternalNotificationHandler{}
 			executor := newHandlerInternalNotificationExecutor(handler)
 			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, map[string]any{
-				"notification_id": json.Number("19"), "id": json.Number("999"),
+				"notification_id": "00000000-0000-4000-8000-000000000019", "id": "00000000-0000-4000-8000-000000000999",
 			})
 			if err != nil || result.status != http.StatusOK || handler.calls != 1 ||
 				handler.operation != test.name || handler.request.Method != test.method {
 				t.Fatalf("status=%d error=%v calls=%d operation=%q method=%q",
 					result.status, err, handler.calls, handler.operation, handler.request.Method)
 			}
-			if got := chi.URLParam(handler.request, "notificationID"); got != "19" {
+			if got := chi.URLParam(handler.request, "notificationID"); got != "00000000-0000-4000-8000-000000000019" {
 				t.Fatalf("notification path ID = %q, want 19", got)
 			}
 		})
@@ -143,7 +143,7 @@ func TestInternalNotificationValidationStopsBeforeHandlerInvocation(t *testing.T
 		{"search words", internalListNotifications, map[string]any{"search": strings.Join(manyWords, " ")}},
 		{"search word length", internalListNotifications, map[string]any{"search": longWord}},
 		{"missing id", internalGetNotification, map[string]any{}},
-		{"invalid id", internalMarkNotification, map[string]any{"notification_id": json.Number("0")}},
+		{"invalid id", internalMarkNotification, map[string]any{"notification_id": json.Number("19")}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

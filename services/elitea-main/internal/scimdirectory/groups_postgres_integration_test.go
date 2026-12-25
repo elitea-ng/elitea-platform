@@ -754,7 +754,7 @@ func TestTheAdministrationMigrationKeepsEveryProjectBindingUnchanged(t *testing.
 
 	require.Equal(t, before, snapshot())
 	var modes []string
-	rows, err := pool.Query(ctx, `SELECT mode FROM elitea_auth.scim_group_bindings ORDER BY id`)
+	rows, err := pool.Query(ctx, `SELECT mode FROM elitea_auth.scim_group_bindings ORDER BY seq`)
 	require.NoError(t, err)
 	modes, err = pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)
@@ -971,7 +971,7 @@ func grantHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, rol
 	rows, err := pool.Query(context.Background(), `
 		SELECT action || '|' || source || '|' || COALESCE(source_ref, '')
 		  FROM elitea_auth.admin_role_grants
-		 WHERE user_id = $1 AND role_name = $2 AND role_mode = 'administration' ORDER BY id`, userID, role)
+		 WHERE user_id = $1 AND role_name = $2 AND role_mode = 'administration' ORDER BY seq`, userID, role)
 	require.NoError(t, err)
 	history, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	require.NoError(t, err)

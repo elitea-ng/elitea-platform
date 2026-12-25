@@ -69,7 +69,7 @@ SELECT data_type FROM information_schema.columns
 	}
 	var created, updated time.Time
 	if err := pool.QueryRow(ctx, `
-SELECT created_at, updated_at FROM centry.notifications WHERE uuid = '30000000-0000-4000-8000-000000000001'`).Scan(&created, &updated); err != nil {
+SELECT created_at, updated_at FROM centry.notifications WHERE id = '30000000-0000-4000-8000-000000000001'`).Scan(&created, &updated); err != nil {
 		t.Fatal(err)
 	}
 	if want := time.Date(2026, 7, 31, 10, 0, 0, 123456000, time.UTC); !created.Equal(want) {
