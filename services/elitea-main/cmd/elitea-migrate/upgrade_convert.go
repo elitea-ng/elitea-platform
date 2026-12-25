@@ -245,6 +245,27 @@ func (s ledgerStable) SaveOnce(ctx context.Context, key, value string) (string, 
 	return string(saved), err
 }
 
+var _ upgrade.EarlyChecker = (*converter)(nil)
+
+// CheckBeforeWindow is what the conversion refuses from the environment alone, so
+// that it is read before the window opens (issue 4693): the setting of the public
+// project (Prepare and Convert resolve it again) and the database roles that must
+// have no right on the mapping table (Migrate and Convert read them again).
+// Everything that needs the migrated copy or a row stays in Prepare.
+func (c *converter) CheckBeforeWindow(context.Context, upgrade.Env) error {
+	var problems []error
+	if _, err := publicProjectFor(0, c.lookup); err != nil {
+		problems = append(problems, err)
+	}
+	if _, _, _, err := c.roles(); err != nil {
+		problems = append(problems, err)
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return upgrade.Refuse(errors.Join(problems...))
+}
+
 // Prepare puts back the GUIDs of earlier attempts, then asks every question that
 // can stop the run, before anything is converted (B6.2 and B6.3). The runs that
 // are open are ended by the first steps of Convert, in the same transaction

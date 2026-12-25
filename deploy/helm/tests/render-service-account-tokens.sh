@@ -12,7 +12,7 @@
 #   Job/<release>-keda-cleanup             deletes the ScaledObjects at uninstall
 #   Job/<release>-security-signal-key-bootstrap  creates the signal key Secrets (#2639)
 #   Job/<release>-upgrade, -upgrade-open, -upgrade-return and
-#   CronJob/<release>-upgrade-watchdog     the fence of the upgrade to GUIDs scales
+#   CronJob/<release>-upgrade-watchdog and -upgrade-open-by-hand     the fence of the upgrade to GUIDs scales
 #                                          the release's workloads (ADR-0068)
 #   (CronJob/<release>-upgrade-cleanup only reaches the databases: no token.)
 #
@@ -81,7 +81,7 @@ for chunk in re.split(r"^---\s*$", text, flags=re.M):
 
 ALLOW = {"Deployment/elitea-sandbox-supervisor", "Job/elitea-keda-cleanup", "Job/elitea-security-signal-key-bootstrap",
          "Job/elitea-main-upgrade", "Job/elitea-main-upgrade-open", "Job/elitea-main-upgrade-return",
-         "CronJob/elitea-main-upgrade-watchdog"}
+         "CronJob/elitea-main-upgrade-watchdog", "CronJob/elitea-main-upgrade-open-by-hand"}
 # The ServiceAccounts of the allowlisted workloads keep their token too.
 ALLOW_SA = {"elitea-sandbox-supervisor", "elitea-keda-cleanup", "elitea-security-signal-key-bootstrap", "elitea-main-upgrade"}
 HATCH = {"main": ("Deployment/elitea-main", "elitea-main"),
