@@ -3,7 +3,8 @@
 //
 //   node scripts/i18n-translations.mjs                         one line per language
 //   node scripts/i18n-translations.mjs export <locale> <dir>   the missing texts, in parts
-//   node scripts/i18n-translations.mjs import <locale> <dir>   the translations, checked
+//   node scripts/i18n-translations.mjs check <locale> <dir>    what is wrong with the translations
+//   node scripts/i18n-translations.mjs import <locale> <dir>   check, then write them
 //
 // Export writes `<dir>/<locale>/todo-NN.tsv` (number, key, English) and
 // `glossary.tsv` (English, the word the language already uses). A translator
@@ -11,7 +12,7 @@
 // text is written `\n`. Import takes a part only when every line is there and
 // every `{{placeholder}}` and `<0>` tag is unchanged, and changes no text the
 // language already has.
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -105,30 +106,49 @@ export function readPart(piece, text) {
   return { done, problems };
 }
 
-function importLocale(locale, dir) {
-  const added = new Map();
-  let refused = 0;
-  parts(missing(locale)).forEach((piece, index) => {
-    const name = partName('done', index);
-    const { done, problems } = readPart(piece, readFileSync(join(dir, locale, name), 'utf8'));
-    for (const problem of problems) console.log(`${locale}/${name} ${problem}`);
-    refused += problems.length;
-    piece.forEach(({ path, key }, line) => {
-      added.set(path, { ...added.get(path), [key]: done.get(String(line + 1)) });
+/** The texts a part asked for, as they were exported: English may have moved on since. */
+function readTodo(text) {
+  return text
+    .split('\n')
+    .filter((line) => line !== '')
+    .map((line) => {
+      const [, key, english] = line.split('\t');
+      return { key, english: unescape(english) };
     });
-  });
-  if (refused > 0) {
-    console.log(`${locale}: nothing written, ${refused} problem(s)`);
-    process.exitCode = 1;
-    return;
+}
+
+/** Every translated part of a language, checked. A part not translated yet is a problem too. */
+function readDone(locale, dir) {
+  const added = {};
+  let refused = 0;
+  for (const name of readdirSync(join(dir, locale)).filter((file) => file.startsWith('todo-')).sort()) {
+    const piece = readTodo(readFileSync(join(dir, locale, name), 'utf8'));
+    const doneName = name.replace('todo-', 'done-');
+    const file = join(dir, locale, doneName);
+    const { done, problems } = existsSync(file) ? readPart(piece, readFileSync(file, 'utf8')) : { done: new Map(), problems: ['not translated yet'] };
+    for (const problem of problems) console.log(`${locale}/${doneName} ${problem}`);
+    refused += problems.length;
+    piece.forEach(({ key, english }, line) => {
+      added[key] = { english, translation: done.get(String(line + 1)) };
+    });
   }
-  for (const [path, entries] of added) {
+  console.log(`${locale}: ${refused} problem(s)`);
+  if (refused > 0) process.exitCode = 1;
+  return refused > 0 ? undefined : added;
+}
+
+function importLocale(locale, dir) {
+  const added = readDone(locale, dir);
+  if (added === undefined) return;
+  for (const path of englishCatalogues()) {
     const target = inLocale(path, locale);
-    const translated = { ...readJson(target), ...entries };
-    // The order of the English file, so a later diff shows only what changed.
-    const ordered = Object.fromEntries(Object.keys(readJson(path)).filter((key) => Object.hasOwn(translated, key)).map((key) => [key, translated[key]]));
-    writeFileSync(target, `${JSON.stringify(ordered, null, 2)}\n`);
-    console.log(`${relative(appRoot, target)}: ${Object.keys(entries).length} added`);
+    const translated = readJson(target);
+    // A text whose English changed after the export stays missing: its translation says the old thing.
+    const fresh = Object.entries(readJson(path)).filter(([key, english]) => !Object.hasOwn(translated, key) && added[key]?.english === english);
+    if (fresh.length === 0) continue;
+    for (const [key] of fresh) translated[key] = added[key].translation;
+    writeFileSync(target, `${JSON.stringify(translated, null, 2)}\n`);
+    console.log(`${relative(appRoot, target)}: ${fresh.length} added`);
   }
 }
 
@@ -141,9 +161,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, locale, dir] = process.argv.slice(2);
   if (command === undefined) report();
   else if (command === 'export' && dir !== undefined) exportLocale(locale, dir);
+  else if (command === 'check' && dir !== undefined) readDone(locale, dir);
   else if (command === 'import' && dir !== undefined) importLocale(locale, dir);
   else {
-    console.error('usage: i18n-translations.mjs [export|import <locale> <dir>]');
+    console.error('usage: i18n-translations.mjs [export|check|import <locale> <dir>]');
     process.exitCode = 2;
   }
 }
