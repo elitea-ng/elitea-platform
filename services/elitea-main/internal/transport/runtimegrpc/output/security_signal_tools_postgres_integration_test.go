@@ -37,7 +37,7 @@ func seedSignalAgentRun(t *testing.T, executionID string, exec func(sql string, 
 		{`INSERT INTO elitea_runtime.agent_execution_jobs (
     execution_id, generation, capability_id, input_bundle_id, request_entry_id,
     client_stream_id, client_message_id, client_execution_generation, sio_event, application_id, release_id
-) VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', 'stream-'||$1, 'message-'||$1, '1', 'chat_predict', $3, 8)`,
+) VALUES ($1, 1, 'agent.execute.application.v1', $2, 'request', 'stream-'||$1, 'message-'||$1, '1', 'chat_predict', $3, '00000000-0000-4000-8000-000000000008')`,
 			[]any{executionID, bundle, signalAgent}},
 		{`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, application_id, conversation_uuid)
 VALUES ($1, $3, $4, $2::uuid)`, []any{executionID, conversation, signalProject, signalAgent}},
