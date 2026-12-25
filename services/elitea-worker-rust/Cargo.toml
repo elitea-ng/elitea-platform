@@ -145,7 +145,7 @@ regex = "=1.13.2"
 reqwest = { version = "=0.12.28", default-features = false, features = ["http2", "json", "multipart", "rustls-tls-native-roots", "stream"] }
 reqwest-mcp = { package = "reqwest", version = "=0.13.4", default-features = false, features = ["json", "rustls", "stream"] }
 ring = "=0.17.14"
-rmcp = { version = "=3.16.0", default-features = false, features = ["auth"] }
+rmcp = { version = "=3.17.0", default-features = false, features = ["auth"] }
 rustls = { version = "=0.23.47", default-features = false, features = ["ring", "std"] }
 rustix = { version = "=1.1.7", features = ["fs", "process"] }
 serde = { version = "1.0.228", features = ["derive"] }
