@@ -1,0 +1,10 @@
+./internal/application/...
+./internal/domain/...
+./internal/agentmonitoring
+./internal/api
+./internal/infra/storage
+./internal/runtimecomposition
+./internal/transport/runtimegrpc/control
+./internal/infra/db/chatactivity
+./internal/securitysignal/...
+./internal/api/v2/eliteacore
