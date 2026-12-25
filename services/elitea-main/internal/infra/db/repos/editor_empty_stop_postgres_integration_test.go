@@ -162,8 +162,8 @@ func TestEditorEmptyStopPostgres(t *testing.T) {
 		if err != nil || !stopped.Deleted || stopped.Salvaged || stopped.Replay {
 			t.Fatalf("ordinary empty Stop: %+v %v", stopped, err)
 		}
-		var groups objectids.MessageID
-		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM `+editorSchema+`.chat_message_group WHERE id::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups.Valid() {
+		var groups int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM `+editorSchema+`.chat_message_group WHERE id::text IN ($1,$2)`, request.ClientMessageID, request.CurrentTurn.QuestionID).Scan(&groups); err != nil || groups != 0 {
 			t.Fatalf("ordinary empty pair retained: %d %v", groups, err)
 		}
 		editorEmptyStopRetire(t, jobs)
@@ -254,7 +254,7 @@ func editorEmptyStopPair(t *testing.T, pool *pgxpool.Pool, request agentapp.Subm
 	var responseID, questionID, executionID, generation string
 	var gotStreaming bool
 	var items, traces int
-	err := pool.QueryRow(t.Context(), `SELECT response.id,question.id,response.uuid::text,question.uuid::text,response.task_id,response.meta->>'execution_generation',response.is_streaming,
+	err := pool.QueryRow(t.Context(), `SELECT response.id,question.id,response.id::text,question.id::text,response.task_id,response.meta->>'execution_generation',response.is_streaming,
  (SELECT count(*) FROM `+editorSchema+`.chat_message_items i WHERE i.message_group_id=response.id),
  (SELECT count(*) FROM `+editorSchema+`.chat_message_trace_step s WHERE s.message_group_id=response.id)
  FROM `+editorSchema+`.chat_message_group response JOIN `+editorSchema+`.chat_message_group question ON question.id=response.reply_to_id AND question.conversation_id=response.conversation_id WHERE response.id=$1`, request.ClientMessageID).

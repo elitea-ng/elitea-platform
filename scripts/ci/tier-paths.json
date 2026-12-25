@@ -964,6 +964,7 @@
         "services/elitea-main/migrations/shared/0176_workspace_handoff_rest_pending.sql",
         "services/elitea-main/migrations/shared/0179_workspace_handoff_forge_credential.sql",
         "services/elitea-main/migrations/shared/0224_handoff_take_back_when_done.sql",
+        "services/elitea-main/migrations/shared/0435_object_guid_columns.sql",
         ".github/workflows/ci-handoff-loadgate.yml"
       ]
     },
