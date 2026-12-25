@@ -461,7 +461,7 @@ pub fn fold(
             let uuid = id_of(group);
             let answer =
                 MessageId::from_field(group, "id").and_then(|id| answer_of.get(&id).copied());
-            let answer_uuid = answer.map_or_else(|| uuid.clone(), uuid_of);
+            let answer_uuid = answer.map_or_else(|| uuid.clone(), id_of);
             let executed_by = answer
                 .and_then(|a| a.get("meta"))
                 .and_then(|meta| meta.get("executed_by"))
