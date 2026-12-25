@@ -604,8 +604,6 @@ async fn follow(
                     );
                 };
                 let body = json!({
-                    "project_id": remote.project_id,
-                    "conversation_uuid": started.conversation_uuid,
                     "message_id": started.response_message_id,
                     "hitl_resume": true,
                     "hitl_action": action,

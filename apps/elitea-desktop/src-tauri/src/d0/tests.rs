@@ -187,7 +187,7 @@ fn platform(details: Value, withheld: &'static [&'static str]) -> impl Fn(&Req) 
         {
             return Res::json(
                 200,
-                &json!({"id": CHAT, "message_count": 0, "uuid": "99999999-2222-4333-8444-555555555555", "participants": [
+                &json!({"id": "99999999-2222-4333-8444-555555555555", "message_count": 0, "participants": [
                     {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
                     {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                      "entity_settings": {"version_id": guid_text(9)}}
@@ -4081,33 +4081,33 @@ impl Convo {
         self.next_id
     }
 
-    /// A group of the transcript, as the legacy projection builds it.
+    /// A group of the transcript, as the legacy projection builds it. Returns its id.
     pub(crate) fn group(
         &mut self,
-        uuid: &str,
-        reply_to: Option<u128>,
+        id: &str,
+        reply_to: Option<&str>,
         text: &str,
         meta: &Value,
-    ) -> u128 {
-        let id = self.id();
+    ) -> String {
+        let minute = self.id() % 60;
         let mut group = json!({
-            "id": guid_text(id), "uuid": uuid,
-            "created_at": format!("2026-10-15 10:{:02}:00.000000", id % 60),
+            "id": id,
+            "created_at": format!("2026-10-15 10:{minute:02}:00.000000"),
             "meta": meta,
             "message_items": [{"item_type": "text_message", "item_details": {"content": text}}],
         });
         if let Some(reply_to) = reply_to {
-            group["reply_to_id"] = json!(guid_text(reply_to));
+            group["reply_to_id"] = json!(reply_to);
         }
         self.groups.push(group);
-        id
+        id.to_owned()
     }
 
     /// A trace step of an answer group.
-    pub(crate) fn step(&mut self, group: u128, name: &str, inputs: &Value, output: &str) {
+    pub(crate) fn step(&mut self, group: &str, name: &str, inputs: &Value, output: &str) {
         let id = self.id();
         self.steps.push(json!({
-            "id": guid_text(id), "message_group_id": guid_text(group), "kind": "tool_call", "tool_name": name,
+            "id": guid_text(id), "message_group_id": group, "kind": "tool_call", "tool_name": name,
             "tool_inputs": inputs, "tool_output": output, "is_error": false,
         }));
     }
@@ -4130,7 +4130,7 @@ pub(crate) fn memory_platform(convo: Arc<Mutex<Convo>>, script: Script) -> impl 
     memory_platform_for(CONVERSATION_UUID, convo, script)
 }
 
-/// [`memory_platform`] for the conversation `uuid` (chat id 42).
+/// [`memory_platform`] for the conversation `uuid`.
 pub(crate) fn memory_platform_for(
     uuid: &str,
     convo: Arc<Mutex<Convo>>,
@@ -4150,7 +4150,7 @@ pub(crate) fn memory_platform_for(
                 )
         {
             let mut detail = json!({
-                "id": CHAT, "uuid": uuid, "message_count": state.groups.len(),
+                "id": uuid, "message_count": state.groups.len(),
                 "participants": [
                     {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
                     {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
@@ -4166,7 +4166,9 @@ pub(crate) fn memory_platform_for(
             return Res::json(200, &detail);
         }
         if path
-            == "/api/v2/elitea_core/message_traces/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000042"
+            == format!(
+                "/api/v2/elitea_core/message_traces/prompt_lib/00000000-0000-0000-0000-000000000001/{uuid}"
+            )
         {
             if state.traces_fail {
                 return Res::json(500, &json!({"error": "internal", "message": "trace"}));
@@ -4264,7 +4266,7 @@ pub(crate) fn memory_platform_for(
             );
             let a = state.group(
                 &response,
-                Some(q),
+                Some(q.as_str()),
                 body["assistant_message"]["content"]
                     .as_str()
                     .unwrap_or_default(),
@@ -4280,7 +4282,7 @@ pub(crate) fn memory_platform_for(
                 });
                 for call in calls {
                     state.step(
-                        a,
+                        &a,
                         call["tool_name"].as_str().unwrap_or_default(),
                         &call["tool_inputs"],
                         call["tool_output"].as_str().unwrap_or_default(),
@@ -4806,15 +4808,20 @@ async fn a_conversation_that_grew_elsewhere_is_seeded_before_the_turn() {
     // Another device (or the cloud executor) writes to the conversation.
     {
         let mut convo = convo.lock().unwrap();
-        let q = convo.group("q-other", None, "from the web: make it blue", &json!({}));
+        let q = convo.group(
+            &guid_text(9001),
+            None,
+            "from the web: make it blue",
+            &json!({}),
+        );
         let a = convo.group(
-            "a-other",
-            Some(q),
+            &guid_text(9002),
+            Some(q.as_str()),
             "Done on the web.",
             &json!({"executed_by": "cloud_executor", "workspace_epoch": 2}),
         );
         convo.step(
-            a,
+            &a,
             "write_file",
             &json!({"path": "web.txt"}),
             "{\"written\":true}",
@@ -4985,11 +4992,11 @@ async fn a_seed_past_the_page_holds_the_newest_steps_not_the_oldest() {
     let convo = Arc::new(Mutex::new(Convo::default()));
     {
         let mut convo = convo.lock().unwrap();
-        let q = convo.group("q-big", None, "make the files", &json!({}));
-        let a = convo.group("a-big", Some(q), "All done.", &json!({}));
+        let q = convo.group(&guid_text(9001), None, "make the files", &json!({}));
+        let a = convo.group(&guid_text(9002), Some(q.as_str()), "All done.", &json!({}));
         for i in 0..2001 {
             convo.step(
-                a,
+                &a,
                 "write_file",
                 &json!({"path": format!("f{i}.txt")}),
                 "{\"written\":true}",
@@ -5021,10 +5028,20 @@ async fn a_failed_step_listing_seeds_the_messages_only() {
     let convo = Arc::new(Mutex::new(Convo::default()));
     {
         let mut convo = convo.lock().unwrap();
-        let q = convo.group("q-x", None, "from the web: make it blue", &json!({}));
-        let a = convo.group("a-x", Some(q), "Done on the web.", &json!({}));
+        let q = convo.group(
+            &guid_text(9001),
+            None,
+            "from the web: make it blue",
+            &json!({}),
+        );
+        let a = convo.group(
+            &guid_text(9002),
+            Some(q.as_str()),
+            "Done on the web.",
+            &json!({}),
+        );
         convo.step(
-            a,
+            &a,
             "write_file",
             &json!({"path": "web.txt"}),
             "{\"written\":true}",
@@ -5052,67 +5069,26 @@ async fn a_failed_step_listing_seeds_the_messages_only() {
     );
 }
 
-#[tokio::test]
-async fn a_conversation_without_a_numeric_id_seeds_the_messages_only() {
-    let convo = Arc::new(Mutex::new(Convo::default()));
-    {
-        let mut convo = convo.lock().unwrap();
-        let q = convo.group("q-x", None, "from the web: make it blue", &json!({}));
-        let a = convo.group("a-x", Some(q), "Done on the web.", &json!({}));
-        convo.step(
-            a,
-            "write_file",
-            &json!({"path": "web.txt"}),
-            "{\"written\":true}",
-        );
-    }
-    let inner = memory_platform(convo, memory_script());
-    // A deployment whose detail carries no numeric id: the step listing has
-    // no route, so the seed keeps the messages only.
-    let server = serve(move |req: &Req| {
-        let mut res = inner(req);
-        if req.path.starts_with(
-            "/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/",
-        ) && let Ok(mut detail) = serde_json::from_str::<Value>(&res.body)
-            && detail
-                .as_object_mut()
-                .is_some_and(|object| object.remove("id").is_some())
-        {
-            res.body = detail.to_string();
-        }
-        res
-    })
-    .await;
-    let h = harness(server, allowed(), UiDecision::AllowOnce).await;
-    run_turn(&h, "ok?").await;
-    let last = llm_bodies(&h.server).last().unwrap().to_string();
-    assert!(
-        last.contains("from the web: make it blue") && last.contains("Done on the web."),
-        "the messages were seeded: {last}"
-    );
-    assert!(
-        !last.contains("web.txt"),
-        "no steps without the numeric id: {last}"
-    );
-    assert!(
-        !h.server
-            .seen()
-            .iter()
-            .any(|r| r.path.contains("/message_traces/")),
-        "the listing was never asked for"
-    );
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_second_turn_is_refused_before_it_can_wipe_a_running_seed() {
     let slow = Arc::new(AtomicBool::new(false));
     let convo = Arc::new(Mutex::new(Convo::default()));
     {
         let mut convo = convo.lock().unwrap();
-        let q = convo.group("q-x", None, "from the web: make it blue", &json!({}));
-        let a = convo.group("a-x", Some(q), "Done on the web.", &json!({}));
+        let q = convo.group(
+            &guid_text(9001),
+            None,
+            "from the web: make it blue",
+            &json!({}),
+        );
+        let a = convo.group(
+            &guid_text(9002),
+            Some(q.as_str()),
+            "Done on the web.",
+            &json!({}),
+        );
         convo.step(
-            a,
+            &a,
             "write_file",
             &json!({"path": "web.txt"}),
             "{\"written\":true}",
@@ -5157,8 +5133,13 @@ async fn a_second_turn_is_refused_before_it_can_wipe_a_running_seed() {
     // The conversation grows behind the seed (it would re-seed next).
     {
         let mut convo = convo.lock().unwrap();
-        let q = convo.group("q-late", None, "late question", &json!({}));
-        let _a = convo.group("a-late", Some(q), "Late answer.", &json!({}));
+        let q = convo.group(&guid_text(9003), None, "late question", &json!({}));
+        let _a = convo.group(
+            &guid_text(9004),
+            Some(q.as_str()),
+            "Late answer.",
+            &json!({}),
+        );
     }
     // A second workspace, the same conversation: its turn is refused by the
     // per-conversation claim, before it can wipe the running seed.
@@ -5941,7 +5922,7 @@ async fn versioned_platform(state: Arc<Versioned>) -> MockServer {
                 let participant = *state.participant.lock().unwrap();
                 Res::json(
                     200,
-                    &json!({"id": CHAT, "message_count": 0, "uuid": CONVERSATION_UUID, "participants": [
+                    &json!({"id": CONVERSATION_UUID, "message_count": 0, "participants": [
                         {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
                         {"id": guid_text(participant), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                          "entity_settings": {"version_id": guid_text(9)}}
@@ -10317,6 +10298,9 @@ async fn child_pause_is_answered_through_the_approval_card() {
     assert_eq!(body["hitl_resume"], true);
     assert_eq!(body["hitl_action"], "approve");
     assert_eq!(body["message_id"], CHILD_RESPONSE);
+    // The path names the project and the conversation; the route refuses a second copy.
+    assert_eq!(body.get("project_id"), None);
+    assert_eq!(body.get("conversation_uuid"), None);
     assert!(
         resumed[0]
             .path

@@ -388,7 +388,7 @@ async fn platform(model: Model) -> MockServer {
             return ok(json!({"id": guid_text(5), "name": "Coder", "versions": [{"id": guid_text(9), "agent_type": "openai"}]}));
         }
         if path == "/api/v2/elitea_core/conversations/prompt_lib/00000000-0000-0000-0000-000000000001" && req.method == "POST" {
-            return ok(json!({"id": guid_text(42), "uuid": UUID, "source": "local_work"}));
+            return ok(json!({"id": UUID, "source": "local_work"}));
         }
         if path == format!("/api/v2/elitea_core/participants/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}") {
             return ok(json!([]));
@@ -411,7 +411,7 @@ async fn platform(model: Model) -> MockServer {
             }));
         }
         if path.starts_with(&format!("/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}")) {
-            return ok(json!({"id": guid_text(42), "message_count": 0, "uuid": UUID, "participants": [
+            return ok(json!({"id": UUID, "message_count": 0, "participants": [
                 {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
                 {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                  "entity_settings": {"version_id": guid_text(9)}}

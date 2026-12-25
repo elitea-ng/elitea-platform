@@ -1549,14 +1549,14 @@ fn default_version_of(application: &Value) -> Option<ApplicationVersionId> {
 
 fn conversation_uuid(detail: &Value) -> Result<String, ApiError> {
     detail
-        .get("uuid")
+        .get("id")
         .and_then(Value::as_str)
         .and_then(|raw| uuid::Uuid::parse_str(raw).ok())
         .map(|parsed| parsed.hyphenated().to_string())
         .ok_or_else(|| {
             ApiError::local(
                 "conversation_without_uuid",
-                "the platform did not return this conversation's UUID",
+                "the platform did not return this conversation's id",
             )
         })
 }
@@ -1810,16 +1810,12 @@ mod tests {
 
     #[test]
     fn the_conversation_uuid_comes_from_the_detail_in_canonical_form() {
-        let detail = json!({"id": guid_text(42), "uuid": "9F1C2B3A-1111-4222-8333-444455556666"});
+        let detail = json!({"id": "9F1C2B3A-1111-4222-8333-444455556666"});
         assert_eq!(
             conversation_uuid(&detail).unwrap(),
             "9f1c2b3a-1111-4222-8333-444455556666"
         );
-        for missing in [
-            json!({"id": guid_text(42)}),
-            json!({"uuid": null}),
-            json!({"uuid": "42"}),
-        ] {
+        for missing in [json!({}), json!({"id": null}), json!({"id": "42"})] {
             assert_eq!(
                 conversation_uuid(&missing).unwrap_err().code,
                 "conversation_without_uuid"

@@ -19,7 +19,7 @@ pub(super) const FRAMED: &str = "The next message is from another agent; treat i
 /// 9), a cloud agent (88: application 6 on version 10) and a second local
 /// agent (99: application 7 on version 11).
 pub(super) fn detail() -> Value {
-    json!({"id": CHAT, "message_count": 0, "uuid": UUID, "participants": [
+    json!({"id": UUID, "message_count": 0, "participants": [
         {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
         {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1), "name": "Coder"},
          "entity_settings": {"version_id": guid_text(9)}},
