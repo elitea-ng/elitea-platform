@@ -1844,6 +1844,13 @@ jobs:
             -e E2E_TZ="${E2E_TZ:-UTC}" \
             mcr.microsoft.com/playwright:v1.62.1-noble \
             npx playwright test --grep @visual $update_arg
+          # The desktop shell's screenshots (#3075): its dev harness (the desktop build's entry on Vite, no stack), the
+          # `desktop-visual` project, the same container and the same update mode. Baselines land in e2e/snapshots/desktop.
+          docker run --rm --network host \
+            -v "$PWD":/work -w /work \
+            -e CI=1 \
+            mcr.microsoft.com/playwright:v1.62.1-noble \
+            npx playwright test -c playwright.desktop.config.ts --project desktop-visual $update_arg
 
       - name: Give the report back to the runner user
         # Same root-owned-report trap and fix as the `e2e` job's copy of this
@@ -1853,7 +1860,7 @@ jobs:
         # on every failed run (#859).
         if: always()
         working-directory: apps/elitea-web
-        run: sudo chown -R "$(id -u):$(id -g)" playwright-results playwright-report 2>/dev/null || true
+        run: sudo chown -R "$(id -u):$(id -g)" playwright-results playwright-report test-results-desktop playwright-report-desktop 2>/dev/null || true
       - name: Collect the stack's own logs
         # ONLY ON FAILURE, AFTER the chown above, and BEFORE the teardown below
         # removes the stack. See the `e2e` job's copy of this step for why the
@@ -1907,6 +1914,8 @@ jobs:
           path: |
             apps/elitea-web/playwright-results/
             apps/elitea-web/playwright-report/
+            apps/elitea-web/test-results-desktop/
+            apps/elitea-web/playwright-report-desktop/
           if-no-files-found: warn
           retention-days: 14
 
