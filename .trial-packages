@@ -1,0 +1,12 @@
+./internal/authzcompose
+./internal/credentialbroker/cache
+./internal/db/sqlcgen
+./internal/domain/agentidentity
+./internal/domain/agentidentity/governance
+./internal/domain/agentlifecycle
+./internal/domain/agentmemory
+./internal/domain/agentrelease
+./internal/domain/agentteams
+./internal/domain/analytics
+./internal/domain/applications
+./internal/domain/chattemplates
