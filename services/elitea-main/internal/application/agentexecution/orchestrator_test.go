@@ -216,9 +216,14 @@ func (stub *dummyAdhocResolverStub) ResolveCurrentAdhoc(_ context.Context, req C
 
 type stage1CapabilitiesStub struct {
 	entries []CapabilityEntry
+	// byUser, when set, answers a user it names with that user's entries.
+	byUser map[objectids.UserID][]CapabilityEntry
 }
 
-func (s stage1CapabilitiesStub) ListActorVisibleCapabilities(_ context.Context, _ objectids.ProjectID, _ objectids.UserID) ([]CapabilityEntry, error) {
+func (s stage1CapabilitiesStub) ListActorVisibleCapabilities(_ context.Context, _ objectids.ProjectID, user objectids.UserID) ([]CapabilityEntry, error) {
+	if entries, ok := s.byUser[user]; ok {
+		return entries, nil
+	}
 	return s.entries, nil
 }
 
@@ -438,9 +443,10 @@ func TestStartCurrentAdhocOrchestratorAttachesVisibleProjectSkillsWithoutDisable
 	}
 }
 
-// ADR-0050 amendment 3, decision 4: the Orchestrator index read folder access
-// as the actor, so a mandated run whose holder is someone else gets no skill
-// from it; agents stay. A run the actor holds keeps its skills.
+// ADR-0050 amendment 3, decision 4 (#3654): the Orchestrator index lists the
+// skills the mandate holder can read, not the actor's; agents stay the actor's.
+// A run the actor holds keeps its skills, and a mandate with no subject gets
+// none.
 func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
@@ -461,10 +467,19 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service.WithOrchestratorCapabilities(stage1CapabilitiesStub{entries: []CapabilityEntry{
-		{ID: objectids.ObjectIDFromTestNumber(12), VersionID: objectids.ObjectIDFromTestNumber(1), Kind: "agent", Name: "Researcher", Trust: "not_required"},
-		{ID: objectids.ObjectIDFromTestNumber(7), VersionID: objectids.ObjectIDFromTestNumber(107), Kind: "skill", Name: "DeployCheck", Trust: "trusted"},
-	}})
+	researcher := CapabilityEntry{ID: objectids.ObjectIDFromTestNumber(12), VersionID: objectids.ObjectIDFromTestNumber(1), Kind: "agent", Name: "Researcher", Trust: "not_required"}
+	holder := objectids.UserIDFromTestNumber(987651)
+	service.WithOrchestratorCapabilities(stage1CapabilitiesStub{
+		entries: []CapabilityEntry{
+			researcher,
+			{ID: objectids.ObjectIDFromTestNumber(7), VersionID: objectids.ObjectIDFromTestNumber(107), Kind: "skill", Name: "DeployCheck", Trust: "trusted"},
+		},
+		byUser: map[objectids.UserID][]CapabilityEntry{holder: {
+			{ID: objectids.ObjectIDFromTestNumber(13), VersionID: objectids.ObjectIDFromTestNumber(2), Kind: "agent", Name: "HolderOnlyAgent", Trust: "not_required"},
+			{ID: objectids.ObjectIDFromTestNumber(8), VersionID: objectids.ObjectIDFromTestNumber(108), Kind: "skill", Name: "HolderSkill", Trust: "trusted"},
+			{ID: objectids.ObjectIDFromTestNumber(9), VersionID: objectids.ObjectIDFromTestNumber(109), Kind: "skill", Name: "HolderForeign", Trust: "untrusted"},
+		}},
+	})
 	req := leadAdhocRequest()
 	req.OrchestratorEnabled = true
 
@@ -481,12 +496,19 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	if !strings.Contains(own, "DeployCheck") || !strings.Contains(own, "Researcher") {
 		t.Fatalf("the holder's own run lost its catalogue: %s", own)
 	}
-	other := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-other", SubjectUserID: objectids.UserIDFromTestNumber(987651)}))
+	other := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-other", SubjectUserID: holder}))
 	if strings.Contains(other, "DeployCheck") {
 		t.Fatalf("a skill read as the actor reached another holder's run: %s", other)
 	}
-	if !strings.Contains(other, "Researcher") {
-		t.Fatalf("agents must stay in the index: %s", other)
+	if !strings.Contains(other, "HolderSkill") || strings.Contains(other, "HolderForeign") {
+		t.Fatalf("the holder's trusted skills must be listed, and no untrusted one: %s", other)
+	}
+	if !strings.Contains(other, "Researcher") || strings.Contains(other, "HolderOnlyAgent") {
+		t.Fatalf("agents must stay the actor's: %s", other)
+	}
+	nobody := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-none"}))
+	if strings.Contains(nobody, "DeployCheck") || strings.Contains(nobody, "HolderSkill") || !strings.Contains(nobody, "Researcher") {
+		t.Fatalf("a mandate with no subject gets no skill, and agents stay: %s", nobody)
 	}
 	if !orchestratorSkillsAllowed(context.Background(), req.ActorUserID) {
 		t.Fatal("an interactive turn must keep its skills")

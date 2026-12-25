@@ -19,6 +19,10 @@ import (
 //     guard of the window: ALLOW_CONNECTIONS false): ModeMissing. Both are the
 //     middle of a run, and only the run record can explain them;
 //   - the finished marker of the switch is there: ModeConverted;
+//   - the fresh-install marker (guidswitch.MarkFreshInstall, written before the first
+//     migration of a fresh start) and no finished marker: ModeFresh, also when the
+//     migrations ran and the conversion did not (or not to its end). Only a database that
+//     had no history when the marker was written has one;
 //   - no migration history (the table is missing or empty) and no project, or
 //     only the project that the base schema seeds (id 1, "Default Project"):
 //     ModeFresh. Nothing we released ever ran on such a database. The compose
@@ -62,6 +66,16 @@ func DetectModeOn(ctx context.Context, pool *pgxpool.Pool) (upgrade.Mode, error)
 	}
 	if finished {
 		return upgrade.ModeConverted, nil
+	}
+	// A fresh installation that was stopped after its first migration has a history and no
+	// finished marker, which is what an older installation looks like. The marker that the
+	// upgrade writes before the first migration tells them apart; an old database never has one.
+	marked, err := guidswitch.FreshInstallMarked(ctx, pool)
+	if err != nil {
+		return "", fmt.Errorf("read the fresh-install marker: %w", err)
+	}
+	if marked {
+		return upgrade.ModeFresh, nil
 	}
 	hasHistory := false
 	if hasLedger {

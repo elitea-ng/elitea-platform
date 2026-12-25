@@ -47,8 +47,14 @@ type Deps struct {
 	Bounds    Bounds
 	Clock     Clock
 	Log       *slog.Logger
-	// Out receives the window table. Default: discard.
+	// Out receives the window table and the note of a run that stopped. Default: discard.
 	Out io.Writer
+	// Hints say how this deployment is operated, for the commands in the note of
+	// a run that stopped (HintsFromEnv).
+	Hints Hints
+	// Notice, when set, also receives that note (the command writes it to the
+	// termination message of the pod).
+	Notice func(string)
 	// NewRunID makes the id of a run: 12 hexadecimal digits, because it is part
 	// of a database name. Default: random.
 	NewRunID func() string
@@ -137,8 +143,14 @@ var (
 )
 
 // Upgrade is "elitea-migrate upgrade". It returns nil for exit 0, else an
-// *ExitError.
+// *ExitError. A command that fails says where the run stands (announce).
 func (o *Orchestrator) Upgrade(ctx context.Context) error {
+	err := o.upgrade(ctx)
+	o.announce(ctx, err)
+	return err
+}
+
+func (o *Orchestrator) upgrade(ctx context.Context) error {
 	if err := o.require(upgradeParts...); err != nil {
 		return exit(ExitFailed, err)
 	}
@@ -193,12 +205,32 @@ func (o *Orchestrator) fresh(ctx context.Context) error {
 			return exit(ExitCode(err), fmt.Errorf("fresh install, settings: %w", err))
 		}
 	}
-	if err := o.d.Converter.Migrate(ctx, env, InPlace); err != nil {
-		return exit(ExitCode(err), fmt.Errorf("fresh install, migrate: %w", err))
+	// The marker comes before the first migration. A start that is stopped after
+	// the migrations and before the end of the conversion is then still a fresh
+	// installation on the next start, not an old database (issue 4692).
+	marker, _ := o.d.Mode.(FreshMarker)
+	resume := false
+	if marker != nil {
+		if err := marker.MarkFresh(ctx); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, mark the database: %w", err))
+		}
+		var err error
+		if resume, err = marker.ConversionStarted(ctx); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, read the conversion record: %w", err))
+		}
 	}
-	if named != nil {
-		if err := named.NameFirstProject(ctx, env); err != nil {
-			return exit(ExitCode(err), fmt.Errorf("fresh install, name the first project: %w", err))
+	if resume {
+		// The conversion only starts after the migrations and the naming of the
+		// first project finished, so a resumed one does not repeat them.
+		o.d.Log.InfoContext(ctx, "fresh install: the conversion was started before; it goes on")
+	} else {
+		if err := o.d.Converter.Migrate(ctx, env, InPlace); err != nil {
+			return exit(ExitCode(err), fmt.Errorf("fresh install, migrate: %w", err))
+		}
+		if named != nil {
+			if err := named.NameFirstProject(ctx, env); err != nil {
+				return exit(ExitCode(err), fmt.Errorf("fresh install, name the first project: %w", err))
+			}
 		}
 	}
 	if err := o.d.Converter.Convert(ctx, env, InPlace); err != nil {

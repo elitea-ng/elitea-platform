@@ -94,8 +94,9 @@ WHERE tenant_project_id = $1 AND application_id = $2`, agent.ProjectID, agent.Ap
 //     the head's version has nothing to narrow, no release is recorded
 //     and the head stays; an older published version it narrowed runs as
 //     its narrowed row (publishNarrowing says why).
-//   - The draft: the same narrowing is applied to the newest draft, and
-//     nothing else in it changes. So the owner's unpublished edits stay,
+//   - The drafts: the same narrowing is applied to every draft version (a
+//     backup an MCP update wrote and a fork are drafts too), and
+//     nothing else in them changes. So the owner's unpublished edits stay,
 //     and a later publish of the draft does not undo the demotion. An open
 //     change request whose candidate is the draft goes stale (its candidate
 //     digest changed); the owner submits it again.
@@ -119,30 +120,49 @@ func (s *AgentWorkforce) demote(ctx context.Context, tx pgx.Tx, agent WorkforceA
 		if err != nil {
 			return nil, err
 		}
-		var (
-			draftID objectids.ApplicationVersionID
-			rawMeta []byte
-		)
-		err = tx.QueryRow(ctx, fmt.Sprintf(`
+		// Every draft is narrowed, not one: a backup that an MCP update writes
+		// and a fork are drafts too, and a change request or a direct publish
+		// may take any of them as its candidate.
+		type draftRow struct {
+			id   objectids.ApplicationVersionID
+			meta []byte
+		}
+		var drafts []draftRow
+		if err := collect(ctx, tx, fmt.Sprintf(`
 SELECT id, COALESCE(meta, '{}'::jsonb)::text::bytea FROM %s.application_versions
 WHERE application_id = $1 AND status = 'draft'
-ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`, schema), agent.ApplicationID).Scan(&draftID, &rawMeta)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			if len(releases.Versions) == 0 {
-				return nil, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent has no published or draft version to narrow.")
+ORDER BY created_at DESC, id DESC FOR UPDATE`, schema), []any{agent.ApplicationID}, func(r pgx.Rows) error {
+			var row draftRow
+			if err := r.Scan(&row.id, &row.meta); err != nil {
+				return err
 			}
-		case err != nil:
-			return nil, fmt.Errorf("agent workforce: read the draft: %w", err)
-		default:
-			_, detached, err := narrowVersion(ctx, tx, schema, draftID, rawMeta, narrowing)
-			if err != nil {
-				return nil, err
+			drafts = append(drafts, row)
+			return nil
+		}); err != nil {
+			return nil, fmt.Errorf("agent workforce: read the drafts: %w", err)
+		}
+		if len(drafts) == 0 && len(releases.Versions) == 0 {
+			return nil, agentworkforce.Refuse(agentworkforce.StateConflictCode, "The agent has no published or draft version to narrow.")
+		}
+		if len(drafts) > 0 {
+			// draft_version_id is the newest draft, as before; the toolkits
+			// detached from any draft are listed once.
+			detachedAll := []objectids.ToolkitID{}
+			for _, draft := range drafts {
+				_, detached, err := narrowVersion(ctx, tx, schema, draft.id, draft.meta, narrowing)
+				if err != nil {
+					return nil, err
+				}
+				for _, id := range detached {
+					if !slices.Contains(detachedAll, id) {
+						detachedAll = append(detachedAll, id)
+					}
+				}
 			}
-			applied["draft_version_id"] = draftID
-			// detached_toolkit_ids are the draft's, as before issue 1873;
+			applied["draft_version_id"] = drafts[0].id
+			// detached_toolkit_ids are the drafts', as before issue 1873;
 			// each published version lists its own in published_versions.
-			applied["detached_toolkit_ids"] = detached
+			applied["detached_toolkit_ids"] = detachedAll
 		}
 		applied["published_versions"] = releases.Versions
 		for _, version := range releases.Versions {
