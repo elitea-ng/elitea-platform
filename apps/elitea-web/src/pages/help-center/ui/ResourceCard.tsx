@@ -104,29 +104,29 @@ export const iconWellSx = {
  * variant carries the display face of the brand pack.
  */
 export const titleSx = {
-  color: (t: Theme) => t.vars.palette.text.secondary,
+  color: (t: Theme) => t.vars.palette.role.text,
   fontWeight: 700,
   textTransform: 'none',
   letterSpacing: 'normal',
 } as const;
 
 const descriptionSx = {
-  color: (t: Theme) => t.vars.palette.text.primary,
+  color: (t: Theme) => t.vars.palette.role.textMuted,
 } as const;
 
 const cardHeaderSx = {
   display: 'flex',
   flexDirection: 'row',
   alignItems: 'center',
-  gap: '1rem',
-  px: '1rem',
-  py: '0.75rem',
+  gap: 2,
+  px: 2,
+  py: 1.5,
 } as const;
 
 const headerTextSx = {
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.25rem',
+  gap: 0.5,
   flex: 1,
   minWidth: 0,
 } as const;
@@ -139,7 +139,7 @@ const bodySx = {
   display: 'flex',
   flexDirection: 'column',
   gap: (t: Theme) => t.spacing(1),
-  px: '1.5rem',
-  py: '0.75rem',
+  px: 3,
+  py: 1.5,
   flex: 1,
 } as const;
