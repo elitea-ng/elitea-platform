@@ -154,8 +154,8 @@ func retype(ctx context.Context, pool *pgxpool.Pool, table string, c idColumn) e
 		target = "uuid[]"
 	}
 	statements := append(drops,
-		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP IDENTITY IF EXISTS",
+		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" TYPE "+target+" USING NULL")
 	if c.Column == "id" && target == "uuid" {
 		// The id of the object itself: the switch gives it a new default.

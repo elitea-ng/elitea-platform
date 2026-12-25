@@ -124,8 +124,8 @@ func retypeIdentityColumn(ctx context.Context, pool *pgxpool.Pool, table string,
 		target = "uuid[]"
 	}
 	statements = append(statements,
-		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP IDENTITY IF EXISTS",
+		"ALTER TABLE "+table+" ALTER COLUMN "+column+" DROP DEFAULT",
 		"ALTER TABLE "+table+" ALTER COLUMN "+column+" TYPE "+target+" USING NULL")
 	for _, sql := range statements {
 		if _, err := pool.Exec(ctx, sql); err != nil {
