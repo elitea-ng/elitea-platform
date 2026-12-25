@@ -342,9 +342,8 @@ func annotateReidentify(ctx context.Context, signal SignalSubjects, body Reident
 		EntityType: "security_signal",
 		EntityName: strings.TrimSpace("reason:" + body.ReasonCode + " role:" + body.Role + " " + signal.EventID),
 	}
-	if signal.ID > 0 {
-		id := signal.ID
-		annotation.EntityID = &id
+	if event, err := objectids.ParseObjectID(signal.EventID); err == nil {
+		annotation.EntityGUID = &event
 	}
 	if signal.ProjectID.Valid() {
 		project := signal.ProjectID

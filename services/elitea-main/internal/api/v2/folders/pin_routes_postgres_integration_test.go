@@ -79,12 +79,12 @@ func pinRouteRequest(t *testing.T, server *httptest.Server, method, route, actor
 	}
 }
 
-func assertPinRow(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, count int, lastPinner objectids.UserID) int64 {
+func assertPinRow(t *testing.T, pool *pgxpool.Pool, conversationID objectids.ConversationID, count int, lastPinner objectids.UserID) string {
 	t.Helper()
 	var gotCount int
-	var gotID int64
+	var gotID string
 	var gotPinner objectids.UserID
-	err := pool.QueryRow(t.Context(), `SELECT count(*), COALESCE(min(id),0), COALESCE((array_agg(user_id))[1], '00000000-0000-0000-0000-000000000000'::uuid)
+	err := pool.QueryRow(t.Context(), `SELECT count(*), COALESCE(min(id::text),''), COALESCE((array_agg(user_id))[1], '00000000-0000-0000-0000-000000000000'::uuid)
 	 FROM centry.social_pins WHERE entity='conversation' AND project_id=$2 AND entity_id=$1`, conversationID, pinnedProject).
 		Scan(&gotCount, &gotID, &gotPinner)
 	if err != nil {

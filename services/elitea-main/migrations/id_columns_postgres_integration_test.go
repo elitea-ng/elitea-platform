@@ -80,12 +80,9 @@ type idColumn struct {
 	Decision  string `json:"decision"`
 	OnDeleted string `json:"on_deleted"`
 	Provider  string `json:"provider"`
-	// WaitingFor marks a line of a kind that waits for epic #4672 (ADR-0068: every
-	// object has a GUID): the decision stays "stays" until the story of the kind
-	// does it. Internal marks a row that is not an object (a journal, an outbox, a
-	// join row, a counter); it names why, and the row gets no GUID.
-	WaitingFor string `json:"waiting_for"`
-	Internal   string `json:"internal"`
+	// Internal marks a row that is not an object (a journal, an outbox, a join
+	// row, a counter); it names why, and the row gets no GUID.
+	Internal string `json:"internal"`
 }
 
 func (c idColumn) key() string { return c.Scope + " " + c.Table + "." + c.Column }
@@ -325,38 +322,14 @@ var idFormsByRule = []string{
 	"shared elitea_lifecycle.scheduled_evaluations.suite_scores $.~",
 }
 
-// waitingObjects are the objects of the kinds that wait for epic #4672, with the
-// story that does them. A line of such an object keeps the decision "stays" and
-// says in waiting_for which story it waits for.
-var waitingObjects = map[string]string{
-	"agent_heartbeat":         "#4682",
-	"agent_proposal":          "#4682",
-	"automatic_action":        "#4682",
-	"bucket":                  "#4683",
-	"change_request":          "#4682",
-	"change_request_approval": "#4682",
-	"connector_request":       "#4683",
-	"delegation_grant":        "#4674",
-	"listing":                 "#4682",
-	"listing_feedback":        "#4682",
-	"mcp_prebuilt_server":     "#4683",
-	"mcp_server":              "#4683",
-	"mcp_tool":                "#4683",
-	"moderation_state":        "#4683",
-	"monitoring_consent":      "#4682",
-	"notification":            "#4683",
-	"project_quota":           "#4683", "release": "#4682", "release_gate": "#4682",
-	"retention_policy": "#4683", "run_step": "#4683",
-	"schedule":        "#4683",
-	"security_signal": "#4683", "security_signal_digest": "#4683", "security_signal_response": "#4683",
-	"security_signal_review": "#4683",
-	"security_signal_route":  "#4683",
-	"security_signal_window": "#4683",
-	"statistic":              "#4683",
-	"stored_object":          "#4683",
-	"suspension":             "#4683",
-	"version_revision":       "#4682",
-	"workforce_proposal":     "#4682",
+// numberedEvidence are the objects whose old number stays in a column beside the
+// GUID: rows of the sealed journals and ledgers, which are never rewritten. Any
+// other line that stays says in internal why its rows are not objects.
+var numberedEvidence = map[string]bool{
+	"project": true, "agent": true, "toolkit": true, "any": true,
+	"elitea_runtime.security_signals": true, "elitea_runtime.audit_events_chain": true, "elitea_runtime.audit_chain_links": true,
+	"centry.audit_events": true, "catalogue key": true, "assistant conversation": true,
+	"organisation (always empty today)": true, "provider names and numbers": true,
 }
 
 func TestIDColumnMarkersAreComplete(t *testing.T) {
@@ -364,26 +337,14 @@ func TestIDColumnMarkersAreComplete(t *testing.T) {
 	require.NoError(t, err)
 	var entries []idColumn
 	require.NoError(t, json.Unmarshal(raw, &entries))
-	stories := map[string]bool{"#4674": true, "#4679": true, "#4680": true, "#4681": true, "#4682": true, "#4683": true}
 	var problems []string
 	listedForms := map[string]bool{}
 	for _, entry := range entries {
 		if entry.Path != "" {
 			listedForms[entry.Scope+" "+entry.Table+"."+entry.Column+" "+entry.Path] = true
 		}
-		if story, waiting := waitingObjects[entry.Object]; waiting && entry.Decision == "stays" && entry.WaitingFor == "" {
-			problems = append(problems, fmt.Sprintf("%s holds a %s and stays; add waiting_for %q", entry.key(), entry.Object, "epic #4672, story "+story))
-		}
-		if entry.WaitingFor != "" {
-			epic, story, ok := strings.Cut(entry.WaitingFor, ", story ")
-			switch {
-			case epic != "epic #4672" || !ok || !stories[story]:
-				problems = append(problems, fmt.Sprintf(`%s: waiting_for must be "epic #4672, story #<number of a story of the epic>", it is %q`, entry.key(), entry.WaitingFor))
-			case entry.Decision != "stays":
-				problems = append(problems, entry.key()+": a line that waits for epic #4672 keeps the decision stays; the story changes it")
-			case entry.Internal != "":
-				problems = append(problems, entry.key()+": a row is either waiting for a story or internal")
-			}
+		if entry.Decision == "stays" && entry.Internal == "" && !numberedEvidence[entry.Object] {
+			problems = append(problems, fmt.Sprintf("%s holds a %s and stays; every object has a GUID (ADR-0068): make it move, or say in internal why the row is not an object", entry.key(), entry.Object))
 		}
 		if entry.Internal != "" && (entry.Decision != "stays" || strings.TrimSpace(entry.Internal) == "") {
 			problems = append(problems, entry.key()+": an internal row stays and says why")

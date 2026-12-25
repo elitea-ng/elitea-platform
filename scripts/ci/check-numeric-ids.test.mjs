@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { advice, areaOf, BLOCKING, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
+import { advice, areaOf, CLOSED, CLOSED_RUST, closedUses, EXCEPTIONS, compare, isObjectID, languageOf, LIST_PATH, listedColumns, render, scan, scanTsParse } from './check-numeric-ids.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./check-numeric-ids.mjs', import.meta.url));
 const ROOT = path.resolve(path.dirname(SCRIPT), '../..');
@@ -118,8 +118,8 @@ test('grouped parameters, pointers, slices and null types count in Go', () => {
 
 test('id types, text ids and ids of other objects pass', () => {
   assert.deepEqual(names(GO, 'package a\n\ntype ProjectID int64\n\nfunc f(p ProjectID, projectID string, objectID, rowCount int64) {}\n'), []);
-  assert.deepEqual(names('apps/elitea-web/src/a.ts', 'const a: { projectId: string; userId: number } = b;\n'), []);
-  assert.deepEqual(names('libs/proto/a/v1/a.proto', 'message A {\n  string project_id = 1;\n  int64 user_id = 2;\n}\n'), []);
+  assert.deepEqual(names('apps/elitea-web/src/a.ts', 'const a: { projectId: string; rowCount: number } = b;\n'), []);
+  assert.deepEqual(names('libs/proto/a/v1/a.proto', 'message A {\n  string project_id = 1;\n  int64 row_count = 2;\n}\n'), []);
   assert.deepEqual(names(OPENAPI, '        project_id:\n          type: string\n        size:\n          type: integer\n'), []);
 });
 
@@ -293,7 +293,6 @@ test('a plain id in a closed Rust crate is refused anywhere below it, and a crat
 });
 
 test('the command exits 1 for a closed Rust crate, and the kind of Rust is blocking', () => {
-  assert.equal(BLOCKING.rust, true);
   withRepository(({ git, write, run }) => {
     const dir = CLOSED_RUST[0];
     write(`${dir}/src/lib.rs`, 'pub fn f(conversation_id: u64) {}\n');
@@ -347,18 +346,6 @@ const PROTO = 'libs/proto/a/v1/a.proto';
 const PROTO_ID = 'message A {\n  int64 skill_id = 1;\n}\n';
 const NEW_COLUMN = 'CREATE TABLE elitea_x.runs (project_id bigint);\n';
 
-test('a kind that warns prints the annotation and exits 0', () => {
-  withRepository(({ git, write, run }) => {
-    write(PROTO, PROTO_ID);
-    git('add', '-A');
-    git('commit', '-qm', 'change', '--no-verify');
-    const result = run();
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /^::warning file=libs\/proto\/a\/v1\/a\.proto,line=2::/m);
-    assert.doesNotMatch(result.stderr, /::error/);
-  });
-});
-
 test('a new plain id in Go fails the command', () => {
   withRepository(({ git, write, run }) => {
     write(GO, GO_ID);
@@ -366,11 +353,21 @@ test('a new plain id in Go fails the command', () => {
     const result = run();
     assert.equal(result.status, 1);
     assert.match(result.stderr, /^::error file=services\/elitea-main\/internal\/a\/a\.go,line=3::/m);
-    assert.doesNotMatch(result.stderr, /::warning/);
   });
 });
 
-test('a kind that blocks exits 1', () => {
+test('a number id in a proto file fails the command', () => {
+  withRepository(({ git, write, run }) => {
+    write(PROTO, PROTO_ID);
+    git('add', '-A');
+    git('commit', '-qm', 'change', '--no-verify');
+    const result = run();
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^::error file=libs\/proto\/a\/v1\/a\.proto,line=2::/m);
+  });
+});
+
+test('a new number column fails the command', () => {
   withRepository(({ git, write, run }) => {
     write(SHARED, NEW_COLUMN);
     git('add', '-A');
@@ -378,30 +375,7 @@ test('a kind that blocks exits 1', () => {
     const result = run();
     assert.equal(result.status, 1);
     assert.match(result.stderr, /^::error file=services\/elitea-main\/migrations\/shared\/0900_x\.sql,line=1::/m);
-    assert.doesNotMatch(result.stderr, /::warning/);
   });
-});
-
-test('a warning together with a blocking kind exits 1 and prints both', () => {
-  withRepository(({ git, write, run }) => {
-    write(PROTO, PROTO_ID);
-    write(SHARED, NEW_COLUMN);
-    git('add', '-A');
-    git('commit', '-qm', 'change', '--no-verify');
-    const result = run();
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /^::warning file=.*a\.proto,line=2::/m);
-    assert.match(result.stderr, /^::error file=.*0900_x\.sql,line=1::/m);
-  });
-});
-
-test('every kind says whether it blocks, and columns and schema names do', () => {
-  assert.deepEqual(Object.keys(BLOCKING).sort(), ['column', 'go', 'openapi', 'proto', 'rust', 'schema', 'ts', 'tsparse']);
-  assert.equal(BLOCKING.column, true);
-  assert.equal(BLOCKING.schema, true);
-  assert.equal(BLOCKING.go, true);
-  assert.equal(BLOCKING.ts, true);
-  assert.equal(BLOCKING.tsparse, true);
 });
 
 test('the command compares the merge commit with its first parent', () => {

@@ -34,7 +34,7 @@ type Adopted struct {
 // the migrations of the release added).
 func stableObjects() []KindSpec {
 	var out []KindSpec
-	for _, k := range activeKinds() {
+	for _, k := range kindTable {
 		if k.Stable && k.Shared {
 			out = append(out, k)
 		}

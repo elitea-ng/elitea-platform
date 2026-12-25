@@ -134,12 +134,12 @@ func TestReadingNeedsTheReadRuleAndWritingNeedsTheWriteRule(t *testing.T) {
 func TestPinTakesExactlyOneForm(t *testing.T) {
 	for name, body := range map[string]string{
 		"a skill":                     `{"skill_id": "` + skill4 + `"}`,
-		"a listing version":           `{"listing_id": 9, "listing_version_id": "` + version12 + `"}`,
-		"both forms":                  `{"skill_id": "` + skill4 + `", "listing_id": 9, "listing_version_id": "` + version12 + `"}`,
+		"a listing version":           `{"listing_id": "00000000-0000-4000-8000-000000000009", "listing_version_id": "` + version12 + `"}`,
+		"both forms":                  `{"skill_id": "` + skill4 + `", "listing_id": "00000000-0000-4000-8000-000000000009", "listing_version_id": "` + version12 + `"}`,
 		"neither":                     `{}`,
-		"a listing without a version": `{"listing_id": 9}`,
+		"a listing without a version": `{"listing_id": "00000000-0000-4000-8000-000000000009"}`,
 		"a zero id":                   `{"skill_id": "00000000-0000-0000-0000-000000000000"}`,
-		"a negative version":          `{"listing_id": 9, "listing_version_id": "-1"}`,
+		"a negative version":          `{"listing_id": "00000000-0000-4000-8000-000000000009", "listing_version_id": "-1"}`,
 		"an unknown key":              `{"skill_id": "` + skill4 + `", "instructions": "do evil"}`,
 		"text of a skill":             `{"instructions": "do evil"}`,
 		"not json":                    `skill 4`,

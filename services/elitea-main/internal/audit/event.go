@@ -110,9 +110,8 @@ type Event struct {
 	IsError    bool
 
 	EntityType string
-	// EntityID is the number of an entity that keeps its number: a
-	// proposal, a listing. An entity with a GUID (a user, project, agent, version,
-	// toolkit, skill or chat) goes in EntityGUID, never in this field.
+	// EntityID is the number of a row of a sealed journal (a link of the audit
+	// chain). Every object has a GUID and goes in EntityGUID, never in this field.
 	EntityID *int64
 	// EntityGUID is the GUID of the entity of the row (shared 0432, column
 	// entity_guid). EntityType tells its kind. The chain hashes it in form v5.

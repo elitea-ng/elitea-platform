@@ -489,8 +489,8 @@ type ElevationAuditRow struct {
 	Route      string
 	Status     int
 	EntityType string
-	// EntityID is the GUID of the entity of the row, or its number as text for a
-	// kind that keeps its number. Empty when the row names none.
+	// EntityID is the GUID of the entity of the row, or the number as text on a
+	// row from before the upgrade to GUIDs. Empty when the row names none.
 	EntityID   string
 	EntityName string
 	Flagged    bool

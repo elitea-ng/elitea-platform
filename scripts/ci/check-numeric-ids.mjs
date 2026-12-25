@@ -65,19 +65,6 @@ const SCHEMA_HOMES = [
 ];
 const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
 
-// Which kinds fail a pull request; the others print a warning and exit 0. The
-// story that brings the typed ids of a kind to main sets its line to true.
-export const BLOCKING = {
-  column: true,
-  schema: true,
-  go: true, // #4464, #4465, #4466: the closed packages are typed, and the others only shrink
-  rust: true, // #4468
-  ts: true, // #4469: the web, mobile, Pi, CLI and libs/ts hold no numeric id type
-  tsparse: true, // #4469
-  proto: false, // #4467
-  openapi: false, // #4464
-};
-
 // The TypeScript clients and the shared libraries that the `tsparse` kind reads. The desktop host has
 // no TypeScript client of its own (the web app is its UI) and its Rust ids belong to #4468.
 export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elitea-cli/', 'extensions/pi-elitea/', 'libs/ts/'];
@@ -86,17 +73,11 @@ export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elit
 // One directory per entry, without its subdirectories. The pull request that
 // converts a package adds it here; nothing leaves the list except by deleting or
 // renaming the package. Every Go package of the repository is either here or
-// holds plain ids that the base-commit rule only lets shrink (BLOCKING.go). What
+// holds plain ids that the base-commit rule only lets shrink. What
 // is not here: nothing. No package under services/elitea-main (the cmd and
 // internal directories) holds a plain id outside EXCEPTIONS. Some fields hold the id of an object by
 // the kind beside it (a version of an agent, a pipeline or a skill; an audit row;
-// the caller of a delegation edge): they are in EXCEPTIONS with their reason. The
-// configuration family (configurations, indexregistry, indexing) and the
-// packages that implement or call its ports (infra/db/repos, infra/storage,
-// api/v2/deepwiki, api/adminsurface) are closed: the id of a configuration is
-// not one of the objects that move to GUIDs (ADR-0068, "Configurations and
-// credentials stay"), so it stays an int32, and its name is not an object name
-// of this check.
+// the caller of a delegation edge): they are in EXCEPTIONS with their reason.
 export const CLOSED = [
   'services/elitea-main/internal/application/agentexecution',
   'services/elitea-main/internal/application/toolkitcalltool',
@@ -1172,8 +1153,7 @@ export function render(grown) {
       out.push(...CLOSED_ADVICE.map((line) => `    ${line}`), '');
       continue;
     }
-    const blocking = BLOCKING[group.kind];
-    out.push(`${blocking ? 'FAILS' : 'warning'}, ${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
+    out.push(`FAILS, ${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
     for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
     out.push(...advice(group.kind, group.added).map((line) => `    ${line}`), '');
   }
@@ -1320,12 +1300,11 @@ function main() {
   }
   console.error(render(grown));
   for (const group of grown) {
-    const level = group.closed || BLOCKING[group.kind] ? 'error' : 'warning';
     for (const use of group.added) {
-      console.error(`::${level} file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
+      console.error(`::error file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
     }
   }
-  return grown.some((group) => group.closed || BLOCKING[group.kind]) ? 1 : 0;
+  return 1;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
