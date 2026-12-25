@@ -178,4 +178,105 @@ describe('normalizeRunEventsToGroupedTimeline', () => {
     expect(continued.get(0)?.[0]?.supportRef).toBe('SUP-77');
     expect(steps.at(-1)?.status).toBe(PipelineStatus.Completed);
   });
+
+  it('preserves Map and Parallel grouping inside nested application owners', () => {
+    const events: TimelineRunSocketEvent[] = [
+      {
+        type: PIPELINE_SOCKET_MESSAGE_TYPE.AgentToolStart,
+        response_metadata: {
+          tool_name: 'fetch_item',
+          tool_run_id: 'nested-m0',
+          metadata: {
+            langgraph_node: 'sub_map',
+            map_item_index: 0,
+            parent_agent_path: [{ name: 'SubPipeline', call_id: 'sub-call-1' }],
+          },
+        },
+      },
+      {
+        type: PIPELINE_SOCKET_MESSAGE_TYPE.AgentOnTransitionalEdge,
+        response_metadata: {
+          state: { item: 0 },
+          metadata: {
+            langgraph_node: 'sub_map',
+            map_item_index: 0,
+            parent_agent_path: [{ name: 'SubPipeline', call_id: 'sub-call-1' }],
+          },
+        },
+      },
+      {
+        type: PIPELINE_SOCKET_MESSAGE_TYPE.AgentToolStart,
+        response_metadata: {
+          tool_name: 'fetch_item',
+          tool_run_id: 'nested-m1',
+          metadata: {
+            langgraph_node: 'sub_map',
+            map_item_index: 1,
+            parent_agent_path: [{ name: 'SubPipeline', call_id: 'sub-call-1' }],
+          },
+        },
+      },
+      {
+        type: PIPELINE_SOCKET_MESSAGE_TYPE.AgentLlmStart,
+        response_metadata: {
+          tool_run_id: 'nested-p1',
+          metadata: {
+            langgraph_node: 'branch_a',
+            parallel_branch_id: 'br-a',
+            parent_agent_path: [{ name: 'SubPipeline', call_id: 'sub-call-1' }],
+          },
+        },
+      },
+    ];
+
+    const steps = normalizeRunEventsToGroupedTimeline(events, () => 1_700_000_000_000);
+    expect(steps.map((s) => [s.group_id, s.scope_id, s.step_kind])).toEqual([
+      ['application:sub-call-1:map:sub_map:0', 'application:sub-call-1:map:sub_map:0', 'map_child'],
+      ['application:sub-call-1:map:sub_map:1', 'application:sub-call-1:map:sub_map:1', 'map_child'],
+      ['application:sub-call-1:parallel:br-a', 'application:sub-call-1:parallel:br-a', 'parallel_child'],
+    ]);
+    expect(steps[0]?.state).toEqual({ item: 0 });
+    expect(steps[0]?.status).toBe(PipelineStatus.Completed);
+  });
+
+  it('keeps sibling depth-2 sub-pipelines reusing node and map index in distinct groups', () => {
+    const events: TimelineRunSocketEvent[] = [
+      {
+        type: PIPELINE_SOCKET_MESSAGE_TYPE.AgentToolStart,
+        response_metadata: {
+          tool_name: 'work',
+          tool_run_id: 'sib-a-0',
+          metadata: {
+            langgraph_node: 'sub_map',
+            map_item_index: 0,
+            parent_agent_path: [
+              { name: 'OuterPipeline', call_id: 'outer-1' },
+              { name: 'SubA', call_id: 'sub-a' },
+            ],
+          },
+        },
+      },
+      {
+        type: PIPELINE_SOCKET_MESSAGE_TYPE.AgentToolStart,
+        response_metadata: {
+          tool_name: 'work',
+          tool_run_id: 'sib-b-0',
+          metadata: {
+            langgraph_node: 'sub_map',
+            map_item_index: 0,
+            parent_agent_path: [
+              { name: 'OuterPipeline', call_id: 'outer-1' },
+              { name: 'SubB', call_id: 'sub-b' },
+            ],
+          },
+        },
+      },
+    ];
+
+    const steps = normalizeRunEventsToGroupedTimeline(events, () => 1_700_000_000_000);
+    expect(steps.map((s) => [s.group_id, s.scope_id])).toEqual([
+      ['application:sub-a:map:sub_map:0', 'application:sub-a:map:sub_map:0'],
+      ['application:sub-b:map:sub_map:0', 'application:sub-b:map:sub_map:0'],
+    ]);
+  });
 });

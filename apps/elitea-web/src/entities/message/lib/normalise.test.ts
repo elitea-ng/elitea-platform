@@ -595,4 +595,21 @@ describe('normaliseAssistantMessage — a stored pause with mistyped fields', ()
     expect(entries[0]?.['parent_agent_call_id']).toBe('call-6');
     expect(entries[1]?.['parent_agent_path']).toEqual([]);
   });
+
+  it('keeps call_id bounds at 512 and 1024 chars on reload and drops 1025 chars', () => {
+    const group = {
+      id: '00000005-0000-4000-8001-000000000000', uuid: 'a5', content: '', created_at: '2026-12-25 12:00:00',
+      meta: {
+        hitl_interrupts: [
+          { interrupt_id: 'i-512', parent_agent_path: [{ name: 't', call_id: 'c'.repeat(512) }] },
+          { interrupt_id: 'i-1024', parent_agent_path: [{ name: 't', call_id: 'c'.repeat(1024) }] },
+          { interrupt_id: 'i-1025', parent_agent_path: [{ name: 't', call_id: 'c'.repeat(1025) }] },
+        ],
+      },
+    } as unknown as MessageGroupWire;
+    const entries = (normaliseAssistantMessage(group, [], undefined).hitlInterrupts ?? []) as readonly Record<string, unknown>[];
+    expect((entries[0]?.['parent_agent_path'] as readonly unknown[])).toHaveLength(1);
+    expect((entries[1]?.['parent_agent_path'] as readonly unknown[])).toHaveLength(1);
+    expect(entries[2]?.['parent_agent_path']).toEqual([]);
+  });
 });

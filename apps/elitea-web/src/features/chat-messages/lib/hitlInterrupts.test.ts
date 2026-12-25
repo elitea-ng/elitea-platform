@@ -219,4 +219,13 @@ describe('normalizeHitlInterrupt — hierarchy bounds', () => {
       sibling_ordinal: liveSix.sibling_ordinal,
     });
   });
+
+  it('keeps call_id bounds aligned at 512 and 1024 chars and drops 1025 chars', () => {
+    for (const length of [512, 1024]) {
+      const path = [{ name: 'agent', call_id: 'c'.repeat(length) }];
+      expect(normalizeHitlInterrupt({ parent_agent_path: path }).parent_agent_path).toEqual(path);
+    }
+    const over = [{ name: 'agent', call_id: 'c'.repeat(1025) }];
+    expect(normalizeHitlInterrupt({ parent_agent_path: over }).parent_agent_path).toEqual([]);
+  });
 });

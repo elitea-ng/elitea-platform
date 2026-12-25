@@ -1501,3 +1501,59 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 		}
 	})
 }
+
+func TestNormalizeCurrentAgentParentPathAndAttrsBounds(t *testing.T) {
+	makePath := func(n int, callLen, nameLen int) []any {
+		path := make([]any, 0, n)
+		for i := range n {
+			path = append(path, map[string]any{
+				"name":    strings.Repeat("n", nameLen),
+				"call_id": strings.Repeat(string(rune('a'+i)), callLen),
+			})
+		}
+		return path
+	}
+
+	six := makePath(6, 1024, 256)
+	normalized, ok := normalizeCurrentAgentParentPath(six)
+	if !ok {
+		t.Fatal("6-tier parent_agent_path must be accepted")
+	}
+	if len(normalized.([]any)) != 6 {
+		t.Fatalf("got %d tiers, want 6", len(normalized.([]any)))
+	}
+
+	// 7 tiers must fail closed instead of truncating.
+	if got, ok := normalizeCurrentAgentParentPath(makePath(7, 8, 8)); ok || got != nil {
+		t.Fatalf("7-tier parent_agent_path must fail closed, got %v ok=%v", got, ok)
+	}
+
+	// Realistic 6-tier path with 1024B call_ids exceeds 8 KiB when paired with
+	// tool metadata, yet fits inside currentAgentTraceMaxAttrsBytes (32 KiB).
+	attrs := map[string]any{
+		"metadata": map[string]any{"parent_agent_path": makePath(6, 1024, 400)},
+	}
+	encoded, err := json.Marshal(attrs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(encoded) <= currentAgentTraceMaxIconBytes {
+		t.Fatalf("fixture should exceed old 8 KiB icon bound, got %d bytes", len(encoded))
+	}
+	if err := validateCurrentAgentAttrs(attrs); err != nil {
+		t.Fatalf("validateCurrentAgentAttrs refused realistic 6-tier attrs (%d bytes): %v", len(encoded), err)
+	}
+
+	oversized := map[string]any{"blob": strings.Repeat("x", currentAgentTraceMaxAttrsBytes)}
+	if err := validateCurrentAgentAttrs(oversized); err == nil || err.Error() != "current agent trace attrs exceed their display bound" {
+		t.Fatalf("oversized attrs err = %v, want display bound refusal", err)
+	}
+
+	// icon_meta remains capped at 8 KiB.
+	toolAttrs := currentAgentToolCallAttrs(map[string]any{
+		"tool_meta": map[string]any{"icon_meta": map[string]any{"svg": strings.Repeat("x", currentAgentTraceMaxIconBytes)}},
+	})
+	if toolAttrs != nil {
+		t.Fatalf("oversized icon_meta should remain dropped, got %#v", toolAttrs)
+	}
+}

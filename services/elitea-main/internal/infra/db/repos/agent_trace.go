@@ -25,6 +25,9 @@ import (
 const (
 	currentAgentTraceMaxStringRunes = 2048
 	currentAgentTraceMaxIconBytes   = 8 * 1024
+	// Sized for up to 6 parent_agent_path tiers with 1024-byte call_ids plus tool metadata.
+	currentAgentTraceMaxAttrsBytes = 32 * 1024
+	currentAgentMaxParentPathTiers = 6
 )
 
 var currentAgentHierarchyKeys = [...]string{
@@ -1306,11 +1309,8 @@ func normalizeCurrentAgentMetadataValue(key string, value any) (any, bool) {
 
 func normalizeCurrentAgentParentPath(value any) (any, bool) {
 	items, ok := value.([]any)
-	if !ok {
+	if !ok || len(items) > currentAgentMaxParentPathTiers {
 		return nil, false
-	}
-	if len(items) > 8 {
-		items = items[:8]
 	}
 	result := make([]any, 0, len(items))
 	for _, raw := range items {
@@ -1348,7 +1348,7 @@ func currentAgentPositiveInteger(value any) (int64, bool) {
 
 func validateCurrentAgentAttrs(attrs map[string]any) error {
 	encoded, err := json.Marshal(attrs)
-	if err != nil || len(encoded) > currentAgentTraceMaxIconBytes {
+	if err != nil || len(encoded) > currentAgentTraceMaxAttrsBytes {
 		return errors.New("current agent trace attrs exceed their display bound")
 	}
 	return nil

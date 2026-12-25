@@ -21,7 +21,7 @@ import (
 //     writes and is not named stays out of unattended turns whatever the
 //     agent's envelope says.
 //   - subagents_max_depth (ADR-0050 decision 4, issue 1824) is how deep
-//     sub-agents may nest: 1 (the default) or 2.
+//     sub-agents may nest: 1 (the default) through 6.
 //
 // Main reads it (through a per-replica cache) at every agent admission and
 // freezes it into the run input (AgentExecutionInputV1.tool_envelope).
@@ -36,17 +36,17 @@ const (
 	KeyAgentsSubagentsMaxDepth         = "subagents_max_depth"
 	// DefaultSubagentsMaxDepth and MaxSubagentsMaxDepth bound
 	// subagents_max_depth (ADR-0050 decision 4, issue 1824): 1 lets an
-	// agent start sub-agents that start none; 2 lets each of them start
-	// sub-agents of its own, which start none.
+	// agent start sub-agents that start none; up to 6 lets sub-agents nest
+	// six levels deep under the run's shared spawn budget and delegation depth.
 	DefaultSubagentsMaxDepth = 1
-	MaxSubagentsMaxDepth     = 2
+	MaxSubagentsMaxDepth     = 6
 )
 
 // AgentToolSettings is the section.
 type AgentToolSettings struct {
 	MaxToolLimit             uint32   `json:"max_tool_limit"`
 	UnattendedToolsAllowlist []string `json:"unattended_tools_allowlist"`
-	// SubagentsMaxDepth is 1 or 2; 0 (a section never saved) is the
+	// SubagentsMaxDepth is 1 through 6; 0 (a section never saved) is the
 	// default, 1. Read it through SubagentsDepth.
 	SubagentsMaxDepth uint32 `json:"subagents_max_depth"`
 }
@@ -54,7 +54,7 @@ type AgentToolSettings struct {
 // Empty reports no tool ceilings: no per-tool limit and no tool that
 // writes allowed unattended. The sub-agent depth is not a tool ceiling: it
 // travels in the run's sub-agent policy, not in the tool envelope, so a
-// depth of 2 alone leaves a run's envelope absent.
+// depth above 1 alone leaves a run's envelope absent.
 func (s AgentToolSettings) Empty() bool {
 	return s.MaxToolLimit == 0 && len(s.UnattendedToolsAllowlist) == 0
 }
@@ -100,18 +100,24 @@ func AgentToolSettingsFromValues(values Values) AgentToolSettings {
 	return settings
 }
 
-// SubagentsDepth is the effective depth: 1 or 2.
+// SubagentsDepth is the effective depth clamped to
+// DefaultSubagentsMaxDepth..=MaxSubagentsMaxDepth (1..=6).
 func (s AgentToolSettings) SubagentsDepth() uint32 {
-	if s.SubagentsMaxDepth >= MaxSubagentsMaxDepth {
+	if s.SubagentsMaxDepth < DefaultSubagentsMaxDepth {
+		return DefaultSubagentsMaxDepth
+	}
+	if s.SubagentsMaxDepth > MaxSubagentsMaxDepth {
 		return MaxSubagentsMaxDepth
 	}
-	return DefaultSubagentsMaxDepth
+	return s.SubagentsMaxDepth
 }
 
-// ValidSubagentsMaxDepth reports 1 or 2. JSON numbers arrive as float64.
+// ValidSubagentsMaxDepth reports a whole number from DefaultSubagentsMaxDepth
+// to MaxSubagentsMaxDepth (1..=6). JSON numbers arrive as float64.
 func ValidSubagentsMaxDepth(raw any) bool {
 	number, ok := raw.(float64)
-	return ok && (number == DefaultSubagentsMaxDepth || number == MaxSubagentsMaxDepth)
+	return ok && !math.IsNaN(number) && number == math.Trunc(number) &&
+		number >= DefaultSubagentsMaxDepth && number <= MaxSubagentsMaxDepth
 }
 
 // ValidAgentToolKey reports a "<toolkit>/<tool>" key, the tool part "*" for
