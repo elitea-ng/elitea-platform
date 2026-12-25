@@ -9,7 +9,10 @@ package guidswitch_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -17,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/guidswitch"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	bootstrapschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrations"
 	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
@@ -67,8 +71,50 @@ func switchedAtTheSwitchHead(t *testing.T) *pgxpool.Pool {
 	}
 	exec(t, pool, `INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'one@example.test', 'one'), (2, 'two@example.test', 'two') ON CONFLICT (id) DO NOTHING`)
 	exec(t, pool, realRows)
-	runCore(t, pool, 1)
+	runCoreWithList(t, pool, 1, listAtTheSwitch(t))
 	return pool
+}
+
+// listAtTheSwitch is id_columns.json as the release of the switch had it: the
+// four columns of tenant 0277 and 0278 were not there, and the switch refuses a
+// column that the list names and the database does not have.
+func listAtTheSwitch(t *testing.T) []byte {
+	t.Helper()
+	var lines []map[string]any
+	require.NoError(t, json.Unmarshal(platformmigrations.IDColumns, &lines))
+	later := map[string]bool{
+		"inbound_webhook_deliveries.version_id": true, "inbound_webhook_deliveries.release_id": true,
+		"inbound_webhooks.pending_owner_id": true, "inbound_webhooks.owner_change_requested_by": true,
+	}
+	kept := lines[:0]
+	for _, line := range lines {
+		if line["scope"] == "project" && later[fmt.Sprint(line["table"])+"."+fmt.Sprint(line["column"])] {
+			continue
+		}
+		kept = append(kept, line)
+	}
+	require.Len(t, kept, len(lines)-4)
+	out, err := json.Marshal(kept)
+	require.NoError(t, err)
+	return out
+}
+
+// runCoreWithList is runCore with the list of another release.
+func runCoreWithList(t *testing.T, pool *pgxpool.Pool, public int64, list []byte) {
+	t.Helper()
+	ctx := context.Background()
+	report, err := guidswitch.Check(ctx, pool, list, guidswitch.DefaultRules())
+	require.NoError(t, err)
+	require.Empty(t, report.Problems)
+	var keys []string
+	for _, d := range report.Deferred {
+		keys = append(keys, d.Column)
+	}
+	options := guidswitch.Options{Confirm: true, Parallel: 4, AllowDeferred: true, Rules: guidswitch.DefaultRules(), Replacements: guidswitch.DefaultReplacements(),
+		PublicProject: public, MappingFile: filepath.Join(t.TempDir(), "guid-mapping.csv"), After: []guidswitch.Step{claimStep{keys: keys}}}
+	summary, err := guidswitch.RunWithSummary(ctx, pool, list, options)
+	require.NoError(t, err)
+	require.True(t, summary.Finished)
 }
 
 // webhookColumnTypes reads the types of the four columns of a project schema.
@@ -106,8 +152,8 @@ func requireWebhookColumns(t *testing.T, pool *pgxpool.Pool, schema string, vers
 func useTheWebhookColumns(t *testing.T, pool *pgxpool.Pool, schema string) {
 	t.Helper()
 	exec(t, pool, `
-INSERT INTO `+schema+`.inbound_webhooks (name, application_id, version_id, target_kind, owner_id, secret_name, secret_hash, created_by)
-SELECT 'hook', v.application_id, v.id, 'pipeline', u.id, 'secret-name', '\x00', u.id
+INSERT INTO `+schema+`.inbound_webhooks (id, name, application_id, version_id, target_kind, owner_id, secret_name, secret_hash, created_by)
+SELECT gen_random_uuid(), 'hook', v.application_id, v.id, 'pipeline', u.id, 'secret-name', '\x00', u.id
   FROM `+schema+`.application_versions AS v, public.auth_core__user AS u LIMIT 1`)
 	exec(t, pool, `
 UPDATE `+schema+`.inbound_webhooks
