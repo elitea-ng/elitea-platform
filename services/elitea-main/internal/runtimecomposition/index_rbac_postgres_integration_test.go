@@ -582,7 +582,7 @@ func TestIndexAdditionalContractsResolveLegacyRolesAndRejectUnauthenticatedSched
 		want    int
 	}{
 		{
-			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexScheduleMethod, "/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject("1")+"/"+indexRBACToolkit+"/meta-1", "3", nil),
+			request: newIndexRBACRequest(indexingapi.SourceOnlyIndexScheduleMethod, "/api/v2/elitea_core/index_meta/prompt_lib/"+indexRBACProject("1")+"/"+indexRBACToolkit+"/meta-1", "00000000-0000-0000-0000-000000000003", nil),
 			want:    http.StatusUnauthorized,
 		},
 		{
