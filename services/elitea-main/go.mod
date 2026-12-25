@@ -25,6 +25,7 @@ require (
 	github.com/elitea-ng/elitea-platform/libs/go/faults v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/natsconn v0.0.0-00010101000000-000000000000
+	github.com/elitea-ng/elitea-platform/libs/go/objcrypt v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/objectids v0.0.0-00010101000000-000000000000
 	github.com/elitea-ng/elitea-platform/libs/go/observability v0.0.0
 	github.com/elitea-ng/elitea-platform/libs/go/routines v0.0.0-00010101000000-000000000000
@@ -137,6 +138,7 @@ require (
 	github.com/prometheus/otlptranslator v1.0.0 // indirect
 	github.com/prometheus/procfs v0.23.0 // indirect
 	github.com/spiffe/go-spiffe/v2 v2.8.2 // indirect
+	github.com/tink-crypto/tink-go/v2 v2.9.0 // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
 	go.opentelemetry.io/contrib/detectors/gcp v1.47.0 // indirect
@@ -174,5 +176,7 @@ replace github.com/elitea-ng/elitea-platform/libs/go/vaultkey => ../../libs/go/v
 replace github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome => ../../libs/go/guardrailoutcome
 
 replace github.com/elitea-ng/elitea-platform/libs/go/tenantschema => ../../libs/go/tenantschema
+
+replace github.com/elitea-ng/elitea-platform/libs/go/objcrypt => ../../libs/go/objcrypt
 
 replace github.com/elitea-ng/elitea-platform/libs/go/objectids => ../../libs/go/objectids

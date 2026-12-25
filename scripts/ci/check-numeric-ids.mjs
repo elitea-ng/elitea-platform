@@ -352,6 +352,7 @@ export const CLOSED = [
   'services/elitea-main/internal/providerhost/platformops',
   'services/elitea-main/internal/providerhost/registrar',
   'services/elitea-main/internal/providerhub',
+  'services/elitea-main/internal/objectkeys',
   'services/elitea-main/internal/provideroauth',
   'services/elitea-main/internal/releasegate',
   'services/elitea-main/internal/remoteagent',
