@@ -74,7 +74,7 @@ target AS (
                 THEN (m.entity_settings ->> 'version_id')::uuid END AS version_id
     FROM conversation AS c
     JOIN chat_participant_mapping AS m
-      ON m.conversation_id = c.id AND m.participant_id = $3::integer
+      ON m.conversation_id = c.id AND m.participant_id = $3::uuid
     JOIN chat_participants AS p ON p.id = m.participant_id
 )
 SELECT CASE
@@ -235,12 +235,12 @@ SELECT CASE
               ON p.id = m.participant_id AND p.entity_name = 'user'
              AND p.entity_meta ->> 'id' = $2::uuid::text
         ) THEN 'conversation_missing'
-    WHEN $3::integer <> 0 AND EXISTS (
+    WHEN $3::uuid <> '00000000-0000-0000-0000-000000000000'::uuid AND EXISTS (
         SELECT 1
         FROM conversation AS c
         JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
         JOIN chat_participants AS p
-          ON p.id = m.participant_id AND p.id = $3::integer AND p.entity_name = 'llm'
+          ON p.id = m.participant_id AND p.id = $3::uuid AND p.entity_name = 'llm'
     ) THEN 'model_participant'
     WHEN NOT EXISTS (
         SELECT 1
@@ -248,7 +248,7 @@ SELECT CASE
         JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
         JOIN chat_participants AS p
           ON p.id = m.participant_id AND p.entity_name = 'dummy'
-         AND ($3::integer = 0 OR p.id = $3::integer)
+         AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR p.id = $3::uuid)
     ) THEN 'dummy_participant_missing'
     WHEN EXISTS (
         SELECT 1

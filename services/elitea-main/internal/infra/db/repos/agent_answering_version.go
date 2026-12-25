@@ -47,7 +47,7 @@ func recordAnsweringVersion(ctx context.Context, tx pgx.Tx, responseMessageID st
 	tag, err := tx.Exec(ctx, `
 UPDATE chat_message_group
 SET answering_version_id = $2::uuid, answering_release_id = $3::bigint
-WHERE uuid = $1::uuid`, responseMessageID, version, release)
+WHERE id = $1::uuid`, responseMessageID, version, release)
 	if err != nil {
 		return fmt.Errorf("record the answering version: %w", err)
 	}

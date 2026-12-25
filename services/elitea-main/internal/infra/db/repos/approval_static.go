@@ -153,7 +153,7 @@ func resumeCurrentAgentStaticWithLedger(
 func lockStaticPausedExecution(ctx context.Context, tx sqlExecutor, responseMessageID string) (string, error) {
 	var taskID string
 	err := tx.QueryRow(ctx, `
-SELECT COALESCE(task_id, '') FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseMessageID).
+SELECT COALESCE(task_id, '') FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`, responseMessageID).
 		Scan(&taskID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// The resume below refuses a response that does not exist.

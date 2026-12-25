@@ -143,7 +143,7 @@ func validateAgentExecutionAttachmentContents(entries []AgentExecutionAttachment
 // validAttachmentItemID demands a canonical lowercase uuid, the same rule
 // application/agentexecution's validUUID applies to the id it MINTED for the
 // row (start.go's currentTurnUUID). The two have to agree: this value is
-// matched against `chat_message_items.uuid` in SQL, and a value that is not a
+// matched against `chat_message_items.id` in SQL, and a value that is not a
 // uuid at all would reach Postgres as a `::uuid` cast that raises 22P02 and
 // takes the whole terminal transaction -- and with it the answer -- down with
 // it. Rejecting the shape here is what keeps that a dropped entry instead.

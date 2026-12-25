@@ -45,7 +45,7 @@ func recordContextView(ctx context.Context, tx pgx.Tx, responseMessageID string,
 	}
 
 	var conversationID *objectids.ConversationID
-	err = tx.QueryRow(ctx, `SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid`,
+	err = tx.QueryRow(ctx, `SELECT conversation_id FROM chat_message_group WHERE id = $1::uuid`,
 		responseMessageID).Scan(&conversationID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("record context view: %w", err)

@@ -215,7 +215,7 @@ func (r *ExecutionInterruptRepository) FailFanoutWake(ctx context.Context, turn 
 		notice = resolvedNotice{}
 		// The ledger's lock order: the response row, then its interrupt row.
 		var groupID objectids.MessageID
-		err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
+		err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`,
 			turn.ResponseMessageID).Scan(&groupID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err

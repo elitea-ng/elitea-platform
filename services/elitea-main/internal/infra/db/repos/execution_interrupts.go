@@ -178,7 +178,7 @@ func raiseExecutionInterrupt(ctx context.Context, tx sqlExecutor, input domain.R
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
 	}
 	var conversationID objectids.ConversationID
-	err = tx.QueryRow(ctx, `SELECT conversation_id FROM `+schema+`.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, input.RootResponseID).Scan(&conversationID)
+	err = tx.QueryRow(ctx, `SELECT conversation_id FROM `+schema+`.chat_message_group WHERE id = $1::uuid FOR UPDATE`, input.RootResponseID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
 	}
@@ -841,7 +841,7 @@ func dropResponsePark(ctx context.Context, tx sqlExecutor, projectID objectids.P
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_message_group
 SET meta = meta - 'fanout_parked_v1', updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'
+WHERE id = $1::uuid AND meta ? 'fanout_parked_v1'
   AND NOT EXISTS (
       SELECT 1 FROM elitea_runtime.execution_interrupt_wakes AS wake
       WHERE wake.root_response_id = $1::uuid AND wake.state IN ('QUEUED', 'ADMITTED'))`, schema), rootResponseID); err != nil {

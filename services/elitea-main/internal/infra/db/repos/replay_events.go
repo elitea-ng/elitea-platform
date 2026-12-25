@@ -98,7 +98,7 @@ WITH matching_execution AS MATERIALIZED (
                )
                ELSE TRUE
            END AS visible,
-           COALESCE(binding.participant_id, 0) AS participant_id,
+           binding.participant_id,
            COALESCE(binding.addressed_to, '{}'::uuid[]) AS addressed_to
     FROM validated AS v
     JOIN elitea_runtime.execution_replay_events AS replay

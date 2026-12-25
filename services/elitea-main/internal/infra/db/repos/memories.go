@@ -457,7 +457,7 @@ func (r *MemoriesRepo) RecordCurrentMemoryUsage(
 	q := fmt.Sprintf(`
 		UPDATE %s.chat_message_group
 		SET meta = meta || jsonb_build_object('memories_used', $2::int)
-		WHERE uuid = $1::uuid`, s)
+		WHERE id = $1::uuid`, s)
 	if _, err := r.pool.Exec(ctx, q, responseMessageID, count); err != nil {
 		return fmt.Errorf("memories: record usage: %w", err)
 	}

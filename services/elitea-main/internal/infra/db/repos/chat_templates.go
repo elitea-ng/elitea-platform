@@ -55,7 +55,7 @@ func NewChatTemplates(pool *pgxpool.Pool) *ChatTemplates {
 // that still exist, under the name they have now.
 func (s *ChatTemplates) List(ctx context.Context, projectID objectids.ProjectID) ([]chattemplates.Stored, error) {
 	rows, err := s.pool.Query(ctx, `
-SELECT uuid, project_id, name, is_default, created_by, created_at, updated_at
+SELECT id, project_id, name, is_default, created_by, created_at, updated_at
 FROM elitea_chat.chat_templates WHERE project_id = $1 ORDER BY slot`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("chat templates: list: %w", err)
@@ -100,10 +100,10 @@ func (s *ChatTemplates) loadParticipants(ctx context.Context, templates []chatte
 		index[template.ID] = i
 	}
 	rows, err := s.pool.Query(ctx, `
-SELECT template.uuid, participant.kind, participant.entity_id, participant.entity_project_id
+SELECT template.id, participant.kind, participant.entity_id, participant.entity_project_id
 FROM elitea_chat.chat_template_participants AS participant
 JOIN elitea_chat.chat_templates AS template ON template.id = participant.template_id
-WHERE template.uuid = ANY($1::uuid[]) ORDER BY participant.template_id, participant.position`, objectids.PGs(ids))
+WHERE template.id = ANY($1::uuid[]) ORDER BY participant.template_id, participant.position`, objectids.PGs(ids))
 	if err != nil {
 		return fmt.Errorf("chat templates: read the participants: %w", err)
 	}
@@ -255,14 +255,13 @@ WHERE NOT EXISTS (SELECT 1 FROM elitea_chat.chat_templates WHERE project_id = $1
 					return err
 				}
 			}
-			var row int64
 			if err := tx.QueryRow(ctx, `
 INSERT INTO elitea_chat.chat_templates (project_id, slot, name, is_default, created_by)
-VALUES ($1, $2, $3, $4, $5) RETURNING id, uuid`,
-				projectID, *slot, template.Name, template.Default, actorID).Scan(&row, &id); err != nil {
+VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+				projectID, *slot, template.Name, template.Default, actorID).Scan(&id); err != nil {
 				return err
 			}
-			return writeChatTemplateParticipants(ctx, tx, row, template.Participants)
+			return writeChatTemplateParticipants(ctx, tx, id, template.Participants)
 		})
 	})
 	if err != nil {
@@ -278,9 +277,9 @@ func (s *ChatTemplates) Update(ctx context.Context, projectID objectids.ProjectI
 	}
 	err := retryChatTemplateSave(func() error {
 		return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			var row int64
+			var row objectids.ObjectID
 			if err := tx.QueryRow(ctx, `
-SELECT id FROM elitea_chat.chat_templates WHERE project_id = $1 AND uuid = $2 FOR UPDATE`,
+SELECT id FROM elitea_chat.chat_templates WHERE project_id = $1 AND id = $2 FOR UPDATE`,
 				projectID, templateID).Scan(&row); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return chattemplates.ErrNotFound
@@ -313,7 +312,7 @@ WHERE project_id = $1 AND id = $2`, projectID, row, template.Name, template.Defa
 // Delete deletes a template of the project. Chats that started from it are
 // not touched: they hold their own participants.
 func (s *ChatTemplates) Delete(ctx context.Context, projectID objectids.ProjectID, templateID objectids.ObjectID) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM elitea_chat.chat_templates WHERE project_id = $1 AND uuid = $2`, projectID, templateID)
+	tag, err := s.pool.Exec(ctx, `DELETE FROM elitea_chat.chat_templates WHERE project_id = $1 AND id = $2`, projectID, templateID)
 	if err != nil {
 		return fmt.Errorf("chat templates: delete: %w", err)
 	}
@@ -328,11 +327,11 @@ func clearChatTemplateDefault(ctx context.Context, tx pgx.Tx, projectID objectid
 	return err
 }
 
-func writeChatTemplateParticipants(ctx context.Context, tx pgx.Tx, templateRow int64, participants []chattemplates.Participant) error {
+func writeChatTemplateParticipants(ctx context.Context, tx pgx.Tx, templateID objectids.ObjectID, participants []chattemplates.Participant) error {
 	for index, participant := range participants {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_chat.chat_template_participants (template_id, position, kind, entity_id, entity_project_id)
-VALUES ($1, $2, $3, $4, $5)`, templateRow, index+1, string(participant.Kind), participant.ID, participant.ProjectID); err != nil {
+VALUES ($1, $2, $3, $4, $5)`, templateID, index+1, string(participant.Kind), participant.ID, participant.ProjectID); err != nil {
 			return err
 		}
 	}

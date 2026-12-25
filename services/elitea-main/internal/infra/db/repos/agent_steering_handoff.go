@@ -274,7 +274,7 @@ LIMIT 1`, candidate.projectID, candidate.responseMessageID, candidate.authorUser
 			// A hand-off taken before: when its question exists, its turn
 			// started (the client sent, or an earlier start committed).
 			var started bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_message_group WHERE uuid = $1::uuid)`,
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM chat_message_group WHERE id = $1::uuid)`,
 				handOff.QuestionID).Scan(&started); err != nil {
 				return fmt.Errorf("read the hand-off question: %w", err)
 			}

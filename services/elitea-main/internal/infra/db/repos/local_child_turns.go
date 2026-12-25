@@ -84,7 +84,7 @@ SELECT conversation.id::text,
               AND participant.entity_name = 'application'
             ORDER BY participant.seq
             LIMIT 1
-       ), 0)
+       ), '00000000-0000-0000-0000-000000000000'::uuid)
   FROM %[1]s.chat_conversations AS conversation
  WHERE conversation.source = %[2]s
    AND conversation.author_id = $1
@@ -293,7 +293,7 @@ SELECT conversation.id::text,
   FROM %[1]s.chat_conversations AS conversation
   LEFT JOIN %[1]s.chat_message_group AS response
     ON response.conversation_id = conversation.id
-   -- uuid to uuid, so the group's unique uuid index applies (a text
+   -- uuid to uuid, so the group's primary key applies (a text
    -- comparison of response.id::text scanned the groups). The stamp is
    -- written as a uuid (RecordChildStart); anything else matches nothing.
    AND response.id = CASE

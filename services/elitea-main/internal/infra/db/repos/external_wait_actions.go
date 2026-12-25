@@ -467,7 +467,7 @@ ORDER BY participant.seq LIMIT 1`, personID).Scan(&name); err != nil && !errors.
 UPDATE chat_message_group
 SET meta = jsonb_set(COALESCE(meta, '{}'::jsonb), '{external_wait_resumes}',
                      COALESCE(meta -> 'external_wait_resumes', '[]'::jsonb) || $2::jsonb, true)
-WHERE uuid = $1::uuid`, responseID, string(encoded)); err != nil {
+WHERE id = $1::uuid`, responseID, string(encoded)); err != nil {
 		return fmt.Errorf("mark the response with the resume line: %w", err)
 	}
 	return nil

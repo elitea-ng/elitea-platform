@@ -148,7 +148,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND deleted_at IS NULL`, 
 	}
 	var meta map[string]any
 	var raw []byte
-	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE uuid = $1::uuid`, tenantschema.QuoteOrInvalid(project.String())),
+	if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT meta FROM %s.chat_message_group WHERE id = $1::uuid`, tenantschema.QuoteOrInvalid(project.String())),
 		answer).Scan(&raw); err != nil {
 		return fmt.Errorf("read the answer's meta: %w", err)
 	}

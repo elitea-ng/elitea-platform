@@ -91,7 +91,7 @@ func markContinuedMessages(
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_message_group
 SET meta = COALESCE(meta, '{}'::jsonb) || $2::jsonb
-WHERE uuid = ANY($1::uuid[])`, schema), messageIDs, string(mark)); err != nil {
+WHERE id = ANY($1::uuid[])`, schema), messageIDs, string(mark)); err != nil {
 		return fmt.Errorf("unattended chain: mark the continued messages: %w", err)
 	}
 	return nil

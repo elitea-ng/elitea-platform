@@ -66,7 +66,7 @@ func markMessageMeta(ctx context.Context, tx pgx.Tx, projectID objectids.Project
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_message_group
 SET meta = COALESCE(meta, '{}'::jsonb) || $2::jsonb
-WHERE uuid = $1::uuid`, schema), messageID, string(mark)); err != nil {
+WHERE id = $1::uuid`, schema), messageID, string(mark)); err != nil {
 		return fmt.Errorf("run brief: mark the answer: %w", err)
 	}
 	return nil

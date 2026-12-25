@@ -864,7 +864,7 @@ func lockCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.Pro
 	if !present {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, schema),
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`SELECT 1 FROM %s.chat_message_group WHERE id = $1::uuid FOR UPDATE`, schema),
 		responseMessageID); err != nil {
 		return fmt.Errorf("workspace handoff: lock the turn's answer: %w", err)
 	}
@@ -1317,7 +1317,7 @@ func startCloudTurnMarks(ctx context.Context, tx pgx.Tx, projectID objectids.Pro
 		return nil, nil
 	}
 	var from, to *string
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT meta ->> '%s', meta ->> '%s' FROM %s.chat_message_group WHERE uuid = $1::uuid`,
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT meta ->> '%s', meta ->> '%s' FROM %s.chat_message_group WHERE id = $1::uuid`,
 		workspacehandoff.MetaRewindFrom, workspacehandoff.MetaRewindTo, schema), responseMessageID).Scan(&from, &to)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -1341,7 +1341,7 @@ func startCloudTurnMarks(ctx context.Context, tx pgx.Tx, projectID objectids.Pro
 	if base == nil {
 		return rewind, nil
 	}
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = jsonb_build_object('%s', $2::text) || meta WHERE uuid = $1::uuid`,
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = jsonb_build_object('%s', $2::text) || meta WHERE id = $1::uuid`,
 		schema, workspacehandoff.MetaWorkspaceBase), responseMessageID, *base); err != nil {
 		return nil, fmt.Errorf("workspace store: stamp the turn's base commit: %w", err)
 	}
@@ -1475,7 +1475,7 @@ func writeCloudRegenerateRewind(ctx context.Context, tx pgx.Tx, projectID object
 		marks[workspacehandoff.MetaRewindFrom], marks[workspacehandoff.MetaRewindTo] = rewind.from, rewind.to
 	}
 	encoded, _ := json.Marshal(marks)
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = (meta - '%s' - '%s' - '%s') || $2::jsonb WHERE uuid = $1::uuid`,
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = (meta - '%s' - '%s' - '%s') || $2::jsonb WHERE id = $1::uuid`,
 		schema, workspacehandoff.MetaWorkspaceBase, workspacehandoff.MetaRewindFrom, workspacehandoff.MetaRewindTo),
 		responseMessageID, string(encoded)); err != nil {
 		return fmt.Errorf("mark the regenerated answer's rewind: %w", err)

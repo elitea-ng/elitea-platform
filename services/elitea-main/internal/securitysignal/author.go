@@ -47,74 +47,44 @@ type AccountResolver interface {
 	ResolveAccount(ctx context.Context, tx pgx.Tx, identifier string) (userID objectids.UserID, ok bool, err error)
 }
 
-// tenantAuthorResolver reads one statement in the project's tenant schema;
-// %[1]s is the quoted schema, $1 the record: byID for a decimal row id,
-// byUUID for a message group's uuid ("" for a form the kind does not use:
-// no author). The statement returns the author's user id as text.
-type tenantAuthorResolver struct{ byID, byUUID string }
-
-// The author of an attachment is the user who sent the message group it
-// hangs on (chat_messages_attachment has no uploader column; its item
-// belongs to the question group the uploader sent). Main marks an
-// attachment with that group's uuid (E1.18a, #2566), so the uuid form reads
-// the group; the decimal form reads the attachment row, the form of a
-// gateway that predates the uuid grammar (E1.18b, #2652).
-const attachmentAuthorSQL = `
-SELECT author.entity_meta ->> 'id'
-  FROM %[1]s.chat_messages_attachment AS attachment
-  JOIN %[1]s.chat_message_items AS item ON item.id = attachment.id
-  JOIN %[1]s.chat_message_group AS message ON message.id = item.message_group_id
-  JOIN %[1]s.chat_participants AS author
-       ON author.id = message.author_participant_id AND author.entity_name = 'user'
- WHERE attachment.id = $1`
+// tenantAuthorResolver is one statement in the project's tenant schema;
+// %[1]s is the quoted schema, $1 the record's GUID. It returns the author's
+// user id as text. A record named by a number has no author.
+type tenantAuthorResolver string
 
 // The author of the message group an attachment hangs on, or of a
-// participant's message, by the group's uuid: its sender, when that sender
-// is a person.
-const messageGroupAuthorByUUIDSQL = `
+// participant's message, by the group's id: its sender, when that sender is a
+// person (an agent participant has no author). Main marks an attachment with
+// the id of its group (E1.18a, #2566).
+const messageGroupAuthorSQL = `
 SELECT author.entity_meta ->> 'id'
   FROM %[1]s.chat_message_group AS message
   JOIN %[1]s.chat_participants AS author
        ON author.id = message.author_participant_id AND author.entity_name = 'user'
- WHERE message.uuid = $1::uuid`
+ WHERE message.id = $1::uuid`
 
 // The author of a skill is the author of the skill version the run read. A
 // skill version is named by its GUID only: there is no query for a number.
-const skillAuthorByUUIDSQL = `
+const skillAuthorSQL = `
 SELECT author_id::text FROM %[1]s.skill_versions WHERE id::text = $1::text`
-
-// The author of another participant's message is its sender, when that
-// sender is a person (an agent participant has no author).
-const participantMessageAuthorSQL = `
-SELECT author.entity_meta ->> 'id'
-  FROM %[1]s.chat_message_group AS message
-  JOIN %[1]s.chat_participants AS author
-       ON author.id = message.author_participant_id AND author.entity_name = 'user'
- WHERE message.id = $1`
 
 // BuiltinAuthorResolvers are the resolvers of the provenance kinds Main has
 // records for, keyed by provenance kind.
 func BuiltinAuthorResolvers() map[string]AuthorResolver {
 	return map[string]AuthorResolver{
-		"attachment":          tenantAuthorResolver{byID: attachmentAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
-		"skill":               tenantAuthorResolver{byUUID: skillAuthorByUUIDSQL},
-		"participant_message": tenantAuthorResolver{byID: participantMessageAuthorSQL, byUUID: messageGroupAuthorByUUIDSQL},
+		"attachment":          tenantAuthorResolver(messageGroupAuthorSQL),
+		"skill":               tenantAuthorResolver(skillAuthorSQL),
+		"participant_message": tenantAuthorResolver(messageGroupAuthorSQL),
 	}
 }
 
 func (r tenantAuthorResolver) ResolveAuthor(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, record SourceRecord) (objectids.UserID, bool, error) {
-	query, arg := r.byID, any(record.ID)
-	if record.UUID != "" {
-		query, arg = r.byUUID, record.UUID
-	} else if record.ID <= 0 {
-		return objectids.UserID{}, false, nil
-	}
-	if projectID.IsZero() || query == "" {
+	if projectID.IsZero() || record.UUID == "" {
 		return objectids.UserID{}, false, nil
 	}
 	schema := tenantschema.QuoteOrInvalid(projectID.String())
 	var raw *string
-	err := tx.QueryRow(ctx, fmt.Sprintf(query, schema), arg).Scan(&raw)
+	err := tx.QueryRow(ctx, fmt.Sprintf(string(r), schema), record.UUID).Scan(&raw)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return objectids.UserID{}, false, nil

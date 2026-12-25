@@ -639,7 +639,7 @@ func scanWaitRow(row pgx.Row) (waitRow, error) {
 // lockWaitResponse takes the ledger's locks for a wait's response, in
 // order, and re-reads the wait under them.
 func lockWaitResponse(ctx context.Context, tx sqlExecutor, wait waitRow) (waitRow, bool, error) {
-	if err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
+	if err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`,
 		wait.ResponseID).Scan(new(int64)); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return waitRow{}, false, err
 	}

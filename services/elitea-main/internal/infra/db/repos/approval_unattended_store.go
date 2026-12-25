@@ -156,7 +156,7 @@ func lockPausedResponse(ctx context.Context, tx sqlExecutor, responseMessageID, 
 	err := tx.QueryRow(ctx, `
 SELECT id, (COALESCE(task_id, '') = $2 AND (meta ? 'hitl_interrupts' OR meta ? 'hitl_interrupt'
         OR meta ? 'pipeline_static_v1' OR meta ? 'pipeline_static_tools_v1'))
-FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, responseMessageID, executionID).
+FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`, responseMessageID, executionID).
 		Scan(&locked.groupID, &locked.pending)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pausedResponse{}, nil

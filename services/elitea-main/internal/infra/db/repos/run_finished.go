@@ -363,7 +363,7 @@ SELECT COALESCE(meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
              AND wake.root_response_id = response.id
              AND wake.parked_execution_id = $2)
 FROM %s.chat_message_group AS response
-WHERE uuid = $1::uuid`, responsepause.SQL(responsepause.Unqualified), schema), messageID, executionID).Scan(
+WHERE id = $1::uuid`, responsepause.SQL(responsepause.Unqualified), schema), messageID, executionID).Scan(
 		&facts.OutputLimitReached, &facts.OutputLimitSequence, &facts.StepLimitReached, &facts.Paused, &facts.IsError, &facts.Cancelled,
 		&takenByWake)
 	if errors.Is(err, pgx.ErrNoRows) {

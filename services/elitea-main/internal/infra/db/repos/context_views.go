@@ -157,7 +157,7 @@ SELECT entry.message_id, NULLIF(entry.reason, ''),
        COALESCE(message.author_kind, author.kind), message.created_at
 FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS entry(message_id, reason, position)
 LEFT JOIN %[1]s.chat_message_group message
-       -- Compare as uuid so the unique index on chat_message_group.uuid is
+       -- Compare as uuid so the primary key of chat_message_group is
        -- used; an entry id that is not a uuid labels nothing.
        ON message.id = CASE WHEN entry.message_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                               THEN entry.message_id::uuid END

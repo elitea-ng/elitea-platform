@@ -504,9 +504,9 @@ func projectSubAgentLane(ctx context.Context, tx sqlExecutor, projectID objectid
 	// dropped. The group is locked, so the check cannot race.
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s (message_group_id, agent_id, ordinal, lane, updated_at)
-SELECT $1::integer, $2::text, $3::integer, $4::jsonb, clock_timestamp()
+SELECT $1::uuid, $2::text, $3::integer, $4::jsonb, clock_timestamp()
 WHERE NOT EXISTS (
-	SELECT 1 FROM %[1]s WHERE message_group_id = $1::integer AND ordinal = $3::integer AND agent_id <> $2::text)
+	SELECT 1 FROM %[1]s WHERE message_group_id = $1::uuid AND ordinal = $3::integer AND agent_id <> $2::text)
 ON CONFLICT (message_group_id, agent_id)
 DO UPDATE SET lane = EXCLUDED.lane, updated_at = EXCLUDED.updated_at`,
 		laneTable), groupID, agentID, lanes[0].Ordinal, encoded); err != nil {

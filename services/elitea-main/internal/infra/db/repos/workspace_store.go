@@ -911,7 +911,7 @@ func StampCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.Pr
 		stamp["workspace_commit"] = commit
 	}
 	encoded, _ := json.Marshal(stamp)
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = meta || $2::jsonb WHERE uuid = $1::uuid`, schema),
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = meta || $2::jsonb WHERE id = $1::uuid`, schema),
 		responseMessageID, string(encoded)); err != nil {
 		return fmt.Errorf("workspace store: stamp cloud turn answer: %w", err)
 	}
