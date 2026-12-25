@@ -32,7 +32,7 @@ func seedMembershipFixture(t *testing.T, pool *pgxpool.Pool) membershipFixture {
 	ctx := context.Background()
 	var fixture membershipFixture
 	fixture.project = dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(910_001), "QA [Team]")
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member') RETURNING id`,
 		fixture.project).Scan(&roleID); err != nil {

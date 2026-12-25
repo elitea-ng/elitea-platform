@@ -88,7 +88,7 @@ func ptr[T any](value T) *T { return &value }
 
 func user(tokenID string, project uint64, active bool) auth.User {
 	return auth.User{
-		UserID: "5", TokenID: tokenID,
+		UserID: "00000000-0000-0000-0000-000000000005", TokenID: tokenID,
 		TokenProjectID: ptr(objectids.ProjectIDFromTestNumber(project)), TokenProjectActive: ptr(active),
 	}
 }
@@ -108,7 +108,7 @@ func newTestServer(t *testing.T) *Server {
 			"callback":       user("1", 7, true),
 			"pat":            user("2", 7, true),
 			"suspended":      user("3", 7, false),
-			"unbound":        {UserID: "5", TokenID: "4"},
+			"unbound":        {UserID: "00000000-0000-0000-0000-000000000005", TokenID: "00000000-0000-0000-0000-000000000004"},
 			"other-project":  user("5", 7, true),
 			"other-owner":    user("6", 7, true),
 			"facts-down":     user("99", 7, true),
@@ -153,7 +153,7 @@ func TestIntrospectAdmitsALiveCallbackToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:5" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000005" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK || response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 || response.GetAllowedSources()[0] != vectorv1.Source_SOURCE_DEEPWIKI {
 		t.Fatalf("unexpected response %v", response)
@@ -243,7 +243,7 @@ func TestIntrospectAdmitsALiveWorkerClaimToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:42" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000042" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM ||
 		response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 ||
@@ -285,7 +285,7 @@ func TestIntrospectNamesTheMemorySourceAndWhetherPersonalMemoryIsAllowed(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !response.GetActive() || response.GetPrincipal() != "user:42" ||
+		if !response.GetActive() || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000042" ||
 			response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM ||
 			!slices.Equal(response.GetAllowedSources(), []vectorv1.Source{vectorv1.Source_SOURCE_TOOLKIT_INDEX, vectorv1.Source_SOURCE_MEMORY}) ||
 			response.GetPersonalMemoryAllowed() != allowed {

@@ -126,7 +126,7 @@ func desktopRequest(v assemblerVector, user auth.User, extra map[string]string) 
 	return req.WithContext(auth.ContextWithUser(ctx, user))
 }
 
-var desktopUser = auth.User{ID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.desktop", NativePlatform: "macos"}
+var desktopUser = auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token", NativeClientID: "ai.elitea.desktop", NativePlatform: "macos"}
 
 func TestASignedDesktopTurnReachesTheGatewayWithItsRegisteredKey(t *testing.T) {
 	v := readAssemblerVector(t)
@@ -177,7 +177,7 @@ func assertNoDesktopValues(t *testing.T, h http.Header) {
 
 func TestOnlyANativeDesktopWithAKeyGetsTheDesktopValues(t *testing.T) {
 	v := readAssemblerVector(t)
-	pat := auth.User{ID: "7", TokenID: "70", AuthType: "token"}
+	pat := auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token"}
 	otherDevice := desktopUser
 	otherDevice.TokenID = "71"
 	cases := []struct {

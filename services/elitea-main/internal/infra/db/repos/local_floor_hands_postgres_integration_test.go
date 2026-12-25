@@ -52,7 +52,7 @@ func newLocalHands(t *testing.T, pool *pgxpool.Pool, agents ...[3]string) *local
 	t.Helper()
 	ctx := context.Background()
 	h := &localHands{t: t, pool: pool, ids: map[string]int64{},
-		credential: localturn.Credential{TokenID: "78", NativeClientID: "ai.elitea.desktop"}}
+		credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000078", NativeClientID: "ai.elitea.desktop"}}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
 VALUES (gen_random_uuid(), 'team', $1, 'local_work', now() AT TIME ZONE 'UTC')

@@ -65,7 +65,7 @@ SELECT current_setting('TimeZone'),
 
 func TestPostgresNaiveChatTimestampsAreUTCWallClock(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	before := time.Now().UTC()
@@ -143,7 +143,7 @@ type naiveWriterCase struct {
 // writer the suite drives. A writer that no test drives is the remaining gap.
 func TestPostgresNamedNaiveWritersStoreTheUTCWallClock(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	conversation, err := NewConversationsRepo(pool).Create(ctx, chatFoldersCorpusProject,
@@ -193,7 +193,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 					t.Fatalf("write mention: %v", err)
 				}
 			},
-			read: `SELECT LEAST(max(created_at), max(updated_at)) FROM centry.notifications WHERE user_id = 9301 AND $1::bigint > 0`,
+			read: `SELECT LEAST(max(created_at), max(updated_at)) FROM centry.notifications WHERE user_id = '00000000-0000-0000-0000-000000009301' AND $1::bigint > 0`,
 		},
 	}
 	for _, testCase := range cases {
@@ -348,7 +348,7 @@ func TestPostgresNaiveClockProbeRefusesASessionLocalStamp(t *testing.T) {
 	insert := func(name, value string) error {
 		_, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), $1, 1, 'elitea', `+value+`)`, name)
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000001', 'elitea', `+value+`)`, name)
 		return err
 	}
 	if err := insert("bare now", "now()"); err == nil || !strings.Contains(err.Error(), "session-local clock") {

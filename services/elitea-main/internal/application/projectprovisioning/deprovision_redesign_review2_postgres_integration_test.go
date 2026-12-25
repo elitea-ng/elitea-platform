@@ -100,7 +100,7 @@ func openJournalRow(ctx context.Context, t *testing.T, pool *pgxpool.Pool, proje
 func insertBareProject(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id objectids.ProjectID) {
 	t.Helper()
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, 1, '{}', true)`,
+		`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', '{}', true)`,
 		id, fmt.Sprintf("Bare %s", id)); err != nil {
 		t.Fatalf("insert project %s: %v", id, err)
 	}
@@ -386,7 +386,7 @@ func TestBlockedCascadeFailsTheDecisionCleanly(t *testing.T) {
 			provisioner := newReview2Provisioner(t, pool, nil, nil, nil, options)
 			projectID := provisionPlain(ctx, t, provisioner, "Cascade Blocked "+name)
 			if _, err := pool.Exec(ctx, fmt.Sprintf(
-				`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, 1, now() AT TIME ZONE 'UTC')`, projectSchemaName(projectID)), projectID); err != nil {
+				`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`, projectSchemaName(projectID)), projectID); err != nil {
 				t.Fatalf("seed a tenant row: %v", err)
 			}
 			holder, err := pool.Begin(ctx)
@@ -442,7 +442,7 @@ func TestTheRunGetsItsFullLeaseWhenItStarts(t *testing.T) {
 	provisioner := newReview2Provisioner(t, pool, nil, buckets, nil)
 	projectID := provisionPlain(ctx, t, provisioner, "Lease Restamp")
 	if _, err := pool.Exec(ctx, fmt.Sprintf(
-		`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, 1, now() AT TIME ZONE 'UTC')`, projectSchemaName(projectID)), projectID); err != nil {
+		`INSERT INTO %s.skills (name, description, owner_id, author_id, created_at) VALUES ('s', 'd', $1, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`, projectSchemaName(projectID)), projectID); err != nil {
 		t.Fatal(err)
 	}
 	holder, err := pool.Begin(ctx)

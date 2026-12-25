@@ -28,7 +28,7 @@ func (f *fakeMarketplaceSink) MarketplaceWorkforce(_ context.Context, _ ProposeD
 func marketplaceService(t *testing.T, sink *fakeMarketplaceSink) *RuntimeMarketplaceWorkforceService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "3", ConversationID: "c-1"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000003", ConversationID: "c-1"}, nil
 	})
 	service, err := NewRuntimeMarketplaceWorkforceService(authorizer, sink)
 	if err != nil {

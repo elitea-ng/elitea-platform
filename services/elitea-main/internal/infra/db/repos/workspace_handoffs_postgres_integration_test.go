@@ -90,7 +90,7 @@ func newHandoffHarness(t *testing.T, pool *pgxpool.Pool) handoffHarness {
 
 func beginRequest(thread workspacestore.Thread, owner objectids.UserID) workspacehandoff.BeginRequest {
 	return workspacehandoff.BeginRequest{
-		Thread: thread, ActorUserID: owner, TokenID: "91", DeviceID: "device-1", HistoryMode: "none",
+		Thread: thread, ActorUserID: owner, TokenID: "00000000-0000-0000-0000-000000000091", DeviceID: "device-1", HistoryMode: "none",
 		Stats: workspacehandoff.Stats{Files: 42, Bytes: 1234, UnpackedBytes: 5555, Excluded: []string{"./.env", "id_rsa"}},
 		Note:  "Fixed the parser; tests pass.",
 	}

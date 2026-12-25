@@ -259,7 +259,7 @@ SELECT EXISTS (
 	t.Run("a project provisioned later is readable", func(t *testing.T) {
 		var projectID objectids.ProjectID
 		if err := d.app.QueryRow(ctx, `
-INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway roles test', 1, false) RETURNING id`).Scan(&projectID); err != nil {
+INSERT INTO centry.project (name, owner_id, create_success) VALUES ('gateway roles test', '00000000-0000-0000-0000-000000000001', false) RETURNING id`).Scan(&projectID); err != nil {
 			t.Fatalf("insert the project row: %v", err)
 		}
 		recorder := audit.NewPostgresRecorder(d.app, nil)

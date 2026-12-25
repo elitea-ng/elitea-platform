@@ -69,7 +69,7 @@ func seedBareProject(t testing.TB, pool *pgxpool.Pool, id objectids.ProjectID) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.project (id, name, owner_id, create_success, suspended)
-VALUES ($1::uuid, 'bare ' || $1::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, id); err != nil {
+VALUES ($1::uuid, 'bare ' || $1::text, '00000000-0000-0000-0000-000000000001', TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, id); err != nil {
 		t.Fatalf("seed project %s: %v", id, err)
 	}
 }
@@ -77,7 +77,7 @@ VALUES ($1::uuid, 'bare ' || $1::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHI
 // seedProjectAdmin makes userID an `admin` of projectID.
 func seedProjectAdmin(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID, userID objectids.UserID) {
 	t.Helper()
-	var roleID int64
+	var roleID objectids.RoleID
 	// The member is a user of the platform: the assignment points at one.
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, 'bucket-admin-' || $1::uuid || '@example.test', 'Admin')

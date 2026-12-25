@@ -50,18 +50,18 @@ func newHTTPWorld(t *testing.T, method string) *httpWorld {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
 	w := &httpWorld{effectsWorld: &effectsWorld{t: t, pool: pool}}
-	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES (11, 'actor@example.com', 'Actor', false), (12, 'other@example.com', 'Other', false)`)
+	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES ('00000000-0000-0000-0000-000000000011', 'actor@example.com', 'Actor', false), ('00000000-0000-0000-0000-000000000012', 'other@example.com', 'Other', false)`)
 	// The converted catalog already has the project roles; the world uses its editor.
 	var editor int64
 	if err := pool.QueryRow(t.Context(), `SELECT id FROM public.auth_core__project_role WHERE project_id = $1 AND name = 'editor'`, g7Project(1)).Scan(&editor); err != nil {
 		t.Fatalf("read the editor role: %v", err)
 	}
 	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, 'configurations.configuration.details')`, g7Project(1), editor)
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 11, $2)`, g7Project(1), editor)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000011', $2)`, g7Project(1), editor)
 	w.exec(`INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
-VALUES ($1,'60000000-0000-4000-8000-000000000077','00000000-0000-0000-0000-000000000001','http_creds','openapi','credentials','{"api_key":"{{secret.k}}","auth_type":"Bearer"}'::jsonb,'{}'::jsonb,false,true,'user',11, now() AT TIME ZONE 'UTC')`, httpWorldConfig)
+VALUES ($1,'60000000-0000-4000-8000-000000000077','00000000-0000-0000-0000-000000000001','http_creds','openapi','credentials','{"api_key":"{{secret.k}}","auth_type":"Bearer"}'::jsonb,'{}'::jsonb,false,true,'user','00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC')`, httpWorldConfig)
 	if err := pool.QueryRow(t.Context(), `INSERT INTO elitea_runtime.http_action_rules (project_id,name,origin,path_template,method,query_names,configuration_id,toolkit,tool,output_bucket,replay,enabled,created_by,updated_by)
-VALUES ('00000000-0000-0000-0000-000000000001','tracker.item','https://api.example.com','/items/{item}',$1,'{}',$2,'tracker','item','http-results','never',TRUE,11,11) RETURNING id`, method, httpWorldConfig).Scan(&w.ruleID); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001','tracker.item','https://api.example.com','/items/{item}',$1,'{}',$2,'tracker','item','http-results','never',TRUE,'00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000011') RETURNING id`, method, httpWorldConfig).Scan(&w.ruleID); err != nil {
 		t.Fatal(err)
 	}
 	w.job(httpWorldExecution, g7Project(1), "RUNNING")
@@ -305,15 +305,15 @@ func TestHTTPEffectBeginRechecksAuthorityPostgres(t *testing.T) {
 		"rule edited": func(w *httpWorld) {
 			w.exec(`UPDATE elitea_runtime.http_action_rules SET origin='https://other.example.com', revision=revision+1 WHERE id=$1`, w.ruleID)
 		},
-		"permission removed": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id=11`) },
+		"permission removed": func(w *httpWorld) { w.exec(`DELETE FROM public.auth_core__project_user_role WHERE user_id='00000000-0000-0000-0000-000000000011'`) },
 		"configuration edited": func(w *httpWorld) {
 			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET data='{"api_key":"{{secret.k2}}"}'::jsonb, updated_at=now() AT TIME ZONE 'UTC' WHERE id=$1`, httpWorldConfig)
 		},
 		"configuration private": func(w *httpWorld) {
-			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id=12 WHERE id=$1`, httpWorldConfig)
+			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET author_id='00000000-0000-0000-0000-000000000012' WHERE id=$1`, httpWorldConfig)
 		},
 		"private config rule edited by other admin": func(w *httpWorld) {
-			w.exec(`UPDATE elitea_runtime.http_action_rules SET updated_by=12 WHERE id=$1`, w.ruleID)
+			w.exec(`UPDATE elitea_runtime.http_action_rules SET updated_by='00000000-0000-0000-0000-000000000012' WHERE id=$1`, w.ruleID)
 		},
 		"configuration retyped": func(w *httpWorld) {
 			w.exec(`UPDATE p_00000000000000000000000000000001.configuration SET type='github' WHERE id=$1`, httpWorldConfig)
@@ -339,7 +339,7 @@ func TestHTTPEffectBeginRechecksAuthorityPostgres(t *testing.T) {
 	}
 	t.Run("foreign project rule", func(t *testing.T) {
 		w := newHTTPWorld(t, "POST")
-		w.exec(`INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', 1, TRUE, FALSE)`)
+		w.exec(`INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ('00000000-0000-0000-0000-000000000002', 'project 2', '00000000-0000-0000-0000-000000000001', TRUE, FALSE)`)
 		w.exec(`UPDATE elitea_runtime.http_action_rules SET project_id='00000000-0000-0000-0000-000000000002' WHERE id=$1`, w.ruleID)
 		if _, err := w.repo.Rule(t.Context(), g7Project(1), "tracker.item"); app.FailureCode(err) != app.CodePolicyDenied {
 			t.Fatalf("foreign project rule visible: %v", err)

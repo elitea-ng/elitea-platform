@@ -173,7 +173,7 @@ func TestCurrentReadToolExecutionRejectsIdentityDriftBeforeDependencies(t *testi
 func validExecuteCurrentReadToolRequest(arguments map[string]any) ExecuteCurrentReadToolRequest {
 	return ExecuteCurrentReadToolRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: objectids.ProjectIDFromTestNumber(17).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "7",
+			TenantID: objectids.ProjectIDFromTestNumber(17).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "00000000-0000-0000-0000-000000000007",
 		},
 		IdempotencyKey: "mcp-call-1",
 		ProjectID:      objectids.ProjectIDFromTestNumber(17), ActorID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(73),

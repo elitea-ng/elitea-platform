@@ -200,7 +200,7 @@ func TestPrincipalValidatorRejectsIDsOutsideBaselineDatabaseRangeBeforeLookup(t 
 
 	_, err := validator.ValidatePrincipal(
 		context.Background(),
-		auth.User{ID: "2147483648", UserID: "2147483648", AuthType: "session"},
+		auth.User{ID: "00000000-0000-0000-0000-002147483648", UserID: "00000000-0000-0000-0000-002147483648", AuthType: "session"},
 	)
 	if !errors.Is(err, ErrPrincipalInactive) {
 		t.Fatalf("error = %v, want ErrPrincipalInactive", err)

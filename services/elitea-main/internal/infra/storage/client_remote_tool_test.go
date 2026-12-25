@@ -24,10 +24,10 @@ func (stub clientPolicyStub) ResolveCurrentAgentGuardrails(context.Context) (gua
 const clientChildVersionDetails = `{
   "id": "00000000-0000-0000-0000-000000000004", "application_id": "00000000-0000-0000-0000-000000000003", "name": "Child", "status": "all", "agent_type": "agent",
   "instructions": "", "welcome_message": "", "llm_settings": {"model_name": "model"},
-  "meta": {}, "conversation_starters": [], "pipeline_settings": {}, "author_id": 11,
+  "meta": {}, "conversation_starters": [], "pipeline_settings": {}, "author_id": "00000000-0000-0000-0000-000000000011",
   "tools": [
     {"id": "00000000-0000-0000-0000-000000000009", "type": "jira", "name": "jr", "toolkit_name": "jr", "description": "Jira",
-     "author_id": 11, "settings": {"selected_tools": ["read_file"]},
+     "author_id": "00000000-0000-0000-0000-000000000011", "settings": {"selected_tools": ["read_file"]},
      "meta": {}, "created_at": "2026-01-01T00:00:00Z",
      "author": null, "agent_type": null, "online": null, "icon_meta": null,
      "variables": [], "is_pinned": false, "indexes_count": null}

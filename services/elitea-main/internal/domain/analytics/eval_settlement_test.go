@@ -211,7 +211,7 @@ func TestSplitsByModelAndUserAddUpToTheRun(t *testing.T) {
 	paid := func(model, user string, prompt, nano int64) EvaluationBill {
 		return EvaluationBill{ExecutionID: "eval:1:case:21", Provider: "p", Model: model, UserID: user, PromptTokens: prompt, NanoUSD: nano}
 	}
-	refused := EvaluationCall{ExecutionID: "eval:1:case:21", UserID: "7", Failed: true}
+	refused := EvaluationCall{ExecutionID: "eval:1:case:21", UserID: "00000000-0000-0000-0000-000000000007", Failed: true}
 	settle := func(calls []EvaluationCall, bills []EvaluationBill, steps ...EvaluationStep) EvaluationDetail {
 		return SettleEvaluation(EvaluationRows{Calls: calls, Bills: bills, Steps: steps, FinishedAt: endedAgo(time.Hour), Now: settleNow})
 	}

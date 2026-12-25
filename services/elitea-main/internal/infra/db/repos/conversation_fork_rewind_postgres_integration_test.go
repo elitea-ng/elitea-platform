@@ -90,7 +90,7 @@ func TestRewindKeepsTheClientsBranchSummaryAndRefusesAnInvalidOne(t *testing.T) 
 func (f *forkFixture) forkAudited(t *testing.T, body string) (map[string]any, bool) {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/fork/00000000-0000-0000-0000-000000000001/"+f.sourceUUID, strings.NewReader(body))
-	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{UserID: "7"}))
+	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	f.router.ServeHTTP(recorder, request.WithContext(ctx))
 	if recorder.Code != http.StatusCreated {

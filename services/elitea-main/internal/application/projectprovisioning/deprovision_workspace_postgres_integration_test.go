@@ -185,7 +185,7 @@ VALUES ($1, $2::uuid, $3, 1, 'PUSH', repeat('a', 64), 5, 'desktop', $4, $5)`,
 		`INSERT INTO elitea_runtime.workspace_refs (project_id, conversation_uuid, name, sha, seq)
 		 VALUES ($1, $2::uuid, 'refs/elitea/base', repeat('b', 40), 1)`,
 		`INSERT INTO elitea_runtime.workspace_handoffs (project_id, conversation_uuid, handoff_id, state, epoch, owner_user_id)
-		 VALUES ($1, $2::uuid, gen_random_uuid(), 'LOCAL', 0, 1)`,
+		 VALUES ($1, $2::uuid, gen_random_uuid(), 'LOCAL', 0, '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO elitea_runtime.workspace_turn_changes
 		     (project_id, conversation_uuid, commit_sha, handoff_id, parent_sha, base_sha, seq, execution_id)
 		 VALUES ($1, $2::uuid, repeat('c', 40), gen_random_uuid(), repeat('d', 40), repeat('b', 40), 1, 'exec')`,

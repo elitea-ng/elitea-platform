@@ -271,7 +271,7 @@ func TestRuntimeApplicationDefinitionSchemaBoundsDataClasses(t *testing.T) {
 func definitionServiceForTest(t *testing.T, frozen json.RawMessage, materializer CurrentApplicationVersionMaterializer) *RuntimeApplicationVersionService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(17), ActorID: "11"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(17), ActorID: "00000000-0000-0000-0000-000000000011"}, nil
 	})
 	source := currentApplicationVersionSourceFunc(func(_ context.Context, project objectids.ProjectID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 		require.Equal(t, objectids.ProjectIDFromTestNumber(17), project)

@@ -230,7 +230,7 @@ INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'signal-scope-' || $
 ON CONFLICT (id) DO NOTHING`, project, user, number); err != nil {
 		t.Fatalf("create project %d: %v", number, err)
 	}
-	var role int64
+	var role objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::uuid::text) RETURNING id`,
 		project, user).Scan(&role); err != nil {

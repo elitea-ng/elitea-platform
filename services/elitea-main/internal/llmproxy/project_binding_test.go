@@ -77,9 +77,9 @@ func boundEdgeRequest(binding objectids.ProjectID, header, value string) *http.R
 		req.Header.Set(header, value)
 	}
 	user := auth.User{
-		ID:             "42",
-		UserID:         "42",
-		TokenID:        "900",
+		ID:             "00000000-0000-0000-0000-000000000042",
+		UserID:         "00000000-0000-0000-0000-000000000042",
+		TokenID:        "00000000-0000-0000-0000-000000000900",
 		Name:           "Regular User",
 		AuthType:       "token",
 		TokenProjectID: &binding,

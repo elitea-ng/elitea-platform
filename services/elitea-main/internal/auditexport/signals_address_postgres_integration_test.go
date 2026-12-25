@@ -168,7 +168,7 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return securitysignal.Delete(ctx, tx, objectids.UserIDFromTestNumber(102)) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 103`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000103'`); err != nil {
 		t.Fatal(err)
 	}
 	var pendingKey string
@@ -222,7 +222,7 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('security_signals', 'address_truncation', '"full"', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = false WHERE user_id = 103`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = false WHERE user_id = '00000000-0000-0000-0000-000000000103'`); err != nil {
 		t.Fatal(err)
 	}
 	erased = securitysignal.Actor{Type: "user", ID: surrogateOf(t, pool, objectids.UserIDFromTestNumber(104)), Role: "subject"}
@@ -230,7 +230,7 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return securitysignal.Delete(ctx, tx, objectids.UserIDFromTestNumber(104)) }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 103`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000103'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := relay.Drain(ctx); err != nil {

@@ -125,7 +125,7 @@ func prepareCurrentIndexScheduleRunnerFixtures(
           "schedules": {
             "-1": {
               "cron":"0 5 * * *","enabled":true,"credentials":null,
-              "created_by":11,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000011","timezone":"UTC",
               "last_run":"2026-07-27T05:00:00+00:00"
             }
           }
@@ -141,13 +141,13 @@ SET settings = '{"pgvector_configuration":{"private":false}}'::jsonb,
           "schedules": {
             "-1": {
               "cron":"0 3 * * *","enabled":true,"credentials":null,
-              "created_by":11,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000011","timezone":"UTC",
               "last_run":"2026-07-27T03:00:00+00:00",
               "future_schedule_field":"preserve-me"
             },
             "12": {
               "cron":"0 4 * * *","enabled":false,"credentials":null,
-              "created_by":12,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000012","timezone":"UTC",
               "last_run":"2026-07-27T04:00:00+00:00"
             }
           }
@@ -165,7 +165,7 @@ SET settings = '{"pgvector_configuration":{"private":true}}'::jsonb,
             "12": {
               "cron":"0 6 * * *","enabled":true,
               "credentials":{"private":true,"elitea_title":"personal"},
-              "created_by":12,"timezone":"UTC",
+              "created_by":"00000000-0000-0000-0000-000000000012","timezone":"UTC",
               "last_run":"2026-07-27T06:00:00+00:00"
             }
           }

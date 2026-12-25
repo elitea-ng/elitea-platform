@@ -190,7 +190,7 @@ func governedSubmit(t *testing.T, toolkitIDs ...objectids.ToolkitID) SubmitReque
 	input.Application = application
 	input.ExecutionGeneration = proto.String(question)
 	return SubmitRequest{
-		Identity:        executionapp.AdmissionIdentity{TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "19"},
+		Identity:        executionapp.AdmissionIdentity{TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000019"},
 		IdempotencyKey:  "message-1",
 		CapabilityID:    executiondomain.AgentApplicationCapability,
 		ClientStreamID:  conversation,

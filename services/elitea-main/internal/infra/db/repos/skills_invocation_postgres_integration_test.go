@@ -17,7 +17,7 @@ import (
 func TestSkillsRepoPostgres_ListAndGetCarryInvocation(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	cases := []struct {

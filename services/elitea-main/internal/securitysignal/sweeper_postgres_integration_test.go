@@ -497,7 +497,7 @@ func TestSweeperWithholdsAPersonPendingErasure(t *testing.T) {
 	mustIngest(t, pool, ing, equalInput(0))
 	_, out := mustIngest(t, pool, ing, equalInput(1))
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 11`); err != nil {
+		`UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000011'`); err != nil {
 		t.Fatal(err)
 	}
 	clock.Set(windowEnd.Add(DefaultSweepGrace))

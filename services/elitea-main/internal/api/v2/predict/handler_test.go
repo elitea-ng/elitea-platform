@@ -70,7 +70,7 @@ func TestPredictLLMAnswersWithTheGeneratedContent(t *testing.T) {
 		"llm_settings": {"model_name": "gpt-4o", "temperature": 0.4, "max_tokens": 900},
 		"await_task_timeout": 60
 	}`, func(r *http.Request) {
-		*r = *r.WithContext(auth.ContextWithUser(r.Context(), auth.User{UserID: "42"}))
+		*r = *r.WithContext(auth.ContextWithUser(r.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000042"}))
 	})
 
 	if recorder.Code != http.StatusOK {
@@ -88,7 +88,7 @@ func TestPredictLLMAnswersWithTheGeneratedContent(t *testing.T) {
 	if completer.got.ProjectID != servedProject {
 		t.Errorf("project id = %q, want the {projectID} path parameter %s", completer.got.ProjectID, servedProject)
 	}
-	if completer.got.UserID != "42" {
+	if completer.got.UserID != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("user id = %q, want the authenticated principal 42", completer.got.UserID)
 	}
 	if completer.got.Model != "gpt-4o" {

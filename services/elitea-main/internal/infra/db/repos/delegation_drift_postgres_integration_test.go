@@ -46,9 +46,9 @@ func attachFixtureCallee(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), tq(`
 INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'base', 'draft', 12, '{}'::jsonb, '', '[]'::json, '', 'agent',
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'base', 'draft', '00000000-0000-0000-0000-000000000012', '{}'::jsonb, '', '[]'::json, '', 'agent',
     '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'application', 'parent', 'the parent agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', 12,
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'application', 'parent', 'the parent agent', '{"application_id":"00000000-0000-0000-0000-000000000031","application_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000012',
     '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at) VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)

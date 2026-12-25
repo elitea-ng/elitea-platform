@@ -720,7 +720,7 @@ func TestTheAdministrationMigrationKeepsEveryProjectBindingUnchanged(t *testing.
 	require.NoError(t, err)
 	project := seedProject(t, pool, "Platform", nil)
 	alice := seedUser(t, pool, "alice@corp.com")
-	var roleID int
+	var roleID objectids.RoleID
 	require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM auth_core__project_role
 		WHERE project_id = $1 AND name = 'editor'`, project).Scan(&roleID))
 	_, err = pool.Exec(ctx, `

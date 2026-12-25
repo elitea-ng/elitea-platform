@@ -291,7 +291,7 @@ func TestSealedCredentialRowsAreNeverDeleted(t *testing.T) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_auth.sealed_credentials (selector, verifier_digest, level, user_id, issued_at, expires_at)
-VALUES ($1, '$argon2id$v=19$m=1,t=1,p=1$AAAA$AAAA', 'admin', 1, $2, $2::timestamptz + interval '366 days')`,
+VALUES ($1, '$argon2id$v=19$m=1,t=1,p=1$AAAA$AAAA', 'admin', '00000000-0000-0000-0000-000000000001', $2, $2::timestamptz + interval '366 days')`,
 		strings.Repeat("b", 24), sealedClock); err == nil {
 		t.Error("a lifetime of 366 days was accepted by the table")
 	}

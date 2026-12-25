@@ -55,7 +55,7 @@ func TestCurrentConfigurationLifecycleProductionCodecFeedsProcessor(t *testing.T
 			t.Fatalf("%s: encode lifecycle intent: %v", test.name, err)
 		}
 		expected := fmt.Sprintf(
-			`{"schema_version":1,"operation":"configuration_created","actor_id":17,"after":{"id":%d,"uuid":%q,"project_id":"00000000-0000-0000-0000-000000000007","elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
+			`{"schema_version":1,"operation":"configuration_created","actor_id":"00000000-0000-0000-0000-000000000017","after":{"id":%d,"uuid":%q,"project_id":"00000000-0000-0000-0000-000000000007","elitea_title":%q,"type":"github","section":"credentials","label":null,"shared":false,"status_ok":false,"source":"user","author_id":null,"data_available":%t,"data":%s}}`,
 			configurationID,
 			configurationUUID,
 			"config_"+test.name,

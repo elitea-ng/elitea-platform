@@ -69,7 +69,7 @@ func TestConvertedDatabaseHasGUIDsAndOneProject(t *testing.T) {
 
 func TestEachNewGetsItsOwnCopy(t *testing.T) {
 	first, second := New(t), New(t)
-	first.Exec(t, `INSERT INTO centry.project_group (id, name) VALUES (900, 'only in the first')`)
+	first.Exec(t, `INSERT INTO centry.project_group (id, name) VALUES ('00000000-0000-0000-0000-000000000900', 'only in the first')`)
 	var n int
 	if err := second.Pool.QueryRow(context.Background(), `SELECT count(*) FROM centry.project_group WHERE id = 900`).Scan(&n); err != nil {
 		t.Fatal(err)

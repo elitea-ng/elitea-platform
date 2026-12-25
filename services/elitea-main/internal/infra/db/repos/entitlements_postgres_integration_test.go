@@ -48,35 +48,35 @@ func seedEntitlements(t *testing.T, pool *pgxpool.Pool) {
 	db.SeedAgent(t, objectids.ProjectIDFromTestNumber(201), dbtest.AgentSeed{ID: objectids.ApplicationIDFromTestNumber(31), Name: "Support Bot"})
 	_, err := pool.Exec(context.Background(), `
 INSERT INTO auth_core__user (id, email, name, suspended) VALUES
-    (101, 'alice@example.com', 'Alice, "The" Admin', false),
-    (102, 'bob@example.com', E'Bob\nSmith', false),
-    (103, 'carol@example.com', 'Carol', true),
-    (104, 'dave@example.com', '=SUM(1)', false),
-    (105, 'erin@example.com', 'Erin', false);
+    ('00000000-0000-0000-0000-000000000101', 'alice@example.com', 'Alice, "The" Admin', false),
+    ('00000000-0000-0000-0000-000000000102', 'bob@example.com', E'Bob\nSmith', false),
+    ('00000000-0000-0000-0000-000000000103', 'carol@example.com', 'Carol', true),
+    ('00000000-0000-0000-0000-000000000104', 'dave@example.com', '=SUM(1)', false),
+    ('00000000-0000-0000-0000-000000000105', 'erin@example.com', 'Erin', false);
 UPDATE centry.project SET owner_id = 101, suspended = (id = '00000000-0000-0000-0000-000000000202') WHERE id IN ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000202');
 
 INSERT INTO auth_core__role (id, name, mode) VALUES
-    (901, 'governor', 'administration'),
-    (902, 'auditor', 'default');
+    ('00000000-0000-0000-0000-000000000901', 'governor', 'administration'),
+    ('00000000-0000-0000-0000-000000000902', 'auditor', 'default');
 INSERT INTO auth_core__role_permission (role_id, permission) VALUES
-    (901, 'safety.suspend'), (901, 'entitlements.export'), (901, 'models.chat.messages.list'),
-    (902, 'runs.evidence.read'), (902, 'models.chat.messages.list');
-INSERT INTO auth_core__user_role (user_id, role_id) VALUES (101, 901);
+    ('00000000-0000-0000-0000-000000000901', 'safety.suspend'), ('00000000-0000-0000-0000-000000000901', 'entitlements.export'), ('00000000-0000-0000-0000-000000000901', 'models.chat.messages.list'),
+    ('00000000-0000-0000-0000-000000000902', 'runs.evidence.read'), ('00000000-0000-0000-0000-000000000902', 'models.chat.messages.list');
+INSERT INTO auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000901');
 
 INSERT INTO auth_core__project_role (id, project_id, name) VALUES
-    (301, '00000000-0000-0000-0000-000000000201', 'admin'), (302, '00000000-0000-0000-0000-000000000201', 'viewer'), (303, '00000000-0000-0000-0000-000000000202', 'auditor'), (304, '00000000-0000-0000-0000-000000000202', 'scribe');
+    ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000201', 'admin'), ('00000000-0000-0000-0000-000000000302', '00000000-0000-0000-0000-000000000201', 'viewer'), ('00000000-0000-0000-0000-000000000303', '00000000-0000-0000-0000-000000000202', 'auditor'), ('00000000-0000-0000-0000-000000000304', '00000000-0000-0000-0000-000000000202', 'scribe');
 INSERT INTO auth_core__project_role_permission (project_id, role_id, permission) VALUES
-    ('00000000-0000-0000-0000-000000000201', 301, 'models.applications.publish.post'),
-    ('00000000-0000-0000-0000-000000000201', 301, 'models.applications.governance'),
-    ('00000000-0000-0000-0000-000000000201', 301, 'models.chat.messages.list'),
-    ('00000000-0000-0000-0000-000000000201', 302, 'models.chat.messages.list'),
-    ('00000000-0000-0000-0000-000000000202', 304, 'models.chat.messages.list');
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000301', 'models.applications.publish.post'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000301', 'models.applications.governance'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000301', 'models.chat.messages.list'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000302', 'models.chat.messages.list'),
+    ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000304', 'models.chat.messages.list');
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    ('00000000-0000-0000-0000-000000000201', 101, 301), ('00000000-0000-0000-0000-000000000201', 102, 302), ('00000000-0000-0000-0000-000000000202', 103, 303), ('00000000-0000-0000-0000-000000000201', 104, 302),
-    ('00000000-0000-0000-0000-000000000202', 105, 303), ('00000000-0000-0000-0000-000000000202', 105, 304);
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000301'), ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000302'), ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000303'), ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000302'),
+    ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-000000000303'), ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-000000000304');
 
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, business_owner_id, technical_owner_id)
-VALUES ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000031', 102, 101);`)
+VALUES ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000101');`)
 	if err != nil {
 		t.Fatalf("seed: %v", err)
 	}
@@ -273,7 +273,7 @@ func TestEntitlements_SCIMUsersPagingAndFilter(t *testing.T) {
 		t.Fatalf("count=0: total=%d users=%d err=%v", total, len(users), err)
 	}
 	// An account with no grant is listed with none.
-	if _, err := pool.Exec(ctx, `INSERT INTO auth_core__user (id, email, name) VALUES (106, 'frank@example.com', 'Frank')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000106', 'frank@example.com', 'Frank')`); err != nil {
 		t.Fatal(err)
 	}
 	frank, err := store.GetUser(ctx, objectids.UserIDFromTestNumber(106))
@@ -424,13 +424,13 @@ WHERE p.permission = 'entitlements.export' ORDER BY 1`)
 		t.Fatalf("0209: %v", got)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO auth_core__user (id, email, name) VALUES (150, 'operator@example.com', 'Operator');
+INSERT INTO auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000150', 'operator@example.com', 'Operator');
 INSERT INTO auth_core__user_role (user_id, role_id)
-SELECT 150, id FROM auth_core__role WHERE name = 'admin' AND mode = 'administration'`); err != nil {
+SELECT '00000000-0000-0000-0000-000000000150', id FROM auth_core__role WHERE name = 'admin' AND mode = 'administration'`); err != nil {
 		t.Fatal(err)
 	}
 	resolution, err := legacyrbac.NewPostgresResolver(pool).ResolvePermissions(ctx,
-		auth.User{ID: "150", UserID: "150", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "")
+		auth.User{ID: "00000000-0000-0000-0000-000000000150", UserID: "00000000-0000-0000-0000-000000000150", CredentialKind: auth.CredentialKindSession}, auth.PermissionModeAdministration, "")
 	if err != nil || !slices.Contains(resolution.Permissions, entitlements.ExportPermission) {
 		t.Fatalf("an administrator does not resolve %s: %v %v", entitlements.ExportPermission, resolution.Permissions, err)
 	}

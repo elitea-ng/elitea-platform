@@ -92,7 +92,7 @@ func previousRelease(t *testing.T, projects int) *pgxpool.Pool {
 // addProject inserts a project the way every server does: without a GUID.
 func addProject(t *testing.T, pool *pgxpool.Pool, id int) {
 	t.Helper()
-	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, $2, 1, true)`, id, fmt.Sprint("P", id))
+	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', true)`, id, fmt.Sprint("P", id))
 	exec(t, pool, fmt.Sprintf(`SELECT create_tenant_schema('p_%d')`, id))
 }
 
@@ -152,7 +152,7 @@ func check(t *testing.T, pool *pgxpool.Pool) guids.Report {
 
 func TestUpgradeGivesEveryObjectOneGUID(t *testing.T) {
 	pool := previousRelease(t, 3)
-	exec(t, pool, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 'A', 1), (2, 'B', 1)`)
+	exec(t, pool, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 'A', '00000000-0000-0000-0000-000000000001'), (2, 'B', '00000000-0000-0000-0000-000000000001')`)
 	kept := map[string]string{}
 	for project := 1; project <= 3; project++ {
 		objects(t, pool, project, 901)
@@ -186,7 +186,7 @@ func TestUpgradeGivesEveryObjectOneGUID(t *testing.T) {
 	require.NoError(t, migrate.New(pool, platformmigrations.Files).ApplyTenantProject(context.Background(), "4"))
 	objects(t, pool, 4, 903)
 	objects(t, pool, 1, 903)
-	exec(t, pool, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (4, 'C', 1)`)
+	exec(t, pool, `INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (4, 'C', '00000000-0000-0000-0000-000000000001')`)
 	report = check(t, pool)
 	require.True(t, report.Complete(), "%+v", report)
 
@@ -252,7 +252,7 @@ func TestUpgradeRepairsAColumnWithoutDefaultAndIndex(t *testing.T) {
 	pool := previousRelease(t, 1)
 	exec(t, pool, `ALTER TABLE p_1.elitea_tools DROP COLUMN uuid CASCADE; ALTER TABLE p_1.elitea_tools ADD COLUMN uuid uuid`)
 	exec(t, pool, `ALTER TABLE p_1.applications ALTER COLUMN uuid DROP DEFAULT, DROP CONSTRAINT applications_uuid_key`)
-	exec(t, pool, `INSERT INTO p_1.elitea_tools (id, name, type, owner_id, author_id) VALUES (901, 'x', 'github', 1, 1)`)
+	exec(t, pool, `INSERT INTO p_1.elitea_tools (id, name, type, owner_id, author_id) VALUES (901, 'x', 'github', 1, '00000000-0000-0000-0000-000000000001')`)
 	exec(t, pool, `INSERT INTO p_1.applications (id, name, owner_id, uuid) VALUES (901, 'x', 1, $1), (902, 'y', 1, $1)`, uuid.NewString())
 
 	upgrade(t, pool)
@@ -321,7 +321,7 @@ func TestMeasureOneThousandProjects(t *testing.T) {
 	ctx := context.Background()
 	// The other projects have the six tables with the shape of project 1, and
 	// the ledger of project 1: the measurement is of 0266 alone.
-	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) SELECT i, 'P' || i, 1, true FROM generate_series(2, 1000) AS i`)
+	exec(t, pool, `INSERT INTO centry.project (id, name, owner_id, create_success) SELECT i, 'P' || i, '00000000-0000-0000-0000-000000000001', true FROM generate_series(2, 1000) AS i`)
 	for id := 2; id <= projects; id++ {
 		var sql strings.Builder
 		fmt.Fprintf(&sql, "CREATE SCHEMA p_%d;", id)

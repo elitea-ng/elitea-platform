@@ -63,7 +63,7 @@ func TestPostgresSessionIsStoredByHash(t *testing.T) {
 		t.Fatal("the table holds the session identifier")
 	}
 	var stored []byte
-	if err := pool.QueryRow(ctx, `SELECT id_hash FROM elitea_auth.browser_sessions WHERE user_id = 42`).Scan(&stored); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT id_hash FROM elitea_auth.browser_sessions WHERE user_id = '00000000-0000-0000-0000-000000000042'`).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(stored, IDHash(id)) {
@@ -139,7 +139,7 @@ func TestPostgresAPreviousReleaseInsertIsHashed(t *testing.T) {
 	id := mustID(t)
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, expires_at, idle_timeout_seconds)
-		VALUES ($1, 7, 'oidc', now() + interval '1 hour', 0)`, id); err != nil {
+		VALUES ($1, '00000000-0000-0000-0000-000000000007', 'oidc', now() + interval '1 hour', 0)`, id); err != nil {
 		t.Fatal(err)
 	}
 	if rowHolds(ctx, t, pool, id) {
@@ -192,8 +192,8 @@ func TestPostgresSessionsFromBeforeTheMigrationStayValid(t *testing.T) {
 	live, revoked := mustID(t), mustID(t)
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, expires_at, idle_timeout_seconds, revoked_at)
-		VALUES ($1, 7, 'oidc', now() + interval '1 day', 0, NULL),
-		       ($2, 8, 'saml', now() + interval '1 day', 0, now())`, live, revoked); err != nil {
+		VALUES ($1, '00000000-0000-0000-0000-000000000007', 'oidc', now() + interval '1 day', 0, NULL),
+		       ($2, '00000000-0000-0000-0000-000000000008', 'saml', now() + interval '1 day', 0, now())`, live, revoked); err != nil {
 		t.Fatal(err)
 	}
 	var refBefore int64
@@ -282,7 +282,7 @@ func TestTheRollbackSQLGivesThePreviousReleaseItsTable(t *testing.T) {
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, expires_at, idle_timeout_seconds)
-		VALUES ($1, 7, 'oidc', now() + interval '1 hour', 0)`, mustID(t)); err != nil {
+		VALUES ($1, '00000000-0000-0000-0000-000000000007', 'oidc', now() + interval '1 hour', 0)`, mustID(t)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, rollbackSQL); err != nil {
@@ -291,7 +291,7 @@ func TestTheRollbackSQLGivesThePreviousReleaseItsTable(t *testing.T) {
 	id := mustID(t)
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions (id, user_id, provider, expires_at, idle_timeout_seconds)
-		VALUES ($1, 8, 'oidc', now() + interval '1 hour', 0)`, id); err != nil {
+		VALUES ($1, '00000000-0000-0000-0000-000000000008', 'oidc', now() + interval '1 hour', 0)`, id); err != nil {
 		t.Fatalf("a previous-release insert after the rollback: %v", err)
 	}
 	var userID int64
@@ -299,7 +299,7 @@ func TestTheRollbackSQLGivesThePreviousReleaseItsTable(t *testing.T) {
 		t.Fatalf("the previous release reads its own row = %d, %v", userID, err)
 	}
 	var stale int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.browser_sessions WHERE user_id = 7 AND id_hash IS NOT NULL`).Scan(&stale); err != nil || stale != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_auth.browser_sessions WHERE user_id = '00000000-0000-0000-0000-000000000007' AND id_hash IS NOT NULL`).Scan(&stale); err != nil || stale != 1 {
 		t.Fatalf("the hashed row from before the rollback = %d, %v; want it kept and unreadable by id", stale, err)
 	}
 

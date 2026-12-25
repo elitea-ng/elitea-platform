@@ -92,7 +92,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 	pool := newSkillsTestPool(t)
 	store := newMemSkillObjectStore()
 	repo := NewSkillsRepo(pool).WithObjectStore(store)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{
@@ -233,7 +233,7 @@ func TestSkillsRepoPostgres_PackageFilesRefCountsCloningAndIntegrity(t *testing.
 func TestSkillsRepoPostgres_NewVersionWithInstructionsKeepsBasePackageFiles(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool).WithObjectStore(newMemSkillObjectStore())
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{
@@ -288,7 +288,7 @@ func TestSkillsRepoPostgres_CrossSkillSourceVersionAndVersionLifecycleRefs(t *te
 	pool := newSkillsTestPool(t)
 	store := newMemSkillObjectStore()
 	repo := NewSkillsRepo(pool).WithObjectStore(store)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 30*time.Second)
 	defer cancel()
 
 	skillA, err := repo.Create(ctx, skillsProject, skills.Skill{

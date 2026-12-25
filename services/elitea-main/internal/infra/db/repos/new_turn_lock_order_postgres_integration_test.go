@@ -77,7 +77,7 @@ func (f *turnFixture) uuid() (id string) {
 }
 
 func (f *turnFixture) submit(request agentexecutionapp.SubmitRequest, response, generation string, application bool) (executionapp.AdmissionOutcome, error) {
-	request.Identity = executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"}
+	request.Identity = executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000008"}
 	request.CapabilityID = executiondomain.AgentAdhocCapability
 	if application {
 		request.CapabilityID = executiondomain.AgentApplicationCapability

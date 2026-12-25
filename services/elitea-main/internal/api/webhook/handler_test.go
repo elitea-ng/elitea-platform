@@ -170,7 +170,7 @@ func entitledResolver() permissionResolverFunc {
 // withTestUser stands in for apimw.Auth, which router.go wraps this mount in.
 func withTestUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+		next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"})))
 	})
 }
 

@@ -359,7 +359,7 @@ func TestIngestInARolledBackTransactionLeavesNothing(t *testing.T) {
 		t.Fatalf("the head moved: %d -> %d", seq, s)
 	}
 	var mapped int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = 4101`).Scan(&mapped); err != nil || mapped != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = '00000000-0000-0000-0000-000000004101'`).Scan(&mapped); err != nil || mapped != 0 {
 		t.Fatalf("a rolled-back ingest left a mapping row: %d %v", mapped, err)
 	}
 }
@@ -389,7 +389,7 @@ func TestIngestRefusalLeavesTheTransactionUsable(t *testing.T) {
 		t.Fatal("rows after a refusal in the same transaction")
 	}
 	var mapped int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = 5101`).Scan(&mapped); err != nil || mapped != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = '00000000-0000-0000-0000-000000005101'`).Scan(&mapped); err != nil || mapped != 0 {
 		t.Fatalf("a refused ingest kept its mapping row: %d %v", mapped, err)
 	}
 }
@@ -802,8 +802,8 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
 	for _, stmt := range []string{
-		`INSERT INTO public.auth_core__user (id, email) VALUES (31, 'Known.Person@Example.com')`,
-		`INSERT INTO public.auth_core__user (id, email) VALUES (32, 'twin@example.com'), (33, 'Twin@example.com')`,
+		`INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000031', 'Known.Person@Example.com')`,
+		`INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000032', 'twin@example.com'), ('00000000-0000-0000-0000-000000000033', 'Twin@example.com')`,
 	} {
 		if _, err := pool.Exec(ctx, stmt); err != nil {
 			t.Fatalf("seed accounts: %v", err)
@@ -838,7 +838,7 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 		}
 	}
 	var subjects int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN (32, 33)`).Scan(&subjects); err != nil || subjects != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN ('00000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000033')`).Scan(&subjects); err != nil || subjects != 0 {
 		t.Fatalf("an ambiguous account got a surrogate: %d %v", subjects, err)
 	}
 }
@@ -849,7 +849,7 @@ func TestIngestKeepsOnlyAnAccountThatMatched(t *testing.T) {
 func TestAFailedSignInNamesAKnownAccountAsItsTarget(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES (41, 'victim@example.com')`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000041', 'victim@example.com')`); err != nil {
 		t.Fatalf("seed account: %v", err)
 	}
 	ing := newTestIngester()

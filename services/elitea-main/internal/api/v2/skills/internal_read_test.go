@@ -138,7 +138,7 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 	permissions := permResolverFunc(func(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
 		if projectID != skillTestProject7 {
 			// Actor in project 8 has no access in project 7, or foreign actor in project 7 denied.
-			if projectID == skillTestProject8 && user.UserID == "88" {
+			if projectID == skillTestProject8 && user.UserID == "00000000-0000-0000-0000-000000000088" {
 				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(88), Permissions: []string{"models.applications.skills.details"}}, nil
 			}
 			return auth.PermissionResolution{}, nil
@@ -159,9 +159,9 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 		}
 		switch token {
 		case "elmrt_p7":
-			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
 		case "elmrt_p8":
-			return auth.User{ID: "88", UserID: "88"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-8"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000088", UserID: "00000000-0000-0000-0000-000000000088"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-8"}, nil
 		default:
 			return auth.User{}, runtoken.Binding{}, errors.New("bad run token")
 		}

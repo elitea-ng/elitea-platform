@@ -42,7 +42,7 @@ func delegationRequest() *http.Request {
 	routeContext.URLParams.Add("executionID", "execution-1")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	return request.WithContext(auth.ContextWithAuthenticatedUser(
-		ctx, auth.User{ID: "7", UserID: "7", AuthType: "user"}, auth.AuthenticationSourceSession))
+		ctx, auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"}, auth.AuthenticationSourceSession))
 }
 
 // The refusal event reaches the SSE stream with the viewer's can_review

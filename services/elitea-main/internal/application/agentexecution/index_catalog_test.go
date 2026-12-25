@@ -50,7 +50,7 @@ func freezeOneGithubToolkit(t *testing.T, service *CurrentApplicationToolSnapsho
     "type":"github",
     "name":"Repo",
     "description":"Current toolkit",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"selected_tools":["get_me","search_index"],"repository":"a/b"},
     "meta":{"current":true},
     "is_pinned":false
@@ -144,9 +144,9 @@ func TestCurrentApplicationToolSnapshotFreezesEveryIndexCatalogInOneRead(t *test
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
   "tools":[
-    {"id":"00000000-0000-0000-0000-000000000019","type":"github","name":"Repo","author_id":11,"settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}},
-    {"id":"00000000-0000-0000-0000-000000000023","type":"aha","name":"Team Docs","author_id":11,"settings":{"selected_tools":["search"]},"meta":{"current":true}},
-    {"id":"00000000-0000-0000-0000-000000000029","type":"gitlab","name":"Release","author_id":11,"settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}}
+    {"id":"00000000-0000-0000-0000-000000000019","type":"github","name":"Repo","author_id":"00000000-0000-0000-0000-000000000011","settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}},
+    {"id":"00000000-0000-0000-0000-000000000023","type":"aha","name":"Team Docs","author_id":"00000000-0000-0000-0000-000000000011","settings":{"selected_tools":["search"]},"meta":{"current":true}},
+    {"id":"00000000-0000-0000-0000-000000000029","type":"gitlab","name":"Release","author_id":"00000000-0000-0000-0000-000000000011","settings":{"selected_tools":["search_index"],"repository":"a/b"},"meta":{"current":true}}
   ]
 }`),
 		},
@@ -207,7 +207,7 @@ func TestCurrentApplicationToolSnapshotLeavesNonIndexingFamiliesAlone(t *testing
   "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
-  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"aha","name":"Team Docs","author_id":11,
+  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"aha","name":"Team Docs","author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"selected_tools":["search"]},"meta":{"current":true}}]
 }`),
 		},
@@ -241,7 +241,7 @@ func TestCurrentApplicationToolSnapshotFreezesAnEmptyCatalogWhenTheRegistryFails
   "id":"00000000-0000-0000-0000-000000000041",
   "agent_type":"agent",
   "llm_settings":{"model_name":"model"},
-  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"github","name":"Repo","author_id":11,
+  "tools":[{"id":"00000000-0000-0000-0000-000000000019","type":"github","name":"Repo","author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"selected_tools":["get_me"],"repository":"a/b"},"meta":{"current":true}}]
 }`),
 		},

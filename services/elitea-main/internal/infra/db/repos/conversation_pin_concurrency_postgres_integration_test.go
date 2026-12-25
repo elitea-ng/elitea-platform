@@ -86,9 +86,9 @@ func raceConversationPins(pins *CurrentSocialPinsRepository, numericID string, u
 		wg.Go(func() {
 			<-start
 			if unpin(worker) {
-				errs[worker] = pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
+				errs[worker] = pins.Unpin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 			} else {
-				errs[worker] = pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
+				errs[worker] = pins.Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 			}
 		})
 	}
@@ -150,7 +150,7 @@ func TestConcurrentConversationPinsAndUnpinsNeverDeadlock(t *testing.T) {
 		if rows := conversationPinRows(t, pool, id); rows > 1 {
 			t.Fatalf("round %d: %d shared pin rows after interleaved calls", round, rows)
 		}
-		if err := pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
+		if err := pins.Unpin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 			t.Fatalf("round %d: reset Unpin: %v", round, err)
 		}
 	}
@@ -173,7 +173,7 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if err := pins.Pin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
+	if err := pins.Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -205,7 +205,7 @@ func TestAnUnpinRacingTheConversationDeleteIsNotADeadlock(t *testing.T) {
 
 	unpinned := make(chan error, 1)
 	go func() {
-		unpinned <- pins.Unpin(asUser("7"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
+		unpinned <- pins.Unpin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", numericID)
 	}()
 
 	deadline := time.Now().Add(4 * time.Second)

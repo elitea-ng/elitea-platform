@@ -113,7 +113,7 @@ func TestDecodeGatewaySignalRefusals(t *testing.T) {
 	}
 	// An injection on a request a registered desktop signed (E9.11b).
 	attested := strings.Replace(injection, `"origin":"server"`,
-		`"origin":"client_attested","actor_role":"affected","user_id":7,"provenance":{"kind":"tool_result","toolkit":"list_files"}`, 1)
+		`"origin":"client_attested","actor_role":"affected","user_id":"00000000-0000-0000-0000-000000000007","provenance":{"kind":"tool_result","toolkit":"list_files"}`, 1)
 	if in, err := DecodeGatewaySignal(injectionSubject, id, []byte(attested)); err != nil || in.Origin != OriginClientAttested ||
 		in.Actor.Role != "affected" || in.Provenance == nil || in.Provenance.Toolkit != "list_files" {
 		t.Fatalf("the attested injection body: %+v, %v", in, err)
@@ -272,8 +272,8 @@ func TestDecodeGatewaySignalRefusesAUserThatCannotBeRead(t *testing.T) {
 		t.Fatalf("the first case has no user to replace: %s", c.Body)
 	}
 	for name, user := range map[string]string{
-		"an old number": `"user_id":7`,
-		"number text":   `"user_id":"7"`,
+		"an old number": `"user_id":"00000000-0000-0000-0000-000000000007"`,
+		"number text":   `"user_id":"00000000-0000-0000-0000-000000000007"`,
 		"upper case":    `"user_id":"0000000A-0000-0000-0000-000000000007"`,
 		"the nil GUID":  `"user_id":"00000000-0000-0000-0000-000000000000"`,
 	} {

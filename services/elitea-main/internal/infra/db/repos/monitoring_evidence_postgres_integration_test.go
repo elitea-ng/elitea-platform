@@ -137,7 +137,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	held := f.conversation(8, "elitea")
 	q2, r2 := f.turn(monitoringTurn{conversation: held, user: 8, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	resFree, resHeld := f.resultOf(free, q1, r1), f.resultOf(held, q2, r2)
-	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 8, 'case', 1)`)
+	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
 	sweeper := sweeperOverDatabase(t, f, store)
 
 	// Consent active: nothing is erased.
@@ -149,7 +149,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	}
 
 	// Withdrawn.
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', '00000000-0000-0000-0000-000000000007')`)
 	if _, err := sweeper.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	}
 
 	// Hold released: the next pass erases it.
-	f.exec(`UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1`)
+	f.exec(`UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001'`)
 	if _, err := sweeper.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 	q3, r3 := f.turn(monitoringTurn{conversation: fresh, user: 9, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	a, b, c := f.resultOf(old, q1, r1), f.resultOf(held, q2, r2), f.resultOf(fresh, q3, r3)
 	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_turn_results SET created_at = now() - interval '200 days' WHERE id IN ($1, $2)`, a, b)
-	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 8, 'case', 1)`)
+	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
 	grantedBeforeTheTurns(f)
 
 	if _, err := sweeperOverDatabase(t, f, store).Pass(t.Context()); err != nil {
@@ -220,7 +220,7 @@ func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 	}
 	var dump string
 	f.scan(&dump, `SELECT coalesce(string_agg(row_to_json(o)::text, ' '), '') FROM elitea_runtime.security_audit_outbox o`)
-	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:3", "monitoring_run:12", "user:9"} {
+	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:3", "monitoring_run:12", "user:00000000-0000-0000-0000-000000000009"} {
 		if !strings.Contains(dump, want) {
 			t.Fatalf("the audit chain lacks %q: %s", want, dump)
 		}
@@ -293,8 +293,8 @@ func TestAConsentGrantedAgainDoesNotBringBackTheTextOfTheOneThatWasWithdrawn(t *
 	q1, r1 := f.turn(monitoringTurn{conversation: c1, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	before := f.resultOf(c1, q1, r1)
 	// Withdrawn and granted again, with no pass in between.
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', 7)`)
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', '00000000-0000-0000-0000-000000000007')`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0000-000000000007')`)
 	c2 := f.conversation(7, "elitea")
 	q2, r2 := f.turn(monitoringTurn{conversation: c2, user: 7, version: 9, agoMinutes: 0, question: "Q", answer: "A"})
 	after := f.resultOf(c2, q2, r2)

@@ -46,7 +46,7 @@ func requireAppendOnly(t *testing.T, ctx context.Context, d twoRoleDatabase) {
 		"DELETE FROM elitea_runtime.audit_events_chain_forms",
 		"DELETE FROM elitea_runtime.audit_events_chain_erasures",
 		"DELETE FROM elitea_runtime.audit_events_erasure_pending",
-		"INSERT INTO elitea_runtime.audit_events_erasure_pending (user_id) VALUES (42)",
+		"INSERT INTO elitea_runtime.audit_events_erasure_pending (user_id) VALUES ('00000000-0000-0000-0000-000000000042')",
 	} {
 		requireRefused(t, ctx, d.app, statement)
 	}
@@ -249,8 +249,8 @@ func TestTheRetentionFunctionFollowsTheSavedPolicy(t *testing.T) {
 		t.Helper()
 		if _, err := d.owner.Exec(ctx, `
 INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
-VALUES ('admin_audit', 'platform', $1, 1)
-ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = EXCLUDED.max_age_days, updated_by = 1`, maxDays); err != nil {
+VALUES ('admin_audit', 'platform', $1, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = EXCLUDED.max_age_days, updated_by = '00000000-0000-0000-0000-000000000001'`, maxDays); err != nil {
 			t.Fatalf("save the policy: %v", err)
 		}
 	}

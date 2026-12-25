@@ -338,7 +338,7 @@ func postgresAgentCapacityAdmission(index int) agentexecutionapp.Admission {
 			TenantID:            "tenant-agent",
 			ResourceProjectID:   "00000000-0000-0000-0000-000000000001",
 			ProjectionProjectID: "00000000-0000-0000-0000-000000000001",
-			ActorID:             "7",
+			ActorID:             "00000000-0000-0000-0000-000000000007",
 			CapabilityID:        executiondomain.AgentAdhocCapability,
 			Generation:          1,
 			State:               executiondomain.JobPending,

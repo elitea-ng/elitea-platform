@@ -147,7 +147,7 @@ func (h *deviceHarness) commitTurn(
 	h.questions++
 	question := fmt.Sprintf("6f1c2d3e-4a5b-4c6d-8e7f-%012d", 2700+h.questions)
 	started, err := h.service.Start(ctx, localturn.StartRequest{
-		ProjectID: deviceProject, ActorUserID: deviceUser, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: deviceProject, ActorUserID: deviceUser, TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: h.conversation, QuestionID: question, UserInput: "Fill in the form", AuditRoute: "/start",
 	})
 	if err != nil {
@@ -155,7 +155,7 @@ func (h *deviceHarness) commitTurn(
 	}
 	commit := localturn.CommitRequest{
 		ProjectID: deviceProject, ActorUserID: deviceUser, ExecutionID: started.ExecutionID,
-		Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
+		Credential:  localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"},
 		UserMessage: "Fill in the form", AssistantMessage: "I could not type into the password field.",
 		ToolCalls: json.RawMessage(toolCalls), HITLExchanges: exchanges, AuditRoute: "/commit",
 		SignalContract: contract,

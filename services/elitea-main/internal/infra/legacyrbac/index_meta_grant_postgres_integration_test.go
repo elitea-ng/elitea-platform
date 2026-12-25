@@ -72,9 +72,9 @@ func TestIndexMetaGrantsGiveAViewerTheReadOnly(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (11, '00000000-0000-0000-0000-000000000001', 'viewer');
-INSERT INTO public.auth_core__user (id, email, name) VALUES (4, 'view93@example.com', 'View');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 4, 11)`); err != nil {
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'viewer');
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000004', 'view93@example.com', 'View');
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000011')`); err != nil {
 		t.Fatal(err)
 	}
 	applyIndexMetaGrant(t, pool)
@@ -106,7 +106,7 @@ func TestIndexMetaGrantsAreInertForAProjectWithItsOwnGrants(t *testing.T) {
 
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.applications.index_meta.edit')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000010', 'models.applications.index_meta.edit')`); err != nil {
 		t.Fatal(err)
 	}
 

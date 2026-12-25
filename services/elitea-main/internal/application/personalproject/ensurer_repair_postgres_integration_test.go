@@ -43,7 +43,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    'exec-stray', 1, 'cmd-stray', ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $2, 'v1',
+    'exec-stray', 1, 'cmd-stray', ($1::uuid)::text, $1::uuid, $1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', $2, 'v1',
     'bundle-stray', decode(repeat('61', 32), 'hex'), 'scope-stray', 'key-stray', 'RUNNING', 'RUNNING')`,
 		projectID, execution.IndexIngestCapability); err != nil {
 		t.Fatalf("seed a stray running job: %v", err)

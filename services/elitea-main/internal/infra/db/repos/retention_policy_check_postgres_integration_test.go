@@ -43,7 +43,7 @@ func TestRetentionWritesCallTheCheckWithTheirMove(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	store := NewRetentionPolicyRepo(pool)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'project 1', 1) ON CONFLICT DO NOTHING`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.project (id, name, owner_id) VALUES ('00000000-0000-0000-0000-000000000001', 'project 1', '00000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	class := retention.ClassConversation

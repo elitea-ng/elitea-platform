@@ -191,7 +191,7 @@ func TestInjectIdentity_ACallbackIDIsCheckedAgainstTheAuthenticatingToken(t *tes
 // started it.
 func TestInjectIdentity_PassesTheCallersCredentialToTheVerifier(t *testing.T) {
 	verifier := &stubExecutionVerifier{ok: true}
-	ctx := auth.ContextWithUser(fullCtx(), auth.User{ID: "user-7", TokenID: "70", NativeClientID: "ai.elitea.desktop"})
+	ctx := auth.ContextWithUser(fullCtx(), auth.User{ID: "user-7", TokenID: "00000000-0000-0000-0000-000000000070", NativeClientID: "ai.elitea.desktop"})
 	out := http.Header{}
 	out.Set(HeaderExecutionID, "exec-9")
 	injectIdentity(ctx, out, []byte(frozenSecret), verifier)

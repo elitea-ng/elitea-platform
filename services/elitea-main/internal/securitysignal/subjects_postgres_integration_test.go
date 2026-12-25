@@ -73,7 +73,7 @@ func TestSurrogateForIsStableUnderConcurrencyAndDistinctPerUser(t *testing.T) {
 	}
 	var rows int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN (1001, 1002)`).Scan(&rows); err != nil || rows != 2 {
+		`SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id IN ('00000000-0000-0000-0000-000000001001', '00000000-0000-0000-0000-000000001002')`).Scan(&rows); err != nil || rows != 2 {
 		t.Fatalf("mapping rows: %d %v", rows, err)
 	}
 	for _, id := range []objectids.UserID{{}, {}} {
@@ -166,7 +166,7 @@ func TestAnErasurePendingSubjectServesTheHoldOnly(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	ctx := context.Background()
 	s := surrogateFor(t, pool, objectids.UserIDFromTestNumber(3001))
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 3001`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000003001'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := UserFor(ctx, pool, s); !errors.Is(err, ErrSubjectNotFound) {
@@ -197,8 +197,8 @@ func TestTheSubjectMappingNeverChanges(t *testing.T) {
 	ctx := context.Background()
 	surrogateFor(t, pool, objectids.UserIDFromTestNumber(4001))
 	for _, stmt := range []string{
-		`UPDATE elitea_runtime.security_signal_subjects SET surrogate = gen_random_uuid() WHERE user_id = 4001`,
-		`UPDATE elitea_runtime.security_signal_subjects SET user_id = 4002 WHERE user_id = 4001`,
+		`UPDATE elitea_runtime.security_signal_subjects SET surrogate = gen_random_uuid() WHERE user_id = '00000000-0000-0000-0000-000000004001'`,
+		`UPDATE elitea_runtime.security_signal_subjects SET user_id = '00000000-0000-0000-0000-000000004002' WHERE user_id = '00000000-0000-0000-0000-000000004001'`,
 	} {
 		if _, err := pool.Exec(ctx, stmt); err == nil || !strings.Contains(err.Error(), "may not change") {
 			t.Fatalf("%s: %v", stmt, err)
@@ -350,7 +350,7 @@ func TestDeleteWaitsForAFirstUseInFlight(t *testing.T) {
 		t.Fatalf("Delete: %v", err)
 	}
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = 6001`).Scan(&rows); err != nil || rows != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = '00000000-0000-0000-0000-000000006001'`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("mapping rows after erasure: %d %v", rows, err)
 	}
 }
@@ -373,7 +373,7 @@ func TestAnAppendHoldsOffTheErasureMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = blocksUntil(t, func() error {
-		_, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 7001`)
+		_, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000007001'`)
 		return err
 	}, func() {
 		if err := appending.Commit(ctx); err != nil {

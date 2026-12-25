@@ -49,7 +49,7 @@ func idleTestTarget(t *testing.T, mutate func(*runtimev1.AgentExecutionInputV1))
 			ResponseMessageID: "10000000-0000-4000-8000-000000000002", ParticipantID: 5,
 			SourceExecutionID: strings.Repeat("b", 32), SourceGeneration: 1, ExecutionGeneration: wakeTestGeneration,
 			ThreadID: "thread-1", ApplicationID: objectids.ApplicationIDFromTestNumber(7), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)},
-		TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8",
+		TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000008",
 		CapabilityID: executiondomain.AgentApplicationCapability, FrozenInput: encoded, FrozenInputDigest: digest[:],
 		RequestStarted: idleTestStarted, CacheTTL: 5 * time.Minute,
 		LatestExecution: strings.Repeat("b", 32), Now: idleTestStarted.Add(4 * time.Minute),
@@ -276,7 +276,7 @@ func TestIdleCompactionAdmitterClassifiesRefusals(t *testing.T) {
 	if request.IdempotencyKey != "idle-compaction/"+strings.Repeat("b", 32) || request.SIOEvent != "chat_continue_predict" ||
 		request.ClientStreamID != "10000000-0000-4000-8000-000000000001" ||
 		request.ClientMessageID != "10000000-0000-4000-8000-000000000002" ||
-		request.CurrentIdleCompactionTurn == nil || request.CurrentContinueTurn != nil || request.Identity.ActorID != "8" ||
+		request.CurrentIdleCompactionTurn == nil || request.CurrentContinueTurn != nil || request.Identity.ActorID != "00000000-0000-0000-0000-000000000008" ||
 		!strings.Contains(string(request.Input.GetMeta()), `"idle_compaction_v1"`) {
 		t.Fatalf("submit request = %+v", request)
 	}
@@ -301,7 +301,7 @@ func TestSubmitRefusesAMalformedIdleCompactionTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "8"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(1).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(1).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(1).String(), ActorID: "00000000-0000-0000-0000-000000000008"},
 		IdempotencyKey: IdleCompactionIdempotencyKey(target.Turn.SourceExecutionID), CapabilityID: target.CapabilityID,
 		ClientStreamID: target.Turn.ConversationUUID, ClientMessageID: target.Turn.ResponseMessageID,
 		SIOEvent: "chat_continue_predict", Input: input, CurrentIdleCompactionTurn: target.Turn.Clone(),

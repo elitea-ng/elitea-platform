@@ -76,7 +76,7 @@ func callFolders(t *testing.T, pool *pgxpool.Pool, folders []handler.Folder, que
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/projects/"+pinnedProjectPath+"/folders/"+query, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {

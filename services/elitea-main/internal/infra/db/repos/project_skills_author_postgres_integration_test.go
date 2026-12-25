@@ -15,7 +15,7 @@ import (
 
 func TestProjectSkillsReadReturnsTheBaseVersionsAuthor(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 30*time.Second)
 	defer cancel()
 
 	seedTrustSkill(t, pool, 811, "mine", "Mine steps", `{"parent_project_id": 2}`)

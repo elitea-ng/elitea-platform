@@ -316,7 +316,7 @@ func TestAHoldMadeAfterTheSwitchPinsTheOldClosedChain(t *testing.T) {
 	var holdID int64
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by)
-VALUES ('project', $1::uuid, 'matter 17', 1) RETURNING id`, guid).Scan(&holdID); err != nil {
+VALUES ('project', $1::uuid, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, guid).Scan(&holdID); err != nil {
 		t.Fatal(err)
 	}
 	if !pinnedAt(t, pool, "5", 1) || !pinnedAt(t, pool, guid, 1) {
@@ -332,7 +332,7 @@ VALUES ('project', $1::uuid, 'matter 17', 1) RETURNING id`, guid).Scan(&holdID);
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by)
-VALUES ('agent', $1::uuid, gen_random_uuid(), 'matter 18', 1)`, guid); err != nil {
+VALUES ('agent', $1::uuid, gen_random_uuid(), 'matter 18', '00000000-0000-0000-0000-000000000001')`, guid); err != nil {
 		t.Fatal(err)
 	}
 	if !pinnedAt(t, pool, "5", 1) {

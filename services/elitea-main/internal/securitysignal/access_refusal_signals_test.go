@@ -141,7 +141,7 @@ func TestAuthzRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 	router.Use(accesssignal.Middleware(sink, nil))
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "42", UserID: "42"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	router.With(middleware.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, "admin.auth.users.view")).
@@ -217,7 +217,7 @@ func TestCrossTenantRefusalsNeverWaitForAStuckIngester(t *testing.T) {
 	router.Use(accesssignal.Middleware(sink, nil))
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "42", UserID: "42"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	router.With(middleware.RequireProjectAccessWith(standingQuerier{})).

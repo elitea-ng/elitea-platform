@@ -19,7 +19,7 @@ import (
 func TestTrustingAForeignSkillByRevision(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewSkillTrustRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 60*time.Second)
 	defer cancel()
 	const text = "Forked steps"
 	seedTrustSkill(t, pool, 960, "Forked", text, `{"parent_project_id": 2}`)
@@ -83,7 +83,7 @@ func TestTrustingAForeignSkillByRevision(t *testing.T) {
 func TestASkillMadeInTheProjectNeedsNoTrustAndAnUnreadableOneIsNotFound(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	repo := NewSkillTrustRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 60*time.Second)
 	defer cancel()
 	seedTrustSkill(t, pool, 970, "Own", "Own steps", `{}`)
 

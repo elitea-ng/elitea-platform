@@ -99,9 +99,9 @@ func TestEliteaCoreRouteGrantsGiveAViewerTheReadsOnly(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	if _, err := pool.Exec(context.Background(), `
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (12, '00000000-0000-0000-0000-000000000001', 'viewer');
-INSERT INTO public.auth_core__user (id, email, name) VALUES (5, 'view313@example.com', 'View');
-INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 5, 12)`); err != nil {
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', 'viewer');
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000005', 'view313@example.com', 'View');
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000012')`); err != nil {
 		t.Fatal(err)
 	}
 	applyEliteaCoreRouteGrant(t, pool)
@@ -135,7 +135,7 @@ func TestEliteaCoreRouteGrantsGiveANonMemberNothing(t *testing.T) {
 	seedFreshDatabaseShape(t, pool)
 	applyEliteaCoreRouteGrant(t, pool)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (6, 'out313@example.com', 'Out')`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000006', 'out313@example.com', 'Out')`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -161,7 +161,7 @@ func TestEliteaCoreRouteGrantsAreInertForAProjectWithItsOwnGrants(t *testing.T) 
 
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.applications.applications.list')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000010', 'models.applications.applications.list')`); err != nil {
 		t.Fatal(err)
 	}
 

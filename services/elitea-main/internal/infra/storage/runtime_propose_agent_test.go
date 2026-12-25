@@ -43,7 +43,7 @@ func (f *fakeCreatePermissions) ResolvePermissions(_ context.Context, principal 
 func proposeService(t *testing.T, sink *fakeProposeSink, permissions *fakeCreatePermissions) *RuntimeProposeAgentService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "3", ConversationID: "c-1"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000003", ConversationID: "c-1"}, nil
 	})
 	service, err := NewRuntimeProposeAgentService(authorizer, sink, permissions)
 	if err != nil {

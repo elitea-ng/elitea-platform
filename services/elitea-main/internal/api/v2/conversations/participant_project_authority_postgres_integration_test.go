@@ -45,7 +45,7 @@ func seedParticipantCatalogue(t *testing.T, pool *pgxpool.Pool, admin bool) {
 	ctx := context.Background()
 	db := dbtest.On(pool)
 	db.CreateProject(t, objectids.ProjectIDFromTestNumber(3), "other project")
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES (10, 'u10@example.test', 'U10') ON CONFLICT (id) DO NOTHING`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000010', 'u10@example.test', 'U10') ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	if admin {
@@ -54,7 +54,7 @@ INSERT INTO public.auth_core__role (name, mode)
 SELECT 'super_admin', 'administration'
 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration');
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 9, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration';`); err != nil {
+SELECT '00000000-0000-0000-0000-000000000009', id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration';`); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -130,9 +130,9 @@ func TestParticipantProjectIsAuthorizedBeforeItsCompositionIsRead(t *testing.T) 
 		body   string
 		status int
 	}{
-		{"token of the conversation's author: own project", auth.User{ID: "7", UserID: "7", TokenID: "71", AuthType: "token"}, body("1", 1, 1), http.StatusOK},
-		{"token of the conversation's author: foreign project", auth.User{ID: "7", UserID: "7", TokenID: "71", AuthType: "token"}, body("3", 1, 1), http.StatusNotFound},
-		{"token without an owning user", auth.User{TokenID: "72", AuthType: "token"}, body("1", 1, 1), http.StatusForbidden},
+		{"token of the conversation's author: own project", auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token"}, body("1", 1, 1), http.StatusOK},
+		{"token of the conversation's author: foreign project", auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000071", AuthType: "token"}, body("3", 1, 1), http.StatusNotFound},
+		{"token without an owning user", auth.User{TokenID: "00000000-0000-0000-0000-000000000072", AuthType: "token"}, body("1", 1, 1), http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			callAsChatPrincipal(t, router, tc.user, "POST", tokenPath, tc.body, tc.status)

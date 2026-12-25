@@ -120,13 +120,13 @@ func TestElevationDecisionIsWrittenOnce(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_auth.admin_elevations
     (user_id, browser_session_ref, path, reason_code, reason, requester_user_id, requested_at)
-VALUES (7, 41, 'approved', 'incident', 'the provider is down', 7, now())
+VALUES ('00000000-0000-0000-0000-000000000007', 41, 'approved', 'incident', 'the provider is down', '00000000-0000-0000-0000-000000000007', now())
 RETURNING id`).Scan(&id); err != nil {
 		t.Fatalf("insert a request: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
 UPDATE elitea_auth.admin_elevations
-SET decision = 'denied', decided_at = requested_at + interval '1 minute', approver_user_id = 8
+SET decision = 'denied', decided_at = requested_at + interval '1 minute', approver_user_id = '00000000-0000-0000-0000-000000000008'
 WHERE id = $1`, id); err != nil {
 		t.Fatalf("deny the request: %v", err)
 	}

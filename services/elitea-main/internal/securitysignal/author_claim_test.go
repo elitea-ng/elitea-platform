@@ -13,7 +13,7 @@ import (
 
 func TestDecodeTheSelfSuppliedClaim(t *testing.T) {
 	const id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a61"
-	base := `{"v":1,"event_id":"` + id + `","type":"TYPE","disposition":"blocked","user_id":7,"project_id":"00000000-0000-0000-0000-000000000042","time":"2026-12-05T10:00:00Z","origin":"ORIGIN"LABELSPROV}`
+	base := `{"v":1,"event_id":"` + id + `","type":"TYPE","disposition":"blocked","user_id":"00000000-0000-0000-0000-000000000007","project_id":"00000000-0000-0000-0000-000000000042","time":"2026-12-05T10:00:00Z","origin":"ORIGIN"LABELSPROV}`
 	body := func(typ, origin, labels, prov string) string {
 		r := strings.NewReplacer("TYPE", typ, "ORIGIN", origin, "LABELS", labels, "PROV", prov)
 		return r.Replace(base)

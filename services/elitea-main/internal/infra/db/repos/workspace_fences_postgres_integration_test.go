@@ -29,7 +29,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: fixture.thread.ConversationUUID,
 		QuestionID:       "7f1c2d3e-4a5b-4c6d-8e7f-901234567890", UserInput: "Fix it",
 	}
@@ -52,7 +52,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 		}
 		if _, err := service.Commit(ctx, localturn.CommitRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ExecutionID: started.ExecutionID,
-			Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
+			Credential:  localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"},
 			UserMessage: "Fix it", AssistantMessage: "done",
 		}); !errors.Is(err, localturn.ErrThreadExecutorIsCloud) {
 			t.Fatalf("commit in %s = %v, want ErrThreadExecutorIsCloud", state, err)
@@ -61,7 +61,7 @@ func TestPostgresLocalTurnRefusedWhileTheCloudOwnsTheThread(t *testing.T) {
 	seedHandoffRow(t, pool, fixture.thread, owner, workspacestore.StateLocal, 4, false, "")
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
 		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, ExecutionID: started.ExecutionID,
-		Credential:  localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"},
+		Credential:  localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"},
 		UserMessage: "Fix it", AssistantMessage: "done",
 	}); err != nil {
 		t.Fatalf("commit after the thread came back = %v", err)
@@ -208,7 +208,7 @@ UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at
 	}
 	const input = "Book a restaurant for dinner, same preference as before."
 	turn, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "79", ConversationUUID: fixture.thread.ConversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, TokenID: "00000000-0000-0000-0000-000000000079", ConversationUUID: fixture.thread.ConversationUUID,
 		QuestionID: "41111111-2222-4333-8444-555555555555", UserInput: input,
 	})
 	if err != nil {
@@ -221,7 +221,7 @@ UPDATE p_00000000000000000000000000000001.personal_memory_entries SET created_at
 		t.Fatal(err)
 	}
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, Credential: localturn.Credential{TokenID: "79"}, ExecutionID: turn.ExecutionID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: owner, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000079"}, ExecutionID: turn.ExecutionID,
 		UserMessage: input, AssistantMessage: "Booked.",
 	}); err != nil {
 		t.Fatal(err)

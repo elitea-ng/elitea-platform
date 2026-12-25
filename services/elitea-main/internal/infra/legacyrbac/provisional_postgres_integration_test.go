@@ -63,7 +63,7 @@ func TestAProvisionalMembershipResolvesOnlyWhileItsElevationIsActive(t *testing.
 	grantee := seedElevationPerson(t, f.pool)
 	var project objectids.ProjectID
 	if err := f.pool.QueryRow(t.Context(),
-		`INSERT INTO centry.project (name, owner_id) VALUES ('provisional-fixture', 1) RETURNING id`).Scan(&project); err != nil {
+		`INSERT INTO centry.project (name, owner_id) VALUES ('provisional-fixture', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&project); err != nil {
 		t.Fatal(err)
 	}
 	var role objectids.RoleID

@@ -141,7 +141,7 @@ func TestAgentLifecycle_DatabaseRefusesSelfApproval(t *testing.T) {
 INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
      summary, proposed_by, required_approvals)
-VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'submitted', 'medium', '00000000-0000-0000-0000-000000000041', 'v2', 'A change.', 7, 1)
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'submitted', 'medium', '00000000-0000-0000-0000-000000000041', 'v2', 'A change.', '00000000-0000-0000-0000-000000000007', 1)
 RETURNING id`).Scan(&changeID); err != nil {
 		t.Fatal(err)
 	}

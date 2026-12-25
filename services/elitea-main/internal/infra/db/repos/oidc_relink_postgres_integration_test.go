@@ -36,25 +36,25 @@ func TestRelinkOIDCIdentity(t *testing.T) {
     PRIMARY KEY (user_id, provider_ref),
     UNIQUE (provider_ref))`)
 	mustExec(`INSERT INTO public.auth_core__user (id, email, name) VALUES
-		(910001, 'Recreated@Example.com', 'Recreated'),
-		(910002, 'other@example.com', 'Other'),
-		(910003, 'two-links@example.com', 'Two Links'),
-		(910004, 'operator@example.com', 'Operator'),
-		(910005, 'twin@example.com', 'Twin A'),
-		(910006, 'TWIN@example.com', 'Twin B'),
-		(910007, 'scim@example.com', 'SCIM'),
-		(910008, 'scim-linked@example.com', 'SCIM Linked')`)
+		('00000000-0000-0000-0000-000000910001', 'Recreated@Example.com', 'Recreated'),
+		('00000000-0000-0000-0000-000000910002', 'other@example.com', 'Other'),
+		('00000000-0000-0000-0000-000000910003', 'two-links@example.com', 'Two Links'),
+		('00000000-0000-0000-0000-000000910004', 'operator@example.com', 'Operator'),
+		('00000000-0000-0000-0000-000000910005', 'twin@example.com', 'Twin A'),
+		('00000000-0000-0000-0000-000000910006', 'TWIN@example.com', 'Twin B'),
+		('00000000-0000-0000-0000-000000910007', 'scim@example.com', 'SCIM'),
+		('00000000-0000-0000-0000-000000910008', 'scim-linked@example.com', 'SCIM Linked')`)
 	mustExec(`INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES
-		(910001, 'oidc:old-sub'),
-		(910002, 'oidc:taken-sub'),
-		(910003, 'oidc:first'),
-		(910003, 'oidc:second'),
-		(910008, 'oidc:scim-old')`)
+		('00000000-0000-0000-0000-000000910001', 'oidc:old-sub'),
+		('00000000-0000-0000-0000-000000910002', 'oidc:taken-sub'),
+		('00000000-0000-0000-0000-000000910003', 'oidc:first'),
+		('00000000-0000-0000-0000-000000910003', 'oidc:second'),
+		('00000000-0000-0000-0000-000000910008', 'oidc:scim-old')`)
 	// The provider binding of the subject to be replaced (issue 2558).
 	mustExec(`INSERT INTO elitea_auth.identity_bindings (provider_ref, provider_key, issuer, user_id)
-		VALUES ('oidc:old-sub', 'corporate', 'https://idp.example', 910001)`)
+		VALUES ('oidc:old-sub', 'corporate', 'https://idp.example', '00000000-0000-0000-0000-000000910001')`)
 	mustExec(`INSERT INTO elitea_auth.scim_users (user_id, external_id) VALUES
-		(910007, 'scim-ext-1'), (910008, 'scim-ext-2')`)
+		('00000000-0000-0000-0000-000000910007', 'scim-ext-1'), ('00000000-0000-0000-0000-000000910008', 'scim-ext-2')`)
 
 	relink := func(req OIDCRelinkRequest) (OIDCRelinkPlan, error) {
 		t.Helper()
@@ -143,7 +143,7 @@ WHERE event_type = 'ai.elitea.security.v1.identity.link.changed' AND event->'dat
 		var bound string
 		if err := pool.QueryRow(ctx, `
 SELECT coalesce(string_agg(provider_ref || '@' || provider_key || '@' || issuer, ',' ORDER BY provider_ref), '')
-FROM elitea_auth.identity_bindings WHERE user_id = 910001`).Scan(&bound); err != nil {
+FROM elitea_auth.identity_bindings WHERE user_id = '00000000-0000-0000-0000-000000910001'`).Scan(&bound); err != nil {
 			t.Fatal(err)
 		}
 		if bound != "oidc:new-sub@corporate@https://idp.example" {
@@ -164,7 +164,7 @@ FROM elitea_auth.identity_bindings WHERE user_id = 910001`).Scan(&bound); err !=
 				t.Fatalf("the audit event holds a subject or its digest (%q): %s", leak, event)
 			}
 		}
-		for _, want := range []string{`"user:910004"`, `"910001"`, ActionOIDCLinkReplaced} {
+		for _, want := range []string{`"user:00000000-0000-0000-0000-000000910004"`, `"910001"`, ActionOIDCLinkReplaced} {
 			if !strings.Contains(event, want) {
 				t.Fatalf("the audit event lacks %s: %s", want, event)
 			}
@@ -222,7 +222,7 @@ FROM elitea_auth.identity_bindings WHERE user_id = 910001`).Scan(&bound); err !=
 			t.Fatalf("the relink did not wait for the subject lock: %v", err)
 		case <-time.After(300 * time.Millisecond):
 		}
-		if _, err := login.Exec(ctx, `INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES (910006, 'oidc:raced-sub')`); err != nil {
+		if _, err := login.Exec(ctx, `INSERT INTO public.auth_core__user_provider (user_id, provider_ref) VALUES ('00000000-0000-0000-0000-000000910006', 'oidc:raced-sub')`); err != nil {
 			t.Fatal(err)
 		}
 		if err := login.Commit(ctx); err != nil {

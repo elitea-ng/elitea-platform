@@ -29,7 +29,7 @@ func TestListMemory_RunsTheRealQueryWithEveryFilter(t *testing.T) {
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, subject_user_id, status, written_by_kind)
-VALUES ($1, 'preference', 'Prefers 100% short answers', 7, 'active', 'agent'),
+VALUES ($1, 'preference', 'Prefers 100% short answers', '00000000-0000-0000-0000-000000000007', 'active', 'agent'),
        ($1, 'fact', 'Uses Go', NULL, 'pending', 'person')`, application)
 	require.NoError(t, err)
 	t.Cleanup(func() {

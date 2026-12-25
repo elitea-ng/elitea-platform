@@ -108,7 +108,7 @@ func TestPostgresUnattendedLocalChainLimitAndLedger(t *testing.T) {
 	const grantID = "0b7d1f6a-3c2e-4f8a-9d10-2a3b4c5d6e7f"
 	start := func(question string, root string) (localturn.StartOutcome, error) {
 		return service.Start(ctx, localturn.StartRequest{
-			ProjectID: localTurnProject, ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+			ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000091", ConversationUUID: conversation,
 			QuestionID: question, UserInput: "work",
 			Unattended: &unattended.Request{
 				GrantID: grantID, ChainRootExecutionID: root, ContinueStepLimit: true, HookAsks: true,
@@ -165,7 +165,7 @@ func TestPostgresUnattendedLocalChainLimitAndLedger(t *testing.T) {
 	}
 
 	committed, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "91"},
+		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000091"},
 		ExecutionID: second.ExecutionID, UserMessage: "work", AssistantMessage: "done",
 		HITLExchanges: []localturn.HITLExchange{
 			// The confirmed call: the commit writes no second decision row.
@@ -390,7 +390,7 @@ func TestPostgresUnattendedChainSweep(t *testing.T) {
 	starts := make([]localturn.StartOutcome, 4)
 	for index := range starts {
 		started, err := service.Start(ctx, localturn.StartRequest{
-			ProjectID: localTurnProject, ActorUserID: user, TokenID: "93", ConversationUUID: conversation,
+			ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000093", ConversationUUID: conversation,
 			QuestionID: "31111111-2222-4333-8444-55555555555" + strconv.Itoa(index), UserInput: "work",
 			Unattended: &unattended.Request{GrantID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5" + strconv.Itoa(index)},
 		})
@@ -408,7 +408,7 @@ WHERE execution_id = $1`, starts[0].ExecutionID); err != nil {
 	}
 	// 1: committed 11 minutes ago without chain_outcome.
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "93"},
+		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000093"},
 		ExecutionID: starts[1].ExecutionID, UserMessage: "work", AssistantMessage: "done",
 	}); err != nil {
 		t.Fatal(err)
@@ -455,7 +455,7 @@ UPDATE elitea_runtime.run_chains SET deadline = created_at WHERE root_execution_
 	}
 	// A chain the sweep ended refuses a continuation.
 	_, err = service.Start(ctx, localturn.StartRequest{
-		ProjectID: localTurnProject, ActorUserID: user, TokenID: "93", ConversationUUID: conversation,
+		ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000093", ConversationUUID: conversation,
 		QuestionID: "31111111-2222-4333-8444-555555555559", UserInput: "more",
 		Unattended: &unattended.Request{
 			GrantID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c51", ChainRootExecutionID: starts[1].ExecutionID,

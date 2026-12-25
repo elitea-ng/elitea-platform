@@ -161,27 +161,27 @@ VALUES ('rev-2957', $1, '{}', '{"schema":"elitea.credential-policy.v1"}'::jsonb,
 VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000021', $2, 'elitea_native', 'active', 'rev-2957', 'a', 'b', 'b')`, binding, digest(1))
 
 	exec(`INSERT INTO elitea_auth.mcp_oauth_clients (id, project_id, actor_id, client_id, token_endpoint, resource, encrypted_credentials)
-VALUES ($1, '00000000-0000-4000-8000-000000000001', 2, 'cid', 'https://as.example/token', '', $2)`, strings.Repeat("c", 43), placeholder)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', 'cid', 'https://as.example/token', '', $2)`, strings.Repeat("c", 43), placeholder)
 	exec(`INSERT INTO elitea_auth.mcp_oauth_tokens (id, project_id, actor_id, toolkit_id, resource, revision, encrypted_token, expires_at)
-VALUES ($1, '00000000-0000-4000-8000-000000000001', 2, '00000000-0000-4000-8000-000000000003', 'https://r.example/mcp', 1, $2, $3)`, strings.Repeat("t", 43), placeholder, future)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000003', 'https://r.example/mcp', 1, $2, $3)`, strings.Repeat("t", 43), placeholder, future)
 	exec(`INSERT INTO elitea_identity.provider_oauth_grants (id, tenant_project_id, provider_type, target_binding_id,
  subject_user_id, agent_binding_id, refresh_token_ciphertext, access_token_ciphertext, consented_at, consent_redirect_uri, key_label)
-VALUES ($1, '00000000-0000-4000-8000-000000000001', 'github', $2, 2, $3, $4, $4, now(), 'https://app.example/cb', 'test')`, uuid.NewString(), target, binding, placeholder)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', 'github', $2, '00000000-0000-0000-0000-000000000002', $3, $4, $4, now(), 'https://app.example/cb', 'test')`, uuid.NewString(), target, binding, placeholder)
 	exec(`INSERT INTO elitea_identity.provider_oauth_consent_states (state_digest, provider_type, tenant_project_id, user_id,
  agent_binding_id, target_binding_id, redirect_uri, verifier_ciphertext, key_label, expires_at)
-VALUES ($1, 'github', '00000000-0000-4000-8000-000000000001', 2, $2, $3, 'https://app.example/cb', $4, 'test', $5)`, digest(2), binding, target, placeholder, future)
+VALUES ($1, 'github', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', $2, $3, 'https://app.example/cb', $4, 'test', $5)`, digest(2), binding, target, placeholder, future)
 	exec(`INSERT INTO elitea_identity.microsoft_oauth_apps (name, client_id, client_secret_ciphertext, key_label, key_version,
  authority, credential_types, state)
 VALUES ('App', $1, $2, 'test', 1, 'https://login.microsoftonline.com/common', ARRAY['outlook'], 'active')`,
 		"00000000-0000-4000-8000-000000000001", placeholder)
 	exec(`INSERT INTO elitea_identity.microsoft_login_states (state_digest, user_id, tenant_project_id, credential_id,
  credential_type, app_ref, client_kind, client_id_fingerprint, redirect_uri, authority, scope, verifier_ciphertext, key_label, expires_at)
-VALUES ($1, 2, '00000000-0000-4000-8000-000000000001', $2, 'outlook', 'custom', 'web', $3, 'https://app.example/cb', 'https://login.microsoftonline.com/common',
+VALUES ($1, '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000001', $2, 'outlook', 'custom', 'web', $3, 'https://app.example/cb', 'https://login.microsoftonline.com/common',
  'openid', $4, 'test', $5)`, digest(3), uuid.NewString(), fingerprint, placeholder, future)
 	exec(`INSERT INTO elitea_identity.microsoft_login_handoffs (handoff_digest, state_digest, user_id, tenant_project_id,
  credential_id, credential_type, app_ref, client_kind, client_id_fingerprint, authority, scope, entra_tid, entra_oid,
  access_token_ciphertext, key_label, access_expires_at, expires_at)
-VALUES ($1, $2, 2, '00000000-0000-4000-8000-000000000001', $3, 'outlook', 'custom', 'web', $4, 'https://login.microsoftonline.com/common', 'openid', 'tid', 'oid',
+VALUES ($1, $2, '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000001', $3, 'outlook', 'custom', 'web', $4, 'https://login.microsoftonline.com/common', 'openid', 'tid', 'oid',
  $5, 'test', $6, $6)`, digest(4), digest(3), uuid.NewString(), fingerprint, placeholder, future)
 	exec(`INSERT INTO elitea_identity.delegations (id, tenant_project_id, issuer, tenant_id, subject_object_id, agent_binding_id,
  consent_recorded_at, expires_at, assertion_ciphertext, assertion_expires_at, assertion_audience, key_label)
@@ -189,7 +189,7 @@ VALUES ($1, '00000000-0000-4000-8000-000000000001', 'https://login.microsoftonli
 		uuid.NewString(), binding, future, placeholder)
 	exec(`INSERT INTO elitea_identity.signin_assertions (id, browser_session_digest, user_id, issuer, tenant_id,
  subject_object_id, audience, assertion_ciphertext, assertion_expires_at, key_label)
-VALUES ($1, $2, 2, 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', 'api://aud', $3, $4, 'test')`,
+VALUES ($1, $2, '00000000-0000-0000-0000-000000000002', 'https://login.microsoftonline.com/tid/v2.0', 'tid', 'oid', 'api://aud', $3, $4, 'test')`,
 		uuid.NewString(), digest(5), placeholder, future)
 	// An administrator export sink's sealed secret (ADR-0058 E4.3a).
 	var sinkID string
@@ -201,11 +201,11 @@ VALUES ('rotation_siem', 'webhook', 'administrator', 'https://siem.example/in') 
 	planID := "pl_" + strings.Repeat("a", 32)
 	exec(`INSERT INTO elitea_auth.admin_plans (id, person_id, client_id, token_id, credential_kind, tool, fingerprint, state, level,
  steps, standing_hash, grant_hash, expires_at)
-VALUES ($1, 2, 'client', '1', 'mcp', 'plan_test', $2, 'ready', 'critical', '[{}]'::jsonb, $2, $2, now() + interval '1 hour')`,
+VALUES ($1, '00000000-0000-0000-0000-000000000002', 'client', '1', 'mcp', 'plan_test', $2, 'ready', 'critical', '[{}]'::jsonb, $2, $2, now() + interval '1 hour')`,
 		planID, fingerprint)
 	exec(`INSERT INTO elitea_auth.admin_plan_payloads (plan_id, steps) VALUES ($1, '[{}]'::jsonb)`, planID)
 	exec(`INSERT INTO elitea_auth.admin_plan_slots (plan_id, step_index, person_id, sealer, sealed, fingerprint)
-VALUES ($1, 0, 2, 'email', $2, 'fp_0123456789abcdef')`, planID, placeholder)
+VALUES ($1, 0, '00000000-0000-0000-0000-000000000002', 'email', $2, 'fp_0123456789abcdef')`, planID, placeholder)
 }
 
 // plaintextOf is the value sealed into column of table: distinct per table
@@ -430,7 +430,7 @@ func TestARowThatDoesNotOpenIsCountedNotAudited(t *testing.T) {
 	require.NoError(t, err)
 	envelope := sealer.Seal([]byte(mcpTokenPlaintext), []byte("any"))
 	_, err = pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_tokens (id, project_id, actor_id, toolkit_id, resource, revision, encrypted_token, expires_at)
-VALUES ($1, '00000000-0000-4000-8000-000000000001', 2, '00000000-0000-4000-8000-000000000003', 'https://r.example/mcp', 1, $2, now() + interval '1 hour')`, strings.Repeat("u", 43), envelope)
+VALUES ($1, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000003', 'https://r.example/mcp', 1, $2, now() + interval '1 hour')`, strings.Repeat("u", 43), envelope)
 	require.NoError(t, err)
 
 	for range 2 {

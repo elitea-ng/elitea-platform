@@ -149,7 +149,7 @@ func newRemoveFixture(t *testing.T) *removeFixture {
 		schedules: &removeSchedules{},
 		vectors:   &removeVectors{},
 		claims: &removeClaims{principal: ClaimPrincipal{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11", Initiator: "user",
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000011", Initiator: "user",
 		}},
 		permissions: &removePermissions{allowed: true},
 	}
@@ -231,7 +231,7 @@ func TestClaimRemoverRefusesWithoutAnAuthorizedUserPrincipalHoldingThePermission
 		},
 		"schedule-initiated run has no user": {
 			arrange: func(f *removeFixture) {
-				f.claims.principal = ClaimPrincipal{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11", Initiator: "schedule"}
+				f.claims.principal = ClaimPrincipal{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000011", Initiator: "schedule"}
 			},
 			disposition: RemovalForbidden,
 		},

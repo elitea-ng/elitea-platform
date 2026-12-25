@@ -156,12 +156,12 @@ INSERT INTO %[1]s.folder_access_overrides (id, folder_id, user_id, access_level)
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-principal', 'active', '100', '200')`, egressGovExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-principal', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, egressGovExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		egressGovBinding, bytes.Repeat([]byte{9}, 32), egressGovExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
@@ -180,7 +180,7 @@ INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, expires_at, proposed_by, approved_by, last_transition_by)
 VALUES (('0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e16' || $1::text)::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, $3, $4::uuid, $5::uuid,
-        ARRAY['use'], ARRAY['jira.read'], $6, 1, NULLIF($7, '')::timestamptz, '100', '200', '200')`,
+        ARRAY['use'], ARRAY['jira.read'], $6, 1, NULLIF($7, '')::timestamptz, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200')`,
 			id, egressGovBinding, g7Toolkit(toolkit), reference, egressGovJira, state, expires)
 	}
 	grant("01", 7, principalRefLive, "active", "")
@@ -205,7 +205,7 @@ INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, expires_at, proposed_by, approved_by, last_transition_by)
 SELECT gen_random_uuid(), '00000000-0000-0000-0000-000000000007', $1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, $3::uuid, ARRAY['use'], ARRAY['jira.read'],
-       'revoked', 1, CASE WHEN n % 2 = 0 THEN NULL ELSE '2000-01-01T00:00:00Z'::timestamptz END, '100', '200', '200'
+       'revoked', 1, CASE WHEN n % 2 = 0 THEN NULL ELSE '2000-01-01T00:00:00Z'::timestamptz END, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200'
 FROM generate_series(1, 1200) AS n`, egressGovBinding, principalRefLive, egressGovJira)
 	if all, err := sources.UsableCredentialsInProject(ctx, objectids.ProjectIDFromTestNumber(7)); err != nil || !slices.Equal(all, wantUses) {
 		t.Fatalf("project uses after a long grant history = %v, err = %v; want %v", all, err, wantUses)

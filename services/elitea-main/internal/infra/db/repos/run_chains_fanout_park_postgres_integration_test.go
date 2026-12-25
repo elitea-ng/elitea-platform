@@ -286,7 +286,7 @@ func TestPostgresRunFinishedAnnouncesAParkedRunAsWaiting(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4712, 'fail')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000004712', 'fail')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	execution := strings.Repeat("a5", 16)
@@ -366,7 +366,7 @@ func TestPausedReadsBothPartialIndexes(t *testing.T) {
 		var conversation objectids.ConversationID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, created_at)
-VALUES ('needs you '||$1::int, 7, now() AT TIME ZONE 'UTC') RETURNING id`, i).Scan(&conversation); err != nil {
+VALUES ('needs you '||$1::int, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, i).Scan(&conversation); err != nil {
 			t.Fatal(err)
 		}
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {

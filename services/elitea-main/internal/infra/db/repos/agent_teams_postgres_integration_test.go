@@ -28,7 +28,7 @@ func newAgentTeamsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
 	seedCurrentAgentContinuationSchema(t, pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 30*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 30*time.Second)
 	t.Cleanup(cancel)
 	for _, statement := range []string{
 		// The shared seed writes fixed ids; move the sequences past them.
@@ -37,9 +37,9 @@ func newAgentTeamsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000131', 'Mira', 'release notes', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000132', 'CI Doctor', 'fixes CI', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
 		 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at) VALUES
-		 ('00000000-0000-0000-0000-000000000141', '00000000-0000-0000-0000-000000000131', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::json, '', 'agent',
+		 ('00000000-0000-0000-0000-000000000141', '00000000-0000-0000-0000-000000000131', 'base', 'draft', '00000000-0000-0000-0000-000000000007', '{}'::jsonb, '', '[]'::json, '', 'agent',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		 ('00000000-0000-0000-0000-000000000142', '00000000-0000-0000-0000-000000000132', 'base', 'draft', 7, '{}'::jsonb, '', '[]'::json, '', 'agent',
+		 ('00000000-0000-0000-0000-000000000142', '00000000-0000-0000-0000-000000000132', 'base', 'draft', '00000000-0000-0000-0000-000000000007', '{}'::jsonb, '', '[]'::json, '', 'agent',
 		  '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {

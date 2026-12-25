@@ -114,7 +114,7 @@ func seedProposingRun(t *testing.T, pool *pgxpool.Pool, executionID string, canP
 SET content_bytes = $2, content_digest = $3, content_size = $4, semantic_role = 'agent.execution_request'
 WHERE input_bundle_id = $1`, []any{"bundle-" + executionID, encoded, digest[:], len(encoded)}},
 		{`UPDATE elitea_runtime.agent_execution_jobs SET client_stream_id = $2 WHERE execution_id = $1`, []any{executionID, conversation}},
-		{`UPDATE elitea_runtime.execution_jobs SET actor_id = '4', principal_ref = '4' WHERE execution_id = $1`, []any{executionID}},
+		{`UPDATE elitea_runtime.execution_jobs SET actor_id = '00000000-0000-0000-0000-000000000004', principal_ref = '00000000-0000-0000-0000-000000000004' WHERE execution_id = $1`, []any{executionID}},
 	} {
 		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
 			t.Fatalf("seed the proposing run: %v", err)
@@ -289,7 +289,7 @@ func TestCopyMemoryMakesIndependentRows(t *testing.T) {
 	rows, err := pool.Query(ctx, `
 INSERT INTO p_00000000000000000000000000000001.agent_memory_entries (application_id, kind, content, subject_user_id, status, written_by_kind, pinned)
 VALUES ($1, 'fact', 'Uses pnpm', NULL, 'active', 'person', true),
-       ($1, 'preference', 'Dana likes tea', 7, 'active', 'agent', false),
+       ($1, 'preference', 'Dana likes tea', '00000000-0000-0000-0000-000000000007', 'active', 'agent', false),
        ($1, 'cursor', 'page 4', NULL, 'active', 'agent', false),
        ($1, 'fact', 'Waits for review', NULL, 'pending', 'agent', false)
 RETURNING id`, proposalPersonalSrc)

@@ -20,7 +20,7 @@ func TestChatParticipantKindsStampedOnInsertAndServedByEveryRead(t *testing.T) {
 	var conversationID, conversationUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'kinds', 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'kinds', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}

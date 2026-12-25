@@ -38,15 +38,15 @@ const clientVersionStoredDetails = `{
   "meta": {"internal_tools": ["internal_mcp"]},
   "conversation_starters": [],
   "pipeline_settings": {},
-  "author_id": 11,
+  "author_id": "00000000-0000-0000-0000-000000000011",
   "tools": [
     {"id": "00000000-0000-0000-0000-000000000007", "type": "github", "name": "gh", "toolkit_name": "gh", "description": "GitHub",
-     "author_id": 11, "settings": {"selected_tools": ["read_file"]},
+     "author_id": "00000000-0000-0000-0000-000000000011", "settings": {"selected_tools": ["read_file"]},
      "meta": {"oauth": "` + clientCanaryPlaintext + `"}, "created_at": "2026-01-01T00:00:00Z",
      "author": null, "agent_type": null, "online": null, "icon_meta": null,
      "variables": [], "is_pinned": false, "indexes_count": null},
     {"id": "00000000-0000-0000-0000-000000000008", "type": "application", "name": "Child", "toolkit_name": "Child", "description": "child",
-     "author_id": 11, "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
+     "author_id": "00000000-0000-0000-0000-000000000011", "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
      "meta": {}, "created_at": "2026-01-01T00:00:00Z", "author": null, "agent_type": "agent",
      "online": null, "icon_meta": null, "variables": [], "is_pinned": false, "indexes_count": null}
   ],

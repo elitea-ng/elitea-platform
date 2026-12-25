@@ -100,7 +100,7 @@ func TestTheReviewItemsAreAppendOnly(t *testing.T) {
 	for name, statement := range map[string]string{
 		"delete":         `DELETE FROM elitea_auth.admin_elevation_items WHERE elevation_id = $1`,
 		"rewrite review": `UPDATE elitea_auth.admin_elevation_items SET outcome = 'unauthorized' WHERE elevation_id = $1 AND kind = 'review'`,
-		"handle review":  `UPDATE elitea_auth.admin_elevation_items SET handled_at = now(), handled_by = 1 WHERE elevation_id = $1 AND kind = 'review'`,
+		"handle review":  `UPDATE elitea_auth.admin_elevation_items SET handled_at = now(), handled_by = '00000000-0000-0000-0000-000000000001' WHERE elevation_id = $1 AND kind = 'review'`,
 	} {
 		if _, err := pool.Exec(t.Context(), statement, ended.ID); err == nil {
 			t.Errorf("%s was accepted", name)

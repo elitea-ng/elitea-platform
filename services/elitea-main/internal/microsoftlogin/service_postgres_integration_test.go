@@ -675,7 +675,7 @@ func TestTheStateRowShapeIsEnforcedByTheDatabase(t *testing.T) {
 INSERT INTO elitea_identity.microsoft_login_states
  (state_digest, user_id, tenant_project_id, credential_id, credential_type, app_ref, client_kind,
   client_id_fingerprint, redirect_uri, authority, scope, verifier_ciphertext, key_label, expires_at)
-VALUES (decode(repeat('ab', 32), 'hex'), 1, 1, gen_random_uuid(), 'outlook', 'custom', 'desktop',
+VALUES (decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000001', 1, gen_random_uuid(), 'outlook', 'custom', 'desktop',
   repeat('a', 64), 'https://x/y', 'https://login.microsoftonline.com/t', 's', '\x00', 'l', now())`)
 	require.Error(t, err)
 }

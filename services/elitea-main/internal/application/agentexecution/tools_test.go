@@ -101,7 +101,7 @@ func TestCurrentApplicationToolSnapshotFreezesGenericToolkitReferences(t *testin
     "type":"sharepoint",
     "name":"Team Docs",
     "description":"Current toolkit",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"selected_tools":["search","read"],"sharepoint_configuration":{"elitea_title":"team"}},
     "meta":{"current":true},
     "is_pinned":false
@@ -167,7 +167,7 @@ func TestCurrentApplicationToolSnapshotFreezesSavedMCPReferenceWithoutSpecialCas
     "type":"mcp",
     "name":"documentation-mcp",
     "description":"Saved external MCP server",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]},
     "meta":{"mcp":true},
     "is_pinned":false
@@ -286,7 +286,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectLeafApplicationRefere
     "type":"application",
     "name":"release-notes",
     "description":"Read-only child agent",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "participant_id":29,
     "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
@@ -351,7 +351,7 @@ func TestCurrentApplicationToolSnapshotPreservesSameProjectPipelineReference(t *
     "type":"application",
     "name":"release-pipeline",
     "description":"Current pipeline nesting primitive",
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "participant_id":29,
     "project_id":"00000000-0000-0000-0000-000000000007",
     "settings":{
@@ -406,7 +406,7 @@ func TestCurrentApplicationToolSnapshotPreservesStoredApplicationReference(t *te
     "type":"application",
     "name":"nested-agent",
     "description":null,
-    "author_id":11,
+    "author_id":"00000000-0000-0000-0000-000000000011",
     "settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
     "meta":{},
     "created_at":"2026-08-07T10:00:00Z",

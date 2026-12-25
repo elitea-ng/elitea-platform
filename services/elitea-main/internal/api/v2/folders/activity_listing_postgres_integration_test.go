@@ -35,7 +35,7 @@ func localNoonUTC() time.Time {
 func seedFolderFive(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.chat_conversation_folders (id, name, owner_id, created_at)
-		VALUES (5, 'autotest folder', 1, now() AT TIME ZONE 'UTC')`); err != nil {
+		VALUES (5, 'autotest folder', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("seed the folder: %v", err)
 	}
 }

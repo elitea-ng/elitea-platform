@@ -68,7 +68,7 @@ func seedToolSteps(t *testing.T, pool *pgxpool.Pool, runID string, projectID, ap
 		if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, application_guid, kind, actor,
     name, toolkit_id, summary, started_at, ended_at, prev_hash, hash)
-VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, 'tool_call', 'user:11', $5, '51',
+VALUES ($1, $2, gen_random_uuid(), 1, $3, $4, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', $5, '51',
     jsonb_strip_nulls(jsonb_build_object('status', $6::text, 'error', NULLIF($7::text, ''))),
     now(), now(), decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
 			runID, base+i+1, auditedProjectOf(uint64(projectID)), objectids.ApplicationIDFromTestNumber(uint64(applicationID)), tool, status, errorText); err != nil {
@@ -275,11 +275,11 @@ func TestAgentBreaker_ToolStreakTripsACriticalAgentAndNeedsTwoPeople(t *testing.
 	// without an approval by another administrator.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.execution_suspensions (scope, project_id, scope_key, reason, actor_id, source, resume_requires)
-VALUES ('agent', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000077', 'x', 0, 'breaker', 'two_person')`); err != nil {
+VALUES ('agent', '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000077', 'x', NULL, 'breaker', 'two_person')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.execution_suspensions SET resumed_at = now(), resumed_by = 9
+UPDATE elitea_runtime.execution_suspensions SET resumed_at = now(), resumed_by = '00000000-0000-0000-0000-000000000009'
 WHERE scope_key = '00000000-0000-0000-0000-000000000077' AND resumed_at IS NULL`); err == nil {
 		t.Fatal("a system two-person stop resumed without an approval")
 	}
@@ -469,7 +469,7 @@ func TestAgentBreaker_SpendOverLimitSelectsOnlyAgentsOverTheirLimit(t *testing.T
 		if _, err := pool.Exec(ctx, `
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), '00000000-0000-4000-8000-000000000001', 7, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, id, usd); err != nil {
+VALUES (now(), '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000007', '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, id, usd); err != nil {
 			t.Fatalf("seed the spend of %d: %v", app, err)
 		}
 	}
@@ -667,7 +667,7 @@ func seedVerdict(t *testing.T, pool *pgxpool.Pool, executionID, outcome string) 
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO gateway.guardrail_verdicts (project_id, user_id, execution_id, route, stage, row_name, detector,
        detector_type, action, outcome, fail_mode, labels)
-VALUES ('00000000-0000-4000-8000-000000000001', 11, $1, '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
+VALUES ('00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000011', $1, '/llm/v1/chat/completions', 'input', 'row', 'd', 'regex', 'block', $2, 'closed', '{}')`,
 		executionID, outcome); err != nil {
 		t.Fatalf("seed a %s verdict of %s: %v", outcome, executionID, err)
 	}

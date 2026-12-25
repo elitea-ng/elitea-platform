@@ -105,7 +105,7 @@ func TestDiscoveryBundleBindsExactSettingsAndPolicy(t *testing.T) {
 	if _, _, err := factory.Build(context.Background(), badInput); err == nil {
 		t.Fatal("implicit empty policy accepted")
 	}
-	first := SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "42"}, Inputs: inputsFixture()}
+	first := SubmitRequest{Identity: executionapp.AdmissionIdentity{TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000042"}, Inputs: inputsFixture()}
 	digest := discoveryRequestDigest(first, binding, bundle)
 	bad = bundle.Clone()
 	bad.Entries[1].Content = []byte(`{"toolkit_security":{"blocked_tools":{"github":["listissues"]}}}`)

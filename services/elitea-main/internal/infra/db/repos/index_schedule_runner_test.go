@@ -24,7 +24,7 @@ func TestCurrentIndexScheduleCatalogUsesGeneratedQueryInterfaces(t *testing.T) {
 			ID:   objectids.ToolkitIDFromTestNumber(19),
 			Type: "github",
 			IndexesMeta: []byte(`{"docs":{"schedules":{"11":{
-				"cron":"0 3 * * *","enabled":true,"created_by":11,
+				"cron":"0 3 * * *","enabled":true,"created_by":"00000000-0000-0000-0000-000000000011",
 				"timezone":"UTC","last_run":"2026-07-27T03:00:00+00:00"
 			}}}}`),
 		}},
@@ -95,7 +95,7 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 	          "cron": "0 4 * * *",
 	          "enabled": true,
 	          "credentials": {"private": true, "elitea_title": "personal"},
-	          "created_by": 12,
+	          "created_by": "00000000-0000-0000-0000-000000000012",
 	          "timezone": "Europe/Kyiv",
 	          "last_run": "2026-07-27T01:00:00+00:00"
 	        }
@@ -108,7 +108,7 @@ func TestCurrentToolkitScheduleCandidatesAreDeterministicAndPreserveInvalidRows(
 	          "cron": "0 3 * * *",
 	          "enabled": true,
 	          "credentials": null,
-	          "created_by": 11,
+	          "created_by": "00000000-0000-0000-0000-000000000011",
 	          "timezone": "UTC",
 	          "last_run": "2026-07-27T03:00:00+00:00"
 	        }
@@ -215,7 +215,7 @@ func TestSameCurrentScheduleComparesNullableCredentialsByValue(t *testing.T) {
 func TestStoredScheduleWithATextCreatorIsRunnable(t *testing.T) {
 	t.Parallel()
 	candidates, err := currentToolkitScheduleCandidates(objectids.ProjectIDFromTestNumber(17), objectids.ToolkitIDFromTestNumber(9), "artifact", []byte(`{"docs":{"schedules":{"-1":{
-		"cron":"32 13 * * *","enabled":true,"created_by":"35","credentials":null,
+		"cron":"32 13 * * *","enabled":true,"created_by":"00000000-0000-0000-0000-000000000035","credentials":null,
 		"timezone":"Europe/Kiev","last_run":"2026-12-16T11:29:00Z"
 	}}}}`))
 	if err != nil || len(candidates) != 1 {

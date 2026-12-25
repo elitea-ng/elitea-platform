@@ -112,7 +112,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    $2, 1, 'cmd-' || $2, ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $3, 'v1', $4,
+    $2, 1, 'cmd-' || $2, ($1::uuid)::text, $1::uuid, $1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', $3, 'v1', $4,
     decode(repeat('61', 32), 'hex'), 'scope-' || $2, 'key-' || $2, 'PENDING', 'RUNNING')`,
 			projectID, "exec-"+tag, execution.IndexIngestCapability, "bundle-"+tag)
 		return err
@@ -217,7 +217,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    'exec-projection', 1, 'cmd-projection', ($1::uuid)::text, $1::uuid, $2::uuid, '7', '7',
+    'exec-projection', 1, 'cmd-projection', ($1::uuid)::text, $1::uuid, $2::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007',
     $4, 'v1', $3, decode(repeat('61', 32), 'hex'), 'scope-projection',
     'key-projection', 'RUNNING', 'RUNNING')`, referenceProjectID, projectID, bundle, execution.IndexIngestCapability); err != nil {
 		t.Fatalf("seed a job that projects into the project: %v", err)
@@ -309,7 +309,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    'exec-decision-loses', 1, 'cmd-decision-loses', ($1::uuid)::text, $1::uuid, $1::uuid, '7', '7', $2, 'v1',
+    'exec-decision-loses', 1, 'cmd-decision-loses', ($1::uuid)::text, $1::uuid, $1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', $2, 'v1',
     'bundle-decision-loses', decode(repeat('61', 32), 'hex'), 'scope-decision-loses', 'key-decision-loses', 'PENDING', 'RUNNING')`,
 			projectID, execution.IndexIngestCapability); err != nil {
 			t.Fatal(err)

@@ -31,7 +31,7 @@ type importFixture struct {
 func newImportFixture(t *testing.T) *importFixture {
 	t.Helper()
 	pool := newSkillsTestPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1", UserID: "1"}), 90*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"}), 90*time.Second)
 	t.Cleanup(cancel)
 	return &importFixture{t: t, pool: pool, repo: NewSkillsRepo(pool).WithObjectStore(newMemSkillObjectStore()), ctx: ctx}
 }

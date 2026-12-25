@@ -251,7 +251,7 @@ func (tokens) ValidateToken(_ context.Context, token string) (auth.User, error) 
 	if token != "all" && token != "reader" {
 		return auth.User{}, auth.ErrCredentialRejected
 	}
-	return auth.User{ID: "7", UserID: "7", Name: token}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Name: token}, nil
 }
 
 type principals struct{}

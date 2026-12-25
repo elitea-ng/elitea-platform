@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (id serial PRIMARY 
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (id serial PRIMARY KEY, project_id uuid NOT NULL, name text NOT NULL);
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (project_id uuid NOT NULL, user_id integer NOT NULL, role_id integer NOT NULL);
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial PRIMARY KEY, project_id uuid NOT NULL, role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE, permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
-	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES (11, 'depcache@example.com', 'Runner', false) ON CONFLICT (id) DO NOTHING`)
+	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES ('00000000-0000-0000-0000-000000000011', 'depcache@example.com', 'Runner', false) ON CONFLICT (id) DO NOTHING`)
 	repo, err := NewSandboxDependencyCacheRepository(w.pool, cfg)
 	require.NoError(t, err)
 	return w, repo
@@ -61,11 +61,11 @@ func (w *depCacheWorld) project() objectids.ProjectID {
 
 func (w *depCacheWorld) grantDepCacheRole(project objectids.ProjectID) {
 	w.t.Helper()
-	var roleID int64
+	var roleID objectids.RoleID
 	require.NoError(w.t, w.pool.QueryRow(w.t.Context(),
 		`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'depcache_runner') RETURNING id`, project).Scan(&roleID))
 	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, 'models.chat.messages.create')`, project, roleID)
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 11, $2)`, project, roleID)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000011', $2)`, project, roleID)
 }
 
 // liveClaim makes a running, admitted execution of the project and the claim of
@@ -78,7 +78,7 @@ VALUES ($1, '1', 'application/x-protobuf', $2, sha256('m'::bytea), 1, 'm'::bytea
 	w.exec(`INSERT INTO elitea_runtime.input_bundle_entries (input_bundle_id, entry_id, entry_version, semantic_role, media_type, content_digest, content_size, content_reference, classification, required_grant_audience, content_bytes)
 VALUES ($1, 'request', '1', 'agent.execution_request', 'application/json', sha256('{}'::bytea), 2, 'inline://request', 'internal', 'worker', '{}'::bytea)`, bundle)
 	w.exec(`INSERT INTO elitea_runtime.execution_jobs (execution_id, generation, command_id, tenant_id, resource_project_id, projection_project_id, actor_id, principal_ref, capability_id, capability_version, input_bundle_id, request_digest, idempotency_scope, idempotency_key, state, desired_state, invocation_state, admitted_at, memory_toolkit_ids)
-VALUES ($1, 1, 'command-'||$1, $3, $2, $2, '11', 'user:11', 'agent.execute.application.v1', '1', $4, sha256(convert_to($1::text,'UTF8')), 'depcache-'||$1, $1, 'RUNNING', 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp(), '{}'::uuid[])`,
+VALUES ($1, 1, 'command-'||$1, $3, $2, $2, '00000000-0000-0000-0000-000000000011', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', 'agent.execute.application.v1', '1', $4, sha256(convert_to($1::text,'UTF8')), 'depcache-'||$1, $1, 'RUNNING', 'RUNNING', 'MAY_HAVE_STARTED', clock_timestamp(), '{}'::uuid[])`,
 		execution, project, project.String(), bundle)
 	w.exec(`INSERT INTO elitea_runtime.workload_sessions (workload_session_id, workload_identity, producer_id, expires_at) VALUES ('session-'||$1, $2, 'producer', clock_timestamp()+interval '10 minutes')`, claimID, depCacheWorkload)
 	fenceBytes := bytes.Repeat([]byte{fence}, 32)

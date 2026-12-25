@@ -55,12 +55,12 @@ func TestPostgresGovernedEgressTargetsAddTheAtlassianGatewayForOAuth(t *testing.
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-gateway', 'active', '100', '200')`, gatewayExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-gateway', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, gatewayExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		gatewayBinding, bytes.Repeat([]byte{9}, 32), gatewayExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
@@ -89,7 +89,7 @@ INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, expires_at, proposed_by, approved_by, last_transition_by)
 VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000007', $1::uuid, $2::uuid, $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.issue.read'],
-        'active', 1, NULLIF($5, '')::timestamptz, '100', '200', '200')`,
+        'active', 1, NULLIF($5, '')::timestamptz, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200')`,
 			gatewayBinding, objectids.ToolkitIDFromTestNumber(uint64(toolkitID)).String(), reference, target, expires)
 	}
 	grant(21, gatewayOAuth, gatewayJira, "")

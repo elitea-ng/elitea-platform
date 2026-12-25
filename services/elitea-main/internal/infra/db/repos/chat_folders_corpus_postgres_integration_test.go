@@ -78,7 +78,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	conversationsRepo := NewConversationsRepo(pool)
 
 	t.Run("the corpus alone creates the folder objects", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		// FoldersRepo.List swallows its query error and answers an empty slice
@@ -118,7 +118,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	})
 
 	t.Run("a conversation carries folder_id through Update and Get", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "assignment-target"})
@@ -180,7 +180,7 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 	})
 
 	t.Run("selecting a conversation round-trips and reselecting replaces", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		first, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "selected-one"})
@@ -246,7 +246,7 @@ SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversati
 	})
 
 	t.Run("attachment_participant_id exists and references chat_participants", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		conv, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "attachment-owner"})
@@ -306,9 +306,9 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	}
 
 	t.Run("delete unfiles the folder's conversations and keeps them", func(t *testing.T) {
-		ctx, cancel := asUser("1")
+		ctx, cancel := asUser("00000000-0000-0000-0000-000000000001")
 		defer cancel()
-		other, cancelOther := asUser("2")
+		other, cancelOther := asUser("00000000-0000-0000-0000-000000000002")
 		defer cancelOther()
 
 		doomed, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "doomed"})
@@ -390,7 +390,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	})
 
 	t.Run("a pin is stored in meta, listed, and kept by a rename", func(t *testing.T) {
-		ctx, cancel := asUser("1")
+		ctx, cancel := asUser("00000000-0000-0000-0000-000000000001")
 		defer cancel()
 
 		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "to pin"})
@@ -458,7 +458,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 			}
 		}
 
-		other, cancelOther := asUser("2")
+		other, cancelOther := asUser("00000000-0000-0000-0000-000000000002")
 		defer cancelOther()
 		var apiErr *apierr.APIError
 		_, err = foldersRepo.Update(other, chatFoldersCorpusProject, folder.ID, folders.Folder{IsPinned: &pinned})
@@ -468,7 +468,7 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 	})
 
 	t.Run("a folder another table still names is a 409 and stays", func(t *testing.T) {
-		ctx, cancel := asUser("1")
+		ctx, cancel := asUser("00000000-0000-0000-0000-000000000001")
 		defer cancel()
 
 		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "referenced"})

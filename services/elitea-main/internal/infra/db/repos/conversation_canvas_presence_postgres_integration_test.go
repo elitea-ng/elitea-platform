@@ -42,7 +42,7 @@ func seedCanvasItem(t *testing.T, pool *pgxpool.Pool, schemaName, canvasName str
 	var itemUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id, created_at)
-VALUES (gen_random_uuid(), $1, TRUE, 1, now() AT TIME ZONE 'UTC') RETURNING id`, canvasName).Scan(&conversationID); err != nil {
+VALUES (gen_random_uuid(), $1, TRUE, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, canvasName).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation into %s: %v", schemaName, err)
 	}
 	if err := pool.QueryRow(ctx, `
@@ -82,7 +82,7 @@ func seedTextItem(t *testing.T, pool *pgxpool.Pool, schemaName string) int {
 	var conversationID objectids.ConversationID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO `+schemaName+`.chat_conversations (id, name, is_private, author_id, created_at)
-VALUES (gen_random_uuid(), 'text only', TRUE, 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
+VALUES (gen_random_uuid(), 'text only', TRUE, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversationID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `

@@ -164,7 +164,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 		{objectids.ApplicationIDFromTestNumber(32), objectids.ApplicationVersionIDFromTestNumber(42)}: `[{"id":"00000000-0000-0000-0000-000000000007","type":"memory","settings":{}}]`,
 	}
 	request := SubmitRequest{
-		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "42"},
+		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000042"},
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input: &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[
 		    {"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}},
@@ -199,7 +199,7 @@ func TestRunMemoryToolkitsExcludePrincipalHiddenToolkits(t *testing.T) {
 
 	// Root-only path also strips hidden toolkits and keeps non-nil empty slice.
 	rootOnly := SubmitRequest{
-		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "42"},
+		Identity:     executionapp.AdmissionIdentity{ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000042"},
 		CapabilityID: executiondomain.AgentApplicationCapability,
 		Input:        &runtimev1.AgentExecutionInputV1{Application: []byte(`{"version_details":{"tools":[{"id":"00000000-0000-0000-0000-000000000009","type":"memory","settings":{}}]}}`)},
 	}

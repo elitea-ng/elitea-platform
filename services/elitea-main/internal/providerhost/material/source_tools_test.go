@@ -75,7 +75,7 @@ const engineBody = `{"request_id":"investigate-101-get_issue","tool_name":"get_i
 
 func callbackUser() auth.User {
 	bound := int64(42)
-	return auth.User{ID: "11", UserID: "11", TokenID: "900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromTestNumber(uint64(bound)))}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000900", AuthType: "token", TokenProjectID: new(objectids.ProjectIDFromTestNumber(uint64(bound)))}
 }
 
 func serve(t *testing.T, handler http.Handler, path, body string, user *auth.User) *httptest.ResponseRecorder {
@@ -118,8 +118,8 @@ func TestTheInvestigateGrantStillNeedsExecute(t *testing.T) {
 // Every request the grant does not cover takes the route's own gate, and a
 // caller without patch is refused there.
 func TestEverythingElseTakesThePatchGate(t *testing.T) {
-	session := auth.User{ID: "11", UserID: "11", AuthType: "session"}
-	pat := auth.User{ID: "11", UserID: "11", TokenID: "901", AuthType: "token"}
+	session := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", AuthType: "session"}
+	pat := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token"}
 	native := callbackUser()
 	native.NativeClientID = "desktop"
 	boundElsewhere := callbackUser()
@@ -208,7 +208,7 @@ func TestAnExpiredOrUnrecordedGrantAndALookupFailureTakeThePatchGate(t *testing.
 // A caller WITH patch is unaffected by any of this: the patch gate admits it
 // and the body arrives intact.
 func TestACallerWithPatchIsUnchanged(t *testing.T) {
-	pat := auth.User{ID: "11", UserID: "11", TokenID: "901", AuthType: "token"}
+	pat := auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token"}
 	write := strings.Replace(engineBody, `"get_issue"`, `"create_issue"`, 1)
 	response := serve(t, gate(&fakeGrants{}, "tool.patch"), "/test_tool/prompt_lib/00000000-0000-0000-0000-000000000042/00000000-0000-0000-0000-000000000101", write, &pat)
 	if response.Code != http.StatusOK || response.Header().Get("X-Gate") != "tool.patch" ||

@@ -127,7 +127,7 @@ func TestStartRoutesBeforeTheRecall(t *testing.T) {
 
 func floorStart() StartRequest {
 	return StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), TokenID: "70",
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), TokenID: "00000000-0000-0000-0000-000000000070",
 		ConversationUUID: "00000000-0000-4000-8000-000000000001",
 		QuestionID:       "00000000-0000-4000-8000-000000000002",
 		UserInput:        "review this",

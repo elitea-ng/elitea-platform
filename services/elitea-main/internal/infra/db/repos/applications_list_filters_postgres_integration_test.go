@@ -219,7 +219,7 @@ func TestApplicationsRepoPostgres_ListExtendedFiltersAndFolderIsolation(t *testi
 	if hidden.Total != 1 || len(hidden.Rows) != 1 || hidden.Rows[0].ID != alpha.ID {
 		t.Fatalf("folder exclusion total/page=%+v", hidden)
 	}
-	otherCtx := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	otherCtx := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000002", UserID: "00000000-0000-0000-0000-000000000002"})
 	other, err := repo.List(otherCtx, applications.ListRequest{ProjectID: testProjectID, MyLiked: true, SortBy: "name", SortOrder: "asc"})
 	if err != nil {
 		t.Fatal(err)

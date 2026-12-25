@@ -174,32 +174,32 @@ CREATE TABLE public.auth_core__project_role_permission (id bigint PRIMARY KEY, p
 CREATE TABLE public.auth_core__project_user_role (id bigint PRIMARY KEY, project_id uuid NOT NULL, user_id bigint NOT NULL, role_id bigint NOT NULL);
 CREATE TABLE centry.project (id uuid PRIMARY KEY, suspended boolean NOT NULL);
 
-INSERT INTO public.auth_core__user (id, suspended) VALUES (1, false), (2, true);
+INSERT INTO public.auth_core__user (id, suspended) VALUES ('00000000-0000-0000-0000-000000000001', false), ('00000000-0000-0000-0000-000000000002', true);
 INSERT INTO public.auth_core__token (id, user_id, expires) VALUES
-    (100, 1, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
-    (101, 1, (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'),
-    (102, 2, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
+    ('00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000001', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', (clock_timestamp() AT TIME ZONE 'UTC') - interval '1 hour'),
+    ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000002', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
 INSERT INTO public.auth_core__role (id, name, mode) VALUES
-    (10, 'editor', 'default'),
-    (11, 'admin', 'administration'),
-    (12, 'editor', 'developer');
+    ('00000000-0000-0000-0000-000000000010', 'editor', 'default'),
+    ('00000000-0000-0000-0000-000000000011', 'admin', 'administration'),
+    ('00000000-0000-0000-0000-000000000012', 'editor', 'developer');
 INSERT INTO public.auth_core__role_permission (id, role_id, permission) VALUES
-    (20, 10, 'fallback.details'),
-    (21, 10, 'fallback.list'),
-    (22, 11, 'central.administration'),
-    (23, 12, 'central.developer');
+    (20, '00000000-0000-0000-0000-000000000010', 'fallback.details'),
+    (21, '00000000-0000-0000-0000-000000000010', 'fallback.list'),
+    (22, '00000000-0000-0000-0000-000000000011', 'central.administration'),
+    (23, '00000000-0000-0000-0000-000000000012', 'central.developer');
 INSERT INTO public.auth_core__user_role (id, user_id, role_id) VALUES
-    (30, 1, 11),
-    (31, 1, 12);
+    (30, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011'),
+    (31, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000012');
 INSERT INTO centry.project (id, suspended) VALUES ('00000000-0000-0000-0000-000000000007', false), ('00000000-0000-0000-0000-000000000008', true);
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (40, '00000000-0000-0000-0000-000000000007', 'editor'),
-    (41, '00000000-0000-0000-0000-000000000008', 'editor');
+    ('00000000-0000-0000-0000-000000000040', '00000000-0000-0000-0000-000000000007', 'editor'),
+    ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000008', 'editor');
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (50, '00000000-0000-0000-0000-000000000007', 1, 40),
-    (51, '00000000-0000-0000-0000-000000000008', 1, 41);
+    (50, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000040'),
+    (51, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000041');
 INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, permission) VALUES
-    (60, '00000000-0000-0000-0000-000000000007', 40, 'project.override');`); err != nil {
+    (60, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000040', 'project.override');`); err != nil {
 		t.Fatal(err)
 	}
 	if err := dbtest.ApplyPATSecretHash(ctx, tx); err != nil {
@@ -218,7 +218,7 @@ INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, 
 	assertResolution(t, resolver, auth.User{ID: objectids.UserIDFromTestNumber(1).String(), AuthType: "user"}, "prompt_lib", "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
 	assertResolution(t, resolver, auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(100).String(), AuthType: "token"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000007", objectids.UserIDFromTestNumber(1), []string{"fallback.details", "fallback.list"})
 	var lastLogin *time.Time
-	if err := tx.QueryRow(ctx, `SELECT last_login FROM public.auth_core__user WHERE id = 1`).Scan(&lastLogin); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT last_login FROM public.auth_core__user WHERE id = '00000000-0000-0000-0000-000000000001'`).Scan(&lastLogin); err != nil {
 		t.Fatal(err)
 	}
 	if lastLogin == nil || lastLogin.UTC().Format("2006-01-02") != time.Now().UTC().Format("2006-01-02") {

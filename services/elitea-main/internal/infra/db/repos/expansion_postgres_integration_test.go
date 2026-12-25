@@ -119,23 +119,23 @@ INSERT INTO centry.project (
     id, name, owner_id, secrets_json, plugins, keycloak_groups,
     create_success, suspended
 ) VALUES
-    ('00000000-0000-0000-0000-000000000007', 'team-seven', 100, '{}', ARRAY['configuration'], '{}', true, false),
-    ('00000000-0000-0000-0000-000000000041', 'configured-public', 1, '{}', ARRAY['configuration'], '{}', true, false),
-    ('00000000-0000-0000-0000-000000000073', 'project_user_100', 100, '{}', ARRAY['configuration'], '{}', true, false),
-    ('00000000-0000-0000-0000-000000000074', 'project_user_101', 101, '{}', ARRAY['configuration'], '{}', true, false);
+    ('00000000-0000-0000-0000-000000000007', 'team-seven', '00000000-0000-0000-0000-000000000100', '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000041', 'configured-public', '00000000-0000-0000-0000-000000000001', '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000073', 'project_user_00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000100', '{}', ARRAY['configuration'], '{}', true, false),
+    ('00000000-0000-0000-0000-000000000074', 'project_user_00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000101', '{}', ARRAY['configuration'], '{}', true, false);
 
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
-    (100, 'member@example.invalid', 'member', false),
-    (101, 'system_user_00000000-0000-0000-0000-000000000007@centry.user', ':system:project:7:', false),
-    (102, 'ordinary@example.invalid', 'ordinary', false),
-	(103, 'system_user_00000000-0000-0000-0000-000000000041@centry.user', ':system:project:41:', false),
-	(104, 'system_user_00000000-0000-0000-0000-000000000073@centry.user', ':system:project:73:', true),
-    (105, 'system_user_00000000-0000-0000-0000-000000000007@centryXuser', ':system:project:malformed:', false);
+    ('00000000-0000-0000-0000-000000000100', 'member@example.invalid', 'member', false),
+    ('00000000-0000-0000-0000-000000000101', 'system_user_00000000-0000-0000-0000-000000000007@centry.user', ':system:project:7:', false),
+    ('00000000-0000-0000-0000-000000000102', 'ordinary@example.invalid', 'ordinary', false),
+	('00000000-0000-0000-0000-000000000103', 'system_user_00000000-0000-0000-0000-000000000041@centry.user', ':system:project:41:', false),
+	('00000000-0000-0000-0000-000000000104', 'system_user_00000000-0000-0000-0000-000000000073@centry.user', ':system:project:73:', true),
+    ('00000000-0000-0000-0000-000000000105', 'system_user_00000000-0000-0000-0000-000000000007@centryXuser', ':system:project:malformed:', false);
 
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (1, '00000000-0000-0000-0000-000000000073', 100, 10),
-	(2, '00000000-0000-0000-0000-000000000041', 103, 10),
-	(3, '00000000-0000-0000-0000-000000000073', 104, 10);
+    (1, '00000000-0000-0000-0000-000000000073', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000010'),
+	(2, '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000010'),
+	(3, '00000000-0000-0000-0000-000000000073', '00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000010');
 
 CREATE SCHEMA p_00000000000000000000000000000007;
 CREATE TABLE p_00000000000000000000000000000007.configuration (

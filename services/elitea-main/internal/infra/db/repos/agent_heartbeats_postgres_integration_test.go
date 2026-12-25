@@ -100,14 +100,14 @@ SET soul = '{"proactive_goals":["Answer every open question of the team"]}'::jso
 	}
 	name := "team"
 	if personal {
-		name = "project_user_11"
+		name = "project_user_00000000-0000-0000-0000-000000000011"
 	}
 	if _, err := pool.Exec(t.Context(), tq(`
 SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), 100);
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 UPDATE centry.project SET name = '`)+name+tq(`' WHERE id = '00000000-0000-0000-0000-000000000001';
 INSERT INTO p_00000000000000000000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id, next_wake_at)
-VALUES ('00000000-0000-0000-0000-000000000031', TRUE, 11, clock_timestamp() - interval '1 minute');`)); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000031', TRUE, '00000000-0000-0000-0000-000000000011', clock_timestamp() - interval '1 minute');`)); err != nil {
 		t.Fatal(err)
 	}
 	// A new message of the team in the agent's conversation.
@@ -232,7 +232,7 @@ ORDER BY message.id`))
 		}
 		texts = append(texts, text)
 	}
-	return texts, h.count(`SELECT count(*) FROM centry.notifications WHERE user_id = 11 AND event_type = 'agent_heartbeat'`)
+	return texts, h.count(`SELECT count(*) FROM centry.notifications WHERE user_id = '00000000-0000-0000-0000-000000000011' AND event_type = 'agent_heartbeat'`)
 }
 
 func (h *heartbeatHarness) attachMandate() {
@@ -329,7 +329,7 @@ func TestAgentHeartbeat_ActStartsAnUnattendedRunUnderTheOwnersMandate(t *testing
 	if n := h.count(`
 SELECT count(*) FROM elitea_runtime.unattended_run_policies
 WHERE project_id = '00000000-0000-0000-0000-000000000001' AND conversation_uuid = $1::uuid AND trigger_origin = 'schedule'
-  AND on_approval_required = 'notify_and_wait' AND owner_user_id = 11 AND version_id = '00000000-0000-0000-0000-000000000042'`, *row.conversation); n != 1 {
+  AND on_approval_required = 'notify_and_wait' AND owner_user_id = '00000000-0000-0000-0000-000000000011' AND version_id = '00000000-0000-0000-0000-000000000042'`, *row.conversation); n != 1 {
 		t.Fatalf("notify_and_wait policy rows = %d", n)
 	}
 }
@@ -371,7 +371,7 @@ func TestAgentHeartbeat_WakeLimitPausesUntilTheNextDay(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "limits": map[string]any{"wakes_per_day": 2}}, true)
 	for range 2 {
 		h.exec(`INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, owner_user_id, outcome)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 11, 'no_op')`)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000011', 'no_op')`)
 	}
 	h.scan()
 	if len(h.completer.requests) != 0 {
@@ -397,7 +397,7 @@ func TestAgentHeartbeat_SpendLimitCountsTheTriageAndTheActRuns(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "limits": map[string]any{"spend_per_day_usd": 1.5}}, true)
 	wake := uuid.NewString()
 	h.exec(`INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, owner_user_id, outcome, execution_id)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 11, 'act', $2)`, wake, heartbeatTestExecution)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000011', 'act', $2)`, wake, heartbeatTestExecution)
 	for _, spend := range []struct {
 		id  string
 		usd float64
@@ -405,7 +405,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-00
 		h.exec(`
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms, provider, model, execution_id, operation, cost_usd)
-VALUES (now(), '00000000-0000-0000-0000-000000000001', 11, '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, spend.id, spend.usd)
+VALUES (now(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '/tools', 'POST', 200, 10, 'firecrawl', 'scrape', $1, 'tool', $2)`, spend.id, spend.usd)
 	}
 	day, err := h.store.DayEnvelope(t.Context(), heartbeat.Agent{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)}, h.now.Add(-time.Hour))
 	if err != nil {
@@ -427,7 +427,7 @@ func TestAgentHeartbeat_ActLimitDegradesToNotify(t *testing.T) {
 	h.attachMandate()
 	for range 2 {
 		h.exec(`INSERT INTO elitea_runtime.agent_heartbeats (wake_id, project_id, application_id, owner_user_id, outcome, execution_id)
-VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 11, 'act', $1)`, heartbeatTestExecution)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000011', 'act', $1)`, heartbeatTestExecution)
 	}
 	h.completer.answer = `{"decision":"act","reason":"r","message":"Do it."}`
 	h.scan()
@@ -507,7 +507,7 @@ ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = 'mediu
 INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
      summary, proposed_by, required_approvals, release_id)
-VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'published', 'medium', '00000000-0000-0000-0000-000000000041', 'v1', 'Reviewed.', 7, 1, $1)`, releaseID)
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000031', 'release', 'published', 'medium', '00000000-0000-0000-0000-000000000041', 'v1', 'Reviewed.', '00000000-0000-0000-0000-000000000007', 1, $1)`, releaseID)
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.agent_heartbeat_settings SET next_wake_at = clock_timestamp() - interval '1 minute'`))
 	h.scan()
 	if len(h.completer.requests) != 1 {
@@ -575,7 +575,7 @@ func TestAgentHeartbeat_AParkedActSkipsTheWake(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
 	h.exec(tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, meta, created_at)
-VALUES (gen_random_uuid(), 'home', 11, 'agent_heartbeat', '{"heartbeat_application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb, now() AT TIME ZONE 'UTC');
+VALUES (gen_random_uuid(), 'home', '00000000-0000-0000-0000-000000000011', 'agent_heartbeat', '{"heartbeat_application_id":"00000000-0000-0000-0000-000000000031"}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
 SELECT gen_random_uuid(), 21, id, '{"hitl_interrupt":{"id":"x"}}'::jsonb, FALSE, now() AT TIME ZONE 'UTC'
 FROM p_00000000000000000000000000000001.chat_conversations WHERE name = 'home'`))
@@ -595,10 +595,10 @@ func TestAgentHeartbeat_TheDigestSkipsOthersPrivateChats(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat", "interval": "1h"}, true)
 	h.exec(tq(`
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, meta, created_at) VALUES
-    ('00000000-0000-4000-8000-000000000090', 'private of 12', 12, TRUE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-4000-8000-000000000091', 'shared by 12', 12, FALSE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC');
+    ('00000000-0000-4000-8000-000000000090', 'private of 12', '00000000-0000-0000-0000-000000000012', TRUE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-4000-8000-000000000091', 'shared by 12', '00000000-0000-0000-0000-000000000012', FALSE, 'elitea', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (95, gen_random_uuid(), 'user', '{"id":12}'::jsonb);
+    (95, gen_random_uuid(), 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb);
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     ('00000000-0000-4000-8000-000000000090', 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-4000-8000-000000000090', 21, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-4000-8000-000000000091', 95, '{}'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-4000-8000-000000000091', 21, '{}'::jsonb, now() AT TIME ZONE 'UTC');`))

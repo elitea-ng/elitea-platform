@@ -192,7 +192,7 @@ func (h *interruptHarness) setRunPolicy(action string) {
 	h.exec(`
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES ('00000000-0000-4000-8000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 8, $2)`, h.conversationUUID(), action)
+VALUES ('00000000-0000-4000-8000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000008', $2)`, h.conversationUUID(), action)
 }
 
 func TestApprovalLedgerInterruptApproveIsOneRowAndOneChainedEvent(t *testing.T) {
@@ -417,7 +417,7 @@ func TestApprovalLedgerInterruptUnattendedNotifyAndWaitThenTimeout(t *testing.T)
 	}
 	var notified int
 	if err := h.pool.QueryRow(t.Context(), `SELECT count(*) FROM centry.notifications
-WHERE user_id = 8 AND event_type = $1`, ApprovalNotificationEventType).Scan(&notified); err != nil {
+WHERE user_id = '00000000-0000-0000-0000-000000000008' AND event_type = $1`, ApprovalNotificationEventType).Scan(&notified); err != nil {
 		t.Fatal(err)
 	}
 	if notified != 1 {

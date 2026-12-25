@@ -20,7 +20,7 @@ func TestApplicationsRepoPostgres_ListKeepsAnAuthorWhoseAccountWasDeleted(t *tes
 
 	gone := createTestApplication(t, repo, "authored-by-a-deleted-user", objectids.UserIDFromTestNumber(31), &applications.Version{Name: "base"})
 	kept := createTestApplication(t, repo, "authored-by-a-live-user", objectids.UserIDFromTestNumber(32), &applications.Version{Name: "base"})
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = 31`); err != nil {
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = '00000000-0000-0000-0000-000000000031'`); err != nil {
 		t.Fatalf("delete user 31: %v", err)
 	}
 

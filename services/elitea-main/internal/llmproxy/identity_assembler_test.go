@@ -105,7 +105,7 @@ func (v *engineVerifier) CallbackEngine(context.Context, string, string, string)
 
 func assemblerCtx(peers AssemblerPeers, peer string) context.Context {
 	ctx := middleware.ContextWithProject(context.Background(), middleware.ProjectContext{ProjectID: pid(42)})
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", TokenID: "55"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000055"})
 	if peer != "-" {
 		ctx = peers.Mark(ctx, peer)
 	}

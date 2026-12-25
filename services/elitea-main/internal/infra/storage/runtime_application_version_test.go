@@ -104,7 +104,7 @@ const nestedVersionStoredDetails = `{
   "meta": {"internal_tools": ["internal_mcp", "ask_user"], "step_limit": 25},
   "conversation_starters": [],
   "pipeline_settings": {},
-  "author_id": 11,
+  "author_id": "00000000-0000-0000-0000-000000000011",
   "tools": [],
   "skills": [],
   "tags": [],
@@ -517,7 +517,7 @@ func newNestedApplicationVersionTestServer(
 		) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
 				ResourceProjectID: objectids.ProjectIDFromTestNumber(90106),
-				ActorID:           "11",
+				ActorID:           "00000000-0000-0000-0000-000000000011",
 				Initiator:         runtimeContextInitiatorUser,
 			}, nil
 		}),

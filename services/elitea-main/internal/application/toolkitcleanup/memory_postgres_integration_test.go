@@ -329,8 +329,8 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 		    id serial PRIMARY KEY, project_id uuid NOT NULL,
 		    user_id integer NOT NULL REFERENCES public.auth_core__user (id) ON DELETE CASCADE,
 		    role_id integer NOT NULL REFERENCES public.auth_core__project_role (id) ON DELETE CASCADE)`,
-		`INSERT INTO public.auth_core__user (id, email) VALUES (20, 'member@example.com') ON CONFLICT DO NOTHING`,
-		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9001, '` + pid(7).String() + `', 'm9-test') ON CONFLICT DO NOTHING`,
+		`INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000020', 'member@example.com') ON CONFLICT DO NOTHING`,
+		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009001', '` + pid(7).String() + `', 'm9-test') ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatal(err)
@@ -348,7 +348,7 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 	// User 20 is removed from project 7 (the membership row is gone when the
 	// removal commits), then re-added before the reconciler runs.
 	enqueueUsers(ctx, t, pool, journal, 7, objectids.UserIDFromTestNumber(20))
-	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 20, 9001)`, pid(7))
+	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000009001')`, pid(7))
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("re-added: completed=%v err=%v", completed, err)
 	}
@@ -361,8 +361,8 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 
 	// Removed again, and still gone at the drain: deleted. A membership in
 	// ANOTHER project does not keep this project's memories.
-	exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = 20`, pid(7))
-	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 20, 9001)`, pid(8))
+	exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = $1 AND user_id = '00000000-0000-0000-0000-000000000020'`, pid(7))
+	exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000009001')`, pid(8))
 	enqueueUsers(ctx, t, pool, journal, 7, objectids.UserIDFromTestNumber(20))
 	if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {
 		t.Fatalf("still gone: completed=%v err=%v", completed, err)
@@ -376,7 +376,7 @@ func TestAUserReAddedBeforeTheDrainKeepsTheirPersonalMemories(t *testing.T) {
 
 	// A deleted user (project 0): a user row with the id existing again
 	// cancels it; with none, the delete runs.
-	exec(`INSERT INTO public.auth_core__user (id, email) VALUES (21, 'back@example.com')`)
+	exec(`INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000021', 'back@example.com')`)
 	enqueueUsers(ctx, t, pool, journal, 0, objectids.UserIDFromTestNumber(21), objectids.UserIDFromTestNumber(22))
 	for range 2 {
 		if completed, err := claimAndResume(ctx, t, journal); err != nil || !completed {

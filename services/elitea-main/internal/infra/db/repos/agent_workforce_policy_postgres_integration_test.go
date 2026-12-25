@@ -78,7 +78,7 @@ VALUES ($1, $2, 'cmd', 1, '00000000-0000-4000-8000-000000000001', $3, 'call', 1,
 // a probe of it: the policy retires through the ladder, which stops it.
 func seedHeartbeat(t *testing.T, pool *pgxpool.Pool, app objectids.ApplicationID) func() bool {
 	t.Helper()
-	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, app)
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, '00000000-0000-0000-0000-000000000004')`, app)
 	return func() bool {
 		t.Helper()
 		var enabled bool
@@ -327,7 +327,7 @@ func TestWorkforceAutoDismissStagesGraceObjectionAndExemptions(t *testing.T) {
 		seedWorkforceAgent(t, pool, app, "medium", `{}`)
 	}
 	seedWorkforceAgent(t, pool, critical, "critical", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', 1)`, wfApp(held))
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', '00000000-0000-0000-0000-000000000001')`, wfApp(held))
 	card := func(app int64, set string) {
 		wfExec(t, pool, `INSERT INTO elitea_lifecycle.agent_scorecards (project_id, application_id, day, last_used_at) VALUES ('00000000-0000-4000-8000-000000000001', $1, current_date, now())`, wfApp(app))
 		wfExec(t, pool, `UPDATE elitea_lifecycle.agent_scorecards SET `+set+` WHERE application_id = $1`, wfApp(app))
@@ -534,7 +534,7 @@ func TestWorkforceOrphanIsFlaggedThenWatchedNeverRetired(t *testing.T) {
 	seedWorkforceAgent(t, pool, owned, "medium", `{}`)
 	// Person 4 owns both; only 991771's owner is a member: give it owner 5.
 	wfMember(t, pool, objectids.UserIDFromTestNumber(5))
-	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = 5, technical_owner_id = 5 WHERE application_id = $1`, wfApp(owned))
+	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_registry SET business_owner_id = '00000000-0000-0000-0000-000000000005', technical_owner_id = '00000000-0000-0000-0000-000000000005' WHERE application_id = $1`, wfApp(owned))
 
 	summary, err := store.WorkforcePolicyPass(ctx)
 	if err != nil || summary.Orphans != 1 {
@@ -607,7 +607,7 @@ func TestWorkforceHeldNoticeFollowsTheInboxAndASuppressedRuleGivesWay(t *testing
 		t.Fatalf("a held notice is open: %+v", open)
 	}
 	// A person rejects it in the inbox: the held action follows.
-	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'rejected', decided_by_user_id = 3, decided_at = now() WHERE id = $1`, *notice.ProposalID)
+	wfExec(t, pool, `UPDATE elitea_lifecycle.agent_workforce_proposals SET status = 'rejected', decided_by_user_id = '00000000-0000-0000-0000-000000000003', decided_at = now() WHERE id = $1`, *notice.ProposalID)
 	if _, err := store.WorkforcePolicyPass(ctx); err != nil {
 		t.Fatal(err)
 	}

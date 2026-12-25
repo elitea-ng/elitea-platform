@@ -24,7 +24,7 @@ func TestPostgresChatHistoryCarriesAPeopleOnlyPostAndNotAFailedQuestion(t *testi
 
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (27, '90000000-0000-4000-8000-000000001970', 'user', '{"id":12}'::jsonb, '{"user_name":"Sam"}'::json);
+    (27, '90000000-0000-4000-8000-000000001970', 'user', '{"id":"00000000-0000-0000-0000-000000000012"}'::jsonb, '{"user_name":"Sam"}'::json);
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
     ('10000000-0000-4000-8000-000000000031', 27, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
@@ -37,7 +37,7 @@ INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_se
 	insertPostgresHistoryGroup(t, tx, 1970004, 27, 0, "@Aksana can you see this?", 6)
 	insertPostgresHistoryGroup(t, tx, 1970005, 20, 0, "@Sam yes, looking", 5)
 	if _, err := tx.Exec(t.Context(), `
-UPDATE chat_message_group SET meta = '{"people_only":true,"mentioned_user_ids":[7]}'::jsonb
+UPDATE chat_message_group SET meta = '{"people_only":true,"mentioned_user_ids":["00000000-0000-0000-0000-000000000007"]}'::jsonb
 WHERE id IN (1970004, 1970005)`); err != nil {
 		t.Fatal(err)
 	}

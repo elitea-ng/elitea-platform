@@ -224,7 +224,7 @@ SELECT count(*) FROM pg_indexes WHERE schemaname = 'elitea_lifecycle' AND tablen
 	// A delegation request must name its grant, and no other kind may.
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_lifecycle.change_requests (tenant_project_id, application_id, kind, state, risk_tier, summary, proposed_by)
-VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000032', 'delegation', 'submitted', 'low', 's', 7)`); err == nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000032', 'delegation', 'submitted', 'low', 's', '00000000-0000-0000-0000-000000000007')`); err == nil {
 		t.Fatal("a delegation request with no grant was accepted")
 	}
 }

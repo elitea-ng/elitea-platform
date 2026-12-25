@@ -126,7 +126,7 @@ func TestSkillWriteRouteRefusesARequestThatNamesAnActor(t *testing.T) {
 
 	server := newBuilderTestServer(t, builderAuthorizerForProject(4242), nil, &builderProjectContextSink{})
 	response := serve(server, builderRequest(t, "skills", `{
-		"name": "Anything", "instructions": "Do something", "actor_id": 9
+		"name": "Anything", "instructions": "Do something", "actor_id": "00000000-0000-0000-0000-000000000009"
 	}`))
 	require.Equal(t, codes.InvalidArgument, response.Code)
 }
@@ -333,7 +333,7 @@ func builderAuthorizerForProject(projectID uint64) AgentRuntimeContextAuthorizer
 	) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{
 			ResourceProjectID: objectids.ProjectIDFromTestNumber(projectID),
-			ActorID:           "11",
+			ActorID:           "00000000-0000-0000-0000-000000000011",
 			ConversationID:    "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1",
 		}, nil
 	})

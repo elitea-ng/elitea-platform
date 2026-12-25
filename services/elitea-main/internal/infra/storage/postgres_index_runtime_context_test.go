@@ -224,7 +224,7 @@ func TestPostgresRuntimeContextAuthorizationIntegration(t *testing.T) {
 	fence := bytes.Repeat([]byte{8}, sha256.Size)
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-1', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'index.ingest.v1')`); err != nil {
+VALUES ('execution-1', 1, '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000017', 'RUNNING', 'index.ingest.v1')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.index_ingest_jobs
@@ -234,7 +234,7 @@ VALUES ('execution-1', 1, 'index.ingest.v1', 'user')`); err != nil {
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-agent', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'agent.execute.application.v1')`); err != nil {
+VALUES ('execution-agent', 1, '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000017', 'RUNNING', 'agent.execute.application.v1')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO elitea_runtime.agent_execution_jobs

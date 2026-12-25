@@ -36,7 +36,7 @@ func createSkillWithBase(t *testing.T, repo *SkillsRepo, ctx context.Context, na
 func TestSkillsRepoPostgres_CreateVersionClonesBaseWhenNoContentGiven(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Cloner")
@@ -86,7 +86,7 @@ func TestSkillsRepoPostgres_CreateVersionClonesBaseWhenNoContentGiven(t *testing
 func TestSkillsRepoPostgres_CreateVersionWithExplicitContentAndDuplicateNameConflict(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Explicit Content")
@@ -146,7 +146,7 @@ func TestSkillsRepoPostgres_CreateVersionWithExplicitContentAndDuplicateNameConf
 func TestSkillsRepoPostgres_CompareTwoVersionsReadsIndependentPersistedContent(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Comparable")
@@ -202,7 +202,7 @@ touched.
 func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Editable Version")
@@ -262,7 +262,7 @@ func TestSkillsRepoPostgres_UpdateVersionPersistsAndRefusesPublished(t *testing.
 func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Delete Guard")
@@ -331,7 +331,7 @@ func TestSkillsRepoPostgres_DeleteVersionRefusesBaseDefaultAndPublished(t *testi
 func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Rollback Target")
@@ -399,7 +399,7 @@ func TestSkillsRepoPostgres_RestoreVersionRollsBackBaseWithLineage(t *testing.T)
 func TestSkillsRepoPostgres_SetDefaultVersionPersistsAndMarksExactlyOneVersion(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Default Pointer")
@@ -457,7 +457,7 @@ func TestSkillsRepoPostgres_SetDefaultVersionPersistsAndMarksExactlyOneVersion(t
 func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	sk := createSkillWithBase(t, repo, ctx, "Attached Skill")
@@ -516,13 +516,13 @@ func TestSkillsRepoPostgres_WorkerReadPathUnchangedByVersioning(t *testing.T) {
 func TestSkillsRepoPostgres_GetResolvesVersionAuthorFromUserTable(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	// Seed the authenticated author's record so each version resolves through
 	// the user table.
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (1, $1, $2)
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000001', $1, $2)
 		 ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`,
 		"author@example.com", "Version Author"); err != nil {
 		t.Fatalf("seed user: %v", err)

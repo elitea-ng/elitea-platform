@@ -331,7 +331,7 @@ func TestAPersonWithheldPendingErasureIsNeverGrouped(t *testing.T) {
 	ctx := context.Background()
 	// The person is marked between the first and the second signal: the
 	// second is withheld by ingest, so it does not count for the subject.
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 11`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000011'`); err != nil {
 		t.Fatal(err)
 	}
 	ingest(t, pool, r, attack("b", detectorMedium))

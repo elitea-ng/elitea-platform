@@ -40,7 +40,7 @@ func TestLocalTurnStepRecordsKeepNoTypedText(t *testing.T) {
 	if !strings.Contains(summary, `"chars":6`) || !strings.Contains(summary, `"taken":true`) {
 		t.Fatalf("summary = %s", summary)
 	}
-	if got.Name != "computer_type" || got.NodeID != "run-2" || got.Actor != "user:7" ||
+	if got.Name != "computer_type" || got.NodeID != "run-2" || got.Actor != "user:00000000-0000-0000-0000-000000000007" ||
 		!got.EndedAt.After(got.StartedAt) {
 		t.Fatalf("record = %+v", got)
 	}

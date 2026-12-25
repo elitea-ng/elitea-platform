@@ -214,7 +214,7 @@ func TestMonitoringRunStoreReadsMissingTablesAsEmpty(t *testing.T) {
 // needs a consent older than them.
 func grantedBeforeTheTurns(f *monitoringFixture) {
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7, now() - interval '1 hour')`)
+VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0000-000000000007', now() - interval '1 hour')`)
 }
 
 // hookJudge scores every turn and calls hook with the number of the call.
@@ -423,7 +423,7 @@ func TestAPipelineCannotBeWatched(t *testing.T) {
 	f := newMonitoringFixture(t)
 	watch := newWatchStore(t, f)
 	f.exec(`INSERT INTO p_00000000000040008000000000000001.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000003', 'Agent', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'Flow', '00000000-0000-4000-8000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')) ON CONFLICT (id) DO NOTHING`)
-	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, name, author_id, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'base', 7, 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'base', 7, 'pipeline', (now() AT TIME ZONE 'utc'))`)
+	f.exec(`INSERT INTO p_00000000000040008000000000000001.application_versions (application_id, name, author_id, agent_type, created_at) VALUES ('00000000-0000-0000-0000-000000000003', 'base', '00000000-0000-0000-0000-000000000007', 'openai', (now() AT TIME ZONE 'utc')), ('00000000-0000-0000-0000-000000000006', 'base', '00000000-0000-0000-0000-000000000007', 'pipeline', (now() AT TIME ZONE 'utc'))`)
 	if _, _, err := watch.SaveAgent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), objectids.ApplicationIDFromTestNumber(3), agentmonitoring.ModeHistory, objectids.UserIDFromTestNumber(7), 25); err != nil {
 		t.Fatalf("an agent: %v", err)
 	}

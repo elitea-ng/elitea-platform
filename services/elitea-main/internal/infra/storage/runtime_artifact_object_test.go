@@ -487,7 +487,7 @@ func TestArtifactReadsAdmitAToolRunAndWritesStayAgentOnly(t *testing.T) {
 	t.Parallel()
 
 	toolRun := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000011"}, nil
 	}
 	refused := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized
@@ -569,7 +569,7 @@ func TestArtifactRoutesRefuseSystemBucketsByName(t *testing.T) {
 
 	// A test-tool claim carries no conversation: no system bucket at all.
 	toolRun := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "11"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000011"}, nil
 	}
 	refused := func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 		return RuntimeContextAuthorization{}, ErrContentUnauthorized

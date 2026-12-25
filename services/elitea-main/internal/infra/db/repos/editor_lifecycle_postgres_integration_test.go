@@ -68,7 +68,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 }
 
 func (f editorLifecycleFixture) candidate(version string) conversations.Conversation {
-	return conversations.Conversation{Name: f.prefix, Source: conversations.EditorTestSource, CreatedBy: "999", Participants: []conversations.Participant{{EntityName: "application", EntityMeta: map[string]any{"id": f.app.ID, "project_id": editorProject}, EntitySettings: map[string]any{"version_id": version}}}}
+	return conversations.Conversation{Name: f.prefix, Source: conversations.EditorTestSource, CreatedBy: "00000000-0000-0000-0000-000000000999", Participants: []conversations.Participant{{EntityName: "application", EntityMeta: map[string]any{"id": f.app.ID, "project_id": editorProject}, EntitySettings: map[string]any{"version_id": version}}}}
 }
 
 func (f editorLifecycleFixture) create(t *testing.T, version string) conversations.Conversation {
@@ -149,7 +149,7 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 	input.UserInput = []byte(`"fixture request"`)
 	input.ExecutionGeneration = proto.String(question)
 	return agentapp.SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "1"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "00000000-0000-0000-0000-000000000001"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
 		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
 		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},

@@ -65,7 +65,7 @@ func TestBoundReportKeepsMemoryIDs(t *testing.T) {
 
 func TestValidCommitRules(t *testing.T) {
 	base := CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"},
 		UserMessage: "q", AssistantMessage: "a",
 	}
 	if !validCommit(base) {
@@ -125,7 +125,7 @@ func TestValidCommitRules(t *testing.T) {
 // contract of the outcome enumeration and any later one are accepted.
 func TestCommitSignalContractIsOptional(t *testing.T) {
 	base := CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"},
 		UserMessage: "q", AssistantMessage: "a",
 	}
 	if !validCommit(base) || signalContract(base.SignalContract) != 0 {
@@ -264,7 +264,7 @@ func (commitFakeAudit) Record(context.Context, audit.Event) {}
 
 func TestCommitHonoursTheLocalWorkPolicy(t *testing.T) {
 	commit := CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"},
 		UserMessage: "hi", AssistantMessage: "hello",
 	}
 	for name, test := range map[string]struct {
@@ -297,7 +297,7 @@ func TestCommitHonoursTheLocalWorkPolicy(t *testing.T) {
 // does; a client that does not say leaves the meta and the digest as before.
 func TestCommitStampsTheTurnsModel(t *testing.T) {
 	commit := CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"},
 		UserMessage: "hi", AssistantMessage: "hello",
 	}
 	for name, test := range map[string]struct {
@@ -341,7 +341,7 @@ func TestCommitStampsTheTurnsModel(t *testing.T) {
 // digest as they were.
 func TestCommitStoresTheContextSummary(t *testing.T) {
 	commit := CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"},
 		UserMessage: "hi", AssistantMessage: "hello",
 	}
 	record := `{"version": 1, "objective": "Fix the build", "key_facts": []}`
@@ -400,7 +400,7 @@ func TestCommitStoresTheContextSummary(t *testing.T) {
 
 func TestSteeringMessagesAreValidatedDigestedAndAudited(t *testing.T) {
 	base := CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"},
 		UserMessage: "q", AssistantMessage: "a", SteeringMessages: []string{"skip the tests", "only the build"},
 	}
 	if !validCommit(base) {

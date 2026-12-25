@@ -78,9 +78,9 @@ func newRealPathWorldWithVersion(t *testing.T, execution, claimID string, fence 
 CREATE TABLE IF NOT EXISTS public.auth_core__role_permission (id serial PRIMARY KEY, role_id integer NOT NULL REFERENCES public.auth_core__role (id) ON DELETE CASCADE, permission varchar(64), UNIQUE (role_id, permission));
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (id serial PRIMARY KEY, project_id integer NOT NULL, role_id integer REFERENCES public.auth_core__project_role (id) ON UPDATE CASCADE ON DELETE CASCADE, permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
 	w.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES ($1, 'runner@example.com', 'Runner', false) ON CONFLICT (id) DO NOTHING`, realPathActor)
-	w.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9201, $1, 'code_runner')`, project)
-	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, 9201, 'models.chat.messages.create')`, project)
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, 9201)`, project, realPathActor)
+	w.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009201', $1, 'code_runner')`, project)
+	w.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, '00000000-0000-0000-0000-000000009201', 'models.chat.messages.create')`, project)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000009201')`, project, realPathActor)
 
 	// The captured root source the run was admitted with.
 	root := map[string]any{"instructions": fanoutInstructions, "agent_type": "pipeline"}

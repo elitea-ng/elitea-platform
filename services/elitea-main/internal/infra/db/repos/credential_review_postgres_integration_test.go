@@ -40,14 +40,14 @@ CREATE TABLE IF NOT EXISTS public.auth_core__token (
     user_id INTEGER, name TEXT
 );
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (11, 'user11@example.test', 'User 11'), (12, 'user12@example.test', 'User 12')
+    ('00000000-0000-0000-0000-000000000011', 'user11@example.test', 'User 11'), ('00000000-0000-0000-0000-000000000012', 'user12@example.test', 'User 12')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name) VALUES
-    (501, 'b0b0b0b0-0000-4000-8000-000000000501', NULL, 11, 'ci-token'),
-    (502, 'b0b0b0b0-0000-4000-8000-000000000502', NULL, 12, 'old-token');
+    ('00000000-0000-0000-0000-000000000501', 'b0b0b0b0-0000-4000-8000-000000000501', NULL, '00000000-0000-0000-0000-000000000011', 'ci-token'),
+    ('00000000-0000-0000-0000-000000000502', 'b0b0b0b0-0000-4000-8000-000000000502', NULL, '00000000-0000-0000-0000-000000000012', 'old-token');
 INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES
-    (501, now() - interval '10 days'),
-    (502, now() - interval '200 days');
+    ('00000000-0000-0000-0000-000000000501', now() - interval '10 days'),
+    ('00000000-0000-0000-0000-000000000502', now() - interval '200 days');
 -- A toolkit naming a vault secret by placeholder: the value is never in
 -- the database, the configuration value below is a stored secret the
 -- inventory must not return either.
@@ -252,7 +252,7 @@ func TestCredentialStaleness_FlagsThenRevokesWithNotification(t *testing.T) {
 	}
 	var notices int
 	if err := pool.QueryRow(t.Context(), `
-SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND user_id = 12`, CredentialStaleNotificationEventType).Scan(&notices); err != nil {
+SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND user_id = '00000000-0000-0000-0000-000000000012'`, CredentialStaleNotificationEventType).Scan(&notices); err != nil {
 		t.Fatal(err)
 	}
 	if notices != 1 {
@@ -272,7 +272,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND user_id = 12
 		t.Fatalf("revoke pass = %s", summary)
 	}
 	var tokens int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.auth_core__token WHERE id IN (501, 502)`).Scan(&tokens); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.auth_core__token WHERE id IN ('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000502')`).Scan(&tokens); err != nil {
 		t.Fatal(err)
 	}
 	if tokens != 0 {
@@ -321,7 +321,7 @@ ON CONFLICT (run_id) DO NOTHING`, len(tools), at); err != nil {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, application_guid, kind, actor,
     name, toolkit_id, started_at, ended_at, prev_hash, hash)
-VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:11', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
+VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
     decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, i+1, tool, at); err != nil {
 			t.Fatal(err)
 		}
@@ -484,7 +484,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1`, PermissionTrim
 	// A second toolkit attached today and unused: too new to judge, so no
 	// candidate and no notice.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'github', 'repo', 'GitHub', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'github', 'repo', 'GitHub', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at)
 VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
@@ -534,7 +534,7 @@ UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET updated_at = (
 WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051';
 INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('70000000-0000-4000-8000-000000001501', '00000000-0000-0000-0000-000000000001', 'Egress', 'worker_egress', 'worker_egress', 'project',
-        '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
+        '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()

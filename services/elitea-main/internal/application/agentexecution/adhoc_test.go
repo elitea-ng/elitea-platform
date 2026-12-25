@@ -17,7 +17,7 @@ import (
 func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 	toolJSON := json.RawMessage(`[{
   "id":"00000000-0000-0000-0000-000000000051","type":"aha","name":"product","description":"Aha",
-  "author_id":11,"settings":{"selected_tools":["list_products"]},
+  "author_id":"00000000-0000-0000-0000-000000000011","settings":{"selected_tools":["list_products"]},
   "meta":{},"toolkit_name":"product"
 }]`)
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{

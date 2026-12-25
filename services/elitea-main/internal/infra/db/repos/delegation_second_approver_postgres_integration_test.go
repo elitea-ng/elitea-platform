@@ -94,7 +94,7 @@ func TestDelegationSecondApproverOnRefusesTheProposerOnEveryApprovalPath(t *test
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// The table refuses the same write past the code.
-	_, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
+	_, err := pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = '00000000-0000-0000-0000-000000000007', approved_at = now() WHERE id = $1`), grant.ID)
 	if err == nil {
 		t.Fatal("the table must refuse a stamped grant approved by its proposer")
 	}
@@ -156,7 +156,7 @@ func TestDelegationSecondApproverPersonalProjectIsExempt(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS name text;
 ALTER TABLE centry.project ADD COLUMN IF NOT EXISTS owner_id integer;
-UPDATE centry.project SET name = 'project_user_7', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000007', owner_id = 7 WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	secondApproverSetting(t, pool, true)
@@ -192,7 +192,7 @@ UPDATE centry.project SET name = 'project_user_7_team', owner_id = 7 WHERE id = 
 		t.Fatalf("a project that only starts with the personal prefix needs a second approver: %+v", grant)
 	}
 	// The exact name of ANOTHER user's personal project is not this owner's either.
-	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_8' WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE centry.project SET name = 'project_user_00000000-0000-0000-0000-000000000008' WHERE id = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatal(err)
 	}
 	if required, err := store.SecondApproverRequired(ctx, pn(1)); err != nil || !required {
@@ -272,7 +272,7 @@ func TestDelegationSecondApproverUnstampedGrantComparesTheLastAuthor(t *testing.
 VALUES ('00000000-0000-0000-0000-000000000002', 'Caller', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000002', 'v', 12, now() AT TIME ZONE 'UTC')`)); err != nil {
+	if _, err := pool.Exec(ctx, tq(`INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000002', 'v', '00000000-0000-0000-0000-000000000012', now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}
 	grant := proposeFor(t, ctx, store, na(2))

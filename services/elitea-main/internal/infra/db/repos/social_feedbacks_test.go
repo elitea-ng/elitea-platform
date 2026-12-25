@@ -38,7 +38,7 @@ func TestCurrentSocialFeedbacksRepositoryInsertsIntoSharedCentryTable(t *testing
 	}
 	call := executor.rowCalls[0]
 	normalizedSQL := strings.Join(strings.Fields(call.sql), " ")
-	if !strings.HasPrefix(normalizedSQL, "INSERT INTO centry.social_feedbacks ( user_id, referrer, description, rating, user_agent, project_id, created_at ) SELECT $1::int, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC' WHERE (NOT EXISTS (") ||
+	if !strings.HasPrefix(normalizedSQL, "INSERT INTO centry.social_feedbacks ( user_id, referrer, description, rating, user_agent, project_id, created_at ) SELECT $1::uuid, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC' WHERE (NOT EXISTS (") ||
 		!strings.Contains(normalizedSQL, "project_id = $6 AND user_id = $1") ||
 		// SEC-14: a suspended author or project refuses in the write itself.
 		!strings.Contains(normalizedSQL, "FROM auth_core__user WHERE id = $1 AND suspended IS NOT FALSE") ||
@@ -167,7 +167,7 @@ func TestCurrentSocialFeedbacksRepositoryListUsesOneConstantOrderedStatement(t *
 		{FeedbackPage{Limit: 10, SortBy: "created_at", Desc: true}, "created_at DESC, id DESC"},
 	} {
 		executor := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{
-			true, int64(1), []byte(`[{"id":3,"user_id":41,"project_id":null,"referrer":null,` +
+			true, int64(1), []byte(`[{"id":3,"user_id":"00000000-0000-0000-0000-000000000041","project_id":null,"referrer":null,` +
 				`"description":"d","rating":4,"user_agent":null,"created_at":"2026-10-09T10:00:00.5"}]`),
 		}}}}
 		repository, err := newCurrentSocialFeedbacksRepository(executor)

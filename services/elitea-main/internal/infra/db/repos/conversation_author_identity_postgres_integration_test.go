@@ -69,7 +69,7 @@ func TestListParticipantsResolvesUserDisplayNames(t *testing.T) {
 	var conversationID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'author identity', 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'author identity', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS auth_core__user (
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO auth_core__user (id, email, name)
-VALUES (4207, 'alice@example.test', 'Alice Author')
+VALUES ('00000000-0000-0000-0000-000000004207', 'alice@example.test', 'Alice Author')
 ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name`); err != nil {
 		t.Fatalf("seed auth user: %v", err)
 	}

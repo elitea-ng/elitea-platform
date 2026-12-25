@@ -294,7 +294,7 @@ func seedCurrentAgentCatalogueSchemas(t *testing.T, pool *pgxpool.Pool) {
 INSERT INTO %s.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at
-) VALUES ($1, $2, $3, $4, 11, $5, $6, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
+) VALUES ($1, $2, $3, $4, '00000000-0000-0000-0000-000000000011', $5, $6, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, catalogueSchema),
 			version.id, catalogueTurnAgent, version.name, version.status, shared(catalogueTurnCatalogueProject), version.instructions); err != nil {
 			t.Fatal(err)
 		}

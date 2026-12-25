@@ -36,7 +36,7 @@ func TestCompleteStreamHandsEachDeltaOverAndReturnsTheWholeText(t *testing.T) {
 
 	var deltas []string
 	full, err := completer.CompleteStream(context.Background(), CompletionRequest{
-		ProjectID: servedProject, UserID: "42", Model: "m", Messages: []Message{{Role: "user", Content: "hi"}},
+		ProjectID: servedProject, UserID: "00000000-0000-0000-0000-000000000042", Model: "m", Messages: []Message{{Role: "user", Content: "hi"}},
 	}, func(delta string) error {
 		deltas = append(deltas, delta)
 		return nil

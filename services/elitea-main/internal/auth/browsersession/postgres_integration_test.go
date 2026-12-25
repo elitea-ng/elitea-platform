@@ -199,7 +199,7 @@ func TestPostgresRefusesAnUnknownProvider(t *testing.T) {
 	_, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions
 			(id, user_id, provider, expires_at, idle_timeout_seconds)
-		VALUES ($1, 1, 'invented', now() + interval '1 hour', 3600)`,
+		VALUES ($1, '00000000-0000-0000-0000-000000000001', 'invented', now() + interval '1 hour', 3600)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 	if err == nil {
 		t.Fatal("the table accepted a provider no login plane writes")
@@ -214,7 +214,7 @@ func TestPostgresRefusesAnUnknownProvider(t *testing.T) {
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO elitea_auth.browser_sessions
 				(id, user_id, provider, expires_at, idle_timeout_seconds)
-			VALUES ($1, 1, $2, now() + interval '1 hour', 3600)`, id, provider); err != nil {
+			VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, now() + interval '1 hour', 3600)`, id, provider); err != nil {
 			t.Fatalf("the table refused provider %q: %v", provider, err)
 		}
 	}
@@ -370,7 +370,7 @@ func TestPostgresARowFromBeforeTheMigrationReadsCreatedAt(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.browser_sessions
 			(id, user_id, provider, created_at, last_seen_at, expires_at, idle_timeout_seconds)
-		VALUES ($1, 7, 'oidc', $2::timestamptz, $2::timestamptz, $2::timestamptz + interval '30 days', 3600)`, id, createdAt); err != nil {
+		VALUES ($1, '00000000-0000-0000-0000-000000000007', 'oidc', $2::timestamptz, $2::timestamptz, $2::timestamptz + interval '30 days', 3600)`, id, createdAt); err != nil {
 		t.Fatalf("insert a pre-0262 row: %v", err)
 	}
 	unfilled, err := store.Get(ctx, id)

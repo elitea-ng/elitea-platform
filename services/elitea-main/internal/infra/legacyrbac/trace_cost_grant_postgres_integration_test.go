@@ -84,7 +84,7 @@ func TestTraceAndCostGrantsGiveANonMemberNothing(t *testing.T) {
 		t.Fatalf("apply 0063: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (3, 'out253@example.com', 'Out')`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000003', 'out253@example.com', 'Out')`); err != nil {
 		t.Fatal(err)
 	}
 

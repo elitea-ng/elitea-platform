@@ -29,7 +29,7 @@ func startBriefChain(t *testing.T, pool *pgxpool.Pool, service *localturn.Servic
 ) localturn.StartOutcome {
 	t.Helper()
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000091", ConversationUUID: conversation,
 		QuestionID: question, UserInput: "Make the login test pass.",
 		Unattended: &unattended.Request{
 			GrantID: briefGrantID, ChainRootExecutionID: root, ContinueStepLimit: true, GoalCheck: true, Kind: kind,
@@ -155,7 +155,7 @@ func TestPostgresRunBriefStateFollowsTheGrant(t *testing.T) {
 	conversation := seedLocalTurnConversation(t, pool, user)
 	service := newUnattendedLocalTurnService(t, pool, "b3")
 	outcome, err := service.Start(t.Context(), localturn.StartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "91", ConversationUUID: conversation,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000091", ConversationUUID: conversation,
 		QuestionID: "51111111-2222-4333-8444-555555555551", UserInput: "hi",
 		Unattended: &unattended.Request{GrantID: "5c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f", ContinueStepLimit: true},
 	})

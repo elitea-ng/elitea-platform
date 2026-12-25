@@ -172,7 +172,7 @@ WHERE scope = 'toolkit_type' AND resumed_at IS NULL`).Scan(&key); err != nil || 
 	// A non-canonical key is refused by the CHECK.
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.execution_suspensions (scope, scope_key, reason, actor_id)
-VALUES ('toolkit_type', 'Git Hub', 'x', 1)`); err == nil {
+VALUES ('toolkit_type', 'Git Hub', 'x', '00000000-0000-0000-0000-000000000001')`); err == nil {
 		t.Fatal("a non-canonical toolkit key must be refused")
 	}
 }

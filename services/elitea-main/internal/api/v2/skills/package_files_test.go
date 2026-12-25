@@ -597,7 +597,7 @@ func mountPackageFileRouter(h *handler.Handler) chi.Router {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7", Email: "u@example.com"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.com"})))
 		})
 	})
 	r.Get("/elitea_core/skill_files/{mode}/{projectID}/{skillID}/{versionID}", h.ListFiles)
@@ -981,7 +981,7 @@ func TestHTTP_CreateAndCreateVersionBodyCapAndExportRowID(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "7", UserID: "7", Email: "u@example.com"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Email: "u@example.com"})))
 		})
 	})
 	r.Post("/elitea_core/skills/prompt_lib/{projectID}", h.Create)

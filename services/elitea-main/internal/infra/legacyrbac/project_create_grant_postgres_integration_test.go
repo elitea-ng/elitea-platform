@@ -136,11 +136,11 @@ func seedAdministrationRoles(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(2, 'editor@example.com', 'Edith'), (3, 'viewer@example.com', 'Vera')`,
+			('00000000-0000-0000-0000-000000000002', 'editor@example.com', 'Edith'), ('00000000-0000-0000-0000-000000000003', 'viewer@example.com', 'Vera')`,
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(4, 'super_admin', 'administration'), (5, 'admin', 'administration'),
-			(6, 'editor', 'administration'), (7, 'viewer', 'administration')`,
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (1, 5), (2, 6), (3, 7)`,
+			('00000000-0000-0000-0000-000000000004', 'super_admin', 'administration'), ('00000000-0000-0000-0000-000000000005', 'admin', 'administration'),
+			('00000000-0000-0000-0000-000000000006', 'editor', 'administration'), ('00000000-0000-0000-0000-000000000007', 'viewer', 'administration')`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000006'), ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000007')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)

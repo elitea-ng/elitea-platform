@@ -65,11 +65,11 @@ func newPinnedListingPool(t *testing.T) *pgxpool.Pool {
 	db := dbtest.New(t)
 	db.CreateProject(t, pinnedOtherProject, "Second")
 	db.Exec(t, `INSERT INTO public.auth_core__user (id, email, name) VALUES
-  (7, 'u7@example.test', 'U7'), (8, 'u8@example.test', 'U8'), (9, 'u9@example.test', 'U9')
+  ('00000000-0000-0000-0000-000000000007', 'u7@example.test', 'U7'), ('00000000-0000-0000-0000-000000000008', 'u8@example.test', 'U8'), ('00000000-0000-0000-0000-000000000009', 'u9@example.test', 'U9')
 ON CONFLICT (id) DO NOTHING`)
-	db.Exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (7001, $1, 'member'), (7002, $2, 'member')
+	db.Exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000007001', $1, 'member'), ('00000000-0000-0000-0000-000000007002', $2, 'member')
 ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
-	db.Exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 7, 7001), ($1, 8, 7001), ($2, 9, 7002)
+	db.Exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000007001'), ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000007001'), ($2, '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000007002')
 ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
 	db.Exec(t, `INSERT INTO `+pinnedSchema+`.chat_participants (id, entity_name, entity_meta)
 VALUES (7, 'user', '{"id":7}'), (8, 'user', '{"id":8}')`)
@@ -81,7 +81,7 @@ func seedPinnedListingConversation(t *testing.T, pool *pgxpool.Pool, name string
 	t.Helper()
 	var id objectids.ConversationID
 	if err := pool.QueryRow(context.Background(),
-		`INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, is_private, created_at) VALUES ($1, 1, $2, now() AT TIME ZONE 'UTC') RETURNING id`,
+		`INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, is_private, created_at) VALUES ($1, '00000000-0000-0000-0000-000000000001', $2, now() AT TIME ZONE 'UTC') RETURNING id`,
 		name, isPrivate).Scan(&id); err != nil {
 		t.Fatalf("seed %q: %v", name, err)
 	}
@@ -146,7 +146,7 @@ func TestGroupedListingReadsThePinnedSetFromSocialPins(t *testing.T) {
 
 	// The pin, written the way the pin routes write it.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		pinned); err != nil {
 		t.Fatalf("pin the conversation: %v", err)
 	}
@@ -173,12 +173,12 @@ func TestGroupedListingLeavesOutArchivedConversations(t *testing.T) {
 	archived := seedPinnedListingConversation(t, pool, "autotest_archived", false)
 	kept := seedPinnedListingConversation(t, pool, "autotest_kept", false)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		archived); err != nil {
 		t.Fatalf("pin the conversation: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, 7)`, archived); err != nil {
+		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, '00000000-0000-0000-0000-000000000007')`, archived); err != nil {
 		t.Fatalf("archive the conversation: %v", err)
 	}
 	for _, reader := range []string{"7", "8"} {
@@ -205,14 +205,14 @@ func TestGroupedListingSelectionIsNullForAnArchivedConversation(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	selected := seedPinnedListingConversation(t, pool, "autotest_selected", false)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations (user_id, conversation_id) VALUES (7, $1)`, selected); err != nil {
+		`INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations (user_id, conversation_id) VALUES ('00000000-0000-0000-0000-000000000007', $1)`, selected); err != nil {
 		t.Fatalf("select the conversation: %v", err)
 	}
 	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got == nil || *got != selected {
 		t.Fatalf("selected_conversation_id = %v, want %s before the archive", got, selected)
 	}
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, 8)`, selected); err != nil {
+		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, '00000000-0000-0000-0000-000000000008')`, selected); err != nil {
 		t.Fatalf("archive the conversation: %v", err)
 	}
 	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got != nil {
@@ -232,7 +232,7 @@ func TestGroupedListingPinsAreSharedByVisibleReaders(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	pinned := seedPinnedListingConversation(t, pool, "autotest_pinned_by_7", true)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		pinned); err != nil {
 		t.Fatalf("pin the conversation: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestGroupedListingIgnoresPinsOnOtherEntities(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	conversation := seedPinnedListingConversation(t, pool, "autotest_not_pinned", true)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('configuration', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at) VALUES ('configuration', '00000000-0000-0000-0000-000000000001', $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		conversation); err != nil {
 		t.Fatalf("pin a configuration: %v", err)
 	}
@@ -294,7 +294,7 @@ func seedPinnedListingConversationAt(t *testing.T, pool *pgxpool.Pool, name stri
 	var id objectids.ConversationID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, is_private, created_at, updated_at)
-		 VALUES ($1, 1, TRUE, $2, $3) RETURNING id`,
+		 VALUES ($1, '00000000-0000-0000-0000-000000000001', TRUE, $2, $3) RETURNING id`,
 		name, createdAt, updatedAt).Scan(&id); err != nil {
 		t.Fatalf("seed %q: %v", name, err)
 	}

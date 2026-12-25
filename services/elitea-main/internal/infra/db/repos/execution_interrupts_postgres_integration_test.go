@@ -124,18 +124,18 @@ CREATE TABLE IF NOT EXISTS public.auth_core__project_role_permission (
     permission text NOT NULL, UNIQUE (project_id, role_id, permission))`)
 	dbtest.On(h.pool).CreateProject(h.t, objectids.ProjectIDFromTestNumber(2), "second")
 	h.exec(`INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
- (7, 'owner@example.com', 'Owner', false), (8, 'asker@example.com', 'Asker', false),
- (9, 'outsider@example.com', 'Outsider', false), (10, 'foreigner@example.com', 'Foreigner', false),
- (11, 'suspended@example.com', 'Suspended', true)
+ ('00000000-0000-0000-0000-000000000007', 'owner@example.com', 'Owner', false), ('00000000-0000-0000-0000-000000000008', 'asker@example.com', 'Asker', false),
+ ('00000000-0000-0000-0000-000000000009', 'outsider@example.com', 'Outsider', false), ('00000000-0000-0000-0000-000000000010', 'foreigner@example.com', 'Foreigner', false),
+ ('00000000-0000-0000-0000-000000000011', 'suspended@example.com', 'Suspended', true)
  ON CONFLICT (id) DO UPDATE SET suspended = EXCLUDED.suspended`)
-	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (9101, '00000000-0000-0000-0000-000000000001', 'm2_chat'), (9102, '00000000-0000-0000-0000-000000000002', 'm2_chat')`)
+	h.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009101', '00000000-0000-0000-0000-000000000001', 'm2_chat'), ('00000000-0000-0000-0000-000000009102', '00000000-0000-0000-0000-000000000002', 'm2_chat')`)
 	h.exec(`INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
 SELECT role.project_id, role.id, permission.name
 FROM public.auth_core__project_role role
 CROSS JOIN (VALUES ('models.chat.messages.create'), ('models.applications.task.get')) AS permission(name)
 WHERE role.id IN (9101, 9102)`)
 	h.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
- ('00000000-0000-0000-0000-000000000001', 7, 9101), ('00000000-0000-0000-0000-000000000001', 8, 9101), ('00000000-0000-0000-0000-000000000001', 9, 9101), ('00000000-0000-0000-0000-000000000001', 11, 9101), ('00000000-0000-0000-0000-000000000002', 10, 9102), ('00000000-0000-0000-0000-000000000002', 7, 9102)`)
+ ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000009101'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000009102'), ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000009102')`)
 	// Project 2 has a tenant schema with no conversations, so a project-1
 	// response cannot be reached through it.
 }
@@ -216,7 +216,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, '8', 'user:8', 'agent.execute.application.v1',
+) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000008', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000008', 'agent.execute.application.v1',
     '1', $3, decode(repeat('ef', 32), 'hex'), 'execution-interrupts', $4, 'RUNNING', 'RUNNING', clock_timestamp())`,
 		executionID, "command-"+executionID, "bundle-"+executionID, "idempotency-"+executionID)
 }
@@ -707,7 +707,7 @@ func TestDecideAuthorizationInsideTheTransaction(t *testing.T) {
 WHERE mapping.participant_id = participant.id AND participant.entity_meta->>'id' = '8'`)
 	refused("removed member", selector(auditedProject, interruptAsker))
 	// The owner loses the project grant: refused, though still the owner.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 7`)
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000007'`)
 	refused("revoked role", selector(auditedProject, interruptOwner))
 	if got := h.row(response, key); got.state != "PENDING" || got.revision != 1 {
 		t.Fatalf("row changed by a refused caller: %+v", got)
@@ -1021,7 +1021,7 @@ FROM elitea_runtime.execution_claims c WHERE c.claim_id = $1`,
 		}
 	}
 	// The original actor losing the decision permission stops delivery.
-	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	h.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	if _, err := h.repo.FetchDecided(t.Context(), fence); !errors.Is(err, domain.ErrStaleFence) {
 		t.Errorf("revoked actor fetch: %v", err)
 	}
@@ -1066,11 +1066,11 @@ func TestInterruptStateChecksRejectIncoherentRows(t *testing.T) {
 		"consumed without claim":     `UPDATE elitea_runtime.execution_interrupts SET state = 'CONSUMED', revision = 3 WHERE interrupt_key = $1`,
 		"cancelled without closed":   `UPDATE elitea_runtime.execution_interrupts SET state = 'CANCELLED', revision = 2 WHERE interrupt_key = $1`,
 		"unknown state":              `UPDATE elitea_runtime.execution_interrupts SET state = 'APPLIED' WHERE interrupt_key = $1`,
-		"oversized decision":         `UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = repeat('a', 64), decided_by = 7, decided_at = now(), decision_json = convert_to(repeat('x', 8193), 'UTF8') WHERE interrupt_key = $1`,
+		"oversized decision":         `UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = repeat('a', 64), decided_by = '00000000-0000-0000-0000-000000000007', decided_at = now(), decision_json = convert_to(repeat('x', 8193), 'UTF8') WHERE interrupt_key = $1`,
 		"non-ascii interrupt id":     `UPDATE elitea_runtime.execution_interrupts SET interrupt_id = 'é' WHERE interrupt_key = $1`,
 		"unknown action":             `UPDATE elitea_runtime.execution_interrupts SET available_actions = ARRAY['allow'] WHERE interrupt_key = $1`,
 		"audit decided without user": `INSERT INTO elitea_runtime.execution_interrupt_audit (root_response_id, interrupt_key, transition, revision, claim_id) SELECT root_response_id, interrupt_key, 'DECIDED', 2, 'c' FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`,
-		"audit with actor and claim": `INSERT INTO elitea_runtime.execution_interrupt_audit (root_response_id, interrupt_key, transition, revision, actor_id, claim_id) SELECT root_response_id, interrupt_key, 'CANCELLED', 2, 7, 'c' FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`,
+		"audit with actor and claim": `INSERT INTO elitea_runtime.execution_interrupt_audit (root_response_id, interrupt_key, transition, revision, actor_id, claim_id) SELECT root_response_id, interrupt_key, 'CANCELLED', 2, '00000000-0000-0000-0000-000000000007', 'c' FROM elitea_runtime.execution_interrupts WHERE interrupt_key = $1`,
 	} {
 		if _, err := h.pool.Exec(t.Context(), statement, key); err == nil {
 			t.Errorf("%s: accepted", name)
@@ -1261,7 +1261,7 @@ func TestDecideWaitsForAnInFlightDecision(t *testing.T) {
 	for _, statement := range []string{
 		`SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
 		`UPDATE elitea_runtime.execution_interrupts SET state = 'DECIDED', revision = 2, request_id = $3,
- decision_json = $4, decided_by = 7, decided_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_key = $2`,
+ decision_json = $4, decided_by = '00000000-0000-0000-0000-000000000007', decided_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_key = $2`,
 		`UPDATE elitea_runtime.execution_interrupt_responses SET decision_revision = decision_revision + 1 WHERE root_response_id = $1::uuid`,
 	} {
 		args := []any{response}

@@ -81,7 +81,7 @@ func newElevationFixture(t *testing.T) elevationFixture {
 			SELECT id, '` + elevationTestDeveloper + `' FROM public.auth_core__role
 			WHERE name = '` + elevationTestDevRole + `' AND mode = 'developer'`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__user_role (user_id, role_id)
-			SELECT %s, id FROM public.auth_core__role WHERE name = '%s' AND mode = 'developer'`,
+			SELECT '%s', id FROM public.auth_core__role WHERE name = '%s' AND mode = 'developer'`,
 			f.holder, elevationTestDevRole),
 	} {
 		if _, err := pool.Exec(t.Context(), statement); err != nil {

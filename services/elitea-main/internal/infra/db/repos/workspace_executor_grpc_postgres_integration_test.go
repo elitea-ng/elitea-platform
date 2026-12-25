@@ -153,7 +153,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     projection_project_id, actor_id, principal_ref, capability_id,
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state, admitted_at
-) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '11', 'user:11', $3, '1', $4, decode(repeat('ef', 32), 'hex'),
+) VALUES ($1, 1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000011', $3, '1', $4, decode(repeat('ef', 32), 'hex'),
     'cloud-turn', $5, 'RUNNING', 'RUNNING', clock_timestamp())`,
 		executionID, "command-"+executionID, executiondomain.AgentApplicationCapability, inputBundleID, "idempotency-"+executionID); err != nil {
 		t.Fatal(err)
@@ -289,7 +289,7 @@ func TestPostgresCloudTurnThroughTheGRPCAdapterEndToEnd(t *testing.T) {
 			"30000000-0000-4000-8000-0000000000e1", response1, "fix the build", "exec-cloud-1")
 	})
 	seedCloudTurnExecution(t, pool, "exec-cloud-1", response1)
-	claim1 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: "11", ConversationUUID: executorConversation}
+	claim1 := workspaceruntime.TurnClaim{ExecutionID: "exec-cloud-1", Generation: 1, ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: "00000000-0000-0000-0000-000000000011", ConversationUUID: executorConversation}
 	field, err := contexts.ResolveWorkspaceContext(ctx, claim1)
 	if err != nil || field == nil {
 		t.Fatalf("claim 1 = %+v %v", field, err)

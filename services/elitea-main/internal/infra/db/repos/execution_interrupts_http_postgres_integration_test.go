@@ -134,7 +134,7 @@ func TestExecutionInterruptPublicRouteAuthorizationMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.exec(`INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES
- (9007, gen_random_uuid()::text, 7, 'owner pat'), (9009, gen_random_uuid()::text, 9, 'outsider pat')`)
+ ('00000000-0000-0000-0000-000000009007', gen_random_uuid()::text, '00000000-0000-0000-0000-000000000007', 'owner pat'), ('00000000-0000-0000-0000-000000009009', gen_random_uuid()::text, '00000000-0000-0000-0000-000000000009', 'outsider pat')`)
 	base := "/api/v2/elitea_core/task/prompt_lib/00000000-0000-4000-8000-000000000001/" + response + "/interrupts"
 	decision := base + "/" + key + "/decision"
 	call := func(authType string, actor objectids.UserID, method, path string, body []byte) *httptest.ResponseRecorder {

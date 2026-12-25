@@ -23,7 +23,7 @@ func TestDelegationMigrationIgnoresAVersionTheCallerReplaced(t *testing.T) {
 	if _, err := pool.Exec(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-VALUES ('00000000-0000-0000-0000-000000000047', '00000000-0000-0000-0000-000000000032', 'newer', 'draft', 12, '{}'::jsonb, '', '[]'::json, '', 'openai',
+VALUES ('00000000-0000-0000-0000-000000000047', '00000000-0000-0000-0000-000000000032', 'newer', 'draft', '00000000-0000-0000-0000-000000000012', '{}'::jsonb, '', '[]'::json, '', 'openai',
     '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`)); err != nil {
 		t.Fatal(err)
 	}

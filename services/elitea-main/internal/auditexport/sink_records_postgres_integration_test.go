@@ -300,9 +300,9 @@ func TestSinkRecordsSeededFreshFollowsTheInstallFact(t *testing.T) {
 		{"untouched seed account only", ``, true, false},
 		{"no account", `TRUNCATE auth_core__user CASCADE`, true, false},
 		{"seed account and one more", `INSERT INTO auth_core__user (email, name) VALUES ('person@example.com', 'Person')`, false, false},
-		{"seed account e-mail changed", `UPDATE auth_core__user SET email = 'owner@example.com' WHERE id = 1`, false, false},
-		{"seed account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = 1`, false, false},
-		{"seed account linked to a provider", `INSERT INTO auth_core__user_provider (user_id, provider_ref) VALUES (1, 'oidc:abc')`, false, false},
+		{"seed account e-mail changed", `UPDATE auth_core__user SET email = 'owner@example.com' WHERE id = '00000000-0000-0000-0000-000000000001'`, false, false},
+		{"seed account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = '00000000-0000-0000-0000-000000000001'`, false, false},
+		{"seed account linked to a provider", `INSERT INTO auth_core__user_provider (user_id, provider_ref) VALUES ('00000000-0000-0000-0000-000000000001', 'oidc:abc')`, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

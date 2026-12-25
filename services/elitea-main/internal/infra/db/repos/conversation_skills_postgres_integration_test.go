@@ -40,12 +40,12 @@ type pinFixture struct {
 func newPinFixture(t *testing.T) pinFixture {
 	t.Helper()
 	pool := newMigratedPostgresIntegrationPool(t)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 60*time.Second)
 	t.Cleanup(cancel)
 	var uuid string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'pins', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&uuid); err != nil {
+VALUES (gen_random_uuid(), 'pins', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&uuid); err != nil {
 		t.Fatalf("seed a conversation: %v", err)
 	}
 	return pinFixture{pool: pool, repo: NewConversationSkillsRepo(pool), ctx: ctx, conversation: uuid, uuid: uuid}
@@ -167,7 +167,7 @@ func TestAPinnedForkedSkillShowsItsTrust(t *testing.T) {
 	if pin.Trust.State != "untrusted" || pin.Trust.PublisherProjectID == nil || *pin.Trust.PublisherProjectID != objectids.ProjectIDFromTestNumber(2) {
 		t.Fatalf("a fresh fork pins untrusted: %+v", pin.Trust)
 	}
-	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES ('00000000-0000-0000-0000-000000000920', $1, 7)`, skilltrust.Revision(text)); err != nil {
+	if _, err := f.pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, trusted_by) VALUES ('00000000-0000-0000-0000-000000000920', $1, '00000000-0000-0000-0000-000000000007')`, skilltrust.Revision(text)); err != nil {
 		t.Fatal(err)
 	}
 	pins, err := f.repo.List(f.ctx, pinProject, f.conversation)
@@ -237,7 +237,7 @@ func TestUnpinningAndTheCascades(t *testing.T) {
 	var other string
 	if err := f.pool.QueryRow(context.Background(), `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'other', 7, 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&other); err != nil {
+VALUES (gen_random_uuid(), 'other', '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&other); err != nil {
 		t.Fatal(err)
 	}
 	var apiErr *apierr.APIError
@@ -273,9 +273,9 @@ func TestAPinHoldsExactlyOneForm(t *testing.T) {
 	f := newPinFixture(t)
 	seedTrustSkill(t, f.pool, 940, "Both", "steps", `{}`)
 	for name, statement := range map[string]string{
-		"a skill and a listing":       `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, skill_id, listing_id, listing_version_id, pinned_by) VALUES ($1::uuid, 940, 1, 1, 7)`,
-		"neither":                     `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, pinned_by) VALUES ($1::uuid, 7)`,
-		"a listing without a version": `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, listing_id, pinned_by) VALUES ($1::uuid, 1, 7)`,
+		"a skill and a listing":       `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, skill_id, listing_id, listing_version_id, pinned_by) VALUES ($1::uuid, 940, 1, 1, '00000000-0000-0000-0000-000000000007')`,
+		"neither":                     `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, pinned_by) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007')`,
+		"a listing without a version": `INSERT INTO p_00000000000000000000000000000001.conversation_skills (conversation_id, listing_id, pinned_by) VALUES ($1::uuid, 1, '00000000-0000-0000-0000-000000000007')`,
 	} {
 		if _, err := f.pool.Exec(context.Background(), statement, f.conversation); err == nil {
 			t.Errorf("%s must be refused by the table", name)

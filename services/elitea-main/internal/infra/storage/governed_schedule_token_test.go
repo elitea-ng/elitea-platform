@@ -20,7 +20,7 @@ func TestGovernedScheduledRunNeverIssuesTheProjectToken(t *testing.T) {
 	service, err := NewEliteaClientTokenServiceWithSchedules(
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
-				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: runtimeContextInitiatorSchedule,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: runtimeContextInitiatorSchedule,
 			}, nil
 		}),
 		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
@@ -32,7 +32,7 @@ func TestGovernedScheduledRunNeverIssuesTheProjectToken(t *testing.T) {
 			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: "project.system.signature"}, nil
 		}),
 		projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {
-			return auth.User{ID: "777", UserID: "777", TokenID: "778", AuthType: "token"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778", AuthType: "token"}, nil
 		}),
 		stubProjectSecretsHeader("project-header-value"),
 	)
@@ -61,7 +61,7 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 	service, err := NewEliteaClientTokenServiceWithSchedules(
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
-				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: runtimeContextInitiatorSchedule,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: runtimeContextInitiatorSchedule,
 			}, nil
 		}),
 		actorTokenIssuerFunc(func(_ context.Context, actorID objectids.UserID) (string, error) {
@@ -75,10 +75,10 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, token string) (auth.User, error) {
 			if token == "project.system.signature" {
-				return auth.User{ID: "777", UserID: "777", TokenID: "778", AuthType: "token"}, nil
+				return auth.User{ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778", AuthType: "token"}, nil
 			}
 			require.Equal(t, "actor.pat.signature", token)
-			return auth.User{ID: "900", UserID: "900", TokenID: "901", AuthType: "token"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000900", UserID: "00000000-0000-0000-0000-000000000900", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token"}, nil
 		}),
 		stubProjectSecretsHeader("project-header-value"),
 	)

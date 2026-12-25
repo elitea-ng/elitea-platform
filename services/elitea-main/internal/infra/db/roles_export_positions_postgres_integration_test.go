@@ -317,8 +317,8 @@ func TestTheAppRoleCannotChangeTheSecurityAuditRetentionRow(t *testing.T) {
 
 	if _, err := d.owner.Exec(ctx, `
 INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
-VALUES ('security_audit', 'platform', 365, 1)
-ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 365, updated_by = 1`); err != nil {
+VALUES ('security_audit', 'platform', 365, '00000000-0000-0000-0000-000000000001')
+ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 365, updated_by = '00000000-0000-0000-0000-000000000001'`); err != nil {
 		t.Fatalf("save the policy as the owner: %v", err)
 	}
 	for name, statement := range map[string]string{
@@ -329,7 +329,7 @@ ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 3
 		"remove": `DELETE FROM elitea_runtime.retention_policy
 		            WHERE scope = 'platform' AND data_class = 'security_audit'`,
 		"upsert": `INSERT INTO elitea_runtime.retention_policy (data_class, scope, max_age_days, updated_by)
-		            VALUES ('security_audit', 'platform', 1, 1)
+		            VALUES ('security_audit', 'platform', 1, '00000000-0000-0000-0000-000000000001')
 		            ON CONFLICT (data_class) WHERE scope = 'platform' DO UPDATE SET max_age_days = 1`,
 	} {
 		_, err := d.app.Exec(ctx, statement)

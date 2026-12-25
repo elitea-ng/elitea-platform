@@ -50,12 +50,12 @@ func TestPostgresGovernedEgressTargetsReadTheFrozenContext(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-egress', 'active', '100', '200')`, egressGovExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-egress', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, egressGovExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		egressGovBinding, bytes.Repeat([]byte{9}, 32), egressGovExternal, revision.ID)
 	exec(`
 INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity, audience)
@@ -74,7 +74,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000023', '00000000-0000-0000-00
 INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, proposed_by, approved_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-0000-0000-0000-000000000023', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['sharepoint.read'], 'active', 1, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-0000-0000-0000-000000000023', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['sharepoint.read'], 'active', 1, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200')`,
 		egressGovGrant, egressGovBinding, egressGovReference, egressGovSharePoint)
 
 	stored := &runtimev1.ExecutionSecurityContextV1{

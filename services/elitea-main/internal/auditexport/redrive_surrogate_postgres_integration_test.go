@@ -69,7 +69,7 @@ func TestARedriveKeepsThePseudonymOfTheSignalActorAndTheAcknowledger(t *testing.
 		t.Fatalf("a person with no mapping is %q, want %q", got, unknownID)
 	}
 	var rows int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = 9999`).Scan(&rows); err != nil || rows != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.security_signal_subjects WHERE user_id = '00000000-0000-0000-0000-000000009999'`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("the re-drive made %d mapping rows for a person with none (%v)", rows, err)
 	}
 }

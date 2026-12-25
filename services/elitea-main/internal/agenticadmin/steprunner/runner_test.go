@@ -94,7 +94,7 @@ func readEntry() adminaccess.Action {
 
 func mcpPerson() steprunner.Person {
 	return steprunner.Person{
-		UserID: objectids.UserIDFromTestNumber(7), Email: "agent-admin@autotest.local", Kind: auth.CredentialKindMCP, TokenID: "9",
+		UserID: objectids.UserIDFromTestNumber(7), Email: "agent-admin@autotest.local", Kind: auth.CredentialKindMCP, TokenID: "00000000-0000-0000-0000-000000000009",
 		ClientID: "test.agent", Scopes: []string{readScope},
 	}
 }
@@ -174,7 +174,7 @@ func TestTheRunnerBuildsARealUserOfTheCredentialKind(t *testing.T) {
 		via    string
 	}{
 		{"mcp", mcpPerson(), audit.ViaMCP},
-		{"run", steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindRun, TokenID: "3"}, audit.ViaAssistant},
+		{"run", steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindRun, TokenID: "00000000-0000-0000-0000-000000000003"}, audit.ViaAssistant},
 		{"session", steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindSession, BrowserSessionRef: 5}, ""},
 		{"form", steprunner.Person{UserID: objectids.UserIDFromTestNumber(7), Email: "a@b.c", Kind: auth.CredentialKindForm, BrowserSessionRef: 5}, ""},
 	} {
@@ -200,7 +200,7 @@ func TestTheRunnerBuildsARealUserOfTheCredentialKind(t *testing.T) {
 				t.Fatalf("ran=%v, resolver saw %d principals", ran, len(r.resolver.seen))
 			}
 			seen := r.resolver.seen[0]
-			if seen.CredentialKind != tc.person.Kind || seen.UserID != "7" {
+			if seen.CredentialKind != tc.person.Kind || seen.UserID != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("the resolver saw %+v", seen)
 			}
 			if tc.person.Kind == auth.CredentialKindMCP && (seen.NativeClientID != "test.agent" || !slices.Equal(seen.CredentialScopes, []string{readScope})) {
@@ -217,15 +217,15 @@ func TestTheRunnerBuildsARealUserOfTheCredentialKind(t *testing.T) {
 // refused before anything runs, and the refusal is audited and signalled.
 func TestAWrongCredentialKindIsRefused(t *testing.T) {
 	for name, person := range map[string]steprunner.Person{
-		"a personal access token": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindToken, TokenID: "9"},
-		"a native device session": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindNative, TokenID: "9"},
+		"a personal access token": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindToken, TokenID: "00000000-0000-0000-0000-000000000009"},
+		"a native device session": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindNative, TokenID: "00000000-0000-0000-0000-000000000009"},
 		"a sealed session":        {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindSealed, BrowserSessionRef: 5},
 		"no kind":                 {UserID: objectids.UserIDFromTestNumber(7)},
 		"an mcp session without a client": {
-			UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindMCP, TokenID: "9", Scopes: []string{readScope},
+			UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindMCP, TokenID: "00000000-0000-0000-0000-000000000009", Scopes: []string{readScope},
 		},
 		"a console session without a browser session": {UserID: objectids.UserIDFromTestNumber(7), Kind: auth.CredentialKindSession},
-		"no person": {Kind: auth.CredentialKindMCP, TokenID: "9", ClientID: "c"},
+		"no person": {Kind: auth.CredentialKindMCP, TokenID: "00000000-0000-0000-0000-000000000009", ClientID: "c"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig()

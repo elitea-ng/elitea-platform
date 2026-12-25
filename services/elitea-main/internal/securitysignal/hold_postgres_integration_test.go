@@ -107,7 +107,7 @@ func placeHold(t *testing.T, pool *pgxpool.Pool, scope string, projectID, agentI
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
 INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, user_id, reason, created_by)
-VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, project, agent, user).Scan(&id); err != nil {
+VALUES ($1, $2, $3, $4, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, scope, project, agent, user).Scan(&id); err != nil {
 		t.Fatalf("place %s hold: %v", scope, err)
 	}
 	return id
@@ -116,7 +116,7 @@ VALUES ($1, $2, $3, $4, 'matter 17', 1) RETURNING id`, scope, project, agent, us
 func releaseHold(t *testing.T, pool *pgxpool.Pool, id int64) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
-UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1, release_reason = 'closed' WHERE id = $1`, id); err != nil {
+UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001', release_reason = 'closed' WHERE id = $1`, id); err != nil {
 		t.Fatalf("release hold: %v", err)
 	}
 }

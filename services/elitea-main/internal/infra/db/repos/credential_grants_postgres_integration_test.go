@@ -161,7 +161,7 @@ func TestCredentialGrantKeyTargetAndLifecycle(t *testing.T) {
 	require.Len(t, events, 3)
 	require.Equal(t, []string{"grant.propose", "grant.approve", "grant.revoke"},
 		[]string{events[0].Action, events[1].Action, events[2].Action})
-	require.Equal(t, "user:200", events[1].Principal)
+	require.Equal(t, "user:00000000-0000-0000-0000-000000000200", events[1].Principal)
 	require.EqualValues(t, 2, events[2].Epoch)
 }
 
@@ -186,7 +186,7 @@ func TestCredentialGrantEntityAccessRequiresMembershipAndTheApplication(t *testi
 	db := dbtest.On(pool)
 	db.CreateProject(t, identityTenant(7), "grants")
 	db.SeedAgent(t, identityTenant(7), dbtest.AgentSeed{ID: objectids.ApplicationIDFromTestNumber(3)})
-	_, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email) VALUES (41, 'member@example.test'), (42, 'other@example.test') ON CONFLICT DO NOTHING`)
+	_, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000000041', 'member@example.test'), ('00000000-0000-0000-0000-000000000042', 'other@example.test') ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
 	seedProjectAdmin(t, pool, identityTenant(7), objectids.UserIDFromTestNumber(41))
 

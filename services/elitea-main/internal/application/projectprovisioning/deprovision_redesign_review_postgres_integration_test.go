@@ -93,7 +93,7 @@ func TestIdentityIsRevokedByTheDecision(t *testing.T) {
 	// The `api` token an earlier release stored for the system user (issue
 	// 2961 stops writing it), with a binding that names the project, so the
 	// removal of both is observable.
-	var tokenID int32
+	var tokenID objectids.TokenID
 	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
 VALUES (gen_random_uuid()::text, NULL, $1, 'api') RETURNING id`, userID).Scan(&tokenID); err != nil {
 		t.Fatalf("seed the earlier release's system PAT: %v", err)
@@ -407,7 +407,7 @@ func TestRedeleteOfAReusedId(t *testing.T) {
 	insertProject := func(id objectids.ProjectID) {
 		t.Helper()
 		if _, err := pool.Exec(ctx,
-			`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, 1, '{}', true)`,
+			`INSERT INTO centry.project (id, name, owner_id, plugins, create_success) VALUES ($1, $2, '00000000-0000-0000-0000-000000000001', '{}', true)`,
 			id, fmt.Sprintf("Reused %s", id)); err != nil {
 			t.Fatalf("insert project %s: %v", id, err)
 		}

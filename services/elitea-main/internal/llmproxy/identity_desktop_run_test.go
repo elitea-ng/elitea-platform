@@ -59,7 +59,7 @@ func TestAForgedRunIDIsNeitherAttestedNorAttributed(t *testing.T) {
 	v := readAssemblerVector(t)
 	otherSession := desktopUser
 	otherSession.TokenID = "71"
-	pat := auth.User{ID: "7", TokenID: "70", AuthType: "token"}
+	pat := auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token"}
 	cases := []struct {
 		name  string
 		user  auth.User

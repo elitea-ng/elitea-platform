@@ -81,7 +81,7 @@ func TestClientTelemetryRecentNeverExceedsFiveThousandRows(t *testing.T) {
 	}
 	var route, reference string
 	if err := pool.QueryRow(ctx, `SELECT route_template, support_reference
-		FROM elitea_runtime.client_telemetry_recent WHERE user_id = 8`).Scan(&route, &reference); err != nil {
+		FROM elitea_runtime.client_telemetry_recent WHERE user_id = '00000000-0000-0000-0000-000000000008'`).Scan(&route, &reference); err != nil {
 		t.Fatal(err)
 	}
 	if route != "/agents/:id" || reference != strings.Repeat("ab", 16) {

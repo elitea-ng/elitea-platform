@@ -238,13 +238,13 @@ func TestPostgresAgentRuntimeContextRefusesIndexClaimIntegration(t *testing.T) {
 	for _, statement := range []string{
 		`INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-index', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'index.ingest.v1')`,
+VALUES ('execution-index', 1, '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000017', 'RUNNING', 'index.ingest.v1')`,
 		`INSERT INTO elitea_runtime.index_ingest_jobs
     (execution_id, generation, capability_id, initiator)
 VALUES ('execution-index', 1, 'index.ingest.v1', 'user')`,
 		`INSERT INTO elitea_runtime.execution_jobs
     (execution_id, generation, resource_project_id, actor_id, desired_state, capability_id)
-VALUES ('execution-agent', 1, '00000000-0000-0000-0000-000000000042', '17', 'RUNNING', 'agent.execute.application.v1')`,
+VALUES ('execution-agent', 1, '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000017', 'RUNNING', 'agent.execute.application.v1')`,
 		`INSERT INTO elitea_runtime.agent_execution_jobs
     (execution_id, generation, capability_id, client_stream_id)
 VALUES ('execution-agent', 1, 'agent.execute.application.v1',

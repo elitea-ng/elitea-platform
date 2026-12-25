@@ -206,7 +206,7 @@ func TestPostgresDiagnoseAdhocAndRegenerationNonEnumeration(t *testing.T) {
 		}
 		if _, err := tx.Exec(t.Context(), tq(`
 			INSERT INTO p_00000000000000000000000000000001.chat_messages_context (id, context_type, context_data)
-			VALUES (601, 'support_assistant_context', '{"user_id":"11","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
+			VALUES (601, 'support_assistant_context', '{"user_id":"00000000-0000-0000-0000-000000000011","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb)
 		`)); err != nil {
 			t.Fatal(err)
 		}

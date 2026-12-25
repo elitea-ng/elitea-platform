@@ -47,7 +47,7 @@ func newActivityChat(t *testing.T, pool *pgxpool.Pool, private bool) *activityCh
 	ctx := context.Background()
 	c := &activityChat{pool: pool}
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, is_private, source, created_at)
-		VALUES (gen_random_uuid(), 'activity', 7, $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, private).
+		VALUES (gen_random_uuid(), 'activity', '00000000-0000-0000-0000-000000000007', $1, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id, id::text`, private).
 		Scan(&c.id, &c.uuid); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -194,18 +194,18 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 	id := c.id.String()
 
 	// Read up to the question: the answer is still unread.
-	state, err := repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
+	state, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
 	if err != nil || !state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != question {
 		t.Fatalf("read up to the question = %+v, %v; want unread, marker at %s", state, err, question)
 	}
 	// Read up to now, by the UUID of the conversation.
-	state, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", c.uuid, "")
+	state, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", c.uuid, "")
 	if err != nil || state.Unread || state.LastReadMessageID == nil || *state.LastReadMessageID != answer {
 		t.Fatalf("read up to now = %+v, %v; want read, marker at %s", state, err, answer)
 	}
 	first := state.ReadAt
 	// Idempotent, and never back: a repeat and an older message keep it.
-	again, err := repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
+	again, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", id, itoa(question))
 	if err != nil || again.Unread || again.ReadAt != first || *again.LastReadMessageID != answer {
 		t.Fatalf("an older read = %+v, %v; want the marker of %s at %s", again, err, first, answer)
 	}
@@ -224,7 +224,7 @@ func TestConversationReadMarkerIsPerUserMonotonicAndIdempotent(t *testing.T) {
 
 	// A read does not stamp sync_at: it is no change for the other members.
 	before := c.syncAt(t)
-	if _, err := repo.MarkConversationRead(asUser("7"), "00000000-0000-0000-0000-000000000001", id, ""); err != nil {
+	if _, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", id, ""); err != nil {
 		t.Fatal(err)
 	}
 	if after := c.syncAt(t); !after.Equal(before) {
@@ -254,13 +254,13 @@ func TestConversationReadMarkerAnswers404(t *testing.T) {
 		}
 	}
 	// User 9 is a member, but not a participant of the private chat.
-	_, err := repo.MarkConversationRead(asUser("9"), "00000000-0000-0000-0000-000000000001", private.id.String(), "")
+	_, err := repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000009"), "00000000-0000-0000-0000-000000000001", private.id.String(), "")
 	notFound("an invisible conversation", err)
-	_, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", "999999", "")
+	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", "999999", "")
 	notFound("an absent conversation", err)
-	_, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", private.id.String(), itoa(foreign))
+	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", private.id.String(), itoa(foreign))
 	notFound("a message of another conversation", err)
-	_, err = repo.MarkConversationRead(asUser("8"), "00000000-0000-0000-0000-000000000001", private.id.String(), "not-a-message")
+	_, err = repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000008"), "00000000-0000-0000-0000-000000000001", private.id.String(), "not-a-message")
 	notFound("a message id that does not parse", err)
 
 	var rows int
@@ -370,7 +370,7 @@ func TestConversationReadMarkersCascadeAndForksStartRead(t *testing.T) {
 		t.Fatalf("the fork for its forker = %+v, %v; want read", got[forkID], err)
 	}
 
-	if _, err := f.repo.MarkConversationRead(asUser("7"), "00000000-0000-0000-0000-000000000001", f.sourceID, ""); err != nil {
+	if _, err := f.repo.MarkConversationRead(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", f.sourceID, ""); err != nil {
 		t.Fatal(err)
 	}
 	code, _, raw := f.do(t, "DELETE", "7", "/conversation/00000000-0000-0000-0000-000000000001/"+f.sourceID, "")
@@ -422,7 +422,7 @@ func TestConversationActivityFramesReachTheMembersWhoCanSeeIt(t *testing.T) {
 	if _, err := pool.Exec(context.Background(), `WITH role AS (
 		INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'admin')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name RETURNING id)
-		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, 10, id FROM role`); err != nil {
+		INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) SELECT '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000010', id FROM role`); err != nil {
 		t.Fatal(err)
 	}
 	bus := &activityBus{}

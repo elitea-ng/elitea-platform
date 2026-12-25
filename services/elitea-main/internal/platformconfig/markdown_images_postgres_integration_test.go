@@ -156,7 +156,7 @@ func TestMarkdownImagesDefaultIsWrittenOnAFreshInstallOnly(t *testing.T) {
 		{"a real user", `INSERT INTO auth_core__user (email, name) VALUES ('person@example.com', 'Person')`, nil},
 		{"an existing row", `INSERT INTO centry.platform_config (section, key, value, updated_at) VALUES ('markdown_images', 'mode', '"open"'::jsonb, now() AT TIME ZONE 'UTC')`,
 			[]string{`mode="open"`}},
-		{"the bootstrap account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = 1`, nil},
+		{"the bootstrap account signed in", `UPDATE auth_core__user SET last_login = now() AT TIME ZONE 'UTC' WHERE id = '00000000-0000-0000-0000-000000000001'`, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -244,7 +244,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EX
 				return err
 			}
 		}
-		return signalconfig.RecordMarkdownImagesConfigChangeTx(ctx, tx, prior, saved, "user:7")
+		return signalconfig.RecordMarkdownImagesConfigChangeTx(ctx, tx, prior, saved, "user:00000000-0000-0000-0000-000000000007")
 	}); err != nil {
 		t.Fatalf("save %v: %v", values, err)
 	}

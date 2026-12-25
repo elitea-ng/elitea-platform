@@ -123,7 +123,7 @@ func TestGovernedRunTokenGrantsAudienceOrchestratorOnlyToOrchestratorRuns(t *tes
 			runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 				return RuntimeContextAuthorization{
 					ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
-					ActorID:           "900",
+					ActorID:           "00000000-0000-0000-0000-000000000900",
 					Initiator:         runtimeContextInitiatorUser,
 					Orchestrator:      isOrchestrator,
 				}, nil

@@ -174,7 +174,7 @@ func TestEvaluationRunByCaseIsCapped(t *testing.T) {
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
-SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, 7, '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
+SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
        'eval:51:case:' || lpad(n::text, 6, '0'), ''
 FROM generate_series(1, $2) AS n`, now, cases)
 	require.NoError(t, err, "plant one call per case")

@@ -116,7 +116,7 @@ func newPool(t *testing.T) *pgxpool.Pool {
 		_, _ = dropPool.Exec(dropCtx, "DROP DATABASE IF EXISTS "+pgx.Identifier{databaseName}.Sanitize()+" WITH (FORCE)")
 	})
 	for _, q := range []string{
-		`INSERT INTO centry.project (id, name, owner_id) VALUES ('` + reportedProjectID.String() + `', 'reported', 1) ON CONFLICT DO NOTHING`,
+		`INSERT INTO centry.project (id, name, owner_id) VALUES ('` + reportedProjectID.String() + `', 'reported', '00000000-0000-0000-0000-000000000001') ON CONFLICT DO NOTHING`,
 		`INSERT INTO auth_core__user (id, email) VALUES ('` + reportedUserID.String() + `', NULL) ON CONFLICT DO NOTHING`,
 	} {
 		if _, err := pool.Exec(ctx, q); err != nil {

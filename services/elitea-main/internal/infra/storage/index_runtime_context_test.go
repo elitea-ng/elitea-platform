@@ -78,7 +78,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 			require.Empty(t, claim.ImmutableVersion)
 			return RuntimeContextAuthorization{
 				ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
-				ActorID:           "900",
+				ActorID:           "00000000-0000-0000-0000-000000000900",
 				Initiator:         runtimeContextInitiatorUser,
 			}, nil
 		}),
@@ -90,7 +90,7 @@ func TestIndexRuntimeContextReturnsOnlyClaimActorToken(t *testing.T) {
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {
 			require.Equal(t, token, got)
 			return auth.User{
-				ID: "900", UserID: "900", TokenID: "901",
+				ID: "00000000-0000-0000-0000-000000000900", UserID: "00000000-0000-0000-0000-000000000900", TokenID: "00000000-0000-0000-0000-000000000901",
 				Email: "actor@example.test", AuthType: "token",
 			}, nil
 		}),
@@ -122,7 +122,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
 				ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
-				ActorID:           "900",
+				ActorID:           "00000000-0000-0000-0000-000000000900",
 				Initiator:         runtimeContextInitiatorSchedule,
 			}, nil
 		}),
@@ -138,7 +138,7 @@ func TestIndexRuntimeContextUsesProjectSystemPATForScheduledExecution(t *testing
 		projectTokenValidatorFunc(func(_ context.Context, got string) (auth.User, error) {
 			require.Equal(t, token, got)
 			return auth.User{
-				ID: "777", UserID: "777", TokenID: "778",
+				ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778",
 				Email: "system_user_42@centry.user", AuthType: "token",
 			}, nil
 		}),
@@ -243,7 +243,7 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 			if principal.ID == "" && test.validate == nil &&
 				test.expectedStage != runtimeContextStageSystemPATIssuance {
 				principal = auth.User{
-					ID: "777", UserID: "777", TokenID: "778",
+					ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778",
 					Email: "system_user_42@centry.user", AuthType: "token",
 				}
 			}
@@ -251,7 +251,7 @@ func TestIndexRuntimeContextScheduledExecutionFailsClosed(t *testing.T) {
 				runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 					return RuntimeContextAuthorization{
 						ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
-						ActorID:           "900",
+						ActorID:           "00000000-0000-0000-0000-000000000900",
 						Initiator:         runtimeContextInitiatorSchedule,
 					}, nil
 				}),
@@ -299,7 +299,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 		{
 			name: "noncanonical actor",
 			authorization: RuntimeContextAuthorization{
-				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "0900", Initiator: runtimeContextInitiatorUser,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: runtimeContextInitiatorUser,
 			},
 			token:         "actor-token",
 			principal:     validActorTokenPrincipal(),
@@ -308,7 +308,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 		{
 			name: "scheduled execution",
 			authorization: RuntimeContextAuthorization{
-				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: "schedule",
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: "schedule",
 			},
 			token:         "actor-token",
 			principal:     validActorTokenPrincipal(),
@@ -334,7 +334,7 @@ func TestIndexRuntimeContextFailsClosedWithoutPrincipalFallback(t *testing.T) {
 			authorization: validRuntimeContextAuthorization(),
 			token:         "actor-token",
 			principal: auth.User{
-				ID: "901", UserID: "901", TokenID: "902", Email: "other@example.test", AuthType: "token",
+				ID: "00000000-0000-0000-0000-000000000901", UserID: "00000000-0000-0000-0000-000000000901", TokenID: "00000000-0000-0000-0000-000000000902", Email: "other@example.test", AuthType: "token",
 			},
 			expectedStage: runtimeContextStagePrincipalBinding,
 		},
@@ -572,14 +572,14 @@ func runtimeContextCall(ctx context.Context, executionID string, generation uint
 func validRuntimeContextAuthorization() RuntimeContextAuthorization {
 	return RuntimeContextAuthorization{
 		ResourceProjectID: objectids.ProjectIDFromTestNumber(42),
-		ActorID:           "900",
+		ActorID:           "00000000-0000-0000-0000-000000000900",
 		Initiator:         runtimeContextInitiatorUser,
 	}
 }
 
 func validActorTokenPrincipal() auth.User {
 	return auth.User{
-		ID: "900", UserID: "900", TokenID: "901",
+		ID: "00000000-0000-0000-0000-000000000900", UserID: "00000000-0000-0000-0000-000000000900", TokenID: "00000000-0000-0000-0000-000000000901",
 		Email: "actor@example.test", AuthType: "token",
 	}
 }

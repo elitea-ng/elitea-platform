@@ -12,13 +12,13 @@ import (
 
 func TestSortUserActivityAppliesTheDocumentedTieBreak(t *testing.T) {
 	users := []analytics.UserActivity{
-		{UserID: "10", RunCount: 5, TotalTokens: 100, Name: "zoe"},
-		{UserID: "9", RunCount: 5, TotalTokens: 100, Name: ""},
-		{UserID: "3", RunCount: 5, TotalTokens: 100, Name: "Adam"},
-		{UserID: "2", RunCount: 5, TotalTokens: 900, Name: "mike"},
-		{UserID: "8", RunCount: 7, TotalTokens: 1, Name: "kim"},
-		{UserID: "11", RunCount: 5, TotalTokens: 100, Name: "", Email: "bob@example.com"},
-		{UserID: "12", RunCount: 5, TotalTokens: 100, Name: "adam"},
+		{UserID: "00000000-0000-0000-0000-000000000010", RunCount: 5, TotalTokens: 100, Name: "zoe"},
+		{UserID: "00000000-0000-0000-0000-000000000009", RunCount: 5, TotalTokens: 100, Name: ""},
+		{UserID: "00000000-0000-0000-0000-000000000003", RunCount: 5, TotalTokens: 100, Name: "Adam"},
+		{UserID: "00000000-0000-0000-0000-000000000002", RunCount: 5, TotalTokens: 900, Name: "mike"},
+		{UserID: "00000000-0000-0000-0000-000000000008", RunCount: 7, TotalTokens: 1, Name: "kim"},
+		{UserID: "00000000-0000-0000-0000-000000000011", RunCount: 5, TotalTokens: 100, Name: "", Email: "bob@example.com"},
+		{UserID: "00000000-0000-0000-0000-000000000012", RunCount: 5, TotalTokens: 100, Name: "adam"},
 	}
 	sortUserActivity(users)
 
@@ -45,11 +45,11 @@ func TestSortUserActivityAppliesTheDocumentedTieBreak(t *testing.T) {
 // Ids compare as numbers, so "10" follows "9" when everything else ties.
 func TestSortUserActivityComparesIDsNumerically(t *testing.T) {
 	users := []analytics.UserActivity{
-		{UserID: "10", RunCount: 1},
-		{UserID: "9", RunCount: 1},
+		{UserID: "00000000-0000-0000-0000-000000000010", RunCount: 1},
+		{UserID: "00000000-0000-0000-0000-000000000009", RunCount: 1},
 	}
 	sortUserActivity(users)
-	if users[0].UserID != "9" {
+	if users[0].UserID != "00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("first = %s, want 9: ids must compare numerically", users[0].UserID)
 	}
 }

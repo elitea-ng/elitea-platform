@@ -106,7 +106,7 @@ VALUES ($1, $2, $3, $4::jsonb, 'integration-test')`, custodyRevision, digest[:],
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000003', $2::uuid, $3, 'dedicated_agent', $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000003', $2::uuid, $3, 'dedicated_agent', $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 			id, objectids.ApplicationVersionIDFromTestNumber(uint64(index+1)), bytes.Repeat([]byte{byte(index + 1)}, 32), custodyRevision)
 		require.NoError(t, err)
 	}

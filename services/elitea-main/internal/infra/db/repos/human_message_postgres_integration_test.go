@@ -24,7 +24,7 @@ func TestHumanMessageRepoStoresAPeopleOnlyMessageOnceAndWithNoTurn(t *testing.T)
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'people', 42, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'people', '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
@@ -47,7 +47,7 @@ SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "@Aksana can you see this?",
-		Meta:           []byte(`{"mentioned_user_ids":[11]}`),
+		Meta:           []byte(`{"mentioned_user_ids":["00000000-0000-0000-0000-000000000011"]}`),
 	}
 	created, err := repo.PostHumanMessage(ctx, message)
 	if err != nil || !created {
@@ -114,14 +114,14 @@ func TestHumanMessageRepoIdempotencyConflicts(t *testing.T) {
 		var uuid string
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), $1, 42, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, name).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 WITH participant AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)

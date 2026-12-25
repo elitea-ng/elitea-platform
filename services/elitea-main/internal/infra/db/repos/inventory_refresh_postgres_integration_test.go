@@ -41,7 +41,7 @@ func TestInventoryRefreshScanFindsOnlySourcesSwitchedOnAndTheActorIsTheRecordedP
 	repo := newRefreshRepo(t)
 	toolkit := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000041","00000000-0000-0000-0000-000000000042","00000000-0000-0000-0000-000000000043"],"source_configs":{
 	  "00000000-0000-0000-0000-000000000041":{"auto_refresh":true,"min_interval_minutes":30,"branch":"dev"},
-	  "00000000-0000-0000-0000-000000000042":{"auto_refresh":"true"},"00000000-0000-0000-0000-000000000043":{"file_patterns":"*.go"}},"actor_user_id":99}`, objectids.UserIDFromTestNumber(8))
+	  "00000000-0000-0000-0000-000000000042":{"auto_refresh":"true"},"00000000-0000-0000-0000-000000000043":{"file_patterns":"*.go"}},"actor_user_id":"00000000-0000-0000-0000-000000000099"}`, objectids.UserIDFromTestNumber(8))
 	other := repo.seedToolkit(t, `{"sources":["00000000-0000-0000-0000-000000000007"]}`, objectids.UserIDFromTestNumber(8))
 	_ = other
 	keys, err := repo.Enabled(t.Context(), g7Project(1))

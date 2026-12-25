@@ -101,7 +101,7 @@ SELECT gen_random_uuid(), $2, id, now() AT TIME ZONE 'UTC' FROM p_00000000000000
 	var chatUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'mine', 7, 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&chatUUID); err != nil {
+VALUES (gen_random_uuid(), 'mine', '00000000-0000-0000-0000-000000000007', 'elitea', now() AT TIME ZONE 'UTC') RETURNING id::text`).Scan(&chatUUID); err != nil {
 		t.Fatalf("seed chat: %v", err)
 	}
 	repo.DiscardChildConversation(ctx, objectids.ProjectIDFromTestNumber(1), chatUUID)

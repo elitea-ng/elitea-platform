@@ -292,7 +292,7 @@ func TestRunStepsRetentionRespectsLegalHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', $1, $2, 'litigation', 1)`,
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', $1, $2, 'litigation', '00000000-0000-0000-0000-000000000001')`,
 		runStepsProject, objectids.ApplicationIDFromTestNumber(32)); err != nil {
 		t.Fatal(err)
 	}

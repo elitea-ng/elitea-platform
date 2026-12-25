@@ -841,20 +841,20 @@ CREATE TABLE public.auth_core__user (
     last_login TIMESTAMP WITHOUT TIME ZONE
 );
 INSERT INTO public.auth_core__user (id, email, suspended) VALUES
-    (1, 'global-super-admin@example.test', FALSE),
-    (2, 'platform-admin@example.test', FALSE),
-    (3, 'project-admin@example.test', FALSE),
-    (4, 'editor@example.test', FALSE),
-    (5, 'viewer@example.test', FALSE),
-    (6, 'custom@example.test', FALSE),
-    (7, 'suspended@example.test', TRUE),
-    (8, 'wrong-project@example.test', FALSE),
-    (9, 'suspended-project@example.test', FALSE),
-    (10, 'nonmember@example.test', FALSE),
-    (11, 'custom-delete@example.test', FALSE),
-    (12, 'custom-meta-reader@example.test', FALSE),
-    (13, 'custom-cancel@example.test', FALSE),
-    (14, 'cross-tenant@example.test', FALSE);
+    ('00000000-0000-0000-0000-000000000001', 'global-super-admin@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000002', 'platform-admin@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000003', 'project-admin@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000004', 'editor@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000005', 'viewer@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000006', 'custom@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000007', 'suspended@example.test', TRUE),
+    ('00000000-0000-0000-0000-000000000008', 'wrong-project@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000009', 'suspended-project@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000010', 'nonmember@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000011', 'custom-delete@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000012', 'custom-meta-reader@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000013', 'custom-cancel@example.test', FALSE),
+    ('00000000-0000-0000-0000-000000000014', 'cross-tenant@example.test', FALSE);
 
 CREATE TABLE public.auth_core__token (
     id BIGINT PRIMARY KEY,
@@ -862,7 +862,7 @@ CREATE TABLE public.auth_core__token (
     expires TIMESTAMP WITHOUT TIME ZONE
 );
 INSERT INTO public.auth_core__token (id, user_id, expires) VALUES
-    (104, 4, (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
+    ('00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000004', (clock_timestamp() AT TIME ZONE 'UTC') + interval '1 hour');
 
 CREATE TABLE public.auth_core__role (
     id BIGINT PRIMARY KEY,
@@ -898,62 +898,62 @@ CREATE TABLE public.auth_core__project_user_role (
 );
 
 INSERT INTO public.auth_core__role (id, name, mode) VALUES
-    (10, 'admin', 'default'),
-    (11, 'editor', 'default'),
-    (12, 'viewer', 'default'),
-    (13, 'super_admin', 'administration'),
-    (14, 'admin', 'administration');
+    ('00000000-0000-0000-0000-000000000010', 'admin', 'default'),
+    ('00000000-0000-0000-0000-000000000011', 'editor', 'default'),
+    ('00000000-0000-0000-0000-000000000012', 'viewer', 'default'),
+    ('00000000-0000-0000-0000-000000000013', 'super_admin', 'administration'),
+    ('00000000-0000-0000-0000-000000000014', 'admin', 'administration');
 INSERT INTO public.auth_core__role_permission (id, role_id, permission) VALUES
-    (100, 10, 'models.applications.tool.patch'),
-    (101, 10, 'models.applications.task.delete'),
-    (102, 10, 'models.applications.index_meta.details'),
-    (103, 10, 'models.applications.index_meta.delete'),
-    (104, 10, 'models.applications.index_meta.edit'),
-    (105, 10, 'models.promptlib_shared.search'),
-    (110, 11, 'models.applications.tool.patch'),
-    (111, 11, 'models.applications.task.delete'),
-    (112, 11, 'models.applications.index_meta.details'),
-    (113, 11, 'models.applications.index_meta.delete'),
-    (114, 11, 'models.applications.index_meta.edit'),
-    (115, 11, 'models.promptlib_shared.search'),
-    (120, 12, 'models.applications.index_meta.details'),
-    (121, 12, 'models.promptlib_shared.search'),
+    (100, '00000000-0000-0000-0000-000000000010', 'models.applications.tool.patch'),
+    (101, '00000000-0000-0000-0000-000000000010', 'models.applications.task.delete'),
+    (102, '00000000-0000-0000-0000-000000000010', 'models.applications.index_meta.details'),
+    (103, '00000000-0000-0000-0000-000000000010', 'models.applications.index_meta.delete'),
+    (104, '00000000-0000-0000-0000-000000000010', 'models.applications.index_meta.edit'),
+    (105, '00000000-0000-0000-0000-000000000010', 'models.promptlib_shared.search'),
+    (110, '00000000-0000-0000-0000-000000000011', 'models.applications.tool.patch'),
+    (111, '00000000-0000-0000-0000-000000000011', 'models.applications.task.delete'),
+    (112, '00000000-0000-0000-0000-000000000011', 'models.applications.index_meta.details'),
+    (113, '00000000-0000-0000-0000-000000000011', 'models.applications.index_meta.delete'),
+    (114, '00000000-0000-0000-0000-000000000011', 'models.applications.index_meta.edit'),
+    (115, '00000000-0000-0000-0000-000000000011', 'models.promptlib_shared.search'),
+    (120, '00000000-0000-0000-0000-000000000012', 'models.applications.index_meta.details'),
+    (121, '00000000-0000-0000-0000-000000000012', 'models.promptlib_shared.search'),
     -- Current baseline: 202602261000_permission_consolidation grants this to viewer.
     (122, 12, 'models.applications.task.delete'),
     (130, 13, 'models.applications.tool.patch'),
     (140, 14, 'models.applications.tool.patch');
 INSERT INTO public.auth_core__user_role (id, user_id, role_id) VALUES
-    (200, 1, 13),
-    (201, 2, 14);
+    (200, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000013'),
+    (201, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000014');
 
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (30, '{P1}', 'admin'),
-    (31, '{P1}', 'editor'),
-    (32, '{P1}', 'viewer'),
-    (33, '{P1}', 'custom_index_starter'),
-    (34, '{P2}', 'editor'),
-    (35, '{P3}', 'editor'),
-    (36, '{P1}', 'custom_index_deleter'),
-    (37, '{P1}', 'custom_index_metadata_reader'),
-    (38, '{P1}', 'custom_index_canceller');
+    ('00000000-0000-0000-0000-000000000030', '{P1}', 'admin'),
+    ('00000000-0000-0000-0000-000000000031', '{P1}', 'editor'),
+    ('00000000-0000-0000-0000-000000000032', '{P1}', 'viewer'),
+    ('00000000-0000-0000-0000-000000000033', '{P1}', 'custom_index_starter'),
+    ('00000000-0000-0000-0000-000000000034', '{P2}', 'editor'),
+    ('00000000-0000-0000-0000-000000000035', '{P3}', 'editor'),
+    ('00000000-0000-0000-0000-000000000036', '{P1}', 'custom_index_deleter'),
+    ('00000000-0000-0000-0000-000000000037', '{P1}', 'custom_index_metadata_reader'),
+    ('00000000-0000-0000-0000-000000000038', '{P1}', 'custom_index_canceller');
 INSERT INTO public.auth_core__project_role_permission (id, project_id, role_id, permission) VALUES
-    (300, '{P1}', 33, 'models.applications.tool.patch'),
-    (301, '{P1}', 36, 'models.applications.index_meta.delete'),
-    (302, '{P1}', 37, 'models.applications.index_meta.details'),
-    (303, '{P1}', 38, 'models.applications.task.delete');
+    (300, '{P1}', '00000000-0000-0000-0000-000000000033', 'models.applications.tool.patch'),
+    (301, '{P1}', '00000000-0000-0000-0000-000000000036', 'models.applications.index_meta.delete'),
+    (302, '{P1}', '00000000-0000-0000-0000-000000000037', 'models.applications.index_meta.details'),
+    (303, '{P1}', '00000000-0000-0000-0000-000000000038', 'models.applications.task.delete');
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (400, '{P1}', 3, 30),
-    (401, '{P1}', 4, 31),
-    (402, '{P1}', 5, 32),
-    (403, '{P1}', 6, 33),
-    (404, '{P1}', 7, 31),
-    (405, '{P2}', 8, 34),
-    (406, '{P3}', 9, 35),
-    (407, '{P1}', 14, 31),
-    (408, '{P2}', 14, 34),
-    (409, '{P1}', 11, 36),
-    (410, '{P1}', 12, 37),
-    (411, '{P1}', 13, 38);
+    (400, '{P1}', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000030'),
+    (401, '{P1}', '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000031'),
+    (402, '{P1}', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000032'),
+    (403, '{P1}', '00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000033'),
+    (404, '{P1}', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000031'),
+    (405, '{P2}', '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000034'),
+    (406, '{P3}', '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000035'),
+    (407, '{P1}', '00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000031'),
+    (408, '{P2}', '00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000034'),
+    (409, '{P1}', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000036'),
+    (410, '{P1}', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000037'),
+    (411, '{P1}', '00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000038');
 
 CREATE TABLE elitea_runtime.execution_jobs (
     execution_id TEXT PRIMARY KEY,

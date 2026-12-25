@@ -81,7 +81,7 @@ func TestStartServiceResolvesThenAdmitsCurrentUserRequest(t *testing.T) {
 		t.Fatalf("resolver request=%+v want=%+v", resolver.request, request)
 	}
 	wantIdentity := executionapp.AdmissionIdentity{
-		TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "11",
+		TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000011",
 	}
 	if admissions.request.Identity != wantIdentity || admissions.request.ToolkitID != objectids.ToolkitIDFromTestNumber(42) ||
 		admissions.request.Initiator != executiondomain.IndexIngestInitiatorUser ||
@@ -163,7 +163,7 @@ func TestStartServiceAdmitsScheduleWithCreatedByAttributionAndNoBrowserStream(t 
 		admissions.calls != 1 {
 		t.Fatalf("outcome=%+v admission calls=%d", outcome, admissions.calls)
 	}
-	if admissions.request.Identity.ActorID != "23" ||
+	if admissions.request.Identity.ActorID != "00000000-0000-0000-0000-000000000023" ||
 		admissions.request.Identity.ResourceProjectID != objectids.ProjectIDFromTestNumber(7).String() ||
 		admissions.request.Initiator != executiondomain.IndexIngestInitiatorSchedule ||
 		admissions.request.IdempotencyKey != "index-schedule-v1:stable" ||

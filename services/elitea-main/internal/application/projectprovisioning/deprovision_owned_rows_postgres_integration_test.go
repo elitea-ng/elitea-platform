@@ -174,36 +174,36 @@ func seedProjectOwnedRows(ctx context.Context, t *testing.T, pool *pgxpool.Pool,
 		`INSERT INTO elitea_storage.buckets (project_id, name, bucket_type, deleted_at) VALUES ($1, 'gone-bucket', 'local', now())`,
 		`INSERT INTO elitea_storage.objects (bucket_id, key, byte_length)
 		 SELECT id, 'a.txt', 1 FROM elitea_storage.buckets WHERE project_id = $1 AND name = 'user-bucket'`,
-		`INSERT INTO elitea_storage.bucket_permissions (project_id, user_id, bucket, permissions) VALUES ($1, 1, 'user-bucket', ARRAY['read'])`,
+		`INSERT INTO elitea_storage.bucket_permissions (project_id, user_id, bucket, permissions) VALUES ($1, '00000000-0000-0000-0000-000000000001', 'user-bucket', ARRAY['read'])`,
 		`INSERT INTO elitea_storage.project_storage_policy (project_id) VALUES ($1)`,
 		`INSERT INTO elitea_storage.attachment_chunks (project_id, conversation_id, file_id, chunk_index, total_chunks, file_name, bytes)
 		 VALUES ($1, 'c', 'f', 0, 1, 'f.txt', '\x00')`,
 		`INSERT INTO public.pipeline_runs (execution_id, project_id, application_id, version_id, conversation_uuid, origin)
 		 VALUES ('exec-' || ($1::uuid)::text, ($1::uuid)::text, '00000000-0000-0000-0000-000000000005'::uuid, '00000000-0000-0000-0000-000000000009'::uuid, gen_random_uuid()::text, 'manual')`,
-		`INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES ('application', 1, $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
+		`INSERT INTO centry.social_pins (entity, user_id, project_id, entity_id, created_at, updated_at) VALUES ('application', '00000000-0000-0000-0000-000000000001', $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		`INSERT INTO gateway.llm_budget_accumulators (project_id, scope, scope_id, period_start, period_end)
 		 VALUES ($1::uuid, 'project', ($1::uuid)::text, date_trunc('month', now()), date_trunc('month', now()) + interval '1 month')`,
 		`INSERT INTO elitea_runtime.tool_call_records (project_id, source, source_ref, tool_name, started_at)
 		 VALUES ($1::uuid, 'agent_turn', 'ref-' || ($1::uuid)::text, 'search', now())`,
 		`INSERT INTO elitea_runtime.http_action_rules (project_id, name, origin, path_template, method, configuration_id, toolkit, tool, created_by, updated_by)
-		 VALUES ($1::uuid, 'orders.lookup', 'https://api.example.com', '/v1/orders', 'GET', 0, 'openapi', 'get_order', 1, 1)`,
+		 VALUES ($1::uuid, 'orders.lookup', 'https://api.example.com', '/v1/orders', 'GET', 0, 'openapi', 'get_order', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO elitea_runtime.http_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
-		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.http_action_rules WHERE project_id = $1::uuid`,
+		 SELECT id, 1, project_id, '00000000-0000-0000-0000-000000000001', 'create', '{}'::jsonb FROM elitea_runtime.http_action_rules WHERE project_id = $1::uuid`,
 		`INSERT INTO elitea_runtime.db_action_rules (project_id, name, configuration_id, dialect, database_name, mode, created_by, updated_by)
-		 VALUES ($1::uuid, 'warehouse.read', 1, 'postgres', 'analytics', 'read', 1, 1)`,
+		 VALUES ($1::uuid, 'warehouse.read', 1, 'postgres', 'analytics', 'read', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO elitea_runtime.db_action_rule_audit (rule_id, revision, project_id, actor_id, action, rule_json)
-		 SELECT id, 1, project_id, 1, 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::uuid`,
+		 SELECT id, 1, project_id, '00000000-0000-0000-0000-000000000001', 'create', '{}'::jsonb FROM elitea_runtime.db_action_rules WHERE project_id = $1::uuid`,
 		// An approval decision of the project (shared 0315: deleted in the
 		// decision transaction, issue 2484).
 		`INSERT INTO elitea_runtime.approval_ledger (project_id, execution_id, interrupt_id, path, phase, outcome, actor_kind, actor_user_id, audit_event_id)
-		 VALUES ($1::uuid, 'exec-al-' || ($1::uuid)::text, 'i-1', 'root', 'decision', 'approved', 'user', 1, gen_random_uuid())`,
+		 VALUES ($1::uuid, 'exec-al-' || ($1::uuid)::text, 'i-1', 'root', 'decision', 'approved', 'user', '00000000-0000-0000-0000-000000000001', gen_random_uuid())`,
 		// The consent to score agents from chat history and the watch list
 		// (shared 0410, issue 4129): the consent table is append-only, and a
 		// project delete must still remove its rows, so that a project created
 		// later with the same id does not start with a grant.
-		`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ($1, 'granted', 1)`,
+		`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ($1, 'granted', '00000000-0000-0000-0000-000000000001')`,
 		`INSERT INTO elitea_lifecycle.monitoring_audit_retries (consent_id, tenant_project_id, decided_by)
-		 SELECT id, tenant_project_id, 1 FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 LIMIT 1`,
+		 SELECT id, tenant_project_id, '00000000-0000-0000-0000-000000000001' FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = $1 LIMIT 1`,
 		`INSERT INTO elitea_lifecycle.monitored_agents (tenant_project_id, application_id, mode) VALUES ($1, '00000000-0000-0000-0000-000000000005'::uuid, 'live')`,
 		// The directory row of an inbound webhook of the project (shared 0419).
 		`INSERT INTO elitea_runtime.inbound_webhook_directory (webhook_id, project_id) VALUES (gen_random_uuid(), $1)`,
@@ -439,7 +439,7 @@ VALUES ($1, $2, 'i-1', 'root', 'decision', 'approved', 'user', $3, gen_random_uu
 	}
 	var hold int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 4242, 'case', 1) RETURNING id`).Scan(&hold); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000004242', 'case', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&hold); err != nil {
 		t.Fatal(err)
 	}
 
@@ -461,7 +461,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 	if purged, err := steps.PurgeDeletedProjectApprovals(ctx, 100); err != nil || purged != 0 {
 		t.Fatalf("purge under the hold = %d, %v; want 0", purged, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, hold); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE id = $1`, hold); err != nil {
 		t.Fatal(err)
 	}
 	if purged, err := steps.PurgeDeletedProjectApprovals(ctx, 100); err != nil || purged != 2 {

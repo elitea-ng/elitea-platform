@@ -154,7 +154,7 @@ func TestFreezeRewritesStoredDirectAgentType(t *testing.T) {
 				"agent_type":"`+test.stored+`",
 				"tools":[{
 					"id":"00000000-0000-0000-0000-000000000044","type":"application","name":"nested-agent","description":null,
-					"author_id":11,"settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
+					"author_id":"00000000-0000-0000-0000-000000000011","settings":{"application_id":"00000000-0000-0000-0000-000000000003","application_version_id":"00000000-0000-0000-0000-000000000004"},
 					"meta":{},"created_at":"2026-08-07T10:00:00Z","toolkit_name":"nested-agent",
 					"author":null,"agent_type":"`+test.toolWas+`","online":null,"icon_meta":null,
 					"variables":[],"is_pinned":false,"indexes_count":null

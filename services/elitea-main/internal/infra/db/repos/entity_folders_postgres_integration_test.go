@@ -142,10 +142,10 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 		}
 	}
 	exec(`INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
-		('00000000-0000-0000-0000-000000000501', 'github', 'plain', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		('00000000-0000-0000-0000-000000000502', 'mcp', 'remote', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-		('00000000-0000-0000-0000-000000000503', 'custom', 'flagged', '', '{}'::jsonb, 1, '00000000-0000-0000-0000-000000000001', '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`)
-	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'utc')`)
+		('00000000-0000-0000-0000-000000000501', 'github', 'plain', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		('00000000-0000-0000-0000-000000000502', 'mcp', 'remote', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+		('00000000-0000-0000-0000-000000000503', 'custom', 'flagged', '', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '{"mcp": true}'::jsonb, now() AT TIME ZONE 'UTC')`)
+	exec(`INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ('00000000-0000-0000-0000-000000000601', 'skill-a', '', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'utc')`)
 
 	mk := func(kind entityfolders.Kind, name string) entityfolders.Folder {
 		f, err := repo.Create(ctx, entityTestProject, kind, name, nil)
@@ -404,7 +404,7 @@ func TestEntityFoldersRepoPostgres_ItemsKeepTheirPlaceAndPinsArePrivate(t *testi
 	seedUser(t, pool, 1, "first@example.com")
 	seedUser(t, pool, 2, "second@example.com")
 	for _, id := range []uint64{701, 702, 703, 704} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'utc')`, entityTestOID(id), "skill"); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, '', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'utc')`, entityTestOID(id), "skill"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -512,7 +512,7 @@ func TestEntityFoldersRepoPostgres_ItemsKeepTheirPlaceAndPinsArePrivate(t *testi
 	if err != nil || !reflect.DeepEqual(mine, []objectids.ObjectID{entityTestOID(702)}) {
 		t.Fatalf("my pins: %v %v", mine, err)
 	}
-	other := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	other := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000002", UserID: "00000000-0000-0000-0000-000000000002"})
 	if theirs, err := repo.Pinned(other, entityTestProject, entityfolders.KindSkill); err != nil || len(theirs) != 0 {
 		t.Fatalf("another member sees my pin: %v %v", theirs, err)
 	}
@@ -574,7 +574,7 @@ func TestEntityFoldersRepoPostgres_ApplicationsListPutsTheCallersPinsFirst(t *te
 	if got := order(ctx, "desc"); !reflect.DeepEqual(got, []string{"Gamma", "Beta", "Alpha"}) {
 		t.Errorf("desc = %v, want the pinned Gamma first", got)
 	}
-	other := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	other := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000002", UserID: "00000000-0000-0000-0000-000000000002"})
 	if got := order(other, "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
 		t.Errorf("another member's list = %v, want no pin applied", got)
 	}

@@ -48,7 +48,7 @@ func TestRunStepMapperOutputConformsToSchema(t *testing.T) {
 			r.CitedDocumentIDs = []string{"d1"}
 		}),
 		"error by a user, no release": runStepRecord(t, func(r *runevidence.Record) {
-			r.Kind, r.Actor, r.ApplicationID, r.ReleaseID, r.DefinitionDigest = runevidence.KindError, "user:7", nil, nil, nil
+			r.Kind, r.Actor, r.ApplicationID, r.ReleaseID, r.DefinitionDigest = runevidence.KindError, "user:00000000-0000-0000-0000-000000000007", nil, nil, nil
 			r.Inputs, r.Outputs = runevidence.ContentMeta{}, runevidence.ContentMeta{}
 			r.Summary = nil
 		}),

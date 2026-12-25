@@ -78,11 +78,11 @@ func TestApprovalLedgerGuardAdmitsOnlyTheNamedPaths(t *testing.T) {
 		"a delete of another run":     {`SELECT set_config('elitea.approval_ledger_delete', 'run:exec-guard-a', true)`, `DELETE FROM elitea_runtime.approval_ledger WHERE execution_id = 'exec-guard-b'`},
 		"a delete of another project": {`SELECT set_config('elitea.approval_ledger_delete', 'project:00000000-0000-0000-0000-000000000061', true)`, `DELETE FROM elitea_runtime.approval_ledger WHERE project_id = '00000000-0000-0000-0000-000000000062'`},
 		"a plain update":              {`UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE execution_id = 'exec-guard-a'`},
-		"an update of another column under the erasure setting": {`SELECT set_config('elitea.approval_ledger_erasure', 'user:7', true)`, `UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE actor_user_id = 7`},
-		"an erasure that also changes another column":           {`SELECT set_config('elitea.approval_ledger_erasure', 'user:7', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL, tool_name = 'x' WHERE actor_user_id = 7`},
-		"an erasure of another person":                          {`SELECT set_config('elitea.approval_ledger_erasure', 'user:7', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = 8`},
-		"an erasure without the setting":                        {`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = 7`},
-		"a re-attribution under the erasure setting":            {`SELECT set_config('elitea.approval_ledger_erasure', 'user:7', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_user_id = 9 WHERE actor_user_id = 7`},
+		"an update of another column under the erasure setting": {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET outcome = 'rejected' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
+		"an erasure that also changes another column":           {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL, tool_name = 'x' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
+		"an erasure of another person":                          {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000008'`},
+		"an erasure without the setting":                        {`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
+		"a re-attribution under the erasure setting":            {`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`, `UPDATE elitea_runtime.approval_ledger SET actor_user_id = '00000000-0000-0000-0000-000000000009' WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`},
 	}
 	for name, statements := range refused {
 		err := inTx(ctx, pool, statements...)
@@ -96,8 +96,8 @@ func TestApprovalLedgerGuardAdmitsOnlyTheNamedPaths(t *testing.T) {
 
 	// The three admitted paths.
 	if err := inTx(ctx, pool,
-		`SELECT set_config('elitea.approval_ledger_erasure', 'user:7', true)`,
-		`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = 7`); err != nil {
+		`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000000007', true)`,
+		`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatalf("the erasure of the named person: %v", err)
 	}
 	if got := ledgerCount(t, pool, `actor_kind = 'erased' AND actor_user_id IS NULL`); got != 2 {
@@ -145,7 +145,7 @@ func TestApprovalLedgerFollowsTheRunRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000032', 'litigation', 1)`); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000032', 'litigation', '00000000-0000-0000-0000-000000000001')`); err != nil {
 		t.Fatal(err)
 	}
 	for class, days := range map[string]int{"step_content": 1, "step_record": 7} {
@@ -202,7 +202,7 @@ INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jso
 	seedLedgerRow(t, pool, live, "exec-live", "i-1", "approved", objectids.UserIDFromTestNumber(9002))
 	var hold int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 9001, 'case 9', 1) RETURNING id`).Scan(&hold); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000009001', 'case 9', '00000000-0000-0000-0000-000000000001') RETURNING id`).Scan(&hold); err != nil {
 		t.Fatal(err)
 	}
 
@@ -213,7 +213,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 	if got := ledgerCount(t, pool, `project_id = $1`, deleted); got != 2 {
 		t.Fatalf("held rows of the deleted project = %d, want 2", got)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, hold); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE id = $1`, hold); err != nil {
 		t.Fatal(err)
 	}
 	if purged, err := store.PurgeDeletedProjectApprovals(ctx, 100); err != nil || purged != 2 {
@@ -253,7 +253,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 	}
 	// The setting is cleared afterwards: another person's rows stay guarded
 	// in the same transaction.
-	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = 8`); err == nil {
+	if _, err := tx.Exec(ctx, `UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000000008'`); err == nil {
 		_ = tx.Rollback(ctx)
 		t.Fatal("the erasure setting outlived EraseApprovalActors")
 	}
@@ -276,7 +276,7 @@ INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, 
 	if got := ledgerCount(t, pool, `actor_kind = 'erased' AND outcome = 'rejected'`); got != 1 {
 		t.Fatalf("erased rejection rows = %d, want 1", got)
 	}
-	if got := ledgerCount(t, pool, `actor_user_id = 8 AND actor_kind = 'user'`); got != 1 {
+	if got := ledgerCount(t, pool, `actor_user_id = '00000000-0000-0000-0000-000000000008' AND actor_kind = 'user'`); got != 1 {
 		t.Fatalf("another person's row changed")
 	}
 
@@ -329,7 +329,7 @@ INSERT INTO centry.project_deletions (project_id, cleanup) VALUES ($1, '{}'::jso
 	seedLedgerRow(t, pool, heldProject, "exec-st-1", "i-1", "approved", objectids.UserIDFromTestNumber(9101))
 	seedLedgerRow(t, pool, releasedProject, "exec-st-2", "i-1", "approved", objectids.UserIDFromTestNumber(9102))
 	if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case', 1)`, heldProject); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, project_guid, reason, created_by) VALUES ('project', $1, 'case', '00000000-0000-0000-0000-000000000001')`, heldProject); err != nil {
 		t.Fatal(err)
 	}
 	if purged, err := store.PurgeDeletedProjectApprovals(ctx, 1); err != nil || purged != 1 {
@@ -360,12 +360,12 @@ func TestEraseApprovalActorsWaitsForAUserHold(t *testing.T) {
 	}
 	var hold int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', 1) RETURNING id`, heldPerson).Scan(&hold); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', $1, 'case', '00000000-0000-0000-0000-000000000001') RETURNING id`, heldPerson).Scan(&hold); err != nil {
 		t.Fatal(err)
 	}
 	if err := inTx(ctx, pool,
-		`SELECT set_config('elitea.approval_ledger_erasure', 'user:9201', true)`,
-		`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = 9201`); err == nil {
+		`SELECT set_config('elitea.approval_ledger_erasure', 'user:00000000-0000-0000-0000-000000009201', true)`,
+		`UPDATE elitea_runtime.approval_ledger SET actor_kind = 'erased', actor_user_id = NULL WHERE actor_user_id = '00000000-0000-0000-0000-000000009201'`); err == nil {
 		t.Fatal("the trigger erased a person a user hold names")
 	}
 
@@ -393,7 +393,7 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 	if n, err := store.EraseReleasedApprovalActors(ctx, 100); err != nil || n != 0 {
 		t.Fatalf("erase under the hold = %d, %v; want 0", n, err)
 	}
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, hold); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE id = $1`, hold); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := store.EraseReleasedApprovalActors(ctx, 100); err != nil || n != 1 {

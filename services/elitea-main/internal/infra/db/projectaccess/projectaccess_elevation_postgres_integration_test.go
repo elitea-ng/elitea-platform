@@ -35,7 +35,7 @@ func TestASuperAdminLevelElevationDoesNotPassTheProjectAccessCheck(t *testing.T)
 	pool := newMembershipDatabase(t)
 	ctx := t.Context()
 	if _, err := pool.Exec(ctx,
-		`INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'r21b project', 1)`, elevationProject); err != nil {
+		`INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'r21b project', '00000000-0000-0000-0000-000000000001')`, elevationProject); err != nil {
 		t.Fatalf("seed the project: %v", err)
 	}
 	holder := seedMembershipPerson(t, pool, adminaccess.RoleAdmin)

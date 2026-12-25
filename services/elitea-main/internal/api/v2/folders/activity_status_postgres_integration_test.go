@@ -67,7 +67,7 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	pool := newPinnedListingPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
-		VALUES (1, 'user', '{"id": 7}'), (2, 'application', '{"id": "00000000-0000-0000-0000-000000000041"}') ON CONFLICT DO NOTHING`); err != nil {
+		VALUES (1, 'user', '{"id": "00000000-0000-0000-0000-000000000007"}'), (2, 'application', '{"id": "00000000-0000-0000-0000-000000000041"}') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
 	running := seedPinnedListingConversation(t, pool, "autotest_running", true)
@@ -95,7 +95,7 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 		t.Fatal(err)
 	}
 	// User 7 read the finished conversation.
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversation_reads (conversation_id, user_id) VALUES ($1, 7)`, done); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_conversation_reads (conversation_id, user_id) VALUES ($1, '00000000-0000-0000-0000-000000000007')`, done); err != nil {
 		t.Fatal(err)
 	}
 
@@ -139,7 +139,7 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 
 	// A pinned paused conversation counts in the pinned section.
 	if _, err := pool.Exec(ctx, `INSERT INTO centry.social_pins (entity, project_id, entity_id, user_id, created_at, updated_at)
-		VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, 7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, paused); err != nil {
+		VALUES ('conversation', '00000000-0000-0000-0000-000000000001', $1, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, paused); err != nil {
 		t.Fatal(err)
 	}
 	pinned := readActivityListing(t, pool, "7").Pinned

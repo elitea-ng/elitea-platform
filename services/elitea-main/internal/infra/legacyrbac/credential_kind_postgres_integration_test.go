@@ -57,17 +57,17 @@ func newCredentialFixture(t *testing.T) credentialFixture {
 	ctx := context.Background()
 	statements := []string{
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(1, 'ada@example.com', 'Ada'), (2, 'plain@example.com', 'Plain'),
-			(3, 'system_user_7@centry.user', 'System')`,
+			('00000000-0000-0000-0000-000000000001', 'ada@example.com', 'Ada'), ('00000000-0000-0000-0000-000000000002', 'plain@example.com', 'Plain'),
+			('00000000-0000-0000-0000-000000000003', 'system_user_7@centry.user', 'System')`,
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(5, 'admin', 'administration'), (6, 'editor', 'developer')`,
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (1, 5), (1, 6), (3, 5)`,
+			('00000000-0000-0000-0000-000000000005', 'admin', 'administration'), ('00000000-0000-0000-0000-000000000006', 'editor', 'developer')`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000005'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000006'), ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000005')`,
 		`INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES
-			(6, '` + credentialFixtureDeveloperPermission + `')`,
+			('00000000-0000-0000-0000-000000000006', '` + credentialFixtureDeveloperPermission + `')`,
 	}
 	for _, name := range credentialFixtureAdminSet {
 		statements = append(statements,
-			`INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES (5, '`+name+`')`)
+			`INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES ('00000000-0000-0000-0000-000000000005', '`+name+`')`)
 	}
 	for _, statement := range statements {
 		if _, err := pool.Exec(ctx, statement); err != nil {
@@ -155,7 +155,7 @@ func TestAScopedTokenLosesAScopeItsOwnerLoses(t *testing.T) {
 		[]string{adminaccess.AdminAuthUsers, adminaccess.PlatformMaintenanceManage})
 
 	if _, err := f.pool.Exec(context.Background(),
-		`DELETE FROM public.auth_core__user_role WHERE user_id = 1 AND role_id = 5`); err != nil {
+		`DELETE FROM public.auth_core__user_role WHERE user_id = '00000000-0000-0000-0000-000000000001' AND role_id = '00000000-0000-0000-0000-000000000005'`); err != nil {
 		t.Fatalf("take the admin role away: %v", err)
 	}
 	wantSet(t, "the scoped token after its owner lost admin", f.administration(t, principal).Permissions, nil)
@@ -171,7 +171,7 @@ func TestANoneTokenGainsNothingWhenItsOwnerBecomesAdmin(t *testing.T) {
 	wantSet(t, "the plain user's token", f.administration(t, principal).Permissions, nil)
 
 	if _, err := f.pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (2, 5)`); err != nil {
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005')`); err != nil {
 		t.Fatalf("give the owner admin: %v", err)
 	}
 	wantSet(t, "the owner's session after it became admin",
@@ -187,7 +187,7 @@ func TestANativeSessionKeepsOnlyTheNativeClientNames(t *testing.T) {
 	// leaves it. The native rule does not read admin_access.
 	var anchor int
 	if err := f.pool.QueryRow(context.Background(), `
-INSERT INTO public.auth_core__token (user_id, name) VALUES (1, 'device') RETURNING id`).Scan(&anchor); err != nil {
+INSERT INTO public.auth_core__token (user_id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'device') RETURNING id`).Scan(&anchor); err != nil {
 		t.Fatalf("seed the device anchor: %v", err)
 	}
 	principal := credentialPrincipal(auth.CredentialKindNative, 1, strconv.Itoa(anchor))

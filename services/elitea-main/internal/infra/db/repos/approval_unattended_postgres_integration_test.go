@@ -154,7 +154,7 @@ INSERT INTO elitea_runtime.unattended_approval_actions (
     execution_id, interrupt_id, project_id, response_message_id, conversation_uuid, path, action,
     owner_user_id, trigger_origin, state, expires_at)
 VALUES ('execution-broken-wait', 'interrupt-broken', '00000000-0000-4000-8000-000000999999', gen_random_uuid()::text, gen_random_uuid(),
-        'interrupt', 'notify_and_wait', 8, 'schedule', 'WAITING', clock_timestamp() - interval '1 hour')`)
+        'interrupt', 'notify_and_wait', '00000000-0000-0000-0000-000000000008', 'schedule', 'WAITING', clock_timestamp() - interval '1 hour')`)
 	store, err := NewUnattendedApprovalsRepository(h.pool)
 	if err != nil {
 		t.Fatal(err)

@@ -60,7 +60,7 @@ VALUES ($1, $2, $3, $4::jsonb, 'integration-test') ON CONFLICT (id) DO NOTHING`,
 INSERT INTO elitea_identity.external_agent_identities (
     id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state,
     created_by, last_transition_by)
-VALUES ($1::uuid, $2, '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-' || $1, 'active', '100', '100')
+VALUES ($1::uuid, $2, '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-' || $1, 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000100')
 ON CONFLICT (id) DO NOTHING`, id, identityTenant(uint64(tenant)))
 		require.NoError(t, err)
 	}
@@ -383,7 +383,7 @@ func TestMandatesRoundTripAndApproverCheck(t *testing.T) {
 	require.Len(t, listed, 1)
 
 	// An autonomous mandate naming a user is refused by the table as well.
-	_, err = pool.Exec(ctx, `UPDATE elitea_identity.mandates SET subject_user_id = 5 WHERE id = $1::uuid`, created.ID)
+	_, err = pool.Exec(ctx, `UPDATE elitea_identity.mandates SET subject_user_id = '00000000-0000-0000-0000-000000000005' WHERE id = $1::uuid`, created.ID)
 	require.Error(t, err)
 }
 
@@ -431,14 +431,14 @@ func TestAgentIdentityChangesAppendAuditEventsInTheirTransaction(t *testing.T) {
 	require.Equal(t, "300", storedLastTransitionBy(t, pool, "agent_identity_bindings", bindingID))
 
 	require.Equal(t, []auditRow{
-		{Action: "binding.propose", Principal: "user:100", Epoch: 0, Reasons: []string{"state.proposed"}},
-		{Action: "binding.approve", Principal: "user:200", Epoch: 1, Reasons: []string{"state.active", "from.proposed"}},
-		{Action: "binding.suspend", Principal: "user:300", Epoch: 2, Reasons: []string{"state.suspended", "from.active"}},
+		{Action: "binding.propose", Principal: "user:00000000-0000-0000-0000-000000000100", Epoch: 0, Reasons: []string{"state.proposed"}},
+		{Action: "binding.approve", Principal: "user:00000000-0000-0000-0000-000000000200", Epoch: 1, Reasons: []string{"state.active", "from.proposed"}},
+		{Action: "binding.suspend", Principal: "user:00000000-0000-0000-0000-000000000300", Epoch: 2, Reasons: []string{"state.suspended", "from.active"}},
 	}, auditEvents(t, pool, securityaudit.TypeBindingChanged, bindingID))
 	require.Equal(t, []auditRow{
-		{Action: "mandate.propose", Principal: "user:100", Epoch: 0, Reasons: []string{"state.proposed", "kind.autonomous"}},
-		{Action: "mandate.approve", Principal: "user:200", Epoch: 1, Reasons: []string{"state.active", "kind.autonomous"}},
-		{Action: "mandate.suspend", Principal: "user:300", Epoch: 2,
+		{Action: "mandate.propose", Principal: "user:00000000-0000-0000-0000-000000000100", Epoch: 0, Reasons: []string{"state.proposed", "kind.autonomous"}},
+		{Action: "mandate.approve", Principal: "user:00000000-0000-0000-0000-000000000200", Epoch: 1, Reasons: []string{"state.active", "kind.autonomous"}},
+		{Action: "mandate.suspend", Principal: "user:00000000-0000-0000-0000-000000000300", Epoch: 2,
 			Reasons: []string{"state.suspended", "kind.autonomous", "cascade.binding_suspended"}},
 	}, auditEvents(t, pool, securityaudit.TypeMandateChanged, m.ID))
 }
@@ -548,7 +548,7 @@ func TestBindingRevokeAndSuspendCascadeToItsMandates(t *testing.T) {
 		events := auditEvents(t, pool, securityaudit.TypeMandateChanged, before.ID)
 		last := events[len(events)-1]
 		require.Equal(t, "mandate.revoke", last.Action)
-		require.Equal(t, "user:300", last.Principal)
+		require.Equal(t, "user:00000000-0000-0000-0000-000000000300", last.Principal)
 		require.Contains(t, last.Reasons, "cascade.binding_revoked")
 	}
 	untouched, err := mandates.Get(ctx, gone.ID)

@@ -159,7 +159,7 @@ func TestProjectMemberUserIDsExcludesSystemAccounts(t *testing.T) {
 	// The membership row's `role_id` is a FOREIGN KEY into
 	// `auth_core__project_role`, and 001_initial seeds no project roles — so
 	// the role has to exist before any member can hold it.
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
 VALUES ($1, 'member')
@@ -233,8 +233,8 @@ func TestProjectMemberUserIDsExcludesAMemberOfAnotherProject(t *testing.T) {
 
 	homeProject := objectids.ProjectIDFromTestNumber(910_984)
 	otherProject := objectids.ProjectIDFromTestNumber(910_985)
-	roleOf := func(projectID objectids.ProjectID) int64 {
-		var roleID int64
+	roleOf := func(projectID objectids.ProjectID) objectids.RoleID {
+		var roleID objectids.RoleID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name)
 VALUES ($1, 'member')

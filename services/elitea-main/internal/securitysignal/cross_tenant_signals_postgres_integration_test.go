@@ -46,9 +46,9 @@ func seedCrossTenant(t *testing.T, pool *pgxpool.Pool) (inB, inBoth, inA string)
 		db.CreateProject(t, objectids.ProjectIDFromTestNumber(uint64(n)), "cross")
 	}
 	for _, q := range []string{
-		`INSERT INTO auth_core__user (id, email) VALUES (5101, NULL) ON CONFLICT DO NOTHING`,
-		`INSERT INTO auth_core__project_role (id, project_id, name) VALUES (5100, '` + pa + `', 'member') ON CONFLICT DO NOTHING`,
-		`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) SELECT '` + pa + `', 5101, 5100 WHERE NOT EXISTS (SELECT 1 FROM auth_core__project_user_role WHERE project_id = '` + pa + `' AND user_id = 5101)`,
+		`INSERT INTO auth_core__user (id, email) VALUES ('00000000-0000-0000-0000-000000005101', NULL) ON CONFLICT DO NOTHING`,
+		`INSERT INTO auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000005100', '` + pa + `', 'member') ON CONFLICT DO NOTHING`,
+		`INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) SELECT '` + pa + `', '00000000-0000-0000-0000-000000005101', '00000000-0000-0000-0000-000000005100' WHERE NOT EXISTS (SELECT 1 FROM auth_core__project_user_role WHERE project_id = '` + pa + `' AND user_id = '00000000-0000-0000-0000-000000005101')`,
 		`INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, conversation_uuid) VALUES
   ('r-b', '` + pb + `', $1::uuid), ('r-both-1', '` + pb + `', $2::uuid), ('r-both-2', '` + pc + `', $2::uuid), ('r-a', '` + pa + `', $3::uuid) ON CONFLICT DO NOTHING`,
 	} {

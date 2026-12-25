@@ -51,7 +51,7 @@ func (f *fakeAgentMemorySink) ForgetAgentMemory(_ context.Context, _ AgentMemory
 func agentMemoryService(t *testing.T, sink *fakeAgentMemorySink, conversation string) *RuntimeAgentMemoryService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "3", ConversationID: conversation}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000003", ConversationID: conversation}, nil
 	})
 	service, err := NewRuntimeAgentMemoryService(authorizer, sink)
 	if err != nil {

@@ -546,7 +546,7 @@ func TestConnectorCatalogue_ArchitectureAttestationGatesApproval(t *testing.T) {
 	var attestationID int64
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_lifecycle.attestations (tenant_project_id, kind, subject_type, subject_id, attester, recorded_by)
-VALUES ($2::uuid, 'architecture', 'connector', $1, 'arch board', 12) RETURNING id`, fmt.Sprint(request.ID), auditedProject).Scan(&attestationID); err != nil {
+VALUES ($2::uuid, 'architecture', 'connector', $1, 'arch board', '00000000-0000-0000-0000-000000000012') RETURNING id`, fmt.Sprint(request.ID), auditedProject).Scan(&attestationID); err != nil {
 		t.Fatalf("record the attestation: %v", err)
 	}
 	outcome, err := store.Approve(t.Context(), request.ID, connectorApprover, "")
@@ -590,7 +590,7 @@ func TestConnectorCatalogue_CustomMCPApprovalKeepsTheMCPTypePolicy(t *testing.T)
 	_, store := newConnectorTestStore(t, pool, false)
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO centry.toolkit_type_policy (toolkit_type, availability, reason, decided_by, decided_at)
-VALUES ('mcp', 'restricted', 'operator', 'user:1', clock_timestamp())
+VALUES ('mcp', 'restricted', 'operator', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000001', clock_timestamp())
 ON CONFLICT (toolkit_type) DO UPDATE SET availability = 'restricted'`); err != nil {
 		t.Fatal(err)
 	}

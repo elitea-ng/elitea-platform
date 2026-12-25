@@ -223,7 +223,7 @@ INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id,
      operation, units, unit, cost_usd)
-VALUES ($1, '00000000-0000-0000-0000-000000000001', 7, '/llm/v1/metered/settle', 'POST', 200, 40,
+VALUES ($1, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '/llm/v1/metered/settle', 'POST', 200, 40,
         $2, 'web_search', 0, 0, 'exec_tool', 'tool', 1, 'credit', 0.008)`, now, provider)
 		require.NoError(t, err, "plant metered settlement")
 	}
@@ -404,12 +404,12 @@ func TestScheduledRunDoesNotCountTowardAdoption(t *testing.T) {
 	// The converted catalog carries the membership tables; the test adds the
 	// two people and the one role.
 	_, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__user (id, email, name) VALUES (7, 'u7@example.com', 'Seven'), (8, 'u8@example.com', 'Eight')
+INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000007', 'u7@example.com', 'Seven'), ('00000000-0000-0000-0000-000000000008', 'u8@example.com', 'Eight')
 ON CONFLICT (id) DO NOTHING;
-INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (1, '00000000-0000-0000-0000-000000000001', 'member')
+INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'member')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-VALUES ('00000000-0000-0000-0000-000000000001', 7, 1), ('00000000-0000-0000-0000-000000000001', 8, 1)`)
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000001')`)
 	require.NoError(t, err, "seed project membership")
 
 	seedOriginExecution(t, pool, 1, "exec-cron-adoption", "schedule", now.Add(-time.Minute))
@@ -444,7 +444,7 @@ INSERT INTO p_00000000000000000000000000000001.eval_datasets (id, name) VALUES (
 	require.NoError(t, err, "seed dataset")
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.eval_runs (id, dataset_id, application_id, application_version_id, created_by, status, created_at)
-VALUES ($1, 900, $2, $3, 7, 'finished', $4)`, runID, objectids.ApplicationIDFromTestNumber(uint64(applicationID)),
+VALUES ($1, 900, $2, $3, '00000000-0000-0000-0000-000000000007', 'finished', $4)`, runID, objectids.ApplicationIDFromTestNumber(uint64(applicationID)),
 		objectids.ApplicationVersionIDFromTestNumber(uint64(applicationID)+1), createdAt)
 	require.NoError(t, err, "seed evaluation run")
 }

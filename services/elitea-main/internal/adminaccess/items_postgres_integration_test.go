@@ -100,7 +100,7 @@ func TestAnAcknowledgementMarksTheElevationAndKeepsItsState(t *testing.T) {
 	// operator acknowledgement, no note edited.
 	for name, statement := range map[string]string{
 		"second": `INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, user_id, note, note_source, acknowledgement, created_at)
-			VALUES ($1, 'note', 1, 'x', 'console', true, now())`,
+			VALUES ($1, 'note', '00000000-0000-0000-0000-000000000001', 'x', 'console', true, now())`,
 		"operator": `INSERT INTO elitea_auth.admin_elevation_items (elevation_id, kind, note, note_source, acknowledgement, created_at)
 			VALUES ($1, 'note', 'x', 'operator', true, now())`,
 		"edit": `UPDATE elitea_auth.admin_elevation_items SET note = 'rewritten' WHERE elevation_id = $1 AND kind = 'note'`,

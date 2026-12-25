@@ -223,7 +223,7 @@ func TestWithdrawingConsentStopsTheNextRead(t *testing.T) {
 	// A grant given long before the turns were written. A grant given now would
 	// leave every seeded turn before it, which the reader rightly skips.
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7, now() - interval '3 hours')`)
+VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0000-000000000007', now() - interval '3 hours')`)
 
 	read := func() (int64, error) {
 		consent, _, err := gate.Open(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1))
@@ -247,7 +247,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7, now() - interval '
 
 	// Granted again, then the platform switch goes off: nothing is read.
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7, now() - interval '2 hours')`)
+VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0000-000000000007', now() - interval '2 hours')`)
 	if rows, err := read(); err != nil || rows == 0 {
 		t.Fatalf("granted again: rows = %d, err = %v", rows, err)
 	}
@@ -289,7 +289,7 @@ func TestGateIsOffWhenTheSettingOrTheConsentCannotBeRead(t *testing.T) {
 ('agent_monitoring', 'chat_history_enabled_since', '"2020-01-01T00:00:00Z"'::jsonb, now() AT TIME ZONE 'UTC', 'test'),
 ('agent_monitoring', 'max_turns_per_agent', '"many"'::jsonb, now() AT TIME ZONE 'UTC', 'test')`)
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7, now() - interval '3 hours')`)
+VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0000-000000000007', now() - interval '3 hours')`)
 	consent, platform, err = gate.Open(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1))
 	if err != nil || consent.Allows() != nil {
 		t.Fatalf("a valid switch and consent: %+v err = %v", consent, err)
@@ -323,7 +323,7 @@ func TestMissingTablesMeanOffNeverOpen(t *testing.T) {
 	f := newMonitoringFixture(t)
 	store := newWatchStore(t, f)
 	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by, decided_at)
-VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7, now() - interval '3 hours')`)
+VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0000-000000000007', now() - interval '3 hours')`)
 	f.exec(`INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by) VALUES
 ('agent_monitoring', 'chat_history_enabled', 'true'::jsonb, now() AT TIME ZONE 'UTC', 'test'),
 ('agent_monitoring', 'chat_history_enabled_since', '"2020-01-01T00:00:00Z"'::jsonb, now() AT TIME ZONE 'UTC', 'test')`)

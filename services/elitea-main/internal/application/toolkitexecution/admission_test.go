@@ -37,7 +37,7 @@ func TestToolkitExecuteReadAdmissionBuildsDurableReferenceOnlyRecord(t *testing.
 	outcome, err := service.Submit(context.Background(), SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			TenantID: "tenant-1", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(),
-			ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
+			ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "00000000-0000-0000-0000-000000000029",
 		},
 		IdempotencyKey: "mcp-request-1",
 		Frozen:         validFrozenCurrentReadTool(),
@@ -60,7 +60,7 @@ func TestToolkitExecuteReadAdmissionBuildsDurableReferenceOnlyRecord(t *testing.
 
 func TestToolkitExecuteReadAdmissionDigestChangesWithAuthorityOrInvocation(t *testing.T) {
 	identity := executionapp.AdmissionIdentity{
-		TenantID: "tenant-1", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
+		TenantID: "tenant-1", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "00000000-0000-0000-0000-000000000029",
 	}
 	content := []byte("invocation")
 	base := toolkitReadRequestDigest(identity, content)
@@ -79,7 +79,7 @@ func TestToolkitExecuteReadAdmissionRejectsUnsafeIdentityAndPreservesCancellatio
 		"bundle-1", "content-1", "execution-1", "command-1", "outbox-1")
 	_, err := service.Submit(context.Background(), SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant\nforged", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
+			TenantID: "tenant\nforged", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "00000000-0000-0000-0000-000000000029",
 		},
 		IdempotencyKey: "request", Frozen: validFrozenCurrentReadTool(),
 	})
@@ -90,7 +90,7 @@ func TestToolkitExecuteReadAdmissionRejectsUnsafeIdentityAndPreservesCancellatio
 	cancel()
 	_, err = service.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
-			TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "29",
+			TenantID: "tenant", ResourceProjectID: objectids.ProjectIDFromTestNumber(17).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(17).String(), ActorID: "00000000-0000-0000-0000-000000000029",
 		},
 		IdempotencyKey: "request", Frozen: validFrozenCurrentReadTool(),
 	})

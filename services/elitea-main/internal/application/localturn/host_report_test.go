@@ -15,7 +15,7 @@ import (
 func hostReportCommit() CommitRequest {
 	code := 0
 	return CommitRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "70"},
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(2), ExecutionID: strings.Repeat("a", 32), Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"},
 		UserMessage: "hi", AssistantMessage: "hello",
 		Report: LocalWorkReport{SandboxMode: "workspace-write", Enforcement: "full",
 			Commands: []CommandRecord{{Command: "ls", ExitCode: &code}}, Paths: []string{"a.txt"}},

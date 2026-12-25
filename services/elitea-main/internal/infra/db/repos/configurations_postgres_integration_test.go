@@ -152,7 +152,7 @@ func TestCurrentConfigurationsRepositoryPostgresParity(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO centry.social_pins (
     entity, user_id, project_id, entity_id, updated_at
-, created_at) VALUES ('configuration', 77, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000202', (clock_timestamp() AT TIME ZONE 'UTC'), now() AT TIME ZONE 'UTC')`); err != nil {
+, created_at) VALUES ('configuration', '00000000-0000-0000-0000-000000000077', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000202', (clock_timestamp() AT TIME ZONE 'UTC'), now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatalf("pin companion configuration: %v", err)
 	}
 	pinnedCompanion, err := repository.Get(ctx, g7Project(2), companion.ID)
@@ -359,7 +359,7 @@ INSERT INTO p_00000000000000000000000000000001.configuration (
 , created_at) VALUES (
     2, '00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'Public shared GitHub',
     'public_shared_github', 'github', 'credentials', '{}'::jsonb,
-    '{"scope":"public"}'::jsonb, true, true, 'validated', 'system', 1
+    '{"scope":"public"}'::jsonb, true, true, 'validated', 'system', '00000000-0000-0000-0000-000000000001'
 , now() AT TIME ZONE 'UTC');
 SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.configuration', 'id'), (SELECT MAX(id) FROM p_00000000000000000000000000000001.configuration));`); err != nil {
 		t.Fatalf("prepare current configuration project two: %v", err)

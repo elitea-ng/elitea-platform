@@ -28,7 +28,7 @@ func dataClassVersionService(t *testing.T) *RuntimeApplicationVersionService {
 		}, nil
 	})
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: "11", Initiator: runtimeContextInitiatorUser}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: "00000000-0000-0000-0000-000000000011", Initiator: runtimeContextInitiatorUser}, nil
 	})
 	return nestedApplicationVersionService(t, authorizer, source, newNestedVersionFreezer(t))
 }

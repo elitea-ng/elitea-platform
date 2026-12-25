@@ -24,7 +24,7 @@ func TestApplicationsRepoPostgres_ListCountsStatusAndOriginFacets(t *testing.T) 
 	published := createTestApplication(t, repo, "facet-own-published", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "openai"})
 	if _, err := pool.Exec(testContext(t), `
 INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, agent_type, created_at)
-VALUES ($1, 'v1', 'published', 1, 'openai', now() AT TIME ZONE 'UTC')`, published.ID); err != nil {
+VALUES ($1, 'v1', 'published', '00000000-0000-0000-0000-000000000001', 'openai', now() AT TIME ZONE 'UTC')`, published.ID); err != nil {
 		t.Fatalf("seed the published version: %v", err)
 	}
 

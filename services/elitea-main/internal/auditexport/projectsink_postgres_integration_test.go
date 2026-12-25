@@ -181,7 +181,7 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 		var record securityaudit.Record
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			record, err = appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
-				Type: securityaudit.TypeGrantChanged, Action: "grant.revoke", PrincipalRef: "user:7",
+				Type: securityaudit.TypeGrantChanged, Action: "grant.revoke", PrincipalRef: "user:00000000-0000-0000-0000-000000000007",
 			}.InProject(uuid.UUID(testProject(p))))
 			return err
 		}); err != nil {
@@ -200,7 +200,7 @@ INSERT INTO elitea_runtime.run_step_heads (run_id, project_id) VALUES ($1, $2)`,
 		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at, prev_hash, hash)
-VALUES ($1, 1, $2, 1, $3, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
+VALUES ($1, 1, $2, 1, $3, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', clock_timestamp(), clock_timestamp(),
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, run, step, testProject(p)); err != nil {
 			t.Fatal(err)
 		}

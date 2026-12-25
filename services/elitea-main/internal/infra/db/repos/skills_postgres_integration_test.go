@@ -32,7 +32,7 @@ func newSkillsTestPool(t *testing.T) *pgxpool.Pool {
 func TestSkillsRepoPostgres_CreateReadRoundTrip(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
@@ -88,7 +88,7 @@ func TestSkillsRepoPostgres_CreateReadRoundTrip(t *testing.T) {
 func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1),
@@ -134,7 +134,7 @@ func TestSkillsRepoPostgres_UpdateReplacesTags(t *testing.T) {
 func TestSkillsRepoPostgres_SearchAndSort(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	for _, sk := range []skills.Skill{
@@ -181,7 +181,7 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
 	folders := NewEntityFoldersRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	var gammaID objectids.ObjectID
@@ -219,7 +219,7 @@ func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
 			t.Errorf("sort %q %s = %v, want the pinned Gamma first: %v", tc.sortBy, tc.sortOrder, got, tc.want)
 		}
 	}
-	other := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	other := auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000002", UserID: "00000000-0000-0000-0000-000000000002"})
 	if got := order(other, "name", "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
 		t.Errorf("another member's list = %v, want no pin applied", got)
 	}
@@ -242,7 +242,7 @@ func namesOf(items []skills.Skill) []string {
 func TestSkillsRepoPostgres_GetByName(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	if _, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Unique Skill", Description: "d"}); err != nil {
@@ -269,7 +269,7 @@ func TestSkillsRepoPostgres_GetByName(t *testing.T) {
 func TestSkillsRepoPostgres_DeleteCascadesVersionsAndTags(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Temp Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
@@ -301,7 +301,7 @@ func TestSkillsRepoPostgres_DeleteCascadesVersionsAndTags(t *testing.T) {
 func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	repo := NewSkillsRepo(pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 	defer cancel()
 
 	created, err := repo.Create(ctx, skillsProject, skills.Skill{AuthorID: objectids.UserIDFromTestNumber(1), Name: "Published Skill", Description: "d", Instructions: "i", Tags: []string{"x"}})
@@ -312,7 +312,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 	// 'published'; the 'base' version stays a draft.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, created_at)
-		VALUES ($1, 'v1.0-release', 'i', 1, 'published', (now() AT TIME ZONE 'utc'))`, created.ID); err != nil {
+		VALUES ($1, 'v1.0-release', 'i', '00000000-0000-0000-0000-000000000001', 'published', (now() AT TIME ZONE 'utc'))`, created.ID); err != nil {
 		t.Fatalf("seed published version: %v", err)
 	}
 
@@ -354,7 +354,7 @@ func TestSkillsRepoPostgres_DeleteRefusesWhilePublished(t *testing.T) {
 
 func TestSkillsRepoPostgres_WritesVersionMetaWithoutDatabaseDefault(t *testing.T) {
 	pool := newSkillsTestPool(t)
-	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "1"})
+	ctx := auth.ContextWithUser(context.Background(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"})
 	if _, err := pool.Exec(ctx, `ALTER TABLE p_00000000000000000000000000000001.skill_versions ALTER COLUMN meta DROP DEFAULT, ALTER COLUMN meta SET NOT NULL`); err != nil {
 		t.Fatal(err)
 	}

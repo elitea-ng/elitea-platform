@@ -166,7 +166,7 @@ func TestSecuritySignalProjectOverridesAreCapped(t *testing.T) {
 	pool := newSecuritySignalSettingsPool(t)
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
-SELECT $2::uuid, 'access.fixture_' || n, '', 'high', 7 FROM generate_series(1, $1) AS n`, signalconfig.MaxSeverityOverrides, objectids.V4FromTestNumber[objectids.ProjectID](32)); err != nil {
+SELECT $2::uuid, 'access.fixture_' || n, '', 'high', '00000000-0000-0000-0000-000000000007' FROM generate_series(1, $1) AS n`, signalconfig.MaxSeverityOverrides, objectids.V4FromTestNumber[objectids.ProjectID](32)); err != nil {
 		t.Fatal(err)
 	}
 	if err := setProjectOverride(t, pool, 32, "access.authz_denied=high"); err == nil || !strings.Contains(err.Error(), "at most") {

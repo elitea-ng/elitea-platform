@@ -63,7 +63,7 @@ WHERE execution_id = $1 AND generation = $2`,
 		// the binding's actor predicate is exercised.
 		actorID = objectids.UserIDFromTestNumber(7)
 		if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.execution_jobs SET actor_id = '7'
+UPDATE elitea_runtime.execution_jobs SET actor_id = '00000000-0000-0000-0000-000000000007'
 WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(frame.Fence.Generation)); err != nil {
 			t.Fatal(err)
 		}

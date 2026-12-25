@@ -559,7 +559,7 @@ func TestPostgresLifecycleRevokesFormSessionsOfEveryRelease(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO elitea_auth.form_sessions (id_hash, record, expires_at)
 		VALUES (repeat('e', 64),
-		        convert_to('{"schema_version":1,"done":true,"error":"","expiration":null,"provider":"form","provider_attr":{"user_id":99},"user_id":41}', 'UTF8'),
+		        convert_to('{"schema_version":1,"done":true,"error":"","expiration":null,"provider":"form","provider_attr":{"user_id":"00000000-0000-0000-0000-000000000099"},"user_id":"00000000-0000-0000-0000-000000000041"}', 'UTF8'),
 		        now() + interval '1 hour')`); err != nil {
 		t.Fatal(err)
 	}

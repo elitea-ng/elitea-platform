@@ -39,7 +39,7 @@ func TestSavedChildProducerRetainsOriginalSourceBeforeFreezeAndCredentials(t *te
 			capture := &savedChildCaptureFixture{t: t, source: source, frozen: frozen, full: full, fail: fail}
 			redeemed := false
 			service, err := NewRuntimeApplicationVersionService(agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-				return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(17), ActorID: "11"}, nil
+				return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(17), ActorID: "00000000-0000-0000-0000-000000000011"}, nil
 			}), currentApplicationVersionSourceFunc(func(context.Context, objectids.ProjectID, objectids.ApplicationID, objectids.ApplicationVersionID) (CurrentApplicationVersionRecord, error) {
 				return CurrentApplicationVersionRecord{ApplicationID: objectids.ApplicationIDFromTestNumber(31), VersionID: objectids.ApplicationVersionIDFromTestNumber(41), VersionDetails: bytes.Clone(source)}, nil
 			}), currentApplicationVersionFreezerFunc(func(_ context.Context, request agentexecutionapp.CurrentApplicationVersionFreezeRequest) (json.RawMessage, error) {

@@ -38,7 +38,7 @@ func TestConversationMetaRoundTrips(t *testing.T) {
 	repo := NewConversationsRepo(pool)
 
 	t.Run("create stores the document the first send carries", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		created, err := repo.Create(ctx, conversationMetaProject, conversations.Conversation{
@@ -62,7 +62,7 @@ func TestConversationMetaRoundTrips(t *testing.T) {
 	})
 
 	t.Run("update writes internal_tools and get reads it back", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		conv, err := repo.Create(ctx, conversationMetaProject, conversations.Conversation{Name: "meta-switch"})
@@ -111,7 +111,7 @@ func TestConversationMetaRoundTrips(t *testing.T) {
 	})
 
 	t.Run("a rename leaves the stored document alone", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "1"}), 20*time.Second)
+		ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}), 20*time.Second)
 		defer cancel()
 
 		conv, err := repo.Create(ctx, conversationMetaProject, conversations.Conversation{

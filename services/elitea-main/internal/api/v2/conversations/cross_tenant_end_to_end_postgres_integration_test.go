@@ -42,13 +42,17 @@ var (
 )
 
 const (
-	e2eProber  = 9101 // a member of project A only: asks for both
-	e2eFetcher = 9103 // a member of project A only: asks for the attachment
-	e2eBMember = 9102 // a member of project B
+			e2eBMember = 9102 // a member of project B
 )
 
 // newCorpusPool is a converted database: project A is the default project, with
 // its tenant history.
+// The two callers of project A.
+var (
+	e2eProber  = objectids.UserIDFromTestNumber(9101)
+	e2eFetcher = objectids.UserIDFromTestNumber(9103)
+)
+
 func newCorpusPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	return dbtest.New(t).Pool
@@ -66,9 +70,9 @@ func seedTwoProjects(t *testing.T, pool *pgxpool.Pool, conversationOfB, attachme
 	}{
 		{sql: `INSERT INTO auth_core__user (id, email) VALUES ($1, 'prober@example.test'), ($2, 'fetcher@example.test'), ($3, 'b-member@example.test')`,
 			args: []any{e2eProber, e2eFetcher, e2eBMember}},
-		{sql: `INSERT INTO auth_core__project_role (id, project_id, name) VALUES (9101, $1, 'e2e-member'), (9102, $2, 'e2e-member')`,
+		{sql: `INSERT INTO auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000009101', $1, 'e2e-member'), ('00000000-0000-0000-0000-000000009102', $2, 'e2e-member')`,
 			args: []any{e2eProjectA, e2eProjectB}},
-		{sql: `INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, 9101), ($1, $3, 9101), ($4, $5, 9102)`,
+		{sql: `INSERT INTO auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, '00000000-0000-0000-0000-000000009101'), ($1, $3, '00000000-0000-0000-0000-000000009101'), ($4, $5, '00000000-0000-0000-0000-000000009102')`,
 			args: []any{e2eProjectA, e2eProber, e2eFetcher, e2eProjectB, e2eBMember}},
 		{sql: `INSERT INTO elitea_runtime.run_step_heads (run_id, project_id, conversation_uuid) VALUES
   ('e2e-b-conversation', $1, $2::uuid), ('e2e-b-attachment', $1, $3::uuid)`,
@@ -136,7 +140,7 @@ SELECT s.partition, c->'actor'->>'type', coalesce(c->'actor'->>'id', ''), coales
 }
 
 // surrogateOf is the subject surrogate the ledger issued to userID.
-func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID int64) string {
+func surrogateOf(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) string {
 	t.Helper()
 	var surrogate string
 	if err := pool.QueryRow(context.Background(), `
@@ -278,7 +282,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 	}
 	go replica.Run(runCtx)
 	repeat := httptest.NewRequest(http.MethodGet, attachmentOf(conversationOfB), nil).
-		WithContext(chatActor(strconv.FormatInt(e2eProber, 10)))
+		WithContext(chatActor(e2eProber.String()))
 	response := httptest.NewRecorder()
 	accesssignal.Middleware(securitysignal.AccessRefusalSignals{Buffer: replica}, nil)(router).ServeHTTP(response, repeat)
 	if response.Code != http.StatusNotFound {
@@ -316,7 +320,7 @@ SELECT count(*) FROM centry.audit_events WHERE event_type = 'api' AND http_route
 		delete(want, key)
 	}
 	for _, surrogate := range []string{prober, fetcher} {
-		if surrogate == "" || surrogate == strconv.Itoa(e2eProber) || surrogate == strconv.Itoa(e2eFetcher) {
+		if surrogate == "" || surrogate == e2eProber.String() || surrogate == e2eFetcher.String() {
 			t.Fatalf("surrogate %q: a row must name its caller by a surrogate, never by the user id", surrogate)
 		}
 	}

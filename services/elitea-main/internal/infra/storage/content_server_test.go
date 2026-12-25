@@ -91,7 +91,7 @@ func TestContentServerReturnsOnlyAuthorizedVerifiedBytes(t *testing.T) {
 			require.Same(t, certificate, claim.PeerCertificate)
 			return ContentAuthorization{
 				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
-				ActorID:           "17",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.AgentApplicationCapability,
 				SemanticRole:      executiondomain.AgentExecutionRequestRole,
@@ -130,7 +130,7 @@ func TestContentServerStreamsLargeInputInBoundedChunks(t *testing.T) {
 	server, err := NewContentServer(
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
-				ResourceProjectID: "00000000-0000-0000-0000-000000000042", ActorID: "17", InputBundleID: "bundle-1",
+				ResourceProjectID: "00000000-0000-0000-0000-000000000042", ActorID: "00000000-0000-0000-0000-000000000017", InputBundleID: "bundle-1",
 				CapabilityID: executiondomain.ConfigurationValidationCapability, SemanticRole: "configuration.settings",
 				ExpectedMediaType: "application/json", ExpectedDigest: digest, ExpectedLength: int64(len(data)),
 			}, nil
@@ -182,7 +182,7 @@ func TestContentServerDecodesEscapedClaimPathParts(t *testing.T) {
 			require.Equal(t, immutableVersion, claim.ImmutableVersion)
 			return ContentAuthorization{
 				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
-				ActorID:           "17",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.IndexIngestCapability,
 				SemanticRole:      "index.toolkit_configuration",
@@ -246,7 +246,7 @@ func TestContentServerDoesNotReleaseWrongDigest(t *testing.T) {
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
 				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
-				ActorID:           "17",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.ConfigurationValidationCapability,
 				SemanticRole:      "configuration.settings",
@@ -294,7 +294,7 @@ func TestContentServerRejectsOverLimitBeforeOpeningContent(t *testing.T) {
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
 				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
-				ActorID:           "17",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.ConfigurationValidationCapability,
 				SemanticRole:      "configuration.settings",
@@ -362,7 +362,7 @@ func TestMaterializingRuntimeContentServerComposesBothBoundedPaths(t *testing.T)
 		contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 			return ContentAuthorization{
 				ResourceProjectID: "00000000-0000-0000-0000-000000000042",
-				ActorID:           "17",
+				ActorID:           "00000000-0000-0000-0000-000000000017",
 				InputBundleID:     "bundle-1",
 				CapabilityID:      executiondomain.IndexIngestCapability,
 				SemanticRole:      "index.toolkit_configuration",
@@ -453,7 +453,7 @@ func TestMaterializingContentFailureLogsStatusWithoutPrivateValues(t *testing.T)
 				contentAuthorizerFunc(func(context.Context, ContentClaim) (ContentAuthorization, error) {
 					return ContentAuthorization{
 						ResourceProjectID: "00000000-0000-0000-0000-000000000042",
-						ActorID:           "17",
+						ActorID:           "00000000-0000-0000-0000-000000000017",
 						InputBundleID:     "bundle-1",
 						CapabilityID:      executiondomain.AgentApplicationCapability,
 						SemanticRole:      executiondomain.AgentExecutionRequestRole,

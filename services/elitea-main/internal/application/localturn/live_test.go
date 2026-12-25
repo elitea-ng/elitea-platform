@@ -21,7 +21,7 @@ func (f *fakeBindingStore) ReadLocalTurnBinding(context.Context, objectids.Proje
 
 func TestLiveTurnsAppliesTheStartAndCommitChecks(t *testing.T) {
 	id := strings.Repeat("c", 32)
-	credential := Credential{TokenID: "70", NativeClientID: "ai.elitea.desktop"}
+	credential := Credential{TokenID: "00000000-0000-0000-0000-000000000070", NativeClientID: "ai.elitea.desktop"}
 	for name, test := range map[string]struct {
 		policy commitFakePolicy
 		store  *fakeBindingStore
@@ -30,9 +30,9 @@ func TestLiveTurnsAppliesTheStartAndCommitChecks(t *testing.T) {
 	}{
 		"live": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(5), Credential: credential}}, id, nil},
 		"another device": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(5),
-			Credential: Credential{TokenID: "71", NativeClientID: "ai.elitea.desktop"}}}, id, ErrNotFound},
+			Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000071", NativeClientID: "ai.elitea.desktop"}}}, id, ErrNotFound},
 		"a PAT of the same user": {commitFakePolicy{allowed: true}, &fakeBindingStore{binding: StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(4), VersionID: objectids.ApplicationVersionIDFromTestNumber(5),
-			Credential: Credential{TokenID: "70"}}}, id, ErrNotFound},
+			Credential: Credential{TokenID: "00000000-0000-0000-0000-000000000070"}}}, id, ErrNotFound},
 		"disabled":   {commitFakePolicy{allowed: false}, &fakeBindingStore{}, id, ErrLocalWorkDisabled},
 		"unreadable": {commitFakePolicy{allowed: true, err: errors.New("down")}, &fakeBindingStore{}, id, ErrUnavailable},
 		"not found":  {commitFakePolicy{allowed: true}, &fakeBindingStore{err: ErrNotFound}, id, ErrNotFound},

@@ -21,7 +21,7 @@ func testConversation() Conversation {
 }
 func TestEditorTestIdentityServerAuthority(t *testing.T) {
 	identity, err := EditorTestIdentity(testConversation(), objectids.UserIDFromTestNumber(41), editorTestProject)
-	if err != nil || identity.ActorID != "41" || identity.ProjectID != editorTestProject || identity.ApplicationID != editorTestApplication || identity.ApplicationVersionID != editorTestVersion {
+	if err != nil || identity.ActorID != "00000000-0000-0000-0000-000000000041" || identity.ProjectID != editorTestProject || identity.ApplicationID != editorTestApplication || identity.ApplicationVersionID != editorTestVersion {
 		t.Fatalf("identity=%+v err=%v", identity, err)
 	}
 	cases := map[string]func(*Conversation){

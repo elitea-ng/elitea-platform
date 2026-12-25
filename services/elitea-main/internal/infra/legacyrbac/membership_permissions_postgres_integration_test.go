@@ -82,7 +82,7 @@ func TestMembershipPermissionsUnionSkipsSuspendedProjects(t *testing.T) {
 	// grant and not the central fallback.
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES ('00000000-0000-0000-0000-000000000004', 14, 'models.something.else')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000014', 'models.something.else')`); err != nil {
 		t.Fatal(err)
 	}
 	resolver := legacyrbac.NewPostgresResolver(pool)
@@ -119,7 +119,7 @@ func TestMembershipPermissionsRefuseASuspendedUser(t *testing.T) {
 	pool := newGrantPool(t)
 	seedMembershipShape(t, pool)
 	if _, err := pool.Exec(context.Background(),
-		`UPDATE public.auth_core__user SET suspended = true WHERE id = 9`); err != nil {
+		`UPDATE public.auth_core__user SET suspended = true WHERE id = '00000000-0000-0000-0000-000000000009'`); err != nil {
 		t.Fatal(err)
 	}
 	resolver := legacyrbac.NewPostgresResolver(pool)
@@ -138,9 +138,9 @@ func TestMembershipPermissionsAnswerCentralModesUnchanged(t *testing.T) {
 	seedMembershipShape(t, pool)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO public.auth_core__role (id, name, mode) VALUES (4, 'admin', 'administration');
-INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES (4, 'projects.projects.project.create');
-INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (8, 4)`); err != nil {
+INSERT INTO public.auth_core__role (id, name, mode) VALUES ('00000000-0000-0000-0000-000000000004', 'admin', 'administration');
+INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES ('00000000-0000-0000-0000-000000000004', 'projects.projects.project.create');
+INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000004')`); err != nil {
 		t.Fatal(err)
 	}
 	resolver := legacyrbac.NewPostgresResolver(pool)
@@ -173,26 +173,26 @@ func seedMembershipShape(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES
-			('00000000-0000-0000-0000-000000000001', 'promptlib_public', 5, '{}', true),
-			('00000000-0000-0000-0000-000000000003', 'team_alpha', 7, '{}', true),
-			('00000000-0000-0000-0000-000000000004', 'team_beta', 7, '{}', true),
-			('00000000-0000-0000-0000-000000000005', 'project_user_9', 9, '{}', true)`,
+			('00000000-0000-0000-0000-000000000001', 'promptlib_public', '00000000-0000-0000-0000-000000000005', '{}', true),
+			('00000000-0000-0000-0000-000000000003', 'team_alpha', '00000000-0000-0000-0000-000000000007', '{}', true),
+			('00000000-0000-0000-0000-000000000004', 'team_beta', '00000000-0000-0000-0000-000000000007', '{}', true),
+			('00000000-0000-0000-0000-000000000005', 'project_user_00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000009', '{}', true)`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(7, 'two@example.com', 'Two'),
-			(8, 'nobody@example.com', 'Nobody'),
-			(9, 'alice@example.com', 'Alice')`,
+			('00000000-0000-0000-0000-000000000007', 'two@example.com', 'Two'),
+			('00000000-0000-0000-0000-000000000008', 'nobody@example.com', 'Nobody'),
+			('00000000-0000-0000-0000-000000000009', 'alice@example.com', 'Alice')`,
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(1, 'admin', 'default'), (2, 'editor', 'default'), (3, 'viewer', 'default')`,
+			('00000000-0000-0000-0000-000000000001', 'admin', 'default'), ('00000000-0000-0000-0000-000000000002', 'editor', 'default'), ('00000000-0000-0000-0000-000000000003', 'viewer', 'default')`,
 		`INSERT INTO public.auth_core__role_permission (role_id, permission)
 			SELECT id, 'projects.projects.project.view' FROM public.auth_core__role WHERE mode = 'default'`,
 		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-			(13, '00000000-0000-0000-0000-000000000005', 'admin'),
-			(14, '00000000-0000-0000-0000-000000000004', 'editor'),
-			(15, '00000000-0000-0000-0000-000000000003', 'editor')`,
+			('00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000005', 'admin'),
+			('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000004', 'editor'),
+			('00000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000003', 'editor')`,
 		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-			('00000000-0000-0000-0000-000000000005', 9, 13),
-			('00000000-0000-0000-0000-000000000004', 7, 14),
-			('00000000-0000-0000-0000-000000000003', 7, 15)`,
+			('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000013'),
+			('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000014'),
+			('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000015')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)

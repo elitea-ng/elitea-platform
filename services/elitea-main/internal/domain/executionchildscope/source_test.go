@@ -106,7 +106,7 @@ func TestSourceWireWritesGUIDsAndOmitsAnAbsentObject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(saved.CanonicalBytes(), []byte(`"resource_project_id":"00000000-0000-0000-0000-000000000007","actor_id":11,"application_id":"00000000-0000-0000-0000-000000000031","version_id":"00000000-0000-0000-0000-000000000041"`)) {
+	if !bytes.Contains(saved.CanonicalBytes(), []byte(`"resource_project_id":"00000000-0000-0000-0000-000000000007","actor_id":"00000000-0000-0000-0000-000000000011","application_id":"00000000-0000-0000-0000-000000000031","version_id":"00000000-0000-0000-0000-000000000041"`)) {
 		t.Fatalf("saved wire %s", saved.CanonicalBytes())
 	}
 	ephemeral, err := NewSourceWire(proj(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationID{}, objectids.ApplicationVersionID{}, raw)

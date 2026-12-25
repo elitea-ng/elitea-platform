@@ -45,7 +45,7 @@ func TestCodeDebugExactSnapshotAndIntentShape(t *testing.T) {
 			t.Fatal("changed identity/content accepted")
 		}
 	}
-	for _, extra := range []string{`,"grant":"secret"`, `,"source":"duplicate"`, `,"actor_id":9`} {
+	for _, extra := range []string{`,"grant":"secret"`, `,"source":"duplicate"`, `,"actor_id":"00000000-0000-0000-0000-000000000009"`} {
 		changed := append(append([]byte{}, raw[:len(raw)-1]...), []byte(extra+"}")...)
 		b := a
 		b.ByteLength = int64(len(changed))

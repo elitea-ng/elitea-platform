@@ -76,7 +76,7 @@ func testContext(t *testing.T) context.Context {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	return auth.ContextWithUser(ctx, auth.User{ID: "1", UserID: "1"})
+	return auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001"})
 }
 
 // apiStatus returns the HTTP status an error carries, or 0 when it is not a
@@ -1066,7 +1066,7 @@ func TestApplicationsRepoPostgres_BatchReplaceVersionRemapsToolsAndOptionallyDel
 
 	var toolID string
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
@@ -1165,7 +1165,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	other := createTestApplication(t, repo, "copy-tools-other", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base"})
 	var toolID string
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
@@ -1237,7 +1237,7 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappi
 	app := createTestApplication(t, repo, "copy-tools-entity-id", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base"})
 	var toolID string
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC')
+		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolID); err != nil {
 		t.Fatalf("seed tool: %v", err)
 	}
@@ -1274,7 +1274,7 @@ func attachAgentForTest(t *testing.T, pool *pgxpool.Pool, parentVersionID string
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 		VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::text, 'application_version_id', $3::text),
-		        '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC')
+		        '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 		RETURNING id`, child.Name, child.ID, child.Versions[0].ID).Scan(&toolID); err != nil {
 		t.Fatalf("seed agent tool %s: %v", child.Name, err)
 	}

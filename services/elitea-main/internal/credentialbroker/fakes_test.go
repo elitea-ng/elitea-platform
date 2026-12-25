@@ -188,7 +188,7 @@ func (w *world) request(t *testing.T) RedeemRequest {
 	return RedeemRequest{
 		Run: ClaimedRun{
 			ExecutionID: tExecution, Generation: tGeneration, ClaimID: "claim-1", WorkloadID: tWorkload,
-			TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), ActorID: "7",
+			TenantProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(tTenant)), ActorID: "00000000-0000-0000-0000-000000000007",
 			ConversationUUID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1", ResponseMessageID: "6f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c2",
 			ContextBytes: encoded, ContextDigest: ref.Digest,
 		},

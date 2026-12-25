@@ -201,7 +201,7 @@ func TestDelegationGrantMakerCheckerInCodeAndInTheTable(t *testing.T) {
 		t.Fatalf("a refused approval must not approve: %+v", got)
 	}
 	// CHECK: the same write, past the code, is refused by the table.
-	_, err = pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = 7, approved_at = now() WHERE id = $1`), grant.ID)
+	_, err = pool.Exec(ctx, tq(`UPDATE p_00000000000000000000000000000001.delegation_grants SET state = 'approved', approved_by = '00000000-0000-0000-0000-000000000007', approved_at = now() WHERE id = $1`), grant.ID)
 	if err == nil {
 		t.Fatal("the table must refuse a governed grant approved by its proposer")
 	}

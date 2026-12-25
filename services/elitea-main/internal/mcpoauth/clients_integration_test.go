@@ -102,7 +102,7 @@ func TestConfidentialClientPruningIsBounded(t *testing.T) {
 	ctx := context.Background()
 	_, err := pool.Exec(ctx, `INSERT INTO elitea_auth.mcp_oauth_clients
  (id,project_id,actor_id,client_id,token_endpoint,resource,encrypted_credentials,idle_expires_at)
- SELECT lpad(n::text,43,'0'),'00000000-0000-0000-0000-000000000002'::uuid,11,'client','https://issuer.example/token','',decode(repeat('01',29),'hex'),now()-interval '1 day'
+ SELECT lpad(n::text,43,'0'),'00000000-0000-0000-0000-000000000002'::uuid,'00000000-0000-0000-0000-000000000011','client','https://issuer.example/token','',decode(repeat('01',29),'hex'),now()-interval '1 day'
  FROM generate_series(1,129) n`)
 	require.NoError(t, err)
 	require.NoError(t, sqlcgen.New(pool).PruneMCPOAuthClients(ctx))

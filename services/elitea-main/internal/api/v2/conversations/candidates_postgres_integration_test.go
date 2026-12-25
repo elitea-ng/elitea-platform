@@ -36,18 +36,18 @@ func candidatesFixture(t *testing.T) (*pgxpool.Pool, http.Handler, string) {
 	// with no name, and a user of another project only.
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__user (id, email, name, suspended) VALUES
-  (7, 'alice@example.com', 'Alice Smith', false),
-  (8, 'bob@example.com', 'Bob Jones', false),
-  (9, 'anna@example.com', 'Anna Lee', false),
-  (10, 'system_1@centry.user', 'system', false),
-  (11, 'gone@example.com', 'Anne Gone', true),
-  (12, 'zed@example.com', '', false),
-  (13, 'other@example.com', 'Anders Other', false)
+  ('00000000-0000-0000-0000-000000000007', 'alice@example.com', 'Alice Smith', false),
+  ('00000000-0000-0000-0000-000000000008', 'bob@example.com', 'Bob Jones', false),
+  ('00000000-0000-0000-0000-000000000009', 'anna@example.com', 'Anna Lee', false),
+  ('00000000-0000-0000-0000-000000000010', 'system_1@centry.user', 'system', false),
+  ('00000000-0000-0000-0000-000000000011', 'gone@example.com', 'Anne Gone', true),
+  ('00000000-0000-0000-0000-000000000012', 'zed@example.com', '', false),
+  ('00000000-0000-0000-0000-000000000013', 'other@example.com', 'Anders Other', false)
 ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, suspended = EXCLUDED.suspended
 `); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,10,2),($1,11,2),($1,12,2),($2,13,3)`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1,'00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000002'),($1,'00000000-0000-0000-0000-000000000011','00000000-0000-0000-0000-000000000002'),($1,'00000000-0000-0000-0000-000000000012','00000000-0000-0000-0000-000000000002'),($2,'00000000-0000-0000-0000-000000000013','00000000-0000-0000-0000-000000000003')`,
 		dbtest.DefaultProject, objectids.ProjectIDFromTestNumber(2)); err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestParticipantCandidatesOfferProjectMembersOnly(t *testing.T) {
 	// Adding Bob flips his flag.
 	callChatAuthority(t, router, "7", http.MethodPost,
 		fmt.Sprintf("/00000000-0000-0000-0000-000000000001/conversations/%s/participants", conversationID),
-		`{"entity_name":"user","entity_meta":{"id":8,"user_name":"Bob Jones"}}`, http.StatusOK)
+		`{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008","user_name":"Bob Jones"}}`, http.StatusOK)
 	page = listCandidates(t, router, "7", conversationID, url.Values{"q": {"bob"}}, http.StatusOK)
 	if len(page.Rows) != 1 || page.Rows[0].UserID != objectids.UserIDFromTestNumber(8) || !page.Rows[0].AlreadyParticipant {
 		t.Fatalf("after adding Bob, q=bob answered %+v", page.Rows)

@@ -129,7 +129,7 @@ func TestServeNamesTheInvokedToolForTheGrant(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/00000000-0000-0000-0000-000000000042/Wikis/generate_wiki",
 		strings.NewReader(`{"parameters":{},"configuration":{}}`))
 	request = request.WithContext(auth.ContextWithAuthenticatedUser(request.Context(),
-		auth.User{ID: "11", UserID: "11"}, auth.AuthenticationSourceSession))
+		auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, auth.AuthenticationSourceSession))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	body, _ := io.ReadAll(recorder.Body)

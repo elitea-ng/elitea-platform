@@ -79,7 +79,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 		t.Fatal(err)
 	}
 	service.WithFloor()
-	credential := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
+	credential := localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"}
 	request := func(question string, participant int64) localturn.StartRequest {
 		return localturn.StartRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: credential.TokenID, NativeClientID: credential.NativeClientID,

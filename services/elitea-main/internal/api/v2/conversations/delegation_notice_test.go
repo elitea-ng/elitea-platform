@@ -66,7 +66,7 @@ func TestListMessagesStampsTheViewersReviewOnDelegationNotices(t *testing.T) {
 			reviewer := &reviewerFake{review: c.review}
 			router := newRouter(conversations.NewHandler(repo).WithDelegationReviewer(reviewer))
 			request := httptest.NewRequest(http.MethodGet, "/projects/00000000-0000-0000-0000-000000000011/conversations/conv-1/messages", nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "7", UserID: "7"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}))
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
 			if response.Code != http.StatusOK {

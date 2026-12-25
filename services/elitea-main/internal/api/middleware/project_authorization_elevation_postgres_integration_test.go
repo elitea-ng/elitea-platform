@@ -45,7 +45,7 @@ var elevationTestProject = objectids.ProjectIDFromTestNumber(4242)
 func TestProjectAccessKeepsTheStandingSuperAdminName(t *testing.T) {
 	pool := newProjectAccessDatabase(t)
 	for _, statement := range []string{
-		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id) VALUES ('%s', 'r013 project', 1)`, elevationTestProject),
+		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id) VALUES ('%s', 'r013 project', '00000000-0000-0000-0000-000000000001')`, elevationTestProject),
 		`INSERT INTO public.auth_core__user (email, name) VALUES
 			('r013-standing@autotest.local', 'Standing'), ('r013-none@autotest.local', 'None'),
 			('r013-copy@autotest.local', 'Copy')`,

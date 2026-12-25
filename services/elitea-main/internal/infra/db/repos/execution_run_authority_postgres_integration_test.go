@@ -43,12 +43,12 @@ func TestPostgresAdmissionBindsTheRunAuthority(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1', 'active', '100', '200')`, authorityExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-1', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, authorityExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		authorityBinding, bytes.Repeat([]byte{9}, 32), authorityExternal, revision.ID)
 
 	run := func(t *testing.T, executionID, actor string) securitycontext.Context {
@@ -86,7 +86,7 @@ VALUES ($1, 'elitea.credential-profile.governed.v1', $2, $3)`, executionID, revi
 INSERT INTO elitea_identity.mandates
     (id, tenant_project_id, kind, agent_binding_id, subject_user_id, operation_scopes, not_before, expires_at,
      state, revocation_epoch, policy_revision_id, issued_by, approved_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2, $3::uuid, $4, ARRAY['jira.issue.read'], $5, $6, 'active', 3, $7, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200')`,
 			id, kind, authorityBinding, subject, now.Add(-time.Hour), now.Add(time.Hour), revision.ID)
 	}
 
@@ -114,7 +114,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2, $3::uuid, $4, ARRA
 INSERT INTO elitea_identity.signin_assertions
     (id, browser_session_digest, user_id, issuer, tenant_id, subject_object_id, audience, assertion_ciphertext,
      assertion_expires_at, key_label)
-VALUES (gen_random_uuid(), $1, 5, 'https://login.example', 'tid-1', 'oid-1', 'api://mid', '\x00', $2, 'k')`, digest, now.Add(time.Hour))
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000005', 'https://login.example', 'tid-1', 'oid-1', 'api://mid', '\x00', $2, 'k')`, digest, now.Add(time.Hour))
 	exec(`
 INSERT INTO elitea_identity.delegations
     (id, tenant_project_id, issuer, tenant_id, subject_object_id, agent_binding_id, consent_recorded_at, expires_at,

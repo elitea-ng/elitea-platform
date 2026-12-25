@@ -85,7 +85,7 @@ func tsGrantProjectView(t *testing.T, pool *pgxpool.Pool, user objectids.UserID,
 	ctx := context.Background()
 	guid := objectids.ProjectIDFromTestNumber(uint64(project))
 	dbtest.On(pool).CreateProject(t, guid, "tenant-scope-"+strconv.FormatInt(project, 10))
-	var role int64
+	var role objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::uuid::text) RETURNING id`,
 		guid, user).Scan(&role); err != nil {

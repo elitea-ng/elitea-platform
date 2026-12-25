@@ -41,7 +41,7 @@ func (f *fakeHandFloorSink) HandFloorInExchange(
 func handFloorService(t *testing.T, sink *fakeHandFloorSink) *RuntimeHandFloorService {
 	t.Helper()
 	authorizer := agentRuntimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
-		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "3", ConversationID: "c-1"}, nil
+		return RuntimeContextAuthorization{ResourceProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: "00000000-0000-0000-0000-000000000003", ConversationID: "c-1"}, nil
 	})
 	service, err := NewRuntimeHandFloorService(authorizer, sink)
 	if err != nil {

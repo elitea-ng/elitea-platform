@@ -58,7 +58,7 @@ func TestCurrentSDKValidationExecutionUsesActualBundleAndWaitsForProjectionAndSe
 		t.Fatalf("settings bytes = %q", got)
 	}
 	if jobs.request.Identity.TenantID != objectids.ProjectIDFromTestNumber(7).String() || jobs.request.Identity.ResourceProjectID != objectids.ProjectIDFromTestNumber(7).String() ||
-		jobs.request.Identity.ProjectionProjectID != objectids.ProjectIDFromTestNumber(7).String() || jobs.request.Identity.ActorID != "13" {
+		jobs.request.Identity.ProjectionProjectID != objectids.ProjectIDFromTestNumber(7).String() || jobs.request.Identity.ActorID != "00000000-0000-0000-0000-000000000013" {
 		t.Fatalf("admission identity = %+v", jobs.request.Identity)
 	}
 	if jobs.request.Command.ConfigurationRevisionID != candidates.staged.RevisionID ||

@@ -55,7 +55,7 @@ func TestAddParticipantsAnswersOnlyTheRequestedRows(t *testing.T) {
 	}
 
 	first := decode(callChatAuthority(t, router, "7", http.MethodPost, path,
-		`[{"entity_name":"user","entity_meta":{"id":8}}]`, http.StatusOK).Body.Bytes())
+		`[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`, http.StatusOK).Body.Bytes())
 	if len(first) != 1 || first[0].EntityName != "user" || userID(first[0]) != "8" {
 		t.Fatalf("first add answered %+v, want only user 8", first)
 	}
@@ -63,7 +63,7 @@ func TestAddParticipantsAnswersOnlyTheRequestedRows(t *testing.T) {
 	// An already-present entity answers with its existing row; a new one is
 	// created; the order follows the request; the author is not repeated.
 	second := decode(callChatAuthority(t, router, "7", http.MethodPost, path,
-		`[{"entity_name":"user","entity_meta":{"id":9}},{"entity_name":"user","entity_meta":{"id":8}}]`,
+		`[{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000009"}},{"entity_name":"user","entity_meta":{"id":"00000000-0000-0000-0000-000000000008"}}]`,
 		http.StatusOK).Body.Bytes())
 	if len(second) != 2 || userID(second[0]) != "9" || userID(second[1]) != "8" {
 		t.Fatalf("second add answered %+v, want users 9 then 8", second)
@@ -103,7 +103,7 @@ func TestSelectConversationIsAtomicAndAnswers404ForADeletedConversation(t *testi
 	countSelections := func() int {
 		t.Helper()
 		var count int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id=7`).Scan(&count); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id='00000000-0000-0000-0000-000000000007'`).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
@@ -176,7 +176,7 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 	countSelections := func() int {
 		t.Helper()
 		var count int
-		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id=7`).Scan(&count); err != nil {
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id='00000000-0000-0000-0000-000000000007'`).Scan(&count); err != nil {
 			t.Fatal(err)
 		}
 		return count
@@ -213,7 +213,7 @@ func TestConcurrentSelectsLeaveOneSelectionRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = holder.Rollback(ctx) }()
-	if _, err := holder.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id=7`); err != nil {
+	if _, err := holder.Exec(ctx, `DELETE FROM p_00000000000000000000000000000001.chat_selected_conversations WHERE user_id='00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatal(err)
 	}
 	blocked := selectBoth()
@@ -255,7 +255,7 @@ func TestSidebarSelectionPrefersTheNewestDuplicateRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []string{older.ID, newer.ID} {
-		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations(conversation_id,user_id) VALUES ($1,7)`, id); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations(conversation_id,user_id) VALUES ($1,'00000000-0000-0000-0000-000000000007')`, id); err != nil {
 			t.Fatal(err)
 		}
 	}
