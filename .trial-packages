@@ -1,0 +1,6 @@
+./internal/api/v2/admin
+./internal/api/v2/adminaccess
+./internal/api/v2/adminmcp
+./internal/api/v2/adminplans
+./internal/api/v2/auth
+./internal/api/v2/auditchain
