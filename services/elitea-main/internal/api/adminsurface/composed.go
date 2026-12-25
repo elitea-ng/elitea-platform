@@ -625,7 +625,7 @@ func AuthenticateNative(r *http.Request) { r.Header.Set("Authorization", "Bearer
 // from the resolution alone, which the probe varies.
 type noConsoleRoles struct{}
 
-func (noConsoleRoles) HeldRoles(context.Context, int64) ([]v2adminconsole.Role, error) {
+func (noConsoleRoles) HeldRoles(context.Context, objectids.UserID) ([]v2adminconsole.Role, error) {
 	return nil, nil
 }
 
