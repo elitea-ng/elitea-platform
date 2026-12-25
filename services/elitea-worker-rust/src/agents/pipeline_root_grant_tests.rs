@@ -666,7 +666,7 @@ async fn a_foreign_project_agent_is_refused_although_the_root_holds_its_toolkit(
     let fixture = fixture(&versions, vec![text("unexpected")]);
     // The ad hoc reference shape, the only one that names a project.
     let foreign = json!({"id":null,"type":"application","name":"worker","toolkit_name":"worker",
-        "description":"A saved application.","author_id":11,"created_at":"2026-08-21T10:00:00Z",
+        "description":"A saved application.","author_id":"00000000-0000-0000-0000-000000000011","created_at":"2026-08-21T10:00:00Z",
         "settings":{"application_id": "00000000-0000-0000-0000-000000000003","application_version_id": "00000000-0000-0000-0000-000000000004",
             "variables":[],"selected_tools":[]},
         "project_id": "00000000-0000-0000-0000-000000000099","participant_id":7,"agent_type":"agent"});

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::str::FromStr;
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId, UserId};
 use serde_json::{Map, Value};
 
 use crate::request::{AgentExecutionKind, AgentExecutionRequest};
@@ -540,7 +540,7 @@ fn parse_stored_application_reference<'a>(
     let agent_type = required_identifier(tool, "agent_type")?;
     if name != toolkit_name
         || !optional_identifier(tool.get("description"))
-        || positive_integer(tool.get("author_id")).is_none()
+        || guid(tool.get("author_id"), UserId::is_valid).is_none()
         || required_identifier(tool, "created_at").is_err()
         || !tool.get("meta").is_some_and(Value::is_object)
         || !empty_array(tool.get("variables"))
@@ -594,7 +594,7 @@ fn parse_adhoc_application_reference(
                 .as_str()
                 .is_some_and(|text| valid_identifier(text, true))
         })
-        || positive_integer(tool.get("author_id")).is_none()
+        || guid(tool.get("author_id"), UserId::is_valid).is_none()
         || required_identifier(tool, "created_at").is_err()
         || !empty_array(settings.get("variables"))
         || !empty_array(settings.get("selected_tools"))

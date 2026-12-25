@@ -880,7 +880,7 @@ fn stored_application_reference(
         "type": "application",
         "name": name,
         "description": "Evaluates release readiness and summarizes concrete risks.",
-        "author_id": 11,
+        "author_id": "00000000-0000-0000-0000-000000000011",
         "settings": {
             "application_id": ApplicationId::from_test_number(application_number),
             "application_version_id": ApplicationVersionId::from_test_number(version_number)
@@ -908,7 +908,7 @@ fn adhoc_application_reference(
         "type": "application",
         "name": "cross-project-agent",
         "description": "A participant-bound saved agent.",
-        "author_id": 11,
+        "author_id": "00000000-0000-0000-0000-000000000011",
         "settings": {
             "application_id": ApplicationId::from_test_number(application_number),
             "application_version_id": ApplicationVersionId::from_test_number(version_number),
