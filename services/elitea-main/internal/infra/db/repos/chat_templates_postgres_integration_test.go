@@ -64,7 +64,7 @@ func TestChatTemplatesStoreIdsAndReadCurrentNames(t *testing.T) {
 	store := NewChatTemplates(pool)
 
 	created, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(1), templateActor, chattemplates.Template{Name: "Everything", Default: true, Participants: everyKind()})
-	if err != nil || created.ID == 0 || !created.Default || !created.CreatedBy.IsZero() && created.CreatedBy != templateActor {
+	if err != nil || !created.ID.Valid() || !created.Default || !created.CreatedBy.IsZero() && created.CreatedBy != templateActor {
 		t.Fatalf("created = %+v, err = %v", created, err)
 	}
 	names := make([]string, 0, len(created.Participants))
@@ -102,7 +102,7 @@ func TestChatTemplatesStoreIdsAndReadCurrentNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stored int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_template_participants WHERE template_id = $1`, created.ID).Scan(&stored); err != nil || stored != 4 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM elitea_chat.chat_template_participants WHERE template_id = (SELECT id FROM elitea_chat.chat_templates WHERE uuid = $1)`, created.ID).Scan(&stored); err != nil || stored != 4 {
 		t.Fatalf("stored participants = %d, err = %v", stored, err)
 	}
 }
@@ -119,16 +119,17 @@ func TestChatTemplatesRefuseWhatTheProjectDoesNotHold(t *testing.T) {
 	if !errors.As(err, &unavailable) || unavailable.Position != 2 {
 		t.Fatalf("err = %v, want the second participant refused", err)
 	}
-	if _, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(1), templateActor, chattemplates.Template{Name: "A", Participants: everyKind()[:1]}); err != nil {
+	created, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(1), templateActor, chattemplates.Template{Name: "A", Participants: everyKind()[:1]})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.Create(ctx, objectids.ProjectIDFromTestNumber(1), templateActor, chattemplates.Template{Name: "a"}); !errors.Is(err, chattemplates.ErrNameTaken) {
 		t.Fatalf("a name used in another case: err = %v", err)
 	}
-	if _, err := store.Update(ctx, objectids.ProjectIDFromTestNumber(2), 1, chattemplates.Template{Name: "Elsewhere"}); !errors.Is(err, chattemplates.ErrNotFound) {
+	if _, err := store.Update(ctx, objectids.ProjectIDFromTestNumber(2), created.ID, chattemplates.Template{Name: "Elsewhere"}); !errors.Is(err, chattemplates.ErrNotFound) {
 		t.Fatalf("update through another project: err = %v", err)
 	}
-	if err := store.Delete(ctx, objectids.ProjectIDFromTestNumber(2), 1); !errors.Is(err, chattemplates.ErrNotFound) {
+	if err := store.Delete(ctx, objectids.ProjectIDFromTestNumber(2), created.ID); !errors.Is(err, chattemplates.ErrNotFound) {
 		t.Fatalf("delete through another project: err = %v", err)
 	}
 }
