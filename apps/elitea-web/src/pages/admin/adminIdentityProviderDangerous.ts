@@ -7,17 +7,50 @@
 import { t } from "@/shared/i18n";
 
 import type { AdminDangerousActionDialogProps } from "./AdminDangerousActionDialog";
-import type { AdminIdentityProvider, AdminIdentityProviderDraft } from "./api/adminIdentityProvidersApi";
+import type { AdminIdentityProvider, AdminIdentityProviderDraft, RebindSource } from "./api/adminIdentityProvidersApi";
 
 export type PendingProviderAction =
   | { readonly kind: "save"; readonly draft: AdminIdentityProviderDraft }
-  | { readonly kind: "delete"; readonly provider: AdminIdentityProvider };
+  | { readonly kind: "delete"; readonly provider: AdminIdentityProvider }
+  | { readonly kind: "rebind"; readonly key: string; readonly name: string; readonly source: RebindSource };
+
+function rebindSourceText(source: RebindSource): string {
+  switch (source.kind) {
+    case "unbound":
+      return t("pages.admin.identityProviders.rebind.fromUnbound", "the accounts that are bound to no issuer yet");
+    case "environment":
+      return t("pages.admin.identityProviders.rebind.fromEnvironment", "the accounts bound to the environment provider with the issuer {{issuer}}", { issuer: source.issuer });
+    case "issuer":
+      return t("pages.admin.identityProviders.rebind.fromIssuer", "the accounts bound to the previous issuer {{issuer}}", { issuer: source.issuer });
+  }
+}
+
+/** What a re-bind moves, in the confirmation's words. */
+function rebindChange(pending: Extract<PendingProviderAction, { kind: "rebind" }>): string {
+  const { name, source } = pending;
+  const from = rebindSourceText(source);
+  return t(
+    "pages.admin.identityProviders.rebind.body",
+    "This moves {{from}} onto the current issuer of “{{name}}”. The new issuer can then sign in to every one of those accounts, so move them only if you trust it. The old binding is removed. This cannot be undone from this screen.",
+    { from, name },
+  );
+}
 
 /** The dangerous-action dialog's copy (ADR-0059 R3.8b): every provider write is a critical trust action. */
 export function providerDialog(
   pending: PendingProviderAction,
 ): Pick<AdminDangerousActionDialogProps, "action" | "title" | "change" | "reach" | "target" | "confirmLabel"> {
   const reach = { count: undefined, unit: "people" } as const;
+  if (pending.kind === "rebind") {
+    return {
+      action: "POST /api/v2/admin/identity_providers/administration/{key}/rebind",
+      title: t("pages.admin.identityProviders.rebind.title", "Re-bind accounts"),
+      change: rebindChange(pending),
+      reach,
+      target: pending.key,
+      confirmLabel: t("pages.admin.identityProviders.rebind.confirm", "Re-bind"),
+    };
+  }
   if (pending.kind === "delete") {
     return {
       action: "DELETE /api/v2/admin/identity_providers/administration/{key}",
@@ -66,7 +99,7 @@ function deleteWarning(name: string): string {
   );
 }
 
-/** A delete is a trust action: a locked holder cannot confirm it; a save of the settings half still can. */
+/** A delete and a re-bind are trust actions: a locked holder cannot confirm them; a save of the settings half still can. */
 export function confirmLocked(pending: PendingProviderAction, locked: boolean): boolean {
-  return pending.kind === "delete" && locked;
+  return pending.kind !== "save" && locked;
 }

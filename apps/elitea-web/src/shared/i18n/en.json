@@ -11048,5 +11048,20 @@
   "pages.admin.llmProviders.publicProjectLabel": "Shared project:",
   "shared.ui.idText.copy": "Copy ID",
   "shared.ui.idText.copyAria": "Copy ID {{id}}",
-  "features.agentLifecycle.registry.ownerInvalid": "Not a user id. Paste the id from the Users page, or leave the field blank."
+  "features.agentLifecycle.registry.ownerInvalid": "Not a user id. Paste the id from the Users page, or leave the field blank.",
+  "pages.admin.identityProviders.error.rebind": "Failed to re-bind the accounts.",
+  "pages.admin.identityProviders.rebind.action": "Re-bind accounts",
+  "pages.admin.identityProviders.rebind.body": "This moves {{from}} onto the current issuer of “{{name}}”. The new issuer can then sign in to every one of those accounts, so move them only if you trust it. The old binding is removed. This cannot be undone from this screen.",
+  "pages.admin.identityProviders.rebind.choose": "Choose the accounts to move onto the current issuer of “{{name}}”. Only a super admin can do this.",
+  "pages.admin.identityProviders.rebind.confirm": "Re-bind",
+  "pages.admin.identityProviders.rebind.done": "{{count}} accounts were moved onto the issuer {{issuer}}.",
+  "pages.admin.identityProviders.rebind.fromEnvironment": "the accounts bound to the environment provider with the issuer {{issuer}}",
+  "pages.admin.identityProviders.rebind.fromIssuer": "the accounts bound to the previous issuer {{issuer}}",
+  "pages.admin.identityProviders.rebind.fromUnbound": "the accounts that are bound to no issuer yet",
+  "pages.admin.identityProviders.rebind.issuerLabel": "Issuer the accounts are bound to now",
+  "pages.admin.identityProviders.rebind.next": "Continue",
+  "pages.admin.identityProviders.rebind.offer": "Re-bind accounts from {{issuer}}",
+  "pages.admin.identityProviders.rebind.optionEnvironment": "Accounts of the environment provider",
+  "pages.admin.identityProviders.rebind.optionUnbound": "Accounts bound to no issuer yet",
+  "pages.admin.identityProviders.rebind.title": "Re-bind accounts"
 }
