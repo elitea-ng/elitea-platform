@@ -147,7 +147,7 @@ func newForkFixture(t *testing.T) *forkFixture {
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
 		SELECT $1::uuid, agent.id, '{"version_id": 5, "llm_settings": {"temperature": 0.2}}'::jsonb, now() AT TIME ZONE 'UTC' FROM agent`, f.sourceID)
 	exec(`WITH other AS (
-		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000008"}'::jsonb) RETURNING id)
+		INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000008"}'::jsonb) RETURNING id)
 		INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at) SELECT $1::uuid, other.id, now() AT TIME ZONE 'UTC' FROM other`, f.sourceID)
 	exec(`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by, archived_at) VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')`, f.sourceID)
 	if err := NewCurrentSocialPinsRepository(pool).Pin(asUser("00000000-0000-0000-0000-000000000007"), "00000000-0000-0000-0000-000000000001", "conversation", f.sourceID); err != nil {

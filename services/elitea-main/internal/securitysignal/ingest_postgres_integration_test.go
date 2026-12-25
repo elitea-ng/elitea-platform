@@ -630,8 +630,8 @@ func seedAuthorRecords(t *testing.T, pool *pgxpool.Pool, projectID int64) author
 		}
 		return id
 	}
-	uploader := participant("user", fmt.Sprintf(`{"id": %s}`, authorUploaderUserID))
-	actor := participant("user", fmt.Sprintf(`{"id": %s}`, authorActorUserID))
+	uploader := participant("user", fmt.Sprintf(`{"id": %q}`, authorUploaderUserID))
+	actor := participant("user", fmt.Sprintf(`{"id": %q}`, authorActorUserID))
 	agent := participant("application", `{"id": 5, "project_id": 7}`)
 	var r authorRecords
 	r.otherAttachment = attachment(group(uploader))

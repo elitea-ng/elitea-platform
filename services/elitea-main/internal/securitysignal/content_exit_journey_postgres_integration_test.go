@@ -211,7 +211,7 @@ func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
 	for _, user := range []objectids.UserID{journeyUploader, journeyReader} {
 		var id int64
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ('user', $1::jsonb) RETURNING id`, schema),
-			fmt.Sprintf(`{"id": %s}`, user)).Scan(&id); err != nil {
+			fmt.Sprintf(`{"id": %q}`, user)).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		participant[user] = id

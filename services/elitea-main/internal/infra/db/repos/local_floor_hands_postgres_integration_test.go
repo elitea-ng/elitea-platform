@@ -59,7 +59,7 @@ VALUES (gen_random_uuid(), 'team', $1, 'local_work', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, localHandsUser).Scan(&h.conversation, &h.uuid); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	h.seed("user", "user", fmt.Sprintf(`{"id": %s}`, localHandsUser), `{}`)
+	h.seed("user", "user", fmt.Sprintf(`{"id": %q}`, localHandsUser), `{}`)
 	for _, agent := range agents {
 		h.seedAgent(agent[0], agent[1], agent[2])
 	}

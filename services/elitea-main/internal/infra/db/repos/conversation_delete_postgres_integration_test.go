@@ -75,7 +75,7 @@ RETURNING id::text, id::text`).Scan(&numericID, &conversationUUID); err != nil {
 	var participantID int
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000000"-0000-0000-0000-000000000007"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000007"}'::jsonb) RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("seed participant: %v", err)
 	}
 	if _, err := repo.pool.Exec(ctx, `
