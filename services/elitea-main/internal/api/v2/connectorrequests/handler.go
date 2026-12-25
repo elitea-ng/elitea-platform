@@ -58,13 +58,13 @@ const (
 // Store is *repos.ConnectorRequests.
 type Store interface {
 	Create(ctx context.Context, projectID objectids.ProjectID, requesterID objectids.UserID, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, id int64) (connectorapproval.Request, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID) (connectorapproval.Request, error)
 	List(ctx context.Context, filter repos.ConnectorRequestFilter) ([]connectorapproval.Request, error)
 	Count(ctx context.Context, filter repos.ConnectorRequestFilter) (int, error)
-	Submit(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID) (connectorapproval.Request, error)
-	Withdraw(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID, reason string) (connectorapproval.Request, error)
-	Approve(ctx context.Context, id int64, approverID objectids.UserID, reason string) (repos.ConnectorApprovalOutcome, error)
-	Reject(ctx context.Context, id int64, approverID objectids.UserID, reason string) (connectorapproval.Request, error)
+	Submit(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actorID objectids.UserID) (connectorapproval.Request, error)
+	Withdraw(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actorID objectids.UserID, reason string) (connectorapproval.Request, error)
+	Approve(ctx context.Context, id objectids.ObjectID, approverID objectids.UserID, reason string) (repos.ConnectorApprovalOutcome, error)
+	Reject(ctx context.Context, id objectids.ObjectID, approverID objectids.UserID, reason string) (connectorapproval.Request, error)
 	UserNames(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]repos.ConnectorRequestUser, error)
 	Inventory(ctx context.Context) (repos.ConnectorInventory, error)
 	CreateInventoryRequests(ctx context.Context, adminID objectids.UserID) (repos.InventoryOutcome, error)
@@ -160,7 +160,7 @@ type DeclaredTool struct {
 
 // ConnectorRequest is one request in a response.
 type ConnectorRequest struct {
-	ID             int64                 `json:"id"`
+	ID             objectids.ObjectID    `json:"id"`
 	ProjectID      objectids.ProjectID   `json:"project_id"`
 	TargetKind     string                `json:"target_kind"`
 	Target         string                `json:"target"`
@@ -377,20 +377,20 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 
 // Submit submits the requester's draft.
 func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
-	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID, _ string) (connectorapproval.Request, error) {
+	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID, _ string) (connectorapproval.Request, error) {
 		return h.store.Submit(ctx, projectID, id, actor)
 	}, true)
 }
 
 // Withdraw withdraws the requester's draft or submitted request.
 func (h *Handler) Withdraw(w http.ResponseWriter, r *http.Request) {
-	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID, reason string) (connectorapproval.Request, error) {
+	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID, reason string) (connectorapproval.Request, error) {
 		return h.store.Withdraw(ctx, projectID, id, actor, reason)
 	}, true)
 }
 
 func (h *Handler) requesterMove(w http.ResponseWriter, r *http.Request,
-	move func(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID, reason string) (connectorapproval.Request, error), optional bool,
+	move func(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID, reason string) (connectorapproval.Request, error), optional bool,
 ) {
 	if !h.ready(w) {
 		return
@@ -653,11 +653,11 @@ func pathProject(r *http.Request, name string) objectids.ProjectID {
 	return projectOrNone(chi.URLParam(r, name))
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 64)
-	if err != nil || value <= 0 {
+func pathID(w http.ResponseWriter, r *http.Request, name string) (objectids.ObjectID, bool) {
+	value, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, name))
+	if !ok || !value.Valid() {
 		writeRefusal(w, connectorapproval.Refuse(connectorapproval.InvalidCode, "The path's "+name+" is not a valid id."))
-		return 0, false
+		return objectids.ObjectID{}, false
 	}
 	return value, true
 }

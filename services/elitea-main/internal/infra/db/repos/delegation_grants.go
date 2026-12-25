@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -49,7 +48,7 @@ type DelegationChangeRecorder interface {
 	RecordDelegationChangeTx(ctx context.Context, tx pgx.Tx, change agentlifecycle.NewDelegationChange) (agentlifecycle.ChangeRequest, error)
 	// WithdrawDelegationChangeTx closes the open change request of a grant that
 	// was revoked outside the request (a detach, a direct revoke).
-	WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error
+	WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID objectids.ObjectID, actorID objectids.UserID) error
 }
 
 // DelegationAccessResolver answers what a person holds access to in a project:
@@ -236,7 +235,7 @@ func (s *DelegationGrants) ProposeTx(ctx context.Context, tx pgx.Tx, in ProposeI
 // keeps (nil keeps all), and access is what the approver holds: the grant
 // lists only the chosen items the approver holds access to, the rest is
 // recorded as omitted. A governed grant refuses its own proposer.
-func (s *DelegationGrants) Approve(ctx context.Context, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+func (s *DelegationGrants) Approve(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
 	if !approver.Valid() || access == nil {
 		return dg.Grant{}, fmt.Errorf("%w: an approver and their access are required", dg.ErrInvalid)
 	}
@@ -249,7 +248,7 @@ func (s *DelegationGrants) Approve(ctx context.Context, projectID objectids.Proj
 	return out, err
 }
 
-func (s *DelegationGrants) approveTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+func (s *DelegationGrants) approveTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Grant{}, err
@@ -295,7 +294,7 @@ WHERE id = $1`, schema), id, []byte(approved.Canonical()), approved.Digest(), om
 // superseded).
 type ReapproveInput struct {
 	ProjectID       objectids.ProjectID
-	GrantID         int64
+	GrantID         objectids.ObjectID
 	CalleeVersionID objectids.ApplicationVersionID
 	// Requested is what the callee holds now.
 	Requested dg.GrantSet
@@ -409,7 +408,7 @@ UPDATE %s.delegation_grants SET state = 'superseded', superseded_by = id, update
 
 // Revoke ends an active grant: a detach, a rejection or a withdrawal. A grant
 // already revoked or superseded refuses with dg.ErrWrongState.
-func (s *DelegationGrants) Revoke(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID) (dg.Grant, error) {
+func (s *DelegationGrants) Revoke(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) (dg.Grant, error) {
 	var out dg.Grant
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		grant, err := s.RevokeTx(ctx, tx, projectID, id, actor)
@@ -421,7 +420,7 @@ func (s *DelegationGrants) Revoke(ctx context.Context, projectID objectids.Proje
 
 // RevokeTx is Revoke in the caller's transaction (a detach revokes the grant
 // in the transaction that removes the attachment).
-func (s *DelegationGrants) RevokeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id int64, actor objectids.UserID) (dg.Grant, error) {
+func (s *DelegationGrants) RevokeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) (dg.Grant, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Grant{}, err
@@ -531,7 +530,7 @@ func (s *DelegationGrants) reapproveStaleTx(ctx context.Context, tx pgx.Tx, sche
 // ReapproveStale re-approves a stale grant of an ungoverned edge against what
 // its callee holds now (the approve of a stale grant). The approver's access
 // limits what the new grant lists, as it does for a first approval.
-func (s *DelegationGrants) ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
+func (s *DelegationGrants) ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error) {
 	if !approver.Valid() || access == nil {
 		return dg.Grant{}, fmt.Errorf("%w: an approver and their access are required", dg.ErrInvalid)
 	}
@@ -567,7 +566,7 @@ func (s *DelegationGrants) ReapproveStale(ctx context.Context, projectID objecti
 // RequestReapproval records the change request that re-approves a stale
 // governed grant, and answers whether it recorded a new one. A request that is
 // already open is left as it is.
-func (s *DelegationGrants) RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id int64, proposer objectids.UserID) (bool, error) {
+func (s *DelegationGrants) RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, proposer objectids.UserID) (bool, error) {
 	if s.changes == nil {
 		return false, errors.New("delegation grants: no change request recorder is composed")
 	}
@@ -607,7 +606,7 @@ WHERE tenant_project_id = $1 AND kind = 'delegation' AND delegation_grant_id = $
 
 // RevokeDelegationTx revokes the grant of a rejected or withdrawn change
 // request.
-func (s *DelegationGrants) RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error {
+func (s *DelegationGrants) RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID objectids.ObjectID, actorID objectids.UserID) error {
 	_, err := s.RevokeTx(ctx, tx, projectID, grantID, actorID)
 	return err
 }
@@ -659,7 +658,7 @@ func (s *DelegationGrants) RevokeEdge(ctx context.Context, projectID objectids.P
 // MarkCurrent moves a stale grant back to approved when the callee's current
 // digest is the one the grant recorded again (the drift was undone). It
 // reports whether the state changed.
-func (s *DelegationGrants) MarkCurrent(ctx context.Context, projectID objectids.ProjectID, id int64, currentDigest string) (dg.Grant, bool, error) {
+func (s *DelegationGrants) MarkCurrent(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, currentDigest string) (dg.Grant, bool, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Grant{}, false, err
@@ -698,7 +697,7 @@ func sameUser(a, b *objectids.UserID) bool {
 // differs from the one the grant recorded. It reports whether the state
 // changed. A grant whose callee still matches, or that is not approved, is
 // left alone.
-func (s *DelegationGrants) MarkStale(ctx context.Context, projectID objectids.ProjectID, id int64, currentDigest string) (dg.Grant, bool, error) {
+func (s *DelegationGrants) MarkStale(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, currentDigest string) (dg.Grant, bool, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Grant{}, false, err
@@ -727,7 +726,7 @@ func (s *DelegationGrants) MarkStale(ctx context.Context, projectID objectids.Pr
 }
 
 // Get reads one grant of the project.
-func (s *DelegationGrants) Get(ctx context.Context, projectID objectids.ProjectID, id int64) (dg.Grant, error) {
+func (s *DelegationGrants) Get(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID) (dg.Grant, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return dg.Grant{}, err
@@ -754,7 +753,7 @@ func (s *DelegationGrants) ListForCaller(ctx context.Context, projectID objectid
 	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.delegation_grants
 WHERE caller_entity_id = $1 AND ($2 OR state IN ('pending', 'approved', 'stale'))
-ORDER BY id DESC`, delegationGrantColumns, schema), callerEntityID, includeHistory)
+ORDER BY seq DESC`, delegationGrantColumns, schema), callerEntityID, includeHistory)
 	if err != nil {
 		return nil, fmt.Errorf("delegation grants: list: %w", err)
 	}
@@ -855,7 +854,7 @@ func (s *DelegationGrants) inTx(ctx context.Context, fn func(pgx.Tx) error) erro
 }
 
 func (s *DelegationGrants) insert(ctx context.Context, tx pgx.Tx, schema string, in ProposeInput, state dg.State, approved dg.GrantSet, approver *objectids.UserID, approvedAt *time.Time) (dg.Grant, error) {
-	var id int64
+	var id objectids.ObjectID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.delegation_grants
  (project_id, caller_entity_id, callee_entity_id, edge_kind, callee_version_id, requested_set, requested_digest,
@@ -878,13 +877,13 @@ func (s *DelegationGrants) append(ctx context.Context, tx pgx.Tx, event security
 	return nil
 }
 
-func lockGrant(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, id int64) (dg.Grant, error) {
+func lockGrant(ctx context.Context, tx pgx.Tx, schema string, projectID objectids.ProjectID, id objectids.ObjectID) (dg.Grant, error) {
 	grant, err := scanDelegationGrant(tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT %s FROM %s.delegation_grants WHERE id = $1 AND project_id = $2 FOR UPDATE`, delegationGrantColumns, schema), id, projectID))
 	return grant, notFoundAsDomain(err)
 }
 
-func readGrant(ctx context.Context, q grantQuerier, schema string, id int64) (dg.Grant, error) {
+func readGrant(ctx context.Context, q grantQuerier, schema string, id objectids.ObjectID) (dg.Grant, error) {
 	grant, err := scanDelegationGrant(q.QueryRow(ctx, fmt.Sprintf(`SELECT %s FROM %s.delegation_grants WHERE id = $1`, delegationGrantColumns, schema), id))
 	return grant, notFoundAsDomain(err)
 }
@@ -920,7 +919,7 @@ func scanDelegationGrantExtra(row pgx.Row, extra ...any) (dg.Grant, error) {
 		proposedBy                          *objectids.UserID
 		approvedBy                          *objectids.UserID
 		revokedBy                           *objectids.UserID
-		supersededBy                        *int64
+		supersededBy                        *objectids.ObjectID
 		approvedAt, revokedAt               *time.Time
 	)
 	dest := append([]any{&g.ID, &g.ProjectID, &g.Edge.CallerEntityID, &g.Edge.CalleeEntityID, &kind, &g.CalleeVersionID,
@@ -940,7 +939,7 @@ func scanDelegationGrantExtra(row pgx.Row, extra ...any) (dg.Grant, error) {
 	// The digest columns are the digests of the stored sets: a row edited by
 	// hand, or written by a path that forgot one, must not reach the worker.
 	if g.RequestedSet.Digest() != g.RequestedDigest || g.GrantSet.Digest() != g.Digest {
-		return dg.Grant{}, fmt.Errorf("delegation grants: grant %d: a digest column does not match its set", g.ID)
+		return dg.Grant{}, fmt.Errorf("delegation grants: grant %s: a digest column does not match its set", g.ID)
 	}
 	g.Omitted = []dg.Item{}
 	if err := json.Unmarshal(omitted, &g.Omitted); err != nil {
@@ -1021,7 +1020,7 @@ func grantEvent(grant dg.Grant, action string, actorID objectids.UserID, reasons
 		Type: securityaudit.TypeAgentLifecycle, Action: action,
 		Reasons: reasons, PrincipalRef: principal, ResourceType: "delegation_grant",
 		ResourceID: grant.Edge.CallerEntityID.String() + ":" + grant.Edge.CalleeEntityID.String() +
-			":" + string(grant.Edge.Kind) + ":" + strconv.FormatInt(grant.ID, 10),
+			":" + string(grant.Edge.Kind) + ":" + grant.ID.String(),
 		ArgumentsDigest: "sha256:" + grant.Digest,
 	}.InProject(uuid.UUID(grant.ProjectID))
 }
@@ -1097,9 +1096,12 @@ func secondApproverSettingApplies(ctx context.Context, q settingReader, projectI
 // name, and such a project has many members and no right to the exemption. A
 // database without the project table answers false (the rule then applies).
 func isPersonalProject(ctx context.Context, q settingReader, projectID objectids.ProjectID) (bool, error) {
-	var personal bool
-	err := q.QueryRow(ctx, `
-SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = 'project_user_' || owner_id::text)`, projectID).Scan(&personal)
+	var name string
+	var owner *objectids.UserID
+	err := q.QueryRow(ctx, `SELECT name, owner_id FROM centry.project WHERE id = $1`, projectID).Scan(&name, &owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000") {
@@ -1107,7 +1109,7 @@ SELECT EXISTS (SELECT 1 FROM centry.project WHERE id = $1 AND name = 'project_us
 		}
 		return false, err
 	}
-	return personal, nil
+	return owner != nil && owner.Valid() && name == userref.PersonalProjectName(*owner), nil
 }
 
 // checkSecondApprover applies the second approver rule to one approval and

@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -50,7 +49,7 @@ func TestPublishRecordsAReleaseAndUnpublishWithdrawsIt(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &published); err != nil || published.ReleaseID == "" {
 		t.Fatalf("publish response %s (%v): no release id", recorder.Body, err)
 	}
-	releaseID, _ := strconv.ParseInt(published.ReleaseID, 10, 64)
+	releaseID := mustObject[objectids.ReleaseID](t, published.ReleaseID)
 	versionID, _ := objectids.ParseApplicationVersionID(published.PublicVersionID)
 
 	releases, err := store.ListReleases(context.Background(), objectids.ProjectIDFromTestNumber(1), fixture.appID)
@@ -84,9 +83,9 @@ type failingReleaseRecorder struct {
 	failRecord, failWithdraw bool
 }
 
-func (f *failingReleaseRecorder) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (int64, error) {
+func (f *failingReleaseRecorder) RecordPublishedTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, sourceVersionID objectids.ApplicationVersionID, name string, actorID objectids.UserID) (objectids.ReleaseID, error) {
 	if f.failRecord {
-		return 0, errors.New("injected: record the release")
+		return objectids.ReleaseID{}, errors.New("injected: record the release")
 	}
 	return f.AgentReleases.RecordPublishedTx(ctx, tx, projectID, applicationID, versionID, sourceVersionID, name, actorID)
 }

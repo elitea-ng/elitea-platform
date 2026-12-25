@@ -543,7 +543,7 @@ FROM %[1]s.applications a WHERE a.id = $1`, schema),
 			"message": message, "project_id": trip.Key.ProjectID, "application_id": trip.Key.ApplicationID,
 			"suspension_id": suspension.ID, "rule": string(trip.Rule),
 		}
-		key := fmt.Sprintf("breaker-%d-%s", suspension.ID, recipient)
+		key := fmt.Sprintf("breaker-%s-%s", suspension.ID, recipient)
 		if err := insertReviewNotification(ctx, b.pool, key, trip.Key.ProjectID, recipient, BreakerNotificationEventType, meta); err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -666,7 +666,7 @@ func breakerOverrideReasons(raw []byte) []string {
 // by agent_breaker_runs_agent), never the whole window.
 const recoverableTripsSQL = `
 WITH held AS (
-    SELECT s.id, s.project_id, s.scope_key::uuid AS application_id, COALESCE(s.detail->>'rule', '') AS rule
+    SELECT s.id, s.seq, s.project_id, s.scope_key::uuid AS application_id, COALESCE(s.detail->>'rule', '') AS rule
     FROM elitea_runtime.execution_suspensions AS s
     WHERE s.scope = 'agent' AND s.source = 'breaker' AND s.resumed_at IS NULL
       AND s.resume_requires <> 'two_person'
@@ -688,7 +688,7 @@ marked AS (
             AND e.event_type = 'execution.failed'
             AND ` + platformRefusalHeldSQL + `)
 )
-SELECT id, project_id, application_id, rule FROM held ORDER BY id`
+SELECT id, project_id, application_id, rule FROM held ORDER BY seq`
 
 // RecoverableTrips implements breaker.Store.
 func (b *AgentBreaker) RecoverableTrips(ctx context.Context) ([]breaker.HeldAgent, error) {
@@ -717,7 +717,7 @@ func (b *AgentBreaker) RecoverableTrips(ctx context.Context) ([]breaker.HeldAgen
 
 // Resume implements breaker.Store: the system (actor 0) lifts a breaker
 // suspension.
-func (b *AgentBreaker) Resume(ctx context.Context, suspensionID int64, reason string) error {
+func (b *AgentBreaker) Resume(ctx context.Context, suspensionID objectids.ObjectID, reason string) error {
 	_, err := b.suspensions.ResumeSuspension(ctx, safety.ResumeRecord{ID: suspensionID, ResumedBy: objectids.UserID{}, Reason: reason})
 	if errors.Is(err, safety.ErrNotActive) {
 		return nil // an administrator resumed it first

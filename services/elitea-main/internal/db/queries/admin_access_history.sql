@@ -8,6 +8,8 @@
 -- bound the period (from inclusive, to exclusive; -infinity and infinity when
 -- open). Each count takes the same filters without the position.
 
+-- A role grant has a GUID; the rows of one instant are in the order they were
+-- written (seq). No before_id takes every row of the instant.
 -- name: ListAccessHistoryRoleGrants :many
 SELECT grant_row.id,
        grant_row.user_id,
@@ -30,8 +32,12 @@ WHERE (sqlc.narg(user_id)::uuid IS NULL OR grant_row.user_id = sqlc.narg(user_id
   AND (sqlc.narg(role_name)::text IS NULL OR grant_row.role_name = sqlc.narg(role_name)::text)
   AND grant_row.occurred_at >= sqlc.arg(from_time)::timestamptz
   AND grant_row.occurred_at < sqlc.arg(to_time)::timestamptz
-  AND (grant_row.occurred_at, grant_row.id) < (sqlc.arg(before_time)::timestamptz, sqlc.arg(before_id)::bigint)
-ORDER BY grant_row.occurred_at DESC, grant_row.id DESC
+  AND (grant_row.occurred_at < sqlc.arg(before_time)::timestamptz
+       OR (grant_row.occurred_at = sqlc.arg(before_time)::timestamptz
+           AND (sqlc.narg(before_id)::uuid IS NULL
+                OR grant_row.seq < (SELECT position.seq FROM elitea_auth.admin_role_grants AS position
+                                    WHERE position.id = sqlc.narg(before_id)::uuid))))
+ORDER BY grant_row.occurred_at DESC, grant_row.seq DESC
 LIMIT sqlc.arg(row_limit)::integer;
 
 -- name: CountAccessHistoryRoleGrants :one

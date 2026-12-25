@@ -64,7 +64,7 @@ type Turn struct {
 	// no answer text.
 	Error              bool
 	AnsweringVersionID objectids.ApplicationVersionID
-	AnsweringReleaseID int64
+	AnsweringReleaseID objectids.ReleaseID
 	// Digest is the sha256 of the masked question and answer.
 	Digest [sha256.Size]byte
 }
@@ -342,7 +342,7 @@ func (s *pgSource) candidates(ctx context.Context, query candidateQuery) ([]cand
 	var out []candidate
 	for rows.Next() {
 		var c candidate
-		var release *int64
+		var release *objectids.ReleaseID
 		var version *objectids.ApplicationVersionID
 		if err := rows.Scan(&c.conversationID, &c.conversationUUID, &c.questionGroupID, &c.questionUUID,
 			&c.responseGroupID, &c.responseUUID, &c.responseSeq, &c.createdAt, &c.userKey, &version, &release, &c.isError); err != nil {

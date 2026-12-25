@@ -142,7 +142,7 @@ function detailWithTags() {
   };
 }
 
-/** `detail()` plus one attached toolkit — `id` (the mapping row) and `tool_id` (the toolkit instance) differ on purpose, see `features/agents/lib/toolRelation.ts`. */
+/** `detail()` plus one attached toolkit: `id` and `tool_id` both name the toolkit. */
 function detailWithTools() {
   const base = detail();
   return {
@@ -151,7 +151,7 @@ function detailWithTools() {
       ...base.version_details,
       tools: [
         {
-          id: 5,
+          id: '00000077-0000-4000-8001-000000000000',
           tool_id: '00000077-0000-4000-8001-000000000000',
           entity_type: 'agent',
           name: 'Github',

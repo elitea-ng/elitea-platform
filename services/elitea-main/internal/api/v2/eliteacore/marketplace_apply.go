@@ -9,7 +9,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -174,7 +173,7 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY created_at, id
 		slog.WarnContext(ctx, "marketplace apply: the avatar could not be copied", "application_id", apply.ApplicationID, "error", avatarErr)
 	}
 	meta[marketplace.MetaOriginKind] = marketplace.OriginInstalled
-	meta[marketplace.MetaOriginListingID] = strconv.FormatInt(target.ListingID, 10)
+	meta[marketplace.MetaOriginListingID] = target.ListingID.String()
 	meta[marketplace.MetaOriginVersionID] = target.VersionID.String()
 	meta[marketplace.MetaOriginDigest] = hex.EncodeToString(target.Digest[:])
 	meta[marketplace.MetaOriginVersionName] = target.Name

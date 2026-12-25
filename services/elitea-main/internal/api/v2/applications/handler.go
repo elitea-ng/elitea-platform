@@ -429,7 +429,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -437,12 +437,11 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
-			if err := toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
+			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
 				continue
 			}
 			var selectedTools any
@@ -454,7 +453,7 @@ func (h *Handler) fetchVersionDetails(ctx context.Context, projectID, applicatio
 				_ = json.Unmarshal(tConfig, &config)
 			}
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,
@@ -2414,7 +2413,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	// Fetch tools from entity_tool_mapping
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -2422,12 +2421,11 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tConfig []byte
-			if err := toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
+			if err := toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tConfig); err != nil {
 				continue
 			}
 			var selectedTools any
@@ -2446,7 +2444,7 @@ func (h *Handler) GetVersionExpanded(w http.ResponseWriter, r *http.Request) {
 			expandedSettings := h.expandToolSettings(ctx, s, projectID, config, secretsHandler)
 
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,

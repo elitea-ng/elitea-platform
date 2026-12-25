@@ -106,7 +106,7 @@ func (s *RunSteps) RunContext(ctx context.Context, executionID string, generatio
 		run                      runevidence.RunContext
 		actorID                  string
 		applicationID            *objectids.ApplicationID
-		releaseID                *int64
+		releaseID                *objectids.ReleaseID
 		digest                   []byte
 		stream, message, binding *string
 	)
@@ -208,7 +208,7 @@ RETURNING h.project_id, h.last_seq, h.last_hash`
 
 const insertStepSQL = `
 INSERT INTO elitea_runtime.run_steps (
-    run_id, seq, step_id, generation, project_guid, application_guid, release_id, definition_digest,
+    run_id, seq, step_id, generation, project_guid, application_guid, release_guid, definition_digest,
     kind, actor, actor_user_guid, conversation_uuid, node_id, name, toolkit_id, started_at, ended_at,
     summary, retrieval, cited_step_ids, cited_document_ids,
     inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered, inputs_media_type, inputs_object_key,
@@ -579,11 +579,12 @@ const stepsOfProject = `EXISTS (SELECT 1 FROM elitea_runtime.run_step_heads h WH
 // written before the switch to GUIDs (project_id, application_id) or the GUIDs
 // of one written after it (project_guid, application_guid), then the GUIDs of
 // the run's head, which the switch converted: the project and the agent that
-// an old step belongs to.
+// an old step belongs to. The release of an old step is a number
+// (release_id); its GUID is that of the release whose internal order has it.
 const stepColumns = `id, run_id, seq, step_id::text, generation, project_id, project_guid, application_id, application_guid,
        (SELECT h.project_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = run_steps.run_id),
        (SELECT h.application_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = run_steps.run_id),
-       release_id, definition_digest,
+       release_id, release_guid, (SELECT r.id FROM elitea_lifecycle.application_releases r WHERE r.seq = run_steps.release_id), definition_digest,
        kind, actor, actor_user_id, actor_user_guid, conversation_uuid::text, node_id, name, toolkit_id, started_at, ended_at,
        summary::text, retrieval::text, cited_step_ids, cited_document_ids,
        inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered, inputs_media_type, inputs_object_key,
@@ -602,9 +603,10 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 		applicationGUID                      *objectids.ApplicationID
 		headProject                          *objectids.ProjectID
 		headApplication                      *objectids.ApplicationID
+		releaseGUID                          *objectids.ReleaseID
 	)
 	err := row.Scan(&r.ID, &r.RunID, &r.Seq, &r.StepID, &r.Generation, &projectNumber, &projectGUID, &applicationNumber, &applicationGUID,
-		&headProject, &headApplication, &r.ReleaseID, &r.DefinitionDigest,
+		&headProject, &headApplication, &r.ReleaseNumber, &releaseGUID, &r.ReleaseID, &r.DefinitionDigest,
 		&kind, &r.Actor, &r.ActorUserNumber, &r.ActorUserID, &conversation, &r.NodeID, &r.Name, &r.ToolkitID, &r.StartedAt, &r.EndedAt,
 		&summary, &retrieval, &r.CitedStepIDs, &r.CitedDocumentIDs,
 		&r.Inputs.Digest, &r.Inputs.Size, &r.Inputs.OriginalSize, &r.Inputs.Truncated, &r.Inputs.Filtered, &r.Inputs.MediaType, &inputsKey,
@@ -640,6 +642,12 @@ func scanStep(row pgx.Row) (runevidence.Record, error) {
 		return runevidence.Record{}, errors.New("run steps: a step holds an application but no project")
 	default:
 		return runevidence.Record{}, errors.New("run steps: a step holds neither a project number nor a project GUID")
+	}
+	if releaseGUID != nil {
+		if r.ReleaseNumber != nil {
+			r.Conflict = "the step holds the ids of both forms"
+		}
+		r.ReleaseID = releaseGUID
 	}
 	if r.ActorUserNumber != nil && r.ActorUserID != nil {
 		r.Conflict = "the step holds the ids of both forms"

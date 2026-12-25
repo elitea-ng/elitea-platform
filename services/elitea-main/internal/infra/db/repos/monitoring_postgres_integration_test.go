@@ -163,7 +163,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, FALSE, (now() AT TIME ZONE 'UTC') - make_
 	f.text(question, "text_message", spec.question, 0)
 	f.scan(&response, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming,
         created_at, answering_version_id, answering_release_id, meta)
-VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::bigint,
+VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::uuid,
         jsonb_build_object('is_error', $8::boolean)) RETURNING id`,
 		f.agent, spec.conversation, question, spec.streaming, spec.agoMinutes, versionArg(spec.version), spec.release, spec.isError)
 	if !spec.isError {
@@ -179,7 +179,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_int
 func (f *monitoringFixture) consent() agentmonitoring.Consent {
 	return agentmonitoring.Consent{
 		PlatformEnabled: true, PlatformEnabledSince: f.granted.Add(-24 * time.Hour),
-		ID: 4, Granted: true, GrantedAt: f.granted,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](4), Granted: true, GrantedAt: f.granted,
 	}
 }
 
@@ -297,7 +297,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewMonitoringRuns(f.pool)
-	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: objectids.UserIDFromTestNumber(7)})
+	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: objectids.V4FromTestNumber[objectids.ObjectID](4), CreatedBy: objectids.UserIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ WHERE table_schema = 'p_00000000000040008000000000000001' AND table_name IN ('mo
 // Story 0: the admission records the version that answers the turn.
 func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	f := newTurnFixture(t)
-	answering := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
+	answering := func(response string) (version *objectids.ApplicationVersionID, release *objectids.ReleaseID) {
 		f.t.Helper()
 		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response)
 		return version, release
@@ -427,7 +427,7 @@ func TestAdmissionRecordsTheAnsweringRelease(t *testing.T) {
 		f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, agent_type, created_at)
 VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published', '00000000-0000-0000-0000-000000000007', '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id), fmt.Sprintf("published-%d", id))
 	}
-	pair := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
+	pair := func(response string) (version *objectids.ApplicationVersionID, release *objectids.ReleaseID) {
 		f.t.Helper()
 		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response)
 		return version, release
@@ -436,7 +436,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 	ids := f.newTurnIDs()
 	// The turn names the draft version 41; the release runs the version row 40.
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question,
-		Release: &agentexecutionapp.ReleaseRun{ID: 501, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)},
+		Release: &agentexecutionapp.ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](501), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)},
 		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
@@ -445,14 +445,14 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 		}}, ids.response, ids.question, true); err != nil {
 		t.Fatal(err)
 	}
-	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(40) || release == nil || *release != 501 {
+	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(40) || release == nil || *release != objectids.V4FromTestNumber[objectids.ReleaseID](501) {
 		t.Fatalf("release turn: version %v, release %v", version, release)
 	}
 
 	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, ids.response)
 	generation := f.uuid()
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
-		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},
+		Release: &agentexecutionapp.ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](502), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},
 		CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, Kind: agentexecutionapp.CurrentRegenerationApplication,
@@ -461,7 +461,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 		}}, ids.response, generation, true); err != nil {
 		t.Fatal(err)
 	}
-	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(42) || release == nil || *release != 502 {
+	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(42) || release == nil || *release != objectids.V4FromTestNumber[objectids.ReleaseID](502) {
 		t.Fatalf("regenerated release turn: version %v, release %v", version, release)
 	}
 }

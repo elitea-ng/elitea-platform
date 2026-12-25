@@ -48,6 +48,10 @@ const GO_TYPES = {
   message_group: 'MessageID',
   participant: 'ParticipantID',
   chat_folder: 'FolderID',
+  release: 'ReleaseID',
+  listing: 'ListingID',
+  bucket: 'BucketID',
+  notification: 'NotificationID',
 };
 const goType = (object) => GO_TYPES[object] ?? 'ObjectID';
 
@@ -57,6 +61,7 @@ const OBJECT_TABLES = new Set([
   'centry.project', 'elitea_chat.agent_teams', 'configuration', 'centry.social_pins',
   'chat_participants', 'chat_conversation_folders', 'chat_message_group', 'chat_message_items', 'chat_message_trace_step',
   'chat_message_feedback', 'chat_canvas_versions', 'chat_message_context_view_frames',
+  'centry.project_quota', 'centry.statistic', 'centry.notifications', 'elitea_storage.buckets', 'elitea_storage.objects',
 ]);
 
 const moves = new Map();

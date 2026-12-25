@@ -136,7 +136,7 @@ func TestAgentLifecycle_DatabaseRefusesSelfApproval(t *testing.T) {
 	if _, err := store.Registry(t.Context(), auditedProject, objectids.ApplicationIDFromTestNumber(31)); err != nil {
 		t.Fatalf("lazy registry row: %v", err)
 	}
-	var changeID int64
+	var changeID objectids.ObjectID
 	if err := pool.QueryRow(t.Context(), `
 INSERT INTO elitea_lifecycle.change_requests
     (tenant_project_id, application_id, kind, state, risk_tier, candidate_version_id, version_name,
@@ -272,7 +272,7 @@ WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application
 	if err != nil {
 		t.Fatal(err)
 	}
-	if registry.State != agentlifecycle.StateSuspended || registry.SuspensionID == 0 {
+	if registry.State != agentlifecycle.StateSuspended || !registry.SuspensionID.Valid() {
 		t.Fatalf("registry = %+v", registry)
 	}
 	gate.Invalidate()
@@ -308,7 +308,7 @@ WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application
 
 // certifyForTest sets agent 31 certified on release with the given
 // deadline offset (negative: passed).
-func certifyForTest(t *testing.T, pool *pgxpool.Pool, releaseID int64, state string, recertifyIn time.Duration) {
+func certifyForTest(t *testing.T, pool *pgxpool.Pool, releaseID objectids.ReleaseID, state string, recertifyIn time.Duration) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), `
 UPDATE elitea_lifecycle.agent_registry
@@ -586,7 +586,7 @@ func TestAgentLifecycle_EditDuringSubmitIsStale(t *testing.T) {
 	_, err = store.SubmitChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID, objectids.UserIDFromTestNumber(7))
 	requireRefusal(t, err, agentlifecycle.StaleCode)
 	got, err := store.GetChangeRequest(ctx, auditedProject, objectids.ApplicationIDFromTestNumber(31), change.ID)
-	if err != nil || got.State != agentlifecycle.ChangeDraft || got.GateID != 0 {
+	if err != nil || got.State != agentlifecycle.ChangeDraft || got.GateID.Valid() {
 		t.Fatalf("after a stale submit = %+v, %v", got, err)
 	}
 }

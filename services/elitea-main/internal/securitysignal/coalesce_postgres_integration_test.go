@@ -81,7 +81,7 @@ func equalInput(n int) Input {
 }
 
 type windowState struct {
-	id                                    int64
+	id                                    objectids.ObjectID
 	key, partition                        string
 	start, end                            time.Time
 	firstEvent                            string
@@ -89,7 +89,7 @@ type windowState struct {
 	foldedEvents, foldedRuns, foldedConvs []string
 }
 
-func windowByID(t *testing.T, pool *pgxpool.Pool, id int64) windowState {
+func windowByID(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) windowState {
 	t.Helper()
 	var w windowState
 	if err := pool.QueryRow(context.Background(), `
@@ -123,7 +123,7 @@ func flood(t *testing.T, pool *pgxpool.Pool, ings []*Ingester, n int) (Row, Outc
 	t.Helper()
 	first := equalInput(0)
 	row, out := mustIngest(t, pool, ings[0], first)
-	if out.Coalesced || out.WindowID == 0 || row.ID == 0 {
+	if out.Coalesced || !out.WindowID.Valid() || row.ID == 0 {
 		t.Fatalf("the first signal: %+v %+v", out, row)
 	}
 	inputs := []Input{first}
@@ -215,7 +215,7 @@ func TestCoalesceRacingReplicasGiveOneFirstRow(t *testing.T) {
 		wg      sync.WaitGroup
 		mu      sync.Mutex
 		firsts  int
-		windows = map[int64]bool{}
+		windows = map[objectids.ObjectID]bool{}
 		errs    []error
 	)
 	start := make(chan struct{})
@@ -345,7 +345,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 	ing := coalescingIngester(t, clock, nil)
 	var (
 		firstRow   Row
-		windowID   int64
+		windowID   objectids.ObjectID
 		references []string
 	)
 	for k := 1; k <= 50; k++ {
@@ -365,7 +365,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 		t.Fatalf("the 50th reference resolved to %+v, want window %d", ref, windowID)
 	}
 	ref, ok, err = ResolveReference(context.Background(), pool, references[0])
-	if err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID != 0 {
+	if err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID.Valid() {
 		t.Fatalf("the first reference resolved to %+v %v %v, want signal %d", ref, ok, err, firstRow.ID)
 	}
 	if _, ok, err := ResolveReference(context.Background(), pool, NewReference()); ok || err != nil {
@@ -428,7 +428,7 @@ func TestCoalesceClosedWindowTakesNoFold(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, late := mustIngest(t, pool, ing, equalInput(3))
-	if late.Coalesced || late.WindowID != 0 || row.ID == 0 {
+	if late.Coalesced || late.WindowID.Valid() || row.ID == 0 {
 		t.Fatalf("a late signal of a closed window: %+v", late)
 	}
 	if w := windowByID(t, pool, first.WindowID); w.count != 1 {
@@ -494,9 +494,9 @@ func TestCoalesceRedelivery(t *testing.T) {
 	}
 }
 
-func countWindowID(t *testing.T, pool *pgxpool.Pool) int64 {
+func countWindowID(t *testing.T, pool *pgxpool.Pool) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `SELECT id FROM elitea_runtime.security_signal_windows`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -801,7 +801,7 @@ func TestCoalesceWindowNeverCarriesAnotherProjectsIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ObjectID])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -846,7 +846,7 @@ func TestCoalesceRuleCountersSeeEveryRawSignalAndSummariesAreNotCoalesced(t *tes
 	for range 2 {
 		in := equalInput(99)
 		in.Summary = &Summary{Count: 29, Folded: []string{uuid.NewString()}}
-		if _, out := mustIngest(t, pool, ing, in); out.Coalesced || out.WindowID != 0 {
+		if _, out := mustIngest(t, pool, ing, in); out.Coalesced || out.WindowID.Valid() {
 			t.Fatalf("a summary signal was coalesced: %+v", out)
 		}
 	}

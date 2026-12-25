@@ -12,8 +12,8 @@ WHERE user_id = sqlc.arg(user_id)
   );
 
 -- name: ListCurrentNotifications :many
+-- A sort by id is a sort by the order in which the rows were written (seq).
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -32,10 +32,10 @@ WHERE user_id = sqlc.arg(user_id)
             NOT ILIKE ('%' || search_word.value || '%') ESCAPE '\'
   )
 ORDER BY
-  CASE WHEN sqlc.arg(sort_by)::text = 'id' AND sqlc.arg(sort_order)::text = 'asc' THEN id END ASC,
-  CASE WHEN sqlc.arg(sort_by)::text = 'id' AND sqlc.arg(sort_order)::text = 'desc' THEN id END DESC,
-  CASE WHEN sqlc.arg(sort_by)::text = 'uuid' AND sqlc.arg(sort_order)::text = 'asc' THEN uuid END ASC,
-  CASE WHEN sqlc.arg(sort_by)::text = 'uuid' AND sqlc.arg(sort_order)::text = 'desc' THEN uuid END DESC,
+  CASE WHEN sqlc.arg(sort_by)::text = 'id' AND sqlc.arg(sort_order)::text = 'asc' THEN seq END ASC,
+  CASE WHEN sqlc.arg(sort_by)::text = 'id' AND sqlc.arg(sort_order)::text = 'desc' THEN seq END DESC,
+  CASE WHEN sqlc.arg(sort_by)::text = 'uuid' AND sqlc.arg(sort_order)::text = 'asc' THEN id END ASC,
+  CASE WHEN sqlc.arg(sort_by)::text = 'uuid' AND sqlc.arg(sort_order)::text = 'desc' THEN id END DESC,
   CASE WHEN sqlc.arg(sort_by)::text = 'is_seen' AND sqlc.arg(sort_order)::text = 'asc' THEN is_seen END ASC,
   CASE WHEN sqlc.arg(sort_by)::text = 'is_seen' AND sqlc.arg(sort_order)::text = 'desc' THEN is_seen END DESC,
   CASE WHEN sqlc.arg(sort_by)::text = 'project_id' AND sqlc.arg(sort_order)::text = 'asc' THEN project_id END ASC,
@@ -50,13 +50,12 @@ ORDER BY
   CASE WHEN sqlc.arg(sort_by)::text = 'created_at' AND sqlc.arg(sort_order)::text = 'desc' THEN created_at END DESC,
   CASE WHEN sqlc.arg(sort_by)::text = 'updated_at' AND sqlc.arg(sort_order)::text = 'asc' THEN updated_at END ASC,
   CASE WHEN sqlc.arg(sort_by)::text = 'updated_at' AND sqlc.arg(sort_order)::text = 'desc' THEN updated_at END DESC,
-  id DESC
+  seq DESC
 LIMIT sqlc.arg(page_limit)
 OFFSET sqlc.arg(page_offset);
 
 -- name: GetCurrentNotification :one
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -77,7 +76,6 @@ WITH changed AS (
       AND notification.user_id = sqlc.arg(user_id)
       AND NOT notification.is_seen
     RETURNING notification.id,
-              notification.uuid::text AS uuid,
               notification.is_seen,
               notification.project_id,
               notification.user_id,
@@ -89,7 +87,6 @@ WITH changed AS (
 SELECT * FROM changed
 UNION ALL
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -116,13 +113,13 @@ WHERE user_id = sqlc.arg(user_id)
   AND is_seen <> sqlc.arg(is_seen)
   AND (
       sqlc.arg(all_notifications)::boolean
-      OR id = ANY(sqlc.arg(notification_ids)::integer[])
+      OR id = ANY(sqlc.arg(notification_ids)::uuid[])
   );
 
 -- name: BulkDeleteCurrentNotifications :execrows
 DELETE FROM centry.notifications
 WHERE user_id = sqlc.arg(user_id)
-  AND id = ANY(sqlc.arg(notification_ids)::integer[]);
+  AND id = ANY(sqlc.arg(notification_ids)::uuid[]);
 
 -- name: CurrentNotificationSyncClock :one
 -- The database clock a `changes_since` page is computed against (ADR-0025
@@ -134,7 +131,6 @@ SELECT clock_timestamp()::timestamptz AS now;
 -- The caller's notifications whose sync_at stamp (shared 0144) is after the
 -- cursor position, oldest change first.
 SELECT id,
-       uuid::text AS uuid,
        is_seen,
        project_id,
        user_id,
@@ -142,18 +138,18 @@ SELECT id,
        event_type,
        created_at,
        updated_at,
-       sync_at
+       sync_at,
+       seq
 FROM centry.notifications
 WHERE user_id = sqlc.arg(user_id)
-  AND (sync_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::bigint)
-ORDER BY sync_at, id
+  AND (sync_at, seq) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_seq)::bigint)
+ORDER BY sync_at, seq
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListCurrentNotificationTombstones :many
 -- The caller's notification deletions after the cursor position.
 SELECT id,
        notification_id,
-       COALESCE(notification_uuid::text, ''::text)::text AS notification_uuid,
        deleted_at
 FROM centry.notification_tombstones
 WHERE user_id = sqlc.arg(user_id)

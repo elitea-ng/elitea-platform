@@ -17,7 +17,6 @@ import (
 	"fmt"
 
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -66,7 +65,7 @@ func managesAgents(r *http.Request, _ string) (bool, error) {
 type feedbackFixture struct {
 	*marketplaceHarness
 	listing  string
-	listingN int64 // listing ids stay numbers
+	listingN objectids.ListingID // listing ids stay numbers
 	v1, v2   string
 	handler  *eliteacore.Handler
 }
@@ -95,7 +94,7 @@ ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`, objectids.UserIDFromTestNu
 	}
 	f := &feedbackFixture{marketplaceHarness: h}
 	f.listing = h.listingID("Flake Finder")
-	f.listingN, _ = strconv.ParseInt(f.listing, 10, 64)
+	f.listingN = mustObject[objectids.ListingID](t, f.listing)
 	for _, v := range versionsOf(h.detail(f.listing)) {
 		switch v["name"] {
 		case "v1":
@@ -131,7 +130,7 @@ func (f *feedbackFixture) router(userID objectids.UserID) chi.Router {
 
 func (f *feedbackFixture) hire(project int, entity objectids.ApplicationID, version string) {
 	f.t.Helper()
-	listingID, _ := strconv.ParseInt(f.listing, 10, 64)
+	listingID := f.listingN
 	versionID, _ := objectids.ParseObjectID(version)
 	stored, err := marketplace.LoadVersion(context.Background(), f.pool, listingID, versionID)
 	if err != nil {
@@ -168,14 +167,14 @@ VALUES ($1, 'v1', 'published', '00000000-0000-0000-0000-000000000001', $2::jsonb
 // draftReport stores the feedback_report proposal a workforce manager's
 // suggest_feedback leaves (shared 0253), for the tests that start at the
 // publish. It answers the proposal id the report endpoint takes.
-func (f *feedbackFixture) draftReport(project int, manager, hired objectids.ApplicationID, version, stage, outcome, text string) int64 {
+func (f *feedbackFixture) draftReport(project int, manager, hired objectids.ApplicationID, version, stage, outcome, text string) objectids.ObjectID {
 	f.t.Helper()
 	versionID, _ := objectids.ParseObjectID(version)
 	payload, _ := json.Marshal(map[string]any{
 		"outcome": outcome, "reason_code": "stage:" + stage,
 		"scorecard": map[string]any{"failure_rate": 0.9, "breaker_trips": 2, "cost_vs_median": 1.5, "active_days": 12},
 	})
-	var id int64
+	var id objectids.ObjectID
 	if err := f.pool.QueryRow(context.Background(), `
 INSERT INTO elitea_lifecycle.agent_workforce_proposals
     (project_id, application_id, kind, stage, source, proposer_application_id, execution_id, rationale, narrowing,
@@ -330,7 +329,7 @@ func TestNoOtherProjectNameIsReturned(t *testing.T) {
 		t.Fatalf("review = %d %v", status, body)
 	}
 	draft := f.draftReport(3, manager, app(501), f.v1, "retire", "dismissed", "It kept failing on large repositories.")
-	if status, body := f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback_report", map[string]any{"proposal_id": strconv.FormatInt(draft, 10)}); status != http.StatusCreated {
+	if status, body := f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback_report", map[string]any{"proposal_id": draft.String()}); status != http.StatusCreated {
 		t.Fatalf("report = %d %v", status, body)
 	}
 
@@ -396,8 +395,8 @@ func TestWorkforceReportAuthorPaths(t *testing.T) {
 	plain := f.workforceManager(3, "Plain helper", false)
 	// A report publishes only from the proposal the agent drafted (ADR-0051
 	// decision 6, #1632): the request names the proposal, never the agent.
-	report := func(user objectids.UserID, proposal int64) (int, map[string]any) {
-		return f.post(user, 3, "marketplace_feedback_report", map[string]any{"proposal_id": strconv.FormatInt(proposal, 10)})
+	report := func(user objectids.UserID, proposal objectids.ObjectID) (int, map[string]any) {
+		return f.post(user, 3, "marketplace_feedback_report", map[string]any{"proposal_id": proposal.String()})
 	}
 
 	// An agent and the approving person.

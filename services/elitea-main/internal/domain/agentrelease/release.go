@@ -30,7 +30,7 @@ import (
 
 // Release is one stored release.
 type Release struct {
-	ID                   int64
+	ID                   objectids.ReleaseID
 	ProjectID            objectids.ProjectID
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID
@@ -54,7 +54,7 @@ func (r Release) DigestHex() string { return hex.EncodeToString(r.DefinitionDige
 
 // Revision is one draft save of a version.
 type Revision struct {
-	ID                   int64
+	ID                   objectids.ObjectID
 	ProjectID            objectids.ProjectID
 	ApplicationID        objectids.ApplicationID
 	ApplicationVersionID objectids.ApplicationVersionID

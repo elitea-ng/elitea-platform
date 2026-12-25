@@ -32,7 +32,7 @@ func grantHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []g
 SELECT user_id, COALESCE(actor_user_id, '00000000-0000-0000-0000-000000000000'::uuid), role_name, role_mode, action, source
 FROM elitea_auth.admin_role_grants
 WHERE user_id = $1
-ORDER BY id`, userID)
+ORDER BY seq`, userID)
 	if err != nil {
 		t.Fatalf("read the history: %v", err)
 	}

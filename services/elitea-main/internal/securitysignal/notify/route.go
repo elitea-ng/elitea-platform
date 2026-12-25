@@ -121,7 +121,7 @@ type Recipients struct {
 
 // Route is one notification route.
 type Route struct {
-	ID            int64
+	ID            objectids.ObjectID
 	Name          string
 	Enabled       bool
 	MinSeverity   securitysignal.Severity

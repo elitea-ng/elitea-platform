@@ -2029,7 +2029,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// number in the sealed audit and ledger tables, the chain form v6, the
 	// erasure and the legal hold by GUID, and a scope id of 80 characters in the
 	// budget ledger (ADR-0068 Amendment 3, issue 4674). No permission.
-	require.EqualValues(t, 436, Head(shared))
+	//
+	// 441: shared/0441_release_guid_and_orphan_erasure.sql, a uuid column on the
+	// objects 0435 left out, the erasure of the events of removed people by GUID
+	// and the order columns of the release tables (ADR-0068, issues 4682 and
+	// 4683). No permission. 437 to 440 belong to the other objects of the switch.
+	require.EqualValues(t, 441, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

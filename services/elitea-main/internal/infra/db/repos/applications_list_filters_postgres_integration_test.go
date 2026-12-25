@@ -2,7 +2,6 @@ package repos
 
 import (
 	"reflect"
-	"strconv"
 	"testing"
 	"time"
 
@@ -30,7 +29,7 @@ func TestApplicationsRepoPostgres_ListOriginInstalledAndUpdateAvailable(t *testi
 	forked := createTestApplication(t, repo, "Forked", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base", AgentType: "openai"})
 	_ = own
 
-	var listingID int64
+	var listingID objectids.ListingID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name)
 VALUES ('agent', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005', 'Listing') RETURNING id`).Scan(&listingID); err != nil {
@@ -53,7 +52,7 @@ VALUES ($1, $2::uuid, $3, decode(repeat('ab', 32), 'hex'), '{}'::jsonb, $4::time
 			t.Fatal(err)
 		}
 	}
-	pinned := `"origin_listing_id": "` + strconv.FormatInt(listingID, 10) + `", "origin_version_id": "00000000-0000-0000-0000-000000000101"`
+	pinned := `"origin_listing_id": "` + listingID.String() + `", "origin_version_id": "00000000-0000-0000-0000-000000000101"`
 	setMeta(installed.ID, `{"origin_kind": "installed", `+pinned+`, "origin_version_name": "v1", "origin_listing_name": "Listing"}`)
 	setMeta(forked.ID, `{"origin_kind": "forked", "parent_entity_id": "00000000-0000-0000-0000-000000000005", "parent_project_id": "00000000-0000-0000-0000-000000000001", `+pinned+`}`)
 

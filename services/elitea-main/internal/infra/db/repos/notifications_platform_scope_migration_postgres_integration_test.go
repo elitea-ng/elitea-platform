@@ -24,7 +24,7 @@ func TestNotificationsPlatformScopeMigrationKeepsEachInstant(t *testing.T) {
 		`ALTER TABLE centry.notifications ALTER COLUMN created_at TYPE timestamp USING created_at AT TIME ZONE 'UTC'`,
 		`ALTER TABLE centry.notifications ALTER COLUMN updated_at TYPE timestamp USING updated_at AT TIME ZONE 'UTC'`,
 		`ALTER TABLE centry.notifications ALTER COLUMN project_id SET NOT NULL`,
-		`INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+		`INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 		 VALUES ('30000000-0000-4000-8000-000000000001', FALSE, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000042', '{}', 'run_finished',
 		         '2026-07-31 10:00:00.123456', '2026-07-31 11:30:00')`,
 	} {
@@ -69,7 +69,7 @@ SELECT data_type FROM information_schema.columns
 	}
 	var created, updated time.Time
 	if err := pool.QueryRow(ctx, `
-SELECT created_at, updated_at FROM centry.notifications WHERE uuid = '30000000-0000-4000-8000-000000000001'`).Scan(&created, &updated); err != nil {
+SELECT created_at, updated_at FROM centry.notifications WHERE id = '30000000-0000-4000-8000-000000000001'`).Scan(&created, &updated); err != nil {
 		t.Fatal(err)
 	}
 	if want := time.Date(2026, 7, 31, 10, 0, 0, 123456000, time.UTC); !created.Equal(want) {
@@ -79,7 +79,7 @@ SELECT created_at, updated_at FROM centry.notifications WHERE uuid = '30000000-0
 		t.Fatalf("updated_at = %s, want %s", updated.UTC(), want)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type)
 VALUES ('30000000-0000-4000-8000-000000000002', FALSE, NULL, '00000000-0000-0000-0000-000000000042', '{}', 'security_signal')`); err != nil {
 		t.Fatalf("a platform notification (NULL project) is refused: %v", err)
 	}

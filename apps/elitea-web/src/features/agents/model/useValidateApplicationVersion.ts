@@ -93,8 +93,8 @@ export interface UseManualValidateApplicationVersionInput {
   readonly projectId: string | undefined;
   readonly versionId: VersionId | undefined;
   readonly tools: readonly AgentToolAssociation[] | undefined;
-  /** The association row's number (`AgentToolAssociation.id`). */
-  readonly toolId: number | undefined;
+  /** The id of the attached tool (`AgentToolAssociation.id`). */
+  readonly toolId: string | undefined;
   /** Baseline default: `true`. */
   readonly needValidateTheWholeAgent?: boolean;
 }
@@ -102,7 +102,7 @@ export interface UseManualValidateApplicationVersionInput {
 /** What the caller should do with its own form state after `doValidateVersion` resolves — see the module doc comment's "no Formik" note and `model/types.ts`'s established "plain data out, caller owns the form mechanism" convention. */
 export type ManualValidateOutcome =
   | { readonly kind: 'skipped' }
-  | { readonly kind: 'availableToolsPatch'; readonly toolId: number; readonly availableTools: readonly unknown[] }
+  | { readonly kind: 'availableToolsPatch'; readonly toolId: string; readonly availableTools: readonly unknown[] }
   | { readonly kind: 'toolsReplacement'; readonly tools: readonly AgentToolAssociation[] };
 
 /** Split out of `doValidateVersion` purely to keep its cyclomatic complexity under the oxlint budget (12). */
@@ -121,7 +121,7 @@ async function validateSubApplicationIfPresent(
 function resolveManualValidateOutcome(
   detailTools: readonly AgentToolAssociation[],
   dirty: boolean,
-  toolId: number | undefined,
+  toolId: string | undefined,
 ): ManualValidateOutcome {
   if (dirty && toolId !== undefined) {
     const availableTools = detailTools.find((tool) => tool.id !== toolId)?.settings?.available_tools ?? [];
@@ -132,7 +132,7 @@ function resolveManualValidateOutcome(
 
 function findSubApplication(
   tools: readonly AgentToolAssociation[] | undefined,
-  toolId: number | undefined,
+  toolId: string | undefined,
 ): AgentToolAssociation | undefined {
   return tools?.find(
     (tool) =>

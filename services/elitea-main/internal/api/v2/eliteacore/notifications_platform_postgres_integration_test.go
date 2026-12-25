@@ -23,7 +23,7 @@ func TestCompositionNotificationsIncludeTheCallersPlatformRows(t *testing.T) {
 	pool := newAuditPool(t)
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at) VALUES
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at) VALUES
     ('40000000-0000-4000-8000-000000000001', FALSE, NULL, '00000000-0000-0000-0000-000000000007', '{}', 'personal_access_token_expiring', now() AT TIME ZONE 'UTC'),
     ('40000000-0000-4000-8000-000000000002', FALSE, '`+projectOf(3).String()+`', '00000000-0000-0000-0000-000000000007', '{}', 'run_finished', now() AT TIME ZONE 'UTC'),
     ('40000000-0000-4000-8000-000000000003', FALSE, '`+projectOf(4).String()+`', '00000000-0000-0000-0000-000000000007', '{}', 'run_finished', now() AT TIME ZONE 'UTC'),

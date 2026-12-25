@@ -24,8 +24,8 @@ import { hasId, type AgentId, type ToolkitId } from '@elitea/client-core/ids';
  * client-side before a save round-trip.
  */
 export interface FilterableToolRef {
-  /** The attachment row's own id (`entity_tool_mapping.id`, a number) — NOT the toolkit's. */
-  readonly id?: number | undefined;
+  /** The toolkit, or the agent for a sub-agent row of an old tenant (such a row has no `tool_id`). */
+  readonly id?: string | undefined;
   /** The toolkit instance id (`elitea_tools.id`), the one the menu's rows are keyed by (#3776). */
   readonly tool_id?: ToolkitId | undefined;
   readonly type?: string | undefined;

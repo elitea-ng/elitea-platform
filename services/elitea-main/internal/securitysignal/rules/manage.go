@@ -57,7 +57,7 @@ type OverrideInput struct {
 	WindowSeconds *int64
 	MinConfidence *securitysignal.Confidence
 	Multiple      *float64
-	NotifyRouteID *int64
+	NotifyRouteID *objectids.ObjectID
 	// Responses are the bound responses (E5.14): nil binds none.
 	Responses Responses
 }
@@ -75,8 +75,8 @@ func (in OverrideInput) override(r Rule) (Override, error) {
 		w := time.Duration(*in.WindowSeconds) * time.Second
 		o.Window = &w
 	}
-	if in.NotifyRouteID != nil && *in.NotifyRouteID <= 0 {
-		return Override{}, fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
+	if in.NotifyRouteID != nil && !in.NotifyRouteID.Valid() {
+		return Override{}, fmt.Errorf("%w: %s", ErrNotifyRoute, *in.NotifyRouteID)
 	}
 	if err := CheckResponses(r, in.Responses); err != nil {
 		return Override{}, err
@@ -243,13 +243,13 @@ func (m *Manager) Update(ctx context.Context, ruleID string, in OverrideInput, a
 				return fmt.Errorf("security signal rules: read the route: %w", err)
 			}
 			if !exists {
-				return fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
+				return fmt.Errorf("%w: %s", ErrNotifyRoute, *in.NotifyRouteID)
 			}
 		}
 		_, err := tx.Exec(ctx, upsertOverrideSQL, r.ID, in.Enabled, in.Threshold, in.WindowSeconds, minConfidence,
 			string(paramsJSON), in.NotifyRouteID, authorID, responsesJSON)
 		if isForeignKeyViolation(err) {
-			return fmt.Errorf("%w: %d", ErrNotifyRoute, *in.NotifyRouteID)
+			return fmt.Errorf("%w: %s", ErrNotifyRoute, *in.NotifyRouteID)
 		}
 		return err
 	})

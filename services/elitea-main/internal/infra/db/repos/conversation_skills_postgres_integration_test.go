@@ -53,7 +53,7 @@ VALUES (gen_random_uuid(), 'pins', '00000000-0000-0000-0000-000000000007', 'agen
 
 var seededListings int64
 
-func seedListing(t *testing.T, pool *pgxpool.Pool, name, instructions, listingState, versionState string) (listingID int64, versionID objectids.SkillVersionID) {
+func seedListing(t *testing.T, pool *pgxpool.Pool, name, instructions, listingState, versionState string) (listingID objectids.ListingID, versionID objectids.SkillVersionID) {
 	t.Helper()
 	ctx := context.Background()
 	seededListings++
@@ -116,7 +116,7 @@ func TestPinningRefusesWhatTheCallerCannotUse(t *testing.T) {
 			return err
 		},
 		"a listing that does not exist": func() error {
-			_, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, 77, objectids.SkillVersionIDFromTestNumber(78))
+			_, _, err := f.repo.PinListing(f.ctx, pinProject, f.conversation, objectids.V4FromTestNumber[objectids.ListingID](77), objectids.SkillVersionIDFromTestNumber(78))
 			return err
 		},
 	} {
@@ -211,7 +211,7 @@ func TestListingPinsAreReadByReferenceAndRefuseWhenYanked(t *testing.T) {
 	yankedListing, yankedVersion := seedListing(t, f.pool, "Yanked", "x", "listed", "yanked")
 	delisted, delistedVersion := seedListing(t, f.pool, "Delisted", "x", "delisted", "available")
 	for name, ids := range map[string]struct {
-		listing int64
+		listing objectids.ListingID
 		version objectids.SkillVersionID
 	}{"a yanked version": {yankedListing, yankedVersion}, "a delisted listing": {delisted, delistedVersion}} {
 		var apiErr *apierr.APIError

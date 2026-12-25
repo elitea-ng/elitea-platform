@@ -23,7 +23,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -75,7 +74,7 @@ func NewHandler(service Service) (*Handler, error) {
 
 // Suspension is the wire shape.
 type Suspension struct {
-	ID            int64                    `json:"id"`
+	ID            objectids.ObjectID       `json:"id"`
 	Scope         string                   `json:"scope"`
 	ProjectID     *objectids.ProjectID     `json:"project_id"`
 	ApplicationID *objectids.ApplicationID `json:"application_id"`
@@ -332,11 +331,8 @@ func (h *Handler) ProjectResume(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) resume(w http.ResponseWriter, r *http.Request, actor safetyapp.Actor) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "suspension_id"), 10, 64)
-	if err != nil || id <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, "invalid suspension id")
-		return
-	}
+	// An id that is not a GUID is the zero id: no suspension has it.
+	id, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, "suspension_id"))
 	var body resumeBody
 	if r.ContentLength != 0 {
 		decoder := json.NewDecoder(io.LimitReader(r.Body, 4<<10))
@@ -402,7 +398,7 @@ func annotate(ctx context.Context, action string, s safetyapp.Suspension) {
 	annotation := audit.Annotation{
 		Action:     action,
 		EntityType: "execution_suspension",
-		EntityID:   &id,
+		EntityGUID: audit.GUID(id),
 		EntityName: string(s.Target.Scope),
 	}
 	if key := s.Target.Key(); key != "" {

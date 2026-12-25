@@ -512,7 +512,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 								"the turn runs in nor the published catalogue; an agent private to " +
 								"another project cannot be chatted with from this one")
 					}
-					if request.ReleaseID > 0 {
+					if request.ReleaseID.Valid() {
 						// Releases are recorded in the project that
 						// publishes; a catalogue agent has none here.
 						return agentrelease.ErrNotFound
@@ -584,7 +584,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					if releaseDetails != nil {
 						versionDetails = json.RawMessage(releaseDetails)
 					}
-				case request.ReleaseID > 0:
+				case request.ReleaseID.Valid():
 					return agentrelease.ErrNotFound
 				}
 				// #3535: the conversation's toolkit participants join the

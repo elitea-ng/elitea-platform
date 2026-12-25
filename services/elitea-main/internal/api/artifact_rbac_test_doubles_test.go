@@ -108,7 +108,7 @@ func (alwaysSucceedsArtifactRepo) ListBuckets(context.Context, objectids.Project
 func (alwaysSucceedsArtifactRepo) GetBucket(_ context.Context, projectID objectids.ProjectID, name string) (repos.BucketRow, error) {
 	now := time.Now()
 	return repos.BucketRow{
-		ID: 1, ProjectID: projectID, Name: name, DisplayName: name, BucketType: "local",
+		ID: objectids.V4FromTestNumber[objectids.BucketID](1), ProjectID: projectID, Name: name, DisplayName: name, BucketType: "local",
 		Tags: json.RawMessage(`{}`), CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
@@ -116,13 +116,13 @@ func (alwaysSucceedsArtifactRepo) GetBucket(_ context.Context, projectID objecti
 func (alwaysSucceedsArtifactRepo) CreateBucket(_ context.Context, input repos.NewBucketInput) (repos.BucketRow, error) {
 	now := time.Now()
 	return repos.BucketRow{
-		ID: 1, ProjectID: input.ProjectID, Name: input.Name, DisplayName: input.DisplayName,
+		ID: objectids.V4FromTestNumber[objectids.BucketID](1), ProjectID: input.ProjectID, Name: input.Name, DisplayName: input.DisplayName,
 		BucketType: input.BucketType, Tags: json.RawMessage(`{}`),
 		RetentionDays: input.RetentionDays, ExpiresAt: input.ExpiresAt, CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
 
-func (alwaysSucceedsArtifactRepo) UpdateBucketRetention(_ context.Context, id int64, retentionDays *int32, expiresAt *time.Time) (repos.BucketRow, error) {
+func (alwaysSucceedsArtifactRepo) UpdateBucketRetention(_ context.Context, id objectids.BucketID, retentionDays *int32, expiresAt *time.Time) (repos.BucketRow, error) {
 	now := time.Now()
 	return repos.BucketRow{
 		ID: id, Name: "reports", BucketType: "local", Tags: json.RawMessage(`{}`),
@@ -130,7 +130,7 @@ func (alwaysSucceedsArtifactRepo) UpdateBucketRetention(_ context.Context, id in
 	}, nil
 }
 
-func (alwaysSucceedsArtifactRepo) SetBucketPinned(_ context.Context, id int64, pinned bool) (repos.BucketRow, error) {
+func (alwaysSucceedsArtifactRepo) SetBucketPinned(_ context.Context, id objectids.BucketID, pinned bool) (repos.BucketRow, error) {
 	now := time.Now()
 	return repos.BucketRow{
 		ID: id, Name: "reports", BucketType: "local", IsPinned: pinned,
@@ -138,7 +138,7 @@ func (alwaysSucceedsArtifactRepo) SetBucketPinned(_ context.Context, id int64, p
 	}, nil
 }
 
-func (alwaysSucceedsArtifactRepo) UpdateBucketTags(_ context.Context, id int64, tags json.RawMessage) (repos.BucketRow, error) {
+func (alwaysSucceedsArtifactRepo) UpdateBucketTags(_ context.Context, id objectids.BucketID, tags json.RawMessage) (repos.BucketRow, error) {
 	now := time.Now()
 	if len(tags) == 0 {
 		tags = json.RawMessage(`{}`)
@@ -148,13 +148,15 @@ func (alwaysSucceedsArtifactRepo) UpdateBucketTags(_ context.Context, id int64, 
 	}, nil
 }
 
-func (alwaysSucceedsArtifactRepo) SoftDeleteBucket(context.Context, int64) error { return nil }
+func (alwaysSucceedsArtifactRepo) SoftDeleteBucket(context.Context, objectids.BucketID) error {
+	return nil
+}
 
-func (alwaysSucceedsArtifactRepo) SumBucketBytes(context.Context, int64) (int64, error) {
+func (alwaysSucceedsArtifactRepo) SumBucketBytes(context.Context, objectids.BucketID) (int64, error) {
 	return 0, nil
 }
 
-func (alwaysSucceedsArtifactRepo) CountBucketObjects(context.Context, int64) (int64, error) {
+func (alwaysSucceedsArtifactRepo) CountBucketObjects(context.Context, objectids.BucketID) (int64, error) {
 	return 0, nil
 }
 
@@ -165,26 +167,28 @@ func (alwaysSucceedsArtifactRepo) GetProjectStoragePolicy(_ context.Context, pro
 func (alwaysSucceedsArtifactRepo) UpsertObject(_ context.Context, input repos.NewObjectInput) (repos.ObjectRow, error) {
 	now := time.Now()
 	return repos.ObjectRow{
-		ID: 1, BucketID: input.BucketID, Key: input.Key, ByteLength: input.ByteLength,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](1), BucketID: input.BucketID, Key: input.Key, ByteLength: input.ByteLength,
 		MediaType: input.MediaType, CreatedAt: now, UpdatedAt: now,
 	}, nil
 }
 
-func (alwaysSucceedsArtifactRepo) ReserveObjectKey(context.Context, int64, string, string, *time.Time) (bool, error) {
+func (alwaysSucceedsArtifactRepo) ReserveObjectKey(context.Context, objectids.BucketID, string, string, *time.Time) (bool, error) {
 	return true, nil
 }
 
-func (alwaysSucceedsArtifactRepo) ListObjects(context.Context, int64, string) ([]repos.ObjectRow, error) {
+func (alwaysSucceedsArtifactRepo) ListObjects(context.Context, objectids.BucketID, string) ([]repos.ObjectRow, error) {
 	return nil, nil
 }
 
-func (alwaysSucceedsArtifactRepo) DeleteObjects(context.Context, int64, []string) error { return nil }
+func (alwaysSucceedsArtifactRepo) DeleteObjects(context.Context, objectids.BucketID, []string) error {
+	return nil
+}
 
 func (alwaysSucceedsArtifactRepo) SumProjectBytes(context.Context, objectids.ProjectID) (int64, error) {
 	return 0, nil
 }
 
-func (alwaysSucceedsArtifactRepo) GetBucketByID(_ context.Context, id int64) (repos.BucketRow, error) {
+func (alwaysSucceedsArtifactRepo) GetBucketByID(_ context.Context, id objectids.BucketID) (repos.BucketRow, error) {
 	now := time.Now()
 	return repos.BucketRow{
 		ID: id, ProjectID: testProject1, Name: "reports", DisplayName: "reports", BucketType: "local",
@@ -218,7 +222,7 @@ var fixedMultipartUploadID = "fixed-upload-id"
 // no effect on the pre-S16 single-shot commit tests.
 func (alwaysSucceedsArtifactRepo) GetTransferGrant(_ context.Context, id string, projectID objectids.ProjectID) (repos.TransferGrantRow, error) {
 	return repos.TransferGrantRow{
-		ID: id, ProjectID: projectID, BucketID: 1, Key: id, Method: "PUT",
+		ID: id, ProjectID: projectID, BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: id, Method: "PUT",
 		ContentType: "application/octet-stream", MaxBytes: 1 << 20,
 		UploadID:  &fixedMultipartUploadID,
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),
@@ -243,7 +247,7 @@ func (alwaysSucceedsArtifactRepo) ReleaseTransferGrantClaim(context.Context, str
 // this to reach a genuine 200 through the real handler chain.
 func (alwaysSucceedsArtifactRepo) GetTransferGrantByID(_ context.Context, id string) (repos.TransferGrantRow, error) {
 	return repos.TransferGrantRow{
-		ID: id, ProjectID: testProject1, BucketID: 1, Key: id, Method: "PUT",
+		ID: id, ProjectID: testProject1, BucketID: objectids.V4FromTestNumber[objectids.BucketID](1), Key: id, Method: "PUT",
 		ContentType: "application/octet-stream", MaxBytes: 1 << 20,
 		UploadID:  &fixedMultipartUploadID,
 		ExpiresAt: time.Now().Add(time.Hour), CreatedAt: time.Now(),

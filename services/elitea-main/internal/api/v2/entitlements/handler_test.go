@@ -190,7 +190,7 @@ func reviewFixture() *fakeReviewStore {
 	return (&fakeReviewStore{rows: map[string][]domain.AccessReviewRow{
 		domain.SetRoleHolders: {domain.RoleHolder{UserID: objectids.UserIDFromTestNumber(7), UserName: "=Holder", UserEmail: "h@x.io", UserActive: true,
 			RoleName: "admin", Since: &since, GrantedByID: &granter, GrantedByEmail: &email, Source: &source}},
-		domain.SetRoleHistory: {domain.RoleChange{ID: 1, OccurredAt: since, UserID: objectids.UserIDFromTestNumber(7), RoleName: "admin",
+		domain.SetRoleHistory: {domain.RoleChange{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), OccurredAt: since, UserID: objectids.UserIDFromTestNumber(7), RoleName: "admin",
 			RoleMode: "administration", Action: "granted", ActorUserID: &granter, Source: "console"}},
 		domain.SetTokens: {domain.AdminToken{ID: objectids.TokenIDFromTestNumber(31), Name: &name, OwnerID: objectids.UserIDFromTestNumber(7), OwnerEmail: "h@x.io",
 			AdminAccess: "inherit", AdminScopes: []string{}}},

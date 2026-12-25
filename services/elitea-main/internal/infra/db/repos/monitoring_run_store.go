@@ -161,9 +161,9 @@ WHERE application_id = $1 AND mode = $2
 		return agentmonitoring.StartedRun{}, agentmonitoring.ErrDailyCap
 	}
 	reserved := min(run.Want, room)
-	var consent *int64
+	var consent *objectids.ObjectID
 	var actor *objectids.UserID
-	if run.ConsentID > 0 {
+	if run.ConsentID.Valid() {
 		consent = &run.ConsentID
 	}
 	if run.Actor.Valid() {

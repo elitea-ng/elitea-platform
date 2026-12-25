@@ -19405,8 +19405,11 @@ components:
       required: [id]
       properties:
         id:
-          type: integer
-          description: entity_tool_mapping.id or application_tools.id
+          type: string
+          format: uuid
+          description: >
+            The toolkit that the version uses (the same id as tool_id), or the
+            agent, for a sub-agent row of an old tenant.
         tool_id: { type: string, format: uuid }
         entity_type: { type: string }
         selected_tools:
@@ -19439,9 +19442,7 @@ components:
         it imported (eliteacore/handler.go, the link phase of
         ExportImportPost) — the two literals `"custom"` and `""` that stood
         there named no toolkit at all — and the fork writes an empty list,
-        because it copies no toolkit. On that import path `id` is the
-        `elitea_tools` row and it is serialized as a STRING, unlike the
-        integer the read paths above emit.
+        because it copies no toolkit. `id` names the toolkit on every path.
 
     VersionVariable:
       type: object
@@ -55981,8 +55982,10 @@ paths:
       summary: New notifications for the caller, as Server-Sent Events
       description: |
         Pushes each new notification of the caller as
-        `event: notifications_notify` with the Notification JSON as `data`
-        and its id as the SSE `id`. The first event is
+        `event: notifications_notify` with the Notification JSON as `data`.
+        The SSE `id` is the position of the event in the stream, a number that
+        orders the stream and resumes it; it is not the notification's id (a
+        GUID, in `data`). The first event is
         `notifications_ready` with `{"cursor": N}` and `retry: 2000`; it is
         also sent in place of a notification too large for the stream (then
         read the list). Resume with `Last-Event-ID` or `?cursor=` (both and

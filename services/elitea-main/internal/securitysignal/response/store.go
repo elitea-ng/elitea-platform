@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -28,8 +27,8 @@ const (
 )
 
 // GovernanceName is the entry name of one response.
-func GovernanceName(responseID int64) string {
-	return GovernanceNamePrefix + strconv.FormatInt(responseID, 10)
+func GovernanceName(responseID objectids.ObjectID) string {
+	return GovernanceNamePrefix + responseID.String()
 }
 
 // GovernanceData is the entry's data: the person and the ceiling.
@@ -155,7 +154,7 @@ func insert(ctx context.Context, tx pgx.Tx, s start) (Response, bool, error) {
 	if s.causeProjectID.Valid() {
 		causeProject = uuid.UUID(s.causeProjectID)
 	}
-	var id int64
+	var id objectids.ObjectID
 	err := tx.QueryRow(ctx, insertResponseSQL, s.kind, s.userID, s.cause, s.ruleID, s.causeEventID, causeProject,
 		rpm, started, expires, operator).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -226,7 +225,7 @@ func undefinedTable(err error) bool {
 // SecuritySignalResponse): the person by the subject surrogate, never a
 // user id.
 type View struct {
-	ID             int64
+	ID             objectids.ObjectID
 	Kind           string
 	Cause          string
 	RuleID         string
@@ -257,7 +256,7 @@ SELECT r.id, r.kind, r.cause, coalesce(r.rule_id, ''), r.cause_event_id::text, c
   LEFT JOIN elitea_runtime.security_signal_subjects AS s
          ON s.user_id = r.target_user_id AND NOT s.erasure_pending
  WHERE r.ended_at IS NULL OR (NOT $1 AND r.ended_at > $2)
- ORDER BY r.ended_at IS NOT NULL, r.started_at DESC, r.id DESC
+ ORDER BY r.ended_at IS NOT NULL, r.started_at DESC, r.seq DESC
  LIMIT $3`
 
 // Querier is a pool or a transaction.

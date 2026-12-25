@@ -89,9 +89,9 @@ func orEmpty[T any](s []T) []T {
 	return s
 }
 
-// ListRoutes returns every route, the default first, then by id.
+// ListRoutes returns every route, the default first, then the oldest first.
 func (s *Store) ListRoutes(ctx context.Context) ([]Route, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+routeColumns+` FROM `+routesTable+` ORDER BY is_default DESC, id`)
+	rows, err := s.db.Query(ctx, `SELECT `+routeColumns+` FROM `+routesTable+` ORDER BY is_default DESC, created_at, id`)
 	if err != nil {
 		return nil, fmt.Errorf("%w: list: %w", ErrStore, err)
 	}
@@ -111,7 +111,7 @@ func (s *Store) ListRoutes(ctx context.Context) ([]Route, error) {
 }
 
 // GetRoute returns one route.
-func (s *Store) GetRoute(ctx context.Context, id int64) (Route, error) {
+func (s *Store) GetRoute(ctx context.Context, id objectids.ObjectID) (Route, error) {
 	r, err := scanRoute(s.db.QueryRow(ctx, `SELECT `+routeColumns+` FROM `+routesTable+` WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Route{}, ErrRouteNotFound
@@ -200,7 +200,7 @@ RETURNING `+routeColumns,
 
 // DeleteRoute deletes a route that is not the default; its deliveries and
 // counters go with it.
-func (s *Store) DeleteRoute(ctx context.Context, id int64) error {
+func (s *Store) DeleteRoute(ctx context.Context, id objectids.ObjectID) error {
 	var isDefault bool
 	err := s.db.QueryRow(ctx, `SELECT is_default FROM `+routesTable+` WHERE id = $1`, id).Scan(&isDefault)
 	if errors.Is(err, pgx.ErrNoRows) {

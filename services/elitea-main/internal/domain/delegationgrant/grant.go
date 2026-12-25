@@ -79,7 +79,7 @@ type Edge struct {
 
 // Grant is one delegation grant.
 type Grant struct {
-	ID              int64
+	ID              objectids.ObjectID
 	ProjectID       objectids.ProjectID
 	Edge            Edge
 	CalleeVersionID objectids.ApplicationVersionID
@@ -101,7 +101,7 @@ type Grant struct {
 	ApprovedAt             *time.Time
 	RevokedBy              *objectids.UserID
 	RevokedAt              *time.Time
-	SupersededBy           *int64
+	SupersededBy           *objectids.ObjectID
 	// Drift is what the callee holds now that the grant does not cover, on a
 	// stale grant; nil otherwise.
 	Drift     *Drift

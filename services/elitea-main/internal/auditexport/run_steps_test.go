@@ -15,7 +15,7 @@ import (
 func runStepRecord(t *testing.T, mutate func(*runevidence.Record)) runevidence.Record {
 	t.Helper()
 	at := time.Date(2026, 10, 28, 9, 30, 0, 123456000, time.UTC)
-	app, release := int64(11), int64(12)
+	app, release := int64(11), objectids.V4FromTestNumber[objectids.ReleaseID](12)
 	r := runevidence.Record{
 		ID: 301, RunID: "exec-1", Seq: 2, StepID: "0192f0c1-7b6e-7c3a-8f00-0000000000a2", Generation: 1,
 		ProjectID: testProject(42), ApplicationID: new(objectids.ApplicationIDFromTestNumber(uint64(app))), ReleaseID: &release, DefinitionDigest: bytes.Repeat([]byte{0xab}, 32),

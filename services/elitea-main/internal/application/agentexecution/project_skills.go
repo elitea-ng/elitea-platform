@@ -201,7 +201,7 @@ type CurrentSkillPackageResolver interface {
 // (ADR-0051 amendment 1, A1.6): trusting needs a project skill, so the person
 // adds the skill first.
 type CurrentListingSkill struct {
-	ListingID   int64
+	ListingID   objectids.ListingID
 	VersionID   objectids.SkillVersionID
 	Name        string
 	Description string
@@ -358,7 +358,7 @@ func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 // snapshot the runtime admits like any other: its id names the listing and the
 // version, its scope says where it came from, and it is untrusted.
 func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
-	if skill.ListingID <= 0 || !skill.VersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
+	if !skill.ListingID.Valid() || !skill.VersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
 		strings.TrimSpace(skill.Instructions) == "" {
 		return nil, ErrProjectSkillUnknown
 	}
@@ -370,9 +370,9 @@ func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
 		"description":      skill.Description,
 		"icon_meta":        nil,
 		"instructions":     skill.Instructions,
-		"id":               fmt.Sprintf("listing:%d:version:%s", skill.ListingID, skill.VersionID),
+		"id":               fmt.Sprintf("listing:%s:version:%s", skill.ListingID, skill.VersionID),
 		"revision":         currentInstructionRevision(skill.Instructions),
-		"scope":            fmt.Sprintf("marketplace:%d:%s", skill.ListingID, skill.VersionID),
+		"scope":            fmt.Sprintf("marketplace:%s:%s", skill.ListingID, skill.VersionID),
 		"trust":            "untrusted",
 		"pinned":           true,
 	}, nil

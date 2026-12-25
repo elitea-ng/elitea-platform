@@ -141,7 +141,7 @@ type DeclaredTool struct {
 
 // Request is one connector request.
 type Request struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ProjectID     objectids.ProjectID
 	TargetKind    TargetKind
 	Target        string

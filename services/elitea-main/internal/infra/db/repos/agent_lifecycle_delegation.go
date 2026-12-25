@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -29,7 +28,7 @@ import (
 // that owns the tenant schema satisfies it (DelegationGrants).
 type DelegationApplier interface {
 	ApplyDelegationTx(ctx context.Context, tx pgx.Tx, apply agentlifecycle.DelegationApply) error
-	RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error
+	RevokeDelegationTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID objectids.ObjectID, actorID objectids.UserID) error
 }
 
 // ComposeDelegationApplier sets the applier after construction. It is a
@@ -44,7 +43,7 @@ func (s *AgentLifecycle) ComposeDelegationApplier(applier DelegationApplier) {
 // runs in the transaction that proposes the grant, so a grant either has its
 // request or does not exist. It answers the request.
 func (s *AgentLifecycle) RecordDelegationChangeTx(ctx context.Context, tx pgx.Tx, change agentlifecycle.NewDelegationChange) (agentlifecycle.ChangeRequest, error) {
-	if !change.ProposedBy.Valid() || change.GrantID <= 0 || !change.ApplicationID.Valid() {
+	if !change.ProposedBy.Valid() || !change.GrantID.Valid() || !change.ApplicationID.Valid() {
 		return agentlifecycle.ChangeRequest{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "A delegation change request needs a signed-in user and a grant.")
 	}
 	if err := EnsureRegistryTx(ctx, tx, change.ProjectID, change.ApplicationID, change.ProposedBy); err != nil {
@@ -81,7 +80,7 @@ RETURNING `+changeRequestColumns,
 	created.Approvals = []agentlifecycle.RecordedApproval{}
 	if err := s.append(ctx, tx, lifecycleEvent(change.ProjectID, agentlifecycle.ActionChangeSubmitted, change.ProposedBy,
 		"agent_change_request", changeRef(change.ApplicationID, created.ID),
-		"kind:delegation", "tier:"+string(registry.Tier), "grant:"+strconv.FormatInt(change.GrantID, 10))); err != nil {
+		"kind:delegation", "tier:"+string(registry.Tier), "grant:"+change.GrantID.String())); err != nil {
 		return agentlifecycle.ChangeRequest{}, err
 	}
 	return created, nil
@@ -90,8 +89,8 @@ RETURNING `+changeRequestColumns,
 // WithdrawDelegationChangeTx withdraws the open change request of a grant that
 // was revoked outside the request, so it does not linger in the queue to be
 // approved against a revoked grant. A grant with no open request is left alone.
-func (s *AgentLifecycle) WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID int64, actorID objectids.UserID) error {
-	var id int64
+func (s *AgentLifecycle) WithdrawDelegationChangeTx(ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, grantID objectids.ObjectID, actorID objectids.UserID) error {
+	var id objectids.ObjectID
 	var applicationID objectids.ApplicationID
 	err := tx.QueryRow(ctx, `
 UPDATE elitea_lifecycle.change_requests
@@ -111,11 +110,11 @@ RETURNING id, application_id`, projectID, grantID, actorID).Scan(&id, &applicati
 
 // DelegationChangeForGrant answers the open or decided change request of a
 // grant, newest first, or false when the grant has none (it was not governed).
-func (s *AgentLifecycle) DelegationChangeForGrant(ctx context.Context, projectID objectids.ProjectID, grantID int64) (agentlifecycle.ChangeRequest, bool, error) {
+func (s *AgentLifecycle) DelegationChangeForGrant(ctx context.Context, projectID objectids.ProjectID, grantID objectids.ObjectID) (agentlifecycle.ChangeRequest, bool, error) {
 	change, err := scanChangeRequest(s.pool.QueryRow(ctx, `
 SELECT `+changeRequestColumns+` FROM elitea_lifecycle.change_requests
 WHERE tenant_project_id = $1 AND kind = 'delegation' AND delegation_grant_id = $2
-ORDER BY id DESC LIMIT 1`, projectID, grantID))
+ORDER BY seq DESC LIMIT 1`, projectID, grantID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return agentlifecycle.ChangeRequest{}, false, nil
 	}
@@ -125,15 +124,15 @@ ORDER BY id DESC LIMIT 1`, projectID, grantID))
 	return change, true, nil
 }
 
-func delegationGrantID(ctx context.Context, tx pgx.Tx, changeID int64) (int64, error) {
-	var grantID int64
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(delegation_grant_id, 0) FROM elitea_lifecycle.change_requests WHERE id = $1`, changeID).Scan(&grantID); err != nil {
-		return 0, fmt.Errorf("agent lifecycle: read the delegation change request: %w", err)
+func delegationGrantID(ctx context.Context, tx pgx.Tx, changeID objectids.ObjectID) (objectids.ObjectID, error) {
+	var grantID *objectids.ObjectID
+	if err := tx.QueryRow(ctx, `SELECT delegation_grant_id FROM elitea_lifecycle.change_requests WHERE id = $1`, changeID).Scan(&grantID); err != nil {
+		return objectids.ObjectID{}, fmt.Errorf("agent lifecycle: read the delegation change request: %w", err)
 	}
-	if grantID <= 0 {
-		return 0, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The change request names no delegation grant.")
+	if grantID == nil || !grantID.Valid() {
+		return objectids.ObjectID{}, agentlifecycle.Refuse(agentlifecycle.InvalidCode, "The change request names no delegation grant.")
 	}
-	return grantID, nil
+	return *grantID, nil
 }
 
 // finalizeDelegation is the final approval of a delegation change request: it

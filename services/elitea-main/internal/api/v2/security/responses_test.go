@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -32,11 +31,11 @@ func (f *fakeResponses) List(_ context.Context, activeOnly bool) ([]response.Vie
 	return f.views, nil
 }
 
-func (f *fakeResponses) End(_ context.Context, id int64, operatorID objectids.UserID) (response.Response, error) {
+func (f *fakeResponses) End(_ context.Context, id objectids.ObjectID, operatorID objectids.UserID) (response.Response, error) {
 	if f.endErr != nil {
 		return response.Response{}, f.endErr
 	}
-	f.ended = append(f.ended, strconv.FormatInt(id, 10), operatorID.String())
+	f.ended = append(f.ended, id.String(), operatorID.String())
 	at := time.Date(2026, 12, 10, 9, 45, 0, 0, time.UTC)
 	return response.Response{ID: id, Kind: response.KindThrottleUser, Cause: response.CauseManual, TargetUserID: objectids.UserIDFromTestNumber(9),
 		RequestsPerMin: 5, EndedAt: &at, EndedBy: response.EndedByOperator, TargetSubject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e"}, nil
@@ -51,10 +50,10 @@ func responsesRouter(store ResponseStore) http.Handler {
 func TestResponsesListNamesThePersonBySurrogate(t *testing.T) {
 	started := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
 	store := &fakeResponses{views: []response.View{{
-		ID: 41, Kind: response.KindThrottleUser, Cause: response.CauseRule, RuleID: "derived.authz_probe",
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](41), Kind: response.KindThrottleUser, Cause: response.CauseRule, RuleID: "derived.authz_probe",
 		CauseSignalID: reviewedEventID, TargetSubject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e", RequestsPerMin: 5,
 		StartedAt: started, ExpiresAt: started.Add(time.Hour),
-	}, {ID: 40, Kind: response.KindRequireApproval, Cause: response.CauseManual, StartedAt: started,
+	}, {ID: objectids.V4FromTestNumber[objectids.ObjectID](40), Kind: response.KindRequireApproval, Cause: response.CauseManual, StartedAt: started,
 		ExpiresAt: started.Add(time.Hour), EndedAt: &started, EndedBy: response.EndedByErasure}}}
 	h := responsesRouter(store)
 	if rec, _ := serveRule(t, h, ruleCall{method: http.MethodGet, path: AdminResponsesPath, user: reviewerUser,

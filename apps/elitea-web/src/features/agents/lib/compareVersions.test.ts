@@ -54,16 +54,16 @@ describe('extractAgentCompareData', () => {
 });
 
 describe('issue 3467: a toolkit on a version read', () => {
-  /** `entity_type` on these rows is the attachment's OWNER (`agent`), and `id` is the mapping row, which differs per version. */
-  const versionWith = (rowId: number) =>
-    ({ tools: [{ id: rowId, tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' }] }) as unknown as ApplicationVersionDetail;
+  /** `entity_type` on these rows is the attachment's OWNER (`agent`). */
+  const versionWith = () =>
+    ({ tools: [{ id: '00000067-0000-4000-8001-000000000000', tool_id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', type: 'artifact', entity_type: 'agent' }] }) as unknown as ApplicationVersionDetail;
 
   it('is a toolkit, whatever the owner column says', () => {
-    expect(extractAgentCompareData(versionWith(301)).tools[0]).toEqual({ id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', entityType: 'toolkit' });
+    expect(extractAgentCompareData(versionWith()).tools[0]).toEqual({ id: '00000067-0000-4000-8001-000000000000', name: 'qa5-hitl-del', entityType: 'toolkit' });
   });
 
-  it('pairs into one row when both versions attach it through different mapping rows', () => {
-    const rows = matchDependencies(extractAgentCompareData(versionWith(301)).tools, extractAgentCompareData(versionWith(302)).tools);
+  it('pairs into one row when both versions attach it', () => {
+    const rows = matchDependencies(extractAgentCompareData(versionWith()).tools, extractAgentCompareData(versionWith()).tools);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.left?.name).toBe('qa5-hitl-del');
     expect(rows[0]?.right?.name).toBe('qa5-hitl-del');
@@ -72,8 +72,8 @@ describe('issue 3467: a toolkit on a version read', () => {
   it('marks an MCP connection as mcp, by its type or by meta.mcp', () => {
     const detail = {
       tools: [
-        { id: 1, tool_id: '00000005-0000-4000-8001-000000000000', name: 'remote', type: 'mcp_github', entity_type: 'agent' },
-        { id: 2, tool_id: '00000006-0000-4000-8001-000000000000', name: 'flagged', type: 'custom_server', entity_type: 'agent', meta: { mcp: true } },
+        { id: '00000005-0000-4000-8001-000000000000', tool_id: '00000005-0000-4000-8001-000000000000', name: 'remote', type: 'mcp_github', entity_type: 'agent' },
+        { id: '00000006-0000-4000-8001-000000000000', tool_id: '00000006-0000-4000-8001-000000000000', name: 'flagged', type: 'custom_server', entity_type: 'agent', meta: { mcp: true } },
       ],
     } as unknown as ApplicationVersionDetail;
     expect(extractAgentCompareData(detail).tools.map((tool) => tool.entityType)).toEqual(['mcp', 'mcp']);

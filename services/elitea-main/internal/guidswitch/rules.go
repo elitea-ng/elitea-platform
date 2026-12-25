@@ -219,7 +219,7 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 			// What a chat template adds to a new chat. The entity is in the project of
 			// its row (entity_project_id), which is the only project column.
 			"shared elitea_chat.chat_template_participants.entity_id": object("kind"),
-			"shared elitea_lifecycle.attestations.subject_id":         `CASE subject_type WHEN 'agent' THEN 'agent' WHEN 'toolkit' THEN 'toolkit' END`,
+			"shared elitea_lifecycle.attestations.subject_id":         `CASE subject_type WHEN 'agent' THEN 'agent' WHEN 'toolkit' THEN 'toolkit' WHEN 'release' THEN 'release' WHEN 'connector' THEN 'connector_request' END`,
 			"shared elitea_runtime.execution_suspensions.scope_key":   `CASE scope WHEN 'project' THEN 'project' WHEN 'agent' THEN 'agent' END`,
 			"shared elitea_runtime.schema_migrations.target_id":       `CASE target_kind WHEN 'tenant' THEN 'project' END`,
 
@@ -255,6 +255,7 @@ UNION ALL SELECT credential_id, project_id FROM elitea_identity.credential_revie
 		},
 	}
 	rules = rules.Merge(marketplaceRules())
+	rules = rules.Merge(proposalRules())
 	rules = rules.Merge(chatSyncRules())
 	rules = rules.Merge(otherProjectRules())
 	return rules

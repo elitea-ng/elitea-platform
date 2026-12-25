@@ -11,11 +11,11 @@ import {
 import type { FilterableToolRef } from './useFilterAddedItems';
 
 const TOOLS: readonly FilterableToolRef[] = [
-  { id: 1, tool_id: 'gh-1', type: 'github' },
-  { id: 2, tool_id: 'tk-2', type: 'custom' },
-  { id: 5, type: 'application', settings: { application_id: 'agent-9' } },
-  { id: 6, type: 'application', settings: { application_id: 'pipe-3' } },
-  { id: 7, type: 'application', settings: {} }, // no application_id -- must be dropped, not crash
+  { id: 'gh-1', tool_id: 'gh-1', type: 'github' },
+  { id: 'tk-2', tool_id: 'tk-2', type: 'custom' },
+  { id: '00000005-0000-4000-8001-000000000000', type: 'application', settings: { application_id: 'agent-9' } },
+  { id: '00000006-0000-4000-8001-000000000000', type: 'application', settings: { application_id: 'pipe-3' } },
+  { id: '00000007-0000-4000-8001-000000000000', type: 'application', settings: {} }, // no application_id -- must be dropped, not crash
 ];
 
 describe('addedToolkitIds (pure)', () => {
@@ -24,12 +24,11 @@ describe('addedToolkitIds (pure)', () => {
   });
 
   it('drops undefined/null/empty-string ids', () => {
-    expect(addedToolkitIds([{ id: 1, type: 'x' }, { id: 2, tool_id: '', type: 'y' }])).toEqual(new Set());
+    expect(addedToolkitIds([{ id: '00000001-0000-4000-8001-000000000000', type: 'x' }, { id: '00000002-0000-4000-8001-000000000000', tool_id: '', type: 'y' }])).toEqual(new Set());
   });
 
-  // #3776: the attachment row's own `id` is not the toolkit's id.
-  it('uses the toolkit instance id (tool_id) over the attachment row id', () => {
-    expect(addedToolkitIds([{ id: 103, tool_id: '00000003-0000-4000-8001-000000000000', type: 'github' }, { id: 105, tool_id: '00000101-0000-4000-8001-000000000000', type: 'github' }])).toEqual(new Set(['00000003-0000-4000-8001-000000000000', '00000101-0000-4000-8001-000000000000']));
+  it('uses the toolkit instance id (tool_id)', () => {
+    expect(addedToolkitIds([{ id: '00000003-0000-4000-8001-000000000000', tool_id: '00000003-0000-4000-8001-000000000000', type: 'github' }, { id: '00000101-0000-4000-8001-000000000000', tool_id: '00000101-0000-4000-8001-000000000000', type: 'github' }])).toEqual(new Set(['00000003-0000-4000-8001-000000000000', '00000101-0000-4000-8001-000000000000']));
   });
 
   it('returns an empty set for an empty tools array', () => {
@@ -43,7 +42,7 @@ describe('addedApplicationToolIds (pure)', () => {
   });
 
   it('skips application-typed tools with no application_id', () => {
-    expect(addedApplicationToolIds([{ id: 1, type: 'application', settings: {} }])).toEqual(new Set());
+    expect(addedApplicationToolIds([{ id: '00000001-0000-4000-8001-000000000000', type: 'application', settings: {} }])).toEqual(new Set());
   });
 });
 

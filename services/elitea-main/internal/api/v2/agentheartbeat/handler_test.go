@@ -84,7 +84,7 @@ func put(t *testing.T, h *Handler, body string) *httptest.ResponseRecorder {
 }
 
 func heartbeatRelease() *heartbeat.Release {
-	return &heartbeat.Release{ReleaseID: 5, VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Reviewed: true,
+	return &heartbeat.Release{ReleaseID: objectids.V4FromTestNumber[objectids.ReleaseID](5), VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Reviewed: true,
 		Meta: map[string]any{"proactivity": map[string]any{"mode": "heartbeat"}}}
 }
 
@@ -123,7 +123,7 @@ func TestPutRefusesWithoutAHeartbeatRelease(t *testing.T) {
 	if recorder := put(t, NewHandler(store, nil), `{"enabled":true}`); !strings.Contains(recorder.Body.String(), CodeNoRelease) {
 		t.Fatalf("answer = %s", recorder.Body.String())
 	}
-	store.release = &heartbeat.Release{ReleaseID: 5, VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Reviewed: true, Meta: map[string]any{}}
+	store.release = &heartbeat.Release{ReleaseID: objectids.V4FromTestNumber[objectids.ReleaseID](5), VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Reviewed: true, Meta: map[string]any{}}
 	if recorder := put(t, NewHandler(store, nil), `{"enabled":true}`); !strings.Contains(recorder.Body.String(), CodeBlockOff) {
 		t.Fatalf("answer = %s", recorder.Body.String())
 	}

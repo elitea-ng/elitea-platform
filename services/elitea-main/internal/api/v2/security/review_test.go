@@ -69,10 +69,10 @@ func (f *fakeReviews) AppendReview(_ context.Context, review NewReview) (Review,
 	if review.Action != "" {
 		out.Action = &review.Action
 	}
-	if review.SuspensionID > 0 {
+	if review.SuspensionID.Valid() {
 		out.SuspensionID = &review.SuspensionID
 	}
-	if review.ResponseID > 0 {
+	if review.ResponseID.Valid() {
 		out.ResponseID = &review.ResponseID
 	}
 	return out, nil
@@ -91,7 +91,7 @@ func (f *fakeSuspender) Create(_ context.Context, actor safetyapp.Actor, request
 	}
 	f.created = append(f.created, request)
 	f.actors = append(f.actors, actor)
-	return safetyapp.Suspension{ID: 77, Target: request.Target, Reason: request.Reason}, nil
+	return safetyapp.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](77), Target: request.Target, Reason: request.Reason}, nil
 }
 
 // headerHolds answers the safety.suspend check from the test's permission
@@ -134,7 +134,7 @@ func (f *fakeThrottler) StartManual(_ context.Context, m response.ManualStart) (
 		return response.Response{}, f.err
 	}
 	f.started = append(f.started, m)
-	return response.Response{ID: 55, Kind: m.Kind}, nil
+	return response.Response{ID: objectids.V4FromTestNumber[objectids.ObjectID](55), Kind: m.Kind}, nil
 }
 
 func reviewPath() string { return "/security_signals/" + reviewedEventID + "/review" }
@@ -274,10 +274,10 @@ func TestEachActionWritesARowAndAnAuditAnnotationWithTheSignalID(t *testing.T) {
 	if byAction[ActionOpenUser].State != "" || byAction[ActionSuspendAgent].State != "" {
 		t.Fatal("an action that is not a state change set a state")
 	}
-	if byAction[ActionThrottleUser].ResponseID != 55 || byAction[ActionThrottleUser].State != "" {
+	if byAction[ActionThrottleUser].ResponseID != objectids.V4FromTestNumber[objectids.ObjectID](55) || byAction[ActionThrottleUser].State != "" {
 		t.Fatalf("throttle_user row %+v, want the response id", byAction[ActionThrottleUser])
 	}
-	if byAction[ActionSuspendAgent].SuspensionID != 77 {
+	if byAction[ActionSuspendAgent].SuspensionID != objectids.V4FromTestNumber[objectids.ObjectID](77) {
 		t.Fatalf("suspend_agent row %+v, want the suspension id", byAction[ActionSuspendAgent])
 	}
 	if len(suspender.created) != 1 {
@@ -349,16 +349,16 @@ func TestASuspendRetryAfterAFailedWriteRecordsTheRow(t *testing.T) {
 		t.Fatalf("first try: status %d, suspensions %d", rec.Code, len(suspender.created))
 	}
 	store.failing = nil
-	suspender.err = &safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: 77, Reason: suspender.created[0].Reason}}
+	suspender.err = &safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](77), Reason: suspender.created[0].Reason}}
 	rec, annotation := serveRule(t, h, call)
-	if rec.Code != http.StatusOK || len(store.rows) != 1 || store.rows[0].SuspensionID != 77 {
+	if rec.Code != http.StatusOK || len(store.rows) != 1 || store.rows[0].SuspensionID != objectids.V4FromTestNumber[objectids.ObjectID](77) {
 		t.Fatalf("retry: status %d (%s), rows %+v", rec.Code, rec.Body, store.rows)
 	}
 	if annotation.Action != AuditActionPrefix+ActionSuspendAgent {
 		t.Fatalf("retry annotated %+v", annotation)
 	}
 	// Another suspension of the agent (not this signal's) still answers 409.
-	suspender.err = &safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: 78, Reason: "manual"}}
+	suspender.err = &safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](78), Reason: "manual"}}
 	if rec, _ := serveRule(t, h, call); rec.Code != http.StatusConflict || len(store.rows) != 1 {
 		t.Fatalf("someone else's suspension: status %d, rows %d", rec.Code, len(store.rows))
 	}
@@ -408,7 +408,7 @@ func TestThrottleUserNeedsThePolicyPermissionAndMapsTheEngineRefusals(t *testing
 		t.Fatalf("manual start %+v", got)
 	}
 	var answer Review
-	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.ResponseID == nil || *answer.ResponseID != 55 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.ResponseID == nil || *answer.ResponseID != objectids.V4FromTestNumber[objectids.ObjectID](55) {
 		t.Fatalf("answer %s", rec.Body)
 	}
 	for name, test := range map[string]struct {
@@ -430,13 +430,13 @@ func TestThrottleUserNeedsThePolicyPermissionAndMapsTheEngineRefusals(t *testing
 	}
 	// A retry of this reviewer's own start (its review row was not stored)
 	// records the row against the throttle that stood.
-	throttler.err = &response.AlreadyStartedError{Existing: response.Response{ID: 77}}
+	throttler.err = &response.AlreadyStartedError{Existing: response.Response{ID: objectids.V4FromTestNumber[objectids.ObjectID](77)}}
 	rows := len(store.rows)
 	rec, _ = serveRule(t, h, call)
 	if rec.Code != http.StatusOK || len(store.rows) != rows+1 {
 		t.Fatalf("retry: status %d (%s), rows %d -> %d", rec.Code, rec.Body, rows, len(store.rows))
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.ResponseID == nil || *answer.ResponseID != 77 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || answer.ResponseID == nil || *answer.ResponseID != objectids.V4FromTestNumber[objectids.ObjectID](77) {
 		t.Fatalf("retry answer %s", rec.Body)
 	}
 	// The bounds belong to throttle_user only.

@@ -393,10 +393,10 @@ func (h *Handler) AgentsWithSkill(w http.ResponseWriter, r *http.Request) {
 }
 
 // marketplaceVersion finds the listing version of a catalogue skill version.
-func (h *Handler) marketplaceVersion(ctx context.Context, publicVersionID objectids.SkillVersionID) (int64, [32]byte, bool) {
+func (h *Handler) marketplaceVersion(ctx context.Context, publicVersionID objectids.SkillVersionID) (objectids.ListingID, [32]byte, bool) {
 	match, found, err := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindSkill, objectids.ObjectID(publicVersionID))
 	if err != nil || !found {
-		return 0, [32]byte{}, false
+		return objectids.ListingID{}, [32]byte{}, false
 	}
 	return match.ListingID, match.Digest, true
 }

@@ -737,7 +737,7 @@ WHERE job.execution_id = $1 AND job.generation = $2
 	}
 	// The release the run executes (shared 0198, ADR-0040 decision 2), so
 	// audit and incident review can name the exact definition of a run.
-	if admission.ReleaseID > 0 {
+	if admission.ReleaseID.Valid() {
 		if _, err := tx.Exec(ctx, `
 UPDATE elitea_runtime.agent_execution_jobs SET release_id = $3
 WHERE execution_id = $1 AND generation = $2`,

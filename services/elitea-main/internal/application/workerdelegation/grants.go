@@ -82,7 +82,7 @@ func (r *Resolver) WithCompositionEdges(source CompositionEdgeSource) *Resolver 
 }
 
 type grantDedupKey struct {
-	id     int64
+	id     objectids.ObjectID
 	caller objectids.ApplicationID
 	callee objectids.ApplicationID
 	kind   dg.EdgeKind
@@ -118,7 +118,7 @@ func (r *Resolver) closureGrants(ctx context.Context, projectID objectids.Projec
 			if !grant.ProjectID.IsZero() && grant.ProjectID != projectID {
 				continue
 			}
-			if grant.ID <= 0 || (grant.State != dg.StateApproved && grant.State != dg.StateStale) {
+			if !grant.ID.Valid() || (grant.State != dg.StateApproved && grant.State != dg.StateStale) {
 				continue
 			}
 			if !grant.Edge.CallerEntityID.Valid() || !grant.Edge.CalleeEntityID.Valid() || !frontierSet[grant.Edge.CallerEntityID] {

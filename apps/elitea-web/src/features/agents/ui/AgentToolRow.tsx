@@ -263,7 +263,7 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
   );
   const card = isMcpTool(tool) ? (
     <McpConnection
-      // The toolkit's own id (`tool_id`), not the attachment row's: the OAuth exchange names the toolkit by it.
+      // The toolkit's own id (`tool_id`): the OAuth exchange names the toolkit by it.
       mcp={{ ...tool, id: resolveToolkitId(tool) }}
       projectId={entity.projectId}
     >

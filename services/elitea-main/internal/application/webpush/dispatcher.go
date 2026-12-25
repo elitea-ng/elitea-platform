@@ -62,7 +62,7 @@ const (
 
 // Notification is one outbox row: a new notification.
 type Notification struct {
-	ID        int64
+	ID        objectids.NotificationID
 	UserID    objectids.UserID
 	ProjectID objectids.ProjectID
 	EventType string
@@ -71,7 +71,7 @@ type Notification struct {
 
 // Delivery is one send that waits.
 type Delivery struct {
-	NotificationID int64
+	NotificationID objectids.NotificationID
 	SubscriptionID string
 	// LeaseID is the claim the delivery was handed out under.
 	LeaseID   string
@@ -337,13 +337,13 @@ func Backoff(attempt int) time.Duration {
 
 // Payload is what a push carries: the type and the ids. Never content.
 type Payload struct {
-	Type             string              `json:"type"`
-	NotificationID   int64               `json:"notification_id"`
-	ProjectID        objectids.ProjectID `json:"project_id"`
-	ConversationUUID string              `json:"conversation_uuid,omitempty"`
-	Outcome          string              `json:"outcome,omitempty"`
-	ExecutionID      string              `json:"execution_id,omitempty"`
-	MessageID        string              `json:"message_id,omitempty"`
+	Type             string                   `json:"type"`
+	NotificationID   objectids.NotificationID `json:"notification_id"`
+	ProjectID        objectids.ProjectID      `json:"project_id"`
+	ConversationUUID string                   `json:"conversation_uuid,omitempty"`
+	Outcome          string                   `json:"outcome,omitempty"`
+	ExecutionID      string                   `json:"execution_id,omitempty"`
+	MessageID        string                   `json:"message_id,omitempty"`
 }
 
 // SecuritySignalPayload is what the push of a security_signal notification
@@ -382,7 +382,7 @@ func buildSecuritySignalPayload(row Notification) ([]byte, string, bool) {
 		Severity string   `json:"severity"`
 		Channels []string `json:"channels"`
 	}
-	if err := json.Unmarshal(row.Meta, &meta); err != nil || meta.Kind != "signal" || row.ID <= 0 {
+	if err := json.Unmarshal(row.Meta, &meta); err != nil || meta.Kind != "signal" || !row.ID.Valid() {
 		return nil, "", false
 	}
 	if !slices.Contains(meta.Channels, "web_push") {
@@ -398,7 +398,7 @@ func buildSecuritySignalPayload(row Notification) ([]byte, string, bool) {
 	}
 	raw, err := json.Marshal(SecuritySignalPayload{
 		Title: title, Severity: meta.Severity,
-		Link: SecuritySignalLinkBase + "?notification=" + strconv.FormatInt(row.ID, 10),
+		Link: SecuritySignalLinkBase + "?notification=" + row.ID.String(),
 	})
 	if err != nil {
 		return nil, "", false

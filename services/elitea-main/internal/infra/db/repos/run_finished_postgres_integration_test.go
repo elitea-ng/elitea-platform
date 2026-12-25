@@ -26,7 +26,7 @@ func runFinishedRows(t *testing.T, pool *pgxpool.Pool, root string) []runfinishe
 	rows, err := pool.Query(t.Context(), `
 SELECT meta::text FROM centry.notifications
 WHERE event_type = $1 AND meta ->> 'chain_root_execution_id' = $2
-ORDER BY id`, runfinished.EventType, root)
+ORDER BY seq`, runfinished.EventType, root)
 	if err != nil {
 		t.Fatal(err)
 	}

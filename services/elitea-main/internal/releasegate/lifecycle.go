@@ -17,10 +17,10 @@ type LifecycleGate struct{ Gate *Gate }
 var _ agentlifecycle.ReleaseGate = LifecycleGate{}
 
 // StartGate starts a change gate. An agent with no gate suite gets a gate
-// that passed with no suite, so the answer is never 0.
-func (l LifecycleGate) StartGate(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, candidateVersionID objectids.ApplicationVersionID, currentReleaseID int64) (int64, error) {
-	var current *int64
-	if currentReleaseID > 0 {
+// that passed with no suite, so the answer is never the zero id.
+func (l LifecycleGate) StartGate(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, candidateVersionID objectids.ApplicationVersionID, currentReleaseID objectids.ReleaseID) (objectids.ObjectID, error) {
+	var current *objectids.ReleaseID
+	if currentReleaseID.Valid() {
 		current = &currentReleaseID
 	}
 	id, err := l.Gate.StartGate(ctx, tenantProjectID, applicationID, candidateVersionID, current)
@@ -28,7 +28,7 @@ func (l LifecycleGate) StartGate(ctx context.Context, tenantProjectID objectids.
 }
 
 // GateResult reads the gate, settling it when its runs are terminal.
-func (l LifecycleGate) GateResult(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (agentlifecycle.GateResult, error) {
+func (l LifecycleGate) GateResult(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) (agentlifecycle.GateResult, error) {
 	gate, err := l.Gate.Result(ctx, tenantProjectID, gateID)
 	if err != nil {
 		return agentlifecycle.GateResult{}, lifecycleError(err)
@@ -43,16 +43,16 @@ func (l LifecycleGate) GateResult(ctx context.Context, tenantProjectID objectids
 }
 
 // Override records a governance override of a failed gate.
-func (l LifecycleGate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, actorID objectids.UserID, reason string) error {
+func (l LifecycleGate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, actorID objectids.UserID, reason string) error {
 	return lifecycleError(l.Gate.Override(ctx, tenantProjectID, gateID, actorID, reason))
 }
 
 // RegressedSince answers the failed scheduled gate of the published
-// release, 0 when none.
-func (l LifecycleGate) RegressedSince(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, since time.Time) (int64, error) {
+// release, the zero id when none.
+func (l LifecycleGate) RegressedSince(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, since time.Time) (objectids.ObjectID, error) {
 	gate, err := l.Gate.RegressedSince(ctx, tenantProjectID, applicationID, since)
 	if err != nil || gate == nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 	return gate.ID, nil
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -40,9 +39,9 @@ func (h *Handler) MarketplaceVersionState(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ctx := r.Context()
-	listingID, listingErr := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
+	listingID, listingOK := objectids.Param[objectids.ListingID](chi.URLParam(r, "listingID"))
 	versionID, versionOK := objectids.Param[objectids.ObjectID](chi.URLParam(r, "versionID"))
-	if listingErr != nil || listingID <= 0 || !versionOK {
+	if !listingOK || !versionOK {
 		// An id that names nothing is an unknown one.
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "version not found"})
 		return
@@ -172,9 +171,10 @@ func (h *Handler) MarketplaceListingUpdate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	ctx := r.Context()
-	listingID, err := strconv.ParseInt(chi.URLParam(r, "listingID"), 10, 64)
-	if err != nil || listingID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid listing id"})
+	listingID, listingOK := objectids.Param[objectids.ListingID](chi.URLParam(r, "listingID"))
+	if !listingOK {
+		// An id that names nothing is an unknown one.
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "listing not found"})
 		return
 	}
 	var body listingUpdateBody

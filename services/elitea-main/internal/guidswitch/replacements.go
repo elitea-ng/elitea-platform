@@ -13,6 +13,10 @@ func DefaultReplacements() map[string]string {
 		"index:execution_suspensions:execution_suspensions_one_active": `CREATE UNIQUE INDEX execution_suspensions_one_active
     ON {schema}.execution_suspensions (scope, COALESCE(project_id, ` + nilGUID + `), COALESCE(scope_key, ''))
     WHERE resumed_at IS NULL`,
+		// The bell is read in the internal order of its rows: the page of changes of a
+		// person, and the retention of the rows a person has seen.
+		"index:notifications:notifications_user_sync_idx":    `CREATE INDEX notifications_user_sync_idx ON {schema}.notifications (user_id, sync_at, seq)`,
+		"index:notifications:notifications_seen_created_idx": `CREATE INDEX notifications_seen_created_idx ON {schema}.notifications (created_at, seq) WHERE is_seen`,
 		// The system actor (number 0) is the empty GUID after the switch.
 		"check:execution_suspensions:execution_suspensions_system_two_person": `ALTER TABLE {schema}.execution_suspensions ADD CONSTRAINT execution_suspensions_system_two_person CHECK (resume_requires <> 'two_person' OR actor_id <> ` + nilGUID + ` OR resumed_by IS NULL
     OR (resume_approved_by IS NOT NULL AND resume_approved_by <> resumed_by))`,

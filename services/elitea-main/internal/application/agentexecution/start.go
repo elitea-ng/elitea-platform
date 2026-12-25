@@ -246,7 +246,7 @@ type CurrentApplicationStartRequest struct {
 	// a release of the target participant's application, published or
 	// withdrawn. Zero runs the participant's version, which is the
 	// application's published release when that version is published.
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	// AssertedScope is the scope of the caller's verified delegation
 	// assertion (ADR-0044 decision 4); nil without one. See
 	// SubmitRequest.AssertedScope.
@@ -306,7 +306,7 @@ func (request CurrentApplicationStartRequest) Validate() error {
 		!validCurrentAgentInput(request.UserInput, request.AllowEmptyUserInput) ||
 		(request.InteractionUUID != "" && !validUUID(request.InteractionUUID)) ||
 		!validCurrentMCPTokens(request.MCPTokens) ||
-		!validProjectSkillIDs(request.ProjectSkillIDs) || request.ReleaseID < 0 ||
+		!validProjectSkillIDs(request.ProjectSkillIDs) ||
 		!request.ThreadRun.valid(request.TriggerOrigin) ||
 		!validAddressedTo(request.AddressedTo) || !request.FloorTurn.valid() ||
 		(request.FloorTurn != nil && (len(request.AddressedTo) > 0 || request.Unattended != nil)) ||

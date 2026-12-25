@@ -16,10 +16,10 @@ import (
 func TestInternalNotificationLifecyclePreservesGlobalUserScopeAndIdempotentSeen(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	ctx := context.Background()
-	var targetID int64
+	var targetID objectids.NotificationID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO centry.notifications
-			(uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+			(id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 		VALUES
 			('20000000-0000-4000-8000-000000000001', FALSE, '`+guidText(8)+`', '00000000-0000-0000-0000-000000000073',
 			 '{"message":"Budget 100%_safe indexing completed"}', 'budget_threshold', '2026-09-04 10:00:00.123456', now() AT TIME ZONE 'UTC')
@@ -28,7 +28,7 @@ func TestInternalNotificationLifecyclePreservesGlobalUserScopeAndIdempotentSeen(
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO centry.notifications
-			(uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+			(id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 		VALUES
 			('20000000-0000-4000-8000-000000000002', FALSE, '`+homeProjectText+`', '00000000-0000-0000-0000-000000000073',
 			 '{"message":"Pipeline completed"}', 'pipeline_completed', '2026-09-04 10:00:01', now() AT TIME ZONE 'UTC'),
@@ -63,26 +63,26 @@ func TestInternalNotificationLifecyclePreservesGlobalUserScopeAndIdempotentSeen(
 	}
 
 	detail, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalGetNotification, map[string]any{
-		"notification_id": targetID,
+		"notification_id": targetID.String(),
 	})
 	if err != nil || detail.status != http.StatusOK || !bytes.Contains(detail.body, []byte("Budget 100%_safe")) {
 		t.Fatalf("get notification: status=%d error=%v body=%s", detail.status, err, detail.body)
 	}
 	foreign, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(74), internalGetNotification, map[string]any{
-		"notification_id": targetID,
+		"notification_id": targetID.String(),
 	})
 	if err != nil || foreign.status != http.StatusBadRequest || bytes.Contains(foreign.body, []byte("Budget")) {
 		t.Fatalf("cross-user get: status=%d error=%v body=%s", foreign.status, err, foreign.body)
 	}
 
 	first, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalMarkNotification, map[string]any{
-		"notification_id": targetID,
+		"notification_id": targetID.String(),
 	})
 	if err != nil || first.status != http.StatusOK {
 		t.Fatalf("mark notification: status=%d error=%v body=%s", first.status, err, first.body)
 	}
 	second, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalMarkNotification, map[string]any{
-		"notification_id": targetID,
+		"notification_id": targetID.String(),
 	})
 	if err != nil || second.status != http.StatusOK || !bytes.Equal(first.body, second.body) {
 		t.Fatalf("idempotent mark: first=%s second=%s error=%v", first.body, second.body, err)

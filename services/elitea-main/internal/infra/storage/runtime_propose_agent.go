@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -80,7 +79,7 @@ type ProposalWrite struct {
 // ProposalOutcome is what the store answers.
 type ProposalOutcome struct {
 	Status     string
-	ProposalID int64
+	ProposalID objectids.ObjectID
 }
 
 // ProposeAgentSink is the shared side (repos.AgentProposals).
@@ -168,8 +167,8 @@ func (service *RuntimeProposeAgentService) Propose(ctx context.Context, claim Co
 		return RuntimeProposeAgentResult{}, runtimeContextUnavailable(runtimeContextStageProposeAgentWrite)
 	}
 	result := proposeResult(outcome.Status, proposeMessage(outcome.Status))
-	if outcome.ProposalID > 0 {
-		result.ProposalID = strconv.FormatInt(outcome.ProposalID, 10)
+	if outcome.ProposalID.Valid() {
+		result.ProposalID = outcome.ProposalID.String()
 	}
 	return result, nil
 }

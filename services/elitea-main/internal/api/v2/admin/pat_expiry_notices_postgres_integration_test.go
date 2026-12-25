@@ -123,7 +123,7 @@ func readPATExpiryNotifications(t *testing.T, pool *pgxpool.Pool) []patExpiryNot
 SELECT user_id, event_type, meta
 FROM centry.notifications
 WHERE event_type = $1
-ORDER BY id`, repos.PATExpiryNotificationEventType)
+ORDER BY seq`, repos.PATExpiryNotificationEventType)
 	if err != nil {
 		t.Fatalf("read the produced notifications: %v", err)
 	}

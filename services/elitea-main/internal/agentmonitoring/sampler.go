@@ -45,7 +45,7 @@ type candidate struct {
 	createdAt   time.Time
 	userKey     objectids.UserID
 	versionID   objectids.ApplicationVersionID
-	releaseID   int64
+	releaseID   objectids.ReleaseID
 	isError     bool
 }
 

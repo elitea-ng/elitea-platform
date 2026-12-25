@@ -155,7 +155,7 @@ func TestWithdrawRemovesTheRequestAndItsDecisionNotification(t *testing.T) {
 		t.Fatalf("withdraw returned %d rows / total %d, want 1/1", len(listing.Rows), listing.Total)
 	}
 	if listing.Rows[0].ID != filed.ID {
-		t.Errorf("withdraw returned row %d, want the one filed (%d)", listing.Rows[0].ID, filed.ID)
+		t.Errorf("withdraw returned row %s, want the one filed (%s)", listing.Rows[0].ID, filed.ID)
 	}
 	if listing.NotificationsDeleted != 1 {
 		t.Errorf("notifications_deleted = %d, want 1 — the decision notice names a row that is gone",

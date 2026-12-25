@@ -23,7 +23,7 @@ var testNow = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 func grantedConsent() Consent {
 	return Consent{
 		PlatformEnabled: true, PlatformEnabledSince: testNow.Add(-48 * time.Hour),
-		ID: 7, Granted: true, GrantedAt: testNow.Add(-24 * time.Hour),
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](7), Granted: true, GrantedAt: testNow.Add(-24 * time.Hour),
 	}
 }
 

@@ -64,7 +64,7 @@ function serve(body: DelegationPreview): { approvals: unknown[] } {
       owner_id: 'user-1',
       created_at: '2026-01-01T00:00:00Z',
       versions: [],
-      version_details: { id: '00000100-0000-4000-8001-000000000000', application_id: '00000007-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [{ id: 1, tool_id: '00000012-0000-4000-8001-000000000000', name: 'Git', type: 'github' }], meta: {} },
+      version_details: { id: '00000100-0000-4000-8001-000000000000', application_id: '00000007-0000-4000-8001-000000000000', name: 'base', status: 'draft', tools: [{ id: '00000012-0000-4000-8001-000000000000', tool_id: '00000012-0000-4000-8001-000000000000', name: 'Git', type: 'github' }], meta: {} },
     }),
   );
   server.use(

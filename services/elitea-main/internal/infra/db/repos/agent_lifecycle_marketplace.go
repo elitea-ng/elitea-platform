@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -124,7 +123,7 @@ RETURNING `+changeRequestColumns,
 	}
 	created.Approvals = []agentlifecycle.RecordedApproval{}
 	reasons := []string{"kind:" + string(change.Kind), "tier:" + string(change.Tier),
-		"listing:" + strconv.FormatInt(change.ListingID, 10), "version:" + change.VersionID.String()}
+		"listing:" + change.ListingID.String(), "version:" + change.VersionID.String()}
 	action := agentlifecycle.ActionChangeSubmitted
 	if change.SelfApprove {
 		action = agentlifecycle.ActionChangeApproved

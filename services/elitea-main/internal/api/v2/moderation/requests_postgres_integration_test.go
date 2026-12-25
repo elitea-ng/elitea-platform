@@ -52,7 +52,7 @@ import (
 /* ── harness ───────────────────────────────────────────────────────────── */
 
 type requestRow struct {
-	ID               int64                `json:"id"`
+	ID               objectids.ObjectID   `json:"id"`
 	UserID           objectids.UserID     `json:"user_id"`
 	UserEmail        string               `json:"user_email"`
 	ProjectID        objectids.ProjectID  `json:"project_id"`
@@ -150,12 +150,12 @@ func entityURL(projectID int, entityID string) string {
 // requestSQL bypasses the read handlers entirely. A re-read through GET proves
 // the product agrees with itself; this proves the ROW changed, so a read that
 // synthesised the expected value could not pass both.
-func requestSQL(t *testing.T, pool *pgxpool.Pool, id int64) (status string, comment *string, meta *string) {
+func requestSQL(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) (status string, comment *string, meta *string) {
 	t.Helper()
 	if err := pool.QueryRow(context.Background(),
 		`SELECT status, rejection_comment, meta::text FROM centry.moderation_state WHERE id = $1`, id).
 		Scan(&status, &comment, &meta); err != nil {
-		t.Fatalf("read moderation row %d: %v", id, err)
+		t.Fatalf("read moderation row %s: %v", id, err)
 	}
 	return status, comment, meta
 }
@@ -376,7 +376,7 @@ FROM generate_series(1, 10) AS n;`); err != nil {
 	}
 	router := moderationRouter(moderation.NewHandler(pool), ada)
 
-	seen := map[int64]bool{}
+	seen := map[objectids.ObjectID]bool{}
 	for offset := 0; offset < 10; offset += 4 {
 		listing := readQueue(t, router, fmt.Sprintf("limit=4&offset=%d&sort_by=created_at", offset))
 		if listing.Total != 10 {
@@ -384,7 +384,7 @@ FROM generate_series(1, 10) AS n;`); err != nil {
 		}
 		for _, row := range listing.Rows {
 			if seen[row.ID] {
-				t.Fatalf("row %d appeared on two pages", row.ID)
+				t.Fatalf("row %s appeared on two pages", row.ID)
 			}
 			seen[row.ID] = true
 		}
@@ -476,7 +476,7 @@ func TestApprovalIsRecordedAndTellsTheRequester(t *testing.T) {
 	var eventType, meta string
 	var notifiedUser objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
-SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY id DESC LIMIT 1`).
+SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY seq DESC LIMIT 1`).
 		Scan(&eventType, &notifiedUser, &meta); err != nil {
 		t.Fatalf("no notification was written for the decision: %v", err)
 	}
@@ -514,7 +514,7 @@ func TestDecisionNotificationIsStampedWithTheUTCWallClock(t *testing.T) {
 	var created, updated *time.Time
 	if err := pool.QueryRow(context.Background(), `
 SELECT current_setting('TimeZone'), created_at, updated_at
-FROM centry.notifications WHERE event_type = 'moderation_approved' ORDER BY id DESC LIMIT 1`).
+FROM centry.notifications WHERE event_type = 'moderation_approved' ORDER BY seq DESC LIMIT 1`).
 		Scan(&zone, &created, &updated); err != nil {
 		t.Fatalf("read the decision notification: %v", err)
 	}
@@ -599,14 +599,14 @@ func disableNaiveClockProbe(t *testing.T, pool *pgxpool.Pool) {
 }
 
 func moderationRowClock(
-	t *testing.T, ctx context.Context, pool *pgxpool.Pool, id int64,
+	t *testing.T, ctx context.Context, pool *pgxpool.Pool, id objectids.ObjectID,
 ) (created, updated *time.Time) {
 	t.Helper()
 	var zone string
 	if err := pool.QueryRow(ctx, `
 SELECT current_setting('TimeZone'), created_at, updated_at FROM centry.moderation_state WHERE id = $1`, id).
 		Scan(&zone, &created, &updated); err != nil {
-		t.Fatalf("read moderation row %d: %v", id, err)
+		t.Fatalf("read moderation row %s: %v", id, err)
 	}
 	if zone != testpg.TimeZone() {
 		t.Fatalf("session TimeZone = %q, want %q", zone, testpg.TimeZone())
@@ -1083,7 +1083,7 @@ func TestApprovingAModelConnectionRequestNotifiesTheRequester(t *testing.T) {
 	var isSeen bool
 	if err := pool.QueryRow(context.Background(), `
 SELECT event_type, user_id, project_id, is_seen, meta::text
-FROM centry.notifications ORDER BY id DESC LIMIT 1`).
+FROM centry.notifications ORDER BY seq DESC LIMIT 1`).
 		Scan(&eventType, &notifiedUser, &notifiedProject, &isSeen, &meta); err != nil {
 		t.Fatalf("no notification was written for the model-connection decision: %v", err)
 	}

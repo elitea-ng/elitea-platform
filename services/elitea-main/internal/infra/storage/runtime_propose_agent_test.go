@@ -65,7 +65,7 @@ func proposeRequest() agentproposal.Request {
 }
 
 func TestRuntimeProposeAgentStoresADraftAtTierLowWithTheRuntimeDigest(t *testing.T) {
-	sink := &fakeProposeSink{run: proposingRun(), outcome: ProposalOutcome{Status: agentproposal.OutcomeProposed, ProposalID: 5}}
+	sink := &fakeProposeSink{run: proposingRun(), outcome: ProposalOutcome{Status: agentproposal.OutcomeProposed, ProposalID: objectids.V4FromTestNumber[objectids.ObjectID](5)}}
 	permissions := &fakeCreatePermissions{held: []string{agentproposal.CreatePermission}, userID: objectids.UserIDFromTestNumber(3)}
 	got, err := proposeService(t, sink, permissions).Propose(context.Background(), ContentClaim{ExecutionID: "e-1", Generation: 1}, proposeRequest())
 	if err != nil {

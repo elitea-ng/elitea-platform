@@ -34,9 +34,9 @@ type PolicyStore interface {
 	Policy(ctx context.Context, projectID objectids.ProjectID) (repos.WorkforcePolicy, error)
 	SetPolicy(ctx context.Context, projectID objectids.ProjectID, actor repos.WorkforceActor, policy agentworkforce.Policy) (repos.WorkforcePolicy, error)
 	ListAutomaticActions(ctx context.Context, projectID objectids.ProjectID, filter repos.ActionFilter) ([]repos.AutomaticAction, int, error)
-	UndoAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, note string, confirmNested bool) (repos.AutomaticAction, error)
-	KeepAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
-	ObjectToAction(ctx context.Context, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
+	UndoAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID objectids.ObjectID, actor repos.WorkforceActor, note string, confirmNested bool) (repos.AutomaticAction, error)
+	KeepAutoHire(ctx context.Context, projectID objectids.ProjectID, actionID objectids.ObjectID, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
+	ObjectToAction(ctx context.Context, projectID objectids.ProjectID, actionID objectids.ObjectID, actor repos.WorkforceActor, note string) (repos.AutomaticAction, error)
 }
 
 var _ PolicyStore = (*repos.AgentWorkforce)(nil)
@@ -175,26 +175,26 @@ func (h *Handler) ListActions(w http.ResponseWriter, r *http.Request) {
 
 // UndoAction undoes an automatic hire within its 14 days.
 func (h *Handler) UndoAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID objectids.ObjectID, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
 		return store.UndoAutoHire(ctx, projectID, actionID, actor, body.Note, body.ConfirmNested)
 	})
 }
 
 // KeepAction ends an automatic hire's probation.
 func (h *Handler) KeepAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID objectids.ObjectID, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
 		return store.KeepAutoHire(ctx, projectID, actionID, actor, body.Note)
 	})
 }
 
 // ObjectAction objects to a retire notice in its grace period.
 func (h *Handler) ObjectAction(w http.ResponseWriter, r *http.Request) {
-	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID int64, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
+	h.actOn(w, r, func(ctx context.Context, store PolicyStore, projectID objectids.ProjectID, actionID objectids.ObjectID, actor repos.WorkforceActor, body decisionBody) (repos.AutomaticAction, error) {
 		return store.ObjectToAction(ctx, projectID, actionID, actor, body.Note)
 	})
 }
 
-func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.Context, PolicyStore, objectids.ProjectID, int64, repos.WorkforceActor, decisionBody) (repos.AutomaticAction, error)) {
+func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.Context, PolicyStore, objectids.ProjectID, objectids.ObjectID, repos.WorkforceActor, decisionBody) (repos.AutomaticAction, error)) {
 	store, ok := h.policyStore(w)
 	if !ok {
 		return
@@ -203,10 +203,7 @@ func (h *Handler) actOn(w http.ResponseWriter, r *http.Request, do func(context.
 	if !ok {
 		return
 	}
-	actionID, ok := pathID(w, r, "actionID")
-	if !ok {
-		return
-	}
+	actionID := pathID(r, "actionID")
 	var body decisionBody
 	if !decodeOptional(w, r, &body) {
 		return

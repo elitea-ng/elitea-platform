@@ -8,11 +8,12 @@ import (
 )
 
 // Event is the durable current-platform notification projected to the browser.
-// Cursor is transport metadata; the remaining fields preserve the current
+// Cursor is the position of the row in the stream (seq): transport metadata, not
+// an id. ID is the notification. The remaining fields preserve the current
 // notifications_notify Socket.IO payload.
 type Event struct {
 	Cursor int64
-	UUID   string
+	ID     objectids.NotificationID
 	IsSeen bool
 	// ProjectID is nil for a platform notification (shared 0316).
 	ProjectID *objectids.ProjectID

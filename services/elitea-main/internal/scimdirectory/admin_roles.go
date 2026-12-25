@@ -298,7 +298,7 @@ SELECT EXISTS (
 	err := tx.QueryRow(ctx, `
 SELECT source FROM elitea_auth.admin_role_grants
 WHERE user_id = $1 AND role_mode = $2 AND role_name = $3 AND action = $4
-ORDER BY id DESC LIMIT 1`,
+ORDER BY seq DESC LIMIT 1`,
 		member, adminaccess.ModeAdministration, roleName, rolegrants.ActionGranted).Scan(&source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil

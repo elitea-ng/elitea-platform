@@ -172,10 +172,10 @@ func TestAgentProposalsLimitsSuppressionAndDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ids := make([]int64, 0, 3)
+	ids := make([]objectids.ObjectID, 0, 3)
 	for index := range 3 {
 		outcome, err := store.Propose(ctx, run, proposalWrite(fmt.Sprintf("a_0000000%d", index), fmt.Sprintf("Soul %d.", index)))
-		if err != nil || outcome.Status != agentproposal.OutcomeProposed || outcome.ProposalID <= 0 {
+		if err != nil || outcome.Status != agentproposal.OutcomeProposed || !outcome.ProposalID.Valid() {
 			t.Fatalf("proposal %d: %+v %v", index, outcome, err)
 		}
 		ids = append(ids, outcome.ProposalID)

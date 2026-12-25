@@ -311,8 +311,8 @@ describe('ToolMenu — saved entity', () => {
     expect(await screen.findByText('Remote MCP Server')).toBeInTheDocument();
   });
 
-  // #3776: "already attached" is the toolkit's own id (`tool_id`), not the attachment row's `id`.
-  it('leaves out exactly the attached toolkits, even when an attachment row id equals another toolkit id', async () => {
+  // #3776: "already attached" is the toolkit's own id (`tool_id`).
+  it('leaves out exactly the attached toolkits', async () => {
     server.use(getGetApplicationMockHandler(applicationDetail()));
     const toolkit = (id: string, name: string) => ({ id, type: 'github', name, description: '', settings: {}, meta: {}, created_at: '2026-01-01T00:00:00Z', author_id: '00000001-0000-4000-8001-000000000000' });
     server.use(
@@ -322,8 +322,7 @@ describe('ToolMenu — saved entity', () => {
       }),
     );
 
-    // Toolkit 3 is attached through attachment row 103; toolkit 101 through row 105.
-    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', currentTools: [{ id: 103, tool_id: '00000003-0000-4000-8001-000000000000', type: 'github', name: 'attached-three' }, { id: 105, tool_id: '00000101-0000-4000-8001-000000000000', type: 'github', name: 'other' }] });
+    renderToolMenu({ applicationId: '00000042-0000-4000-8001-000000000000', currentTools: [{ id: '00000003-0000-4000-8001-000000000000', tool_id: '00000003-0000-4000-8001-000000000000', type: 'github', name: 'attached-three' }, { id: '00000101-0000-4000-8001-000000000000', tool_id: '00000101-0000-4000-8001-000000000000', type: 'github', name: 'other' }] });
     await waitFor(() => expect(screen.getByTestId('agent-add-toolkit-button')).not.toBeDisabled());
 
     fireEvent.click(screen.getByTestId('agent-add-toolkit-button'));

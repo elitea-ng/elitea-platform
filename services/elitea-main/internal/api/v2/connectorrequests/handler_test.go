@@ -23,7 +23,7 @@ type createStore struct {
 
 func (s *createStore) Create(_ context.Context, projectID objectids.ProjectID, _ objectids.UserID, draft connectorapproval.Draft, _ bool) (connectorapproval.Request, error) {
 	s.created = append(s.created, draft)
-	return connectorapproval.Request{ID: 1, ProjectID: projectID, RequestedBy: objectids.UserIDFromTestNumber(5)}, nil
+	return connectorapproval.Request{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), ProjectID: projectID, RequestedBy: objectids.UserIDFromTestNumber(5)}, nil
 }
 
 func (s *createStore) UserNames(context.Context, []objectids.UserID) (map[objectids.UserID]repos.ConnectorRequestUser, error) {

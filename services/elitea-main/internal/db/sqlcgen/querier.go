@@ -85,7 +85,7 @@ type Querier interface {
 	// counts share a snapshot. Used by materialize to re-check the cap under the
 	// policy row lock when its reservation was reaped before it committed.
 	CountAgentAdmissionSlots(ctx context.Context, capabilityID string) (int64, error)
-	CountArtifactBucketObjects(ctx context.Context, bucketID int64) (int64, error)
+	CountArtifactBucketObjects(ctx context.Context, bucketID objectids.BucketID) (int64, error)
 	CountAttachmentChunks(ctx context.Context, arg CountAttachmentChunksParams) (int64, error)
 	CountAuthUserRolesInMode(ctx context.Context, arg CountAuthUserRolesInModeParams) (int64, error)
 	//
@@ -169,7 +169,7 @@ type Querier interface {
 	// entity_skill_mapping is polymorphic and has no version FK. Remove only the
 	// bindings of the version actually deleted, including on create compensation.
 	DeleteApplicationVersionWithSkills(ctx context.Context, arg DeleteApplicationVersionWithSkillsParams) (int64, error)
-	DeleteArtifactObjectRows(ctx context.Context, ids []int64) (int64, error)
+	DeleteArtifactObjectRows(ctx context.Context, ids []pgtype.UUID) (int64, error)
 	DeleteArtifactObjects(ctx context.Context, arg DeleteArtifactObjectsParams) (int64, error)
 	DeleteAttachmentChunks(ctx context.Context, arg DeleteAttachmentChunksParams) (int64, error)
 	DeleteCurrentAgentProvisionalText(ctx context.Context, arg DeleteCurrentAgentProvisionalTextParams) error
@@ -252,7 +252,7 @@ type Querier interface {
 	// bucket_id, not project_id/name. The retention sweeper (S14) uses this to
 	// resolve the (project_id, bucket name) a physical ObjectRef needs before it
 	// can delete an expired object's bytes from the ObjectStore backend.
-	GetArtifactBucketByID(ctx context.Context, id int64) (EliteaStorageBucket, error)
+	GetArtifactBucketByID(ctx context.Context, id objectids.BucketID) (EliteaStorageBucket, error)
 	// elitea_storage.buckets has no user-identifying column of its own (S8 never
 	// captured a creating user) — the retention sweeper (S14) resolves a
 	// notification recipient via centry.project.owner_id instead, the only
@@ -471,6 +471,8 @@ type Querier interface {
 	// handler passes 'infinity' for the first page), and `from_time`/`to_time`
 	// bound the period (from inclusive, to exclusive; -infinity and infinity when
 	// open). Each count takes the same filters without the position.
+	// A role grant has a GUID; the rows of one instant are in the order they were
+	// written (seq). No before_id takes every row of the instant.
 	ListAccessHistoryRoleGrants(ctx context.Context, arg ListAccessHistoryRoleGrantsParams) ([]ListAccessHistoryRoleGrantsRow, error)
 	ListActiveCurrentProjectIDs(ctx context.Context, limitRows int32) ([]objectids.ProjectID, error)
 	ListActiveIndexIngestTarget(ctx context.Context, arg ListActiveIndexIngestTargetParams) ([]string, error)
@@ -513,6 +515,7 @@ type Querier interface {
 	ListCurrentNotificationEventsAfter(ctx context.Context, arg ListCurrentNotificationEventsAfterParams) ([]ListCurrentNotificationEventsAfterRow, error)
 	// The caller's notification deletions after the cursor position.
 	ListCurrentNotificationTombstones(ctx context.Context, arg ListCurrentNotificationTombstonesParams) ([]ListCurrentNotificationTombstonesRow, error)
+	// A sort by id is a sort by the order in which the rows were written (seq).
 	ListCurrentNotifications(ctx context.Context, arg ListCurrentNotificationsParams) ([]ListCurrentNotificationsRow, error)
 	ListCurrentProjectAuthors(ctx context.Context, projectID objectids.ProjectID) ([]ListCurrentProjectAuthorsRow, error)
 	ListCurrentSharedConfigurations(ctx context.Context, arg ListCurrentSharedConfigurationsParams) ([]ListCurrentSharedConfigurationsRow, error)
@@ -591,7 +594,7 @@ type Querier interface {
 	MarkAgentAdmissionMaterialized(ctx context.Context, arg MarkAgentAdmissionMaterializedParams) (int64, error)
 	MarkAgentExecutionDispatched(ctx context.Context, arg MarkAgentExecutionDispatchedParams) (int64, error)
 	MarkAgentExecutionPublished(ctx context.Context, arg MarkAgentExecutionPublishedParams) (int64, error)
-	MarkArtifactBucketNotified(ctx context.Context, id int64) (int64, error)
+	MarkArtifactBucketNotified(ctx context.Context, id objectids.BucketID) (int64, error)
 	// consumed_at IS NULL in the WHERE clause, not just the SET, is the actual
 	// single-use enforcement: 0 rows affected means either the grant does not
 	// exist or was already consumed. The caller (commitTransferGrant) has
@@ -856,12 +859,12 @@ type Querier interface {
 	// intentional: every such statement runs inside an authorized project
 	// transaction whose local search_path is p_<project_id>.
 	SetCurrentConfigurationLifecycleStatus(ctx context.Context, arg SetCurrentConfigurationLifecycleStatusParams) (int64, error)
-	SoftDeleteArtifactBucket(ctx context.Context, id int64) (int64, error)
+	SoftDeleteArtifactBucket(ctx context.Context, id objectids.BucketID) (int64, error)
 	StorePreparedAgentExecutionEnvelope(ctx context.Context, arg StorePreparedAgentExecutionEnvelopeParams) (int64, error)
 	StorePreparedToolkitAvailableToolsEnvelope(ctx context.Context, arg StorePreparedToolkitAvailableToolsEnvelopeParams) (int64, error)
 	StorePreparedToolkitCallToolEnvelope(ctx context.Context, arg StorePreparedToolkitCallToolEnvelopeParams) (int64, error)
 	StorePreparedToolkitExecuteReadEnvelope(ctx context.Context, arg StorePreparedToolkitExecuteReadEnvelopeParams) (int64, error)
-	SumArtifactBucketBytes(ctx context.Context, bucketID int64) (int64, error)
+	SumArtifactBucketBytes(ctx context.Context, bucketID objectids.BucketID) (int64, error)
 	// The workspace bucket does not count against the artifact quota (ADR-0034
 	// decision 3): its size is bounded by max_project_workspace_gb instead.
 	SumArtifactProjectBytes(ctx context.Context, projectID objectids.ProjectID) (int64, error)

@@ -10,7 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -269,7 +268,7 @@ func rawOrNullText(text *string) json.RawMessage {
 // for: version_id when given, else the newest hireable one after the base.
 type forkTarget struct {
 	origin  marketplace.Origin
-	listing int64
+	listing objectids.ListingID
 	base    objectids.ObjectID // zero when the fork has no origin version
 	target  marketplace.StoredVersion
 }
@@ -292,7 +291,7 @@ func (h *Handler) resolveFork(ctx context.Context, w http.ResponseWriter, schema
 		return forkTarget{}, false
 	}
 	out := forkTarget{origin: origin}
-	out.listing, _ = strconv.ParseInt(origin.ListingID, 10, 64)
+	out.listing, _ = objectids.Param[objectids.ListingID](origin.ListingID)
 	out.base, _ = objectids.Param[objectids.ObjectID](origin.VersionID)
 	targetID, targetOK := objectids.Param[objectids.ObjectID](wanted)
 	if !targetOK {
@@ -368,7 +367,7 @@ func (h *Handler) buildReview(ctx context.Context, projectID objectids.ProjectID
 		return upstreamReview{}, err
 	}
 	review := upstreamReview{
-		Mode: "two_way", ListingID: marketplace.IDText(fork.listing), ListingName: fork.target.ListingName,
+		Mode: "two_way", ListingID: fork.listing.String(), ListingName: fork.target.ListingName,
 		Theirs: toPlanVersion(targetInfo), Hireable: fork.target.Hireable(), OurVersionName: ours.name,
 		Changes: []agentrelease.Change{}, Widening: []marketplace.Widening{},
 		NeedsApproval: marketplace.NeedsApproval(registryTier(ctx, h.pool, projectID, appID), marketplace.Requirements{}),
@@ -614,8 +613,8 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 			slog.ErrorContext(ctx, "marketplace upstream: record the change request failed", "error", err)
 			return internal()
 		}
-		if change.ID > 0 {
-			result["change_request_id"] = marketplace.IDText(change.ID)
+		if change.ID.Valid() {
+			result["change_request_id"] = change.ID.String()
 		}
 	}
 	if selfApprove {

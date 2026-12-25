@@ -306,13 +306,8 @@ func keepSeq(ctx context.Context, tx pgx.Tx, qualified, idColumn string) error {
 			return err
 		}
 	}
-	// seq can have a unique index, which PostgreSQL checks row by row. A row whose
-	// seq is not its number first gets the negative number, which no row has, so the
-	// second statement never meets the number of a row that has not moved yet.
-	for _, value := range []string{"-" + ident, ident} {
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET seq = %s WHERE seq IS DISTINCT FROM %s`, qualified, value, ident)); err != nil {
-			return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
-		}
+	if err := fillSeq(ctx, tx, qualified, ident); err != nil {
+		return fmt.Errorf("keep the old numbers of %s in seq: %w", qualified, err)
 	}
 	var next int64
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(max(seq), 0) + 1 FROM %s`, qualified)).Scan(&next); err != nil {
@@ -342,6 +337,45 @@ func keepSeq(ctx context.Context, tx pgx.Tx, qualified, idColumn string) error {
 		}
 	}
 	return nil
+}
+
+// fillSeq writes the old numbers to seq where a row does not have its number
+// there. An append-only table (monitoring_consents) refuses every update with a
+// trigger, and seq is not a part of its record: the triggers of the table that
+// are on are off for this statement only.
+func fillSeq(ctx context.Context, tx pgx.Tx, qualified, ident string) error {
+	var differ bool
+	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s WHERE seq IS DISTINCT FROM %s)`, qualified, ident)).Scan(&differ); err != nil || !differ {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT tgname FROM pg_trigger WHERE tgrelid = $1::regclass AND NOT tgisinternal AND tgenabled = 'O' ORDER BY tgname`, qualified)
+	if err != nil {
+		return err
+	}
+	triggers, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	set := func(state string) error {
+		for _, name := range triggers {
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`ALTER TABLE %s %s TRIGGER %s`, qualified, state, pgx.Identifier{name}.Sanitize())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := set("DISABLE"); err != nil {
+		return err
+	}
+	// seq can have a unique index, which PostgreSQL checks row by row. A row whose
+	// seq is not its number first gets the negative number, which no row has, so the
+	// second statement never meets the number of a row that has not moved yet.
+	for _, value := range []string{"-" + ident, ident} {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET seq = %s WHERE seq IS DISTINCT FROM %s`, qualified, value, ident)); err != nil {
+			return err
+		}
+	}
+	return set("ENABLE")
 }
 
 // convertedDefault is the default of a column after the switch: an empty list

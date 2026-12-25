@@ -145,6 +145,7 @@
     }
   ],
   "ids": {
+    "VersionToolRef": "object",
     "UserRecord": "user",
     "AdminAuthUserRow": "user",
     "Author": "user",
@@ -509,12 +510,6 @@
       "pointer": "^#/components/schemas/(ChainAcknowledgedBreak|AuditExportChainBreak)/",
       "decision": "stay",
       "why": "the position of a link in the sealed audit chain"
-    },
-    {
-      "name": "id",
-      "pointer": "^#/components/schemas/VersionToolRef/properties/id$",
-      "decision": "stay",
-      "why": "the row that joins a version and a toolkit; the toolkit is `tool_id`, and the row has no object of its own"
     },
     {
       "name": "proposed_by",

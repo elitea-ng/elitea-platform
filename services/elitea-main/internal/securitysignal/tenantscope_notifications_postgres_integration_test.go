@@ -131,7 +131,7 @@ func (tsAllProjects) HoldsProjectView(context.Context, objectids.UserID, objecti
 // tsDispatch creates the route to every recipient (every severity and
 // confidence, floor and derived types, bell and e-mail) and runs the
 // dispatcher until a pass has nothing left. It answers the route's id.
-func tsDispatch(t *testing.T, f *tsFixture, recipients []tsRecipient, views notify.ProjectViews, m notify.Mailer) int64 {
+func tsDispatch(t *testing.T, f *tsFixture, recipients []tsRecipient, views notify.ProjectViews, m notify.Mailer) objectids.ObjectID {
 	t.Helper()
 	ctx := context.Background()
 	var users []objectids.UserID
@@ -163,7 +163,7 @@ func tsDispatch(t *testing.T, f *tsFixture, recipients []tsRecipient, views noti
 		}
 	}
 	t.Fatal("the dispatcher still had work after 20 passes")
-	return 0
+	return objectids.ObjectID{}
 }
 
 // tsBellAuth authenticates the bell read route: a bearer token names a
@@ -219,7 +219,7 @@ func signalIDsIn(doc any) []string {
 
 // routeDelivered are the signals the route matched, which every recipient
 // in scope gets: the central recipient's bell deliveries of the route.
-func routeDelivered(t *testing.T, pool *pgxpool.Pool, route int64, central objectids.UserID) map[string]bool {
+func routeDelivered(t *testing.T, pool *pgxpool.Pool, route objectids.ObjectID, central objectids.UserID) map[string]bool {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT signal_event_id::text FROM elitea_runtime.security_signal_notification_deliveries
@@ -241,7 +241,7 @@ SELECT signal_event_id::text FROM elitea_runtime.security_signal_notification_de
 // checkNotifications reads each recipient's bell through the read route and
 // their e-mails from the mailer, and checks both like a read route's
 // answer, then that each recipient got every matched signal of its scope.
-func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, route int64, m *tsMailer) []string {
+func checkNotifications(t *testing.T, f *tsFixture, recipients []tsRecipient, route objectids.ObjectID, m *tsMailer) []string {
 	t.Helper()
 	authn := tsBellAuth{recipients: recipients}
 	bell, err := notificationsapi.NewCurrentNotificationAPIRoute(mustNotificationStore(t, f.pool),

@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -140,7 +139,7 @@ func connectorEvent(request connectorapproval.Request, action string, actorID ob
 	return securityaudit.SecurityEvent{
 		Type: securityaudit.TypeConnectorApproval, Action: action,
 		Reasons: out, PrincipalRef: principal, ResourceType: "connector_request",
-		ResourceID: strconv.FormatInt(request.ID, 10),
+		ResourceID: request.ID.String(),
 	}.InProject(uuid.UUID(request.ProjectID))
 }
 
@@ -257,7 +256,7 @@ RETURNING `+connectorRequestColumns,
 
 // Get reads one request. projectID > 0 scopes the read to the requesting
 // project (the project routes); 0 reads any (the admin routes).
-func (s *ConnectorRequests) Get(ctx context.Context, projectID objectids.ProjectID, id int64) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Get(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID) (connectorapproval.Request, error) {
 	return readConnectorRequest(ctx, s.pool, projectID, id, false)
 }
 
@@ -265,7 +264,7 @@ type connectorQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID objectids.ProjectID, id int64, lock bool) (connectorapproval.Request, error) {
+func readConnectorRequest(ctx context.Context, q connectorQuerier, projectID objectids.ProjectID, id objectids.ObjectID, lock bool) (connectorapproval.Request, error) {
 	query := `SELECT ` + connectorRequestColumns + ` FROM centry.connector_requests WHERE id = $1 AND ($2::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $2::uuid)`
 	if lock {
 		query += ` FOR UPDATE`
@@ -310,7 +309,7 @@ func (s *ConnectorRequests) List(ctx context.Context, filter ConnectorRequestFil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+connectorRequestColumns+` FROM centry.connector_requests
 WHERE ($1::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR project_id = $1::uuid) AND ($2 = '' OR state = $2)
-ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), limit, max(filter.Offset, 0))
+ORDER BY seq DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), limit, max(filter.Offset, 0))
 	if err != nil {
 		return nil, fmt.Errorf("connector requests: list: %w", err)
 	}
@@ -327,7 +326,7 @@ ORDER BY id DESC LIMIT $3 OFFSET $4`, filter.ProjectID, string(filter.State), li
 }
 
 // Submit moves the requester's draft to submitted.
-func (s *ConnectorRequests) Submit(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Submit(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actorID objectids.UserID) (connectorapproval.Request, error) {
 	var updated connectorapproval.Request
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		request, err := readConnectorRequest(ctx, tx, projectID, id, true)
@@ -352,7 +351,7 @@ WHERE id = $1 RETURNING `+connectorRequestColumns, id, s.now()))
 }
 
 // Withdraw closes the requester's draft or submitted request.
-func (s *ConnectorRequests) Withdraw(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID, reason string) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Withdraw(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actorID objectids.UserID, reason string) (connectorapproval.Request, error) {
 	reason, err := connectorapproval.ValidateDecisionReason(reason, false)
 	if err != nil {
 		return connectorapproval.Request{}, err
@@ -382,7 +381,7 @@ WHERE id = $1 RETURNING `+connectorRequestColumns, id, reason, s.now()))
 
 // Reject closes a submitted request. The approver differs from the
 // requester.
-func (s *ConnectorRequests) Reject(ctx context.Context, id int64, approverID objectids.UserID, reason string) (connectorapproval.Request, error) {
+func (s *ConnectorRequests) Reject(ctx context.Context, id objectids.ObjectID, approverID objectids.UserID, reason string) (connectorapproval.Request, error) {
 	reason, err := connectorapproval.ValidateDecisionReason(reason, true)
 	if err != nil {
 		return connectorapproval.Request{}, err
@@ -442,7 +441,7 @@ type ConnectorApprovalOutcome struct {
 // toolkit_type_project_grant), the worker egress allowlist entries (the
 // platform section, or each project's worker_egress setting) and the audit
 // event. Any failure writes none of it.
-func (s *ConnectorRequests) Approve(ctx context.Context, id int64, approverID objectids.UserID, reason string) (ConnectorApprovalOutcome, error) {
+func (s *ConnectorRequests) Approve(ctx context.Context, id objectids.ObjectID, approverID objectids.UserID, reason string) (ConnectorApprovalOutcome, error) {
 	reason, err := connectorapproval.ValidateDecisionReason(reason, false)
 	if err != nil {
 		return ConnectorApprovalOutcome{}, err
@@ -474,7 +473,7 @@ func (s *ConnectorRequests) Approve(ctx context.Context, id int64, approverID ob
 			}
 			attestationID = found
 		}
-		decision := "Connector request #" + strconv.FormatInt(request.ID, 10) + " approved"
+		decision := "Connector request #" + request.ID.String() + " approved"
 		granted, err := writeToolkitGrants(ctx, tx, request, approverID, decision)
 		if err != nil {
 			return err
@@ -513,7 +512,7 @@ func validArchitectureAttestation(ctx context.Context, tx pgx.Tx, request connec
 SELECT id FROM elitea_lifecycle.attestations
 WHERE tenant_project_id = $1 AND kind = 'architecture' AND subject_type = 'connector' AND subject_id = $2
   AND revoked_at IS NULL AND (valid_until IS NULL OR valid_until > $3)
-ORDER BY seq DESC LIMIT 1`, request.ProjectID, strconv.FormatInt(request.ID, 10), now).Scan(&id)
+ORDER BY seq DESC LIMIT 1`, request.ProjectID, request.ID.String(), now).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return objectids.ObjectID{}, nil
 	}
@@ -630,7 +629,7 @@ INSERT INTO centry.platform_config (section, key, value, updated_at, updated_by)
 VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC', $4)
 ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at, updated_by = EXCLUDED.updated_by`,
 			platformconfig.SectionWorkerEgress, platformconfig.KeyWorkerEgressAllowlist, string(encoded),
-			"connector-request:"+strconv.FormatInt(request.ID, 10)); err != nil {
+			"connector-request:"+request.ID.String()); err != nil {
 			return fmt.Errorf("connector requests: write the platform allowlist: %w", err)
 		}
 		return nil

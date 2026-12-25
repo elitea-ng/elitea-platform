@@ -10,7 +10,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -198,7 +197,7 @@ func failHire(status int, code, msg string) *hireFailure {
 // the workforce policy's auto_hire of a listing a workforce manager proposed.
 type hireInput struct {
 	ProjectIDText string
-	ListingID     int64
+	ListingID     objectids.ListingID
 	VersionID     objectids.ApplicationVersionID
 	Mode          string
 	Name          string
@@ -208,7 +207,7 @@ type hireInput struct {
 	ActorID objectids.UserID
 	// ProposalID settles the open hire_listing proposal of a workforce manager
 	// in the same transaction (0: none).
-	ProposalID int64
+	ProposalID objectids.ObjectID
 	// Automatic: the hire is the policy's. It is refused (a person decides)
 	// when it would need an approval.
 	Automatic bool
@@ -237,16 +236,16 @@ func (h *Handler) MarketplaceHire(w http.ResponseWriter, r *http.Request) {
 		hireError(w, http.StatusBadRequest, "invalid_request", "The request body is not valid.")
 		return
 	}
-	listingID, listingErr := strconv.ParseInt(body.ListingID, 10, 64)
+	listingID, listingOK := objectids.Param[objectids.ListingID](body.ListingID)
 	versionID, versionOK := objectids.Param[objectids.ApplicationVersionID](body.VersionID)
-	if ownerErr != nil || !projectID.Valid() || listingErr != nil || !versionOK || listingID <= 0 {
+	if ownerErr != nil || !projectID.Valid() || !listingOK || !versionOK {
 		hireError(w, http.StatusBadRequest, "invalid_request", "listing_id, version_id and the project must be ids.")
 		return
 	}
-	var proposalID int64
+	var proposalID objectids.ObjectID
 	if body.ProposalID != "" {
-		parsed, err := strconv.ParseInt(body.ProposalID, 10, 64)
-		if err != nil || parsed <= 0 {
+		parsed, ok := objectids.Param[objectids.ObjectID](body.ProposalID)
+		if !ok {
 			hireError(w, http.StatusBadRequest, "invalid_request", "proposal_id must be a workforce proposal id.")
 			return
 		}
@@ -407,7 +406,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 		origin = marketplace.OriginForked
 	}
 	metaMap[marketplace.MetaOriginKind] = origin
-	metaMap[marketplace.MetaOriginListingID] = strconv.FormatInt(listingID, 10)
+	metaMap[marketplace.MetaOriginListingID] = listingID.String()
 	metaMap[marketplace.MetaOriginVersionID] = versionID.String()
 	metaMap[marketplace.MetaOriginDigest] = hex.EncodeToString(version.Digest[:])
 	metaMap[marketplace.MetaOriginVersionName] = version.Name
@@ -417,7 +416,7 @@ func (h *Handler) performHire(ctx context.Context, external pgx.Tx, in hireInput
 		if version.EntityID.Valid() {
 			metaMap["parent_entity_id"] = version.EntityID.String()
 		} else {
-			metaMap["parent_entity_id"] = strconv.FormatInt(listingID, 10)
+			metaMap["parent_entity_id"] = listingID.String()
 		}
 		metaMap["parent_project_id"] = publicProjectIDOrDefault()
 		metaMap["parent_author_id"] = in.ActorID.String()
@@ -524,13 +523,13 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 			slog.ErrorContext(ctx, "marketplace hire: record the change request failed", "error", err)
 			return nil, fail()
 		}
-		if change.ID > 0 {
-			result["change_request_id"] = strconv.FormatInt(change.ID, 10)
+		if change.ID.Valid() {
+			result["change_request_id"] = change.ID.String()
 		}
 	}
 	// A hire made from a workforce manager's proposal settles it in the same
 	// transaction: the person who hires is the one who approves it.
-	if in.ProposalID > 0 {
+	if in.ProposalID.Valid() {
 		if err := marketplace.SettleHireProposalTx(ctx, tx, projectID, in.ProposalID, listingID, objectids.ObjectID{}, in.ActorID, map[string]any{
 			"application_id": appID, "version_id": versionID, "mode": in.Mode, "automatic": in.Automatic,
 		}); err != nil {
@@ -545,7 +544,7 @@ INSERT INTO %s.application_version_tag_association (version_id, tag_id) VALUES (
 			slog.ErrorContext(ctx, "marketplace hire: settle the proposal failed", "error", err)
 			return nil, fail()
 		}
-		result["proposal_id"] = strconv.FormatInt(in.ProposalID, 10)
+		result["proposal_id"] = in.ProposalID.String()
 	}
 	if err := tx.Commit(ctx); err != nil {
 		slog.ErrorContext(ctx, "marketplace hire: commit failed", "error", err)

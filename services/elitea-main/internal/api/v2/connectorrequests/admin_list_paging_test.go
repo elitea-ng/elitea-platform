@@ -24,7 +24,7 @@ func (s *pagingStore) List(_ context.Context, filter repos.ConnectorRequestFilte
 	s.filter = filter
 	var out []connectorapproval.Request
 	for id := s.held - filter.Offset; id >= 1 && len(out) < filter.Limit; id-- {
-		out = append(out, connectorapproval.Request{ID: int64(id)})
+		out = append(out, connectorapproval.Request{ID: objectids.V4FromTestNumber[objectids.ObjectID](uint64(id))})
 	}
 	return out, nil
 }

@@ -321,10 +321,10 @@ func TestSubmitRefusesAMalformedIdleCompactionTurn(t *testing.T) {
 			r.CurrentIdleCompactionTurn.ApplicationVersionID = objectids.ApplicationVersionID{}
 		},
 		"another release": func(r *SubmitRequest) {
-			r.Release = &ReleaseRun{ID: 3, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)}
+			r.Release = &ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)}
 		},
 		"release not on the turn": func(r *SubmitRequest) {
-			r.CurrentIdleCompactionTurn.Release = &ReleaseRun{ID: 3, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)}
+			r.CurrentIdleCompactionTurn.Release = &ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9)}
 		},
 	} {
 		request := base

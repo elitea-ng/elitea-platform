@@ -41,7 +41,7 @@ type flightRepo struct {
 }
 
 func (r *flightRepo) WorkspaceBucket(context.Context, objectids.ProjectID) (workspacestore.WorkspaceBucket, bool, error) {
-	return workspacestore.WorkspaceBucket{ID: 1, Name: storage.WorkspaceBucketName}, true, nil
+	return workspacestore.WorkspaceBucket{ID: objectids.V4FromTestNumber[objectids.BucketID](1), Name: storage.WorkspaceBucketName}, true, nil
 }
 
 func (r *flightRepo) PublishPrecheck(context.Context, workspacestore.Thread, string) (workspacestore.PublishPrecheck, error) {

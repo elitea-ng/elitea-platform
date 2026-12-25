@@ -82,7 +82,7 @@ func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 	var (
 		inputs   []securitysignal.Input
 		firstRow securitysignal.Row
-		windowID int64
+		windowID objectids.ObjectID
 	)
 	for n := 1; n <= 50; n++ {
 		in := refusal(n, userID)
@@ -99,7 +99,7 @@ func TestTheFiftiethRefusalOfAWindowResolvesToItsSummary(t *testing.T) {
 		}
 		switch {
 		case n == 1:
-			if out.Coalesced || row.ID == 0 || out.WindowID == 0 {
+			if out.Coalesced || row.ID == 0 || !out.WindowID.Valid() {
 				t.Fatalf("the first refusal: %+v", out)
 			}
 			firstRow, windowID = row, out.WindowID

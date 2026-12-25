@@ -68,7 +68,7 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 
 	tombsStart := cursor.TombstonesStart(bound)
 	tombRows, err := r.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, group_id, entity_uuid::text, deleted_at
+		SELECT id, group_id, deleted_at
 		FROM %s.chat_sync_tombstones
 		WHERE kind = 'message_group' AND conversation_id = $1 AND group_id IS NOT NULL
 		  AND (deleted_at, id) > ($2::timestamptz, $3::bigint)
@@ -82,13 +82,12 @@ func (r *ConversationsRepo) ListMessageChanges(ctx context.Context, projectID, c
 	for tombRows.Next() {
 		var tombID int64
 		var groupID objectids.MessageID
-		var uuid *string
 		var deletedAt time.Time
-		if err := tombRows.Scan(&tombID, &groupID, &uuid, &deletedAt); err != nil {
+		if err := tombRows.Scan(&tombID, &groupID, &deletedAt); err != nil {
 			return conversations.MessageChanges{}, fmt.Errorf("conversations: scan message tombstone: %w", err)
 		}
 		page.Tombstones = append(page.Tombstones, changesync.Tombstone{
-			Message: groupID, UUID: uuid, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
+			Message: groupID, Reason: changesync.ReasonDeleted, DeletedAt: changesync.FormatTime(deletedAt),
 		})
 		tombPositions = append(tombPositions, changesync.Position{At: deletedAt, ID: tombID})
 	}

@@ -3,11 +3,11 @@ package repos
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	indexscheduleapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/indexschedule"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -78,10 +78,10 @@ func (repository *CurrentIndexScheduleNotificationRepository) Persist(
 	rows, err := repository.queries.InsertCurrentIndexScheduleNotification(
 		ctx,
 		sqlcgen.InsertCurrentIndexScheduleNotificationParams{
-			NotificationUuid: scheduleFailureUUID(effect.EffectID),
-			ProjectID:        &effect.ProjectID,
-			UserID:           effect.UserID,
-			Meta:             metadata,
+			NotificationID: scheduleFailureNotificationID(effect.EffectID),
+			ProjectID:      &effect.ProjectID,
+			UserID:         effect.UserID,
+			Meta:           metadata,
 		},
 	)
 	if err != nil {
@@ -96,15 +96,14 @@ func (repository *CurrentIndexScheduleNotificationRepository) Persist(
 	return nil
 }
 
-func scheduleFailureUUID(effectID string) string {
+func scheduleFailureNotificationID(effectID string) objectids.NotificationID {
 	digest := sha256.Sum256([]byte(effectID))
-	value := append([]byte(nil), digest[:16]...)
 	// The current notifications API accepts UUIDv4 values. Keep the identifier
 	// deterministic for outbox replay while setting the version/variant bits to
 	// the same shape produced by the current notifications plugin.
-	value[6] = (value[6] & 0x0f) | 0x40
-	value[8] = (value[8] & 0x3f) | 0x80
-	encoded := hex.EncodeToString(value)
-	return encoded[0:8] + "-" + encoded[8:12] + "-" +
-		encoded[12:16] + "-" + encoded[16:20] + "-" + encoded[20:32]
+	var id objectids.NotificationID
+	copy(id[:], digest[:16])
+	id[6] = (id[6] & 0x0f) | 0x40
+	id[8] = (id[8] & 0x3f) | 0x80
+	return id
 }

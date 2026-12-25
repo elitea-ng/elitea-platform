@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -59,7 +58,7 @@ func (repository *CurrentNotificationEventRepository) HighWater(
 	if err != nil {
 		return 0, fmt.Errorf("read current notification high water: %w", err)
 	}
-	if cursor < 0 || cursor > math.MaxInt32 {
+	if cursor < 0 {
 		return 0, ErrInvalidCurrentNotificationEventRead
 	}
 	return cursor, nil
@@ -71,9 +70,9 @@ func (repository *CurrentNotificationEventRepository) ListAfter(
 	limit int32,
 ) ([]notificationapp.Event, error) {
 	user, userOK := currentNotificationUserID(userID)
-	after, afterOK := currentNotificationCursor(afterCursor)
+	after := afterCursor
 	if repository == nil || repository.queries == nil || ctx == nil ||
-		!userOK || !afterOK || limit <= 0 || limit > maxCurrentNotificationEventBatch {
+		!userOK || after < 0 || limit <= 0 || limit > maxCurrentNotificationEventBatch {
 		return nil, ErrInvalidCurrentNotificationEventRead
 	}
 	rows, err := repository.queries.ListCurrentNotificationEventsAfter(
@@ -89,7 +88,7 @@ func (repository *CurrentNotificationEventRepository) ListAfter(
 	}
 	events := make([]notificationapp.Event, 0, len(rows))
 	for _, row := range rows {
-		if row.ID <= after || row.ID <= 0 || row.UserID != user || row.Uuid == "" ||
+		if row.Seq <= after || !row.ID.Valid() || row.UserID != user ||
 			row.EventType == "" || len(row.Meta) == 0 {
 			return nil, ErrInvalidCurrentNotificationEventRead
 		}
@@ -102,8 +101,8 @@ func (repository *CurrentNotificationEventRepository) ListAfter(
 			return nil, ErrInvalidCurrentNotificationEventRead
 		}
 		events = append(events, notificationapp.Event{
-			Cursor:    int64(row.ID),
-			UUID:      row.Uuid,
+			Cursor:    row.Seq,
+			ID:        row.ID,
 			IsSeen:    row.IsSeen,
 			ProjectID: notificationProject(row.ProjectID),
 			UserID:    row.UserID,
@@ -112,17 +111,13 @@ func (repository *CurrentNotificationEventRepository) ListAfter(
 			CreatedAt: row.CreatedAt.Time.UTC(),
 			UpdatedAt: updatedAt,
 		})
-		after = row.ID
+		after = row.Seq
 	}
 	return events, nil
 }
 
 func currentNotificationUserID(value objectids.UserID) (objectids.UserID, bool) {
 	return value, value.Valid()
-}
-
-func currentNotificationCursor(value int64) (int32, bool) {
-	return int32(value), value >= 0 && value <= math.MaxInt32
 }
 
 var _ notificationapp.EventReader = (*CurrentNotificationEventRepository)(nil)

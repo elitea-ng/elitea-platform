@@ -90,7 +90,7 @@ func TestCapReachedSignal(t *testing.T) {
 
 func TestSuspensionSignal(t *testing.T) {
 	agent := safety.Suspension{
-		ID: 5, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(uint64(2)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(9))},
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](5), Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(uint64(2)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(9))},
 		Reason: planted, Source: safety.SourceBreaker, ResumeRequires: safety.ResumeTwoPerson,
 		Detail: map[string]any{"tool_name": planted},
 	}
@@ -107,7 +107,7 @@ func TestSuspensionSignal(t *testing.T) {
 	if end.Disposition != DispositionObserved || end.Actor.UserID != objectids.UserIDFromTestNumber(8) || end.EventID == start.EventID {
 		t.Fatalf("end = %+v", end)
 	}
-	toolkit := safety.Suspension{ID: 6, Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"}, Source: safety.SourceManual}
+	toolkit := safety.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](6), Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"}, Source: safety.SourceManual}
 	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: toolkit, ActorID: objectids.UserIDFromTestNumber(7)}); in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || in.Target != nil || in.Actor.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("toolkit scope = %+v", in)
 	}
@@ -117,11 +117,11 @@ func TestSuspensionSignal(t *testing.T) {
 // self-test; a row that claims the source on another target is rated as a
 // manual one (high).
 func TestSelfTestRatingOnlyForTheSyntheticAgent(t *testing.T) {
-	synthetic := safety.Suspension{ID: 1, Target: safety.Target{Scope: safety.ScopeAgent}, Source: safety.SourceSelfTest}
+	synthetic := safety.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Target: safety.Target{Scope: safety.ScopeAgent}, Source: safety.SourceSelfTest}
 	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: synthetic}); in.AttributeValue != SuspensionSourceSelfTest {
 		t.Fatalf("synthetic = %q", in.AttributeValue)
 	}
-	claimed := safety.Suspension{ID: 2, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(4))}, Source: safety.SourceSelfTest}
+	claimed := safety.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](2), Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(uint64(3)), ApplicationID: objectids.ApplicationIDFromTestNumber(uint64(4))}, Source: safety.SourceSelfTest}
 	if in, _ := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: claimed}); in.AttributeValue != SuspensionSourceManual {
 		t.Fatalf("claimed = %q", in.AttributeValue)
 	}
@@ -144,7 +144,7 @@ func TestSelfTestRatingOnlyForTheSyntheticAgent(t *testing.T) {
 // unknown value with an error (the ledger's "attribute" refusal), never a
 // panic.
 func TestSuspensionSourceOutsideTheClosedSet(t *testing.T) {
-	unknown := safety.Suspension{ID: 3, Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(uint64(2))}, Source: "other"}
+	unknown := safety.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(uint64(2))}, Source: "other"}
 	in, ok := DeriveSuspensionSignal(safety.SuspensionChange{Phase: safety.SuspensionStart, Suspension: unknown})
 	if !ok || in.AttributeValue != SuspensionSourceManual {
 		t.Fatalf("unknown source = %q, %t", in.AttributeValue, ok)
@@ -160,7 +160,7 @@ func TestSuspensionSourceOutsideTheClosedSet(t *testing.T) {
 }
 
 func TestSelfTestFailedSignal(t *testing.T) {
-	in, ok := DeriveSelfTestFailedSignal(SelfTestFailure{SuspensionID: 3, Reason: safety.SelfTestFailureLeftActive})
+	in, ok := DeriveSelfTestFailedSignal(SelfTestFailure{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](3), Reason: safety.SelfTestFailureLeftActive})
 	if !ok || in.Type != TypeSelfTestFailed || in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(0)) || !slices.Contains(in.Labels, "reason:left_active") {
 		t.Fatalf("signal = %+v", in)
 	}

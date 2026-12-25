@@ -54,7 +54,7 @@ func TestTenCallsOfOneRunAreOneLedgerRowAndOneWindow(t *testing.T) {
 		clock.Set(clock.Now().Add(time.Second))
 		row, out := mustIngest(t, pool, ing, in)
 		if call == 0 {
-			if out.Coalesced || out.WindowID == 0 {
+			if out.Coalesced || !out.WindowID.Valid() {
 				t.Fatalf("the first call: %+v", out)
 			}
 			first, firstOut = row, out

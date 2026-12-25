@@ -123,7 +123,7 @@ func (turn CurrentIdleCompactionTurn) Validate() error {
 		strings.ContainsAny(turn.ExecutionGeneration, "\x00\r\n") ||
 		turn.ThreadID == "" || len(turn.ThreadID) > 256 || strings.ContainsRune(turn.ThreadID, '\x00') ||
 		(turn.ApplicationID.Valid()) != (turn.ApplicationVersionID.Valid()) ||
-		(turn.Release != nil && (turn.ApplicationID.IsZero() || turn.Release.ID <= 0 || !turn.Release.ApplicationVersionID.Valid())) {
+		(turn.Release != nil && (turn.ApplicationID.IsZero() || !turn.Release.ID.Valid() || !turn.Release.ApplicationVersionID.Valid())) {
 		return ErrInvalidCurrentAgentStart
 	}
 	return nil

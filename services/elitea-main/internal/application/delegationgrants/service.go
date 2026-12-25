@@ -26,17 +26,17 @@ const MaxClosureDepth = 4
 // Store is the grant storage.
 type Store interface {
 	ProposeGrant(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge, calleeVersionID objectids.ApplicationVersionID, requested dg.GrantSet, origin dg.Origin, governed bool, proposedBy objectids.UserID) (dg.Grant, error)
-	Approve(ctx context.Context, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error)
-	Revoke(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID) (dg.Grant, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, id int64) (dg.Grant, error)
+	Approve(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error)
+	Revoke(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, actor objectids.UserID) (dg.Grant, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID) (dg.Grant, error)
 	ListForCaller(ctx context.Context, projectID objectids.ProjectID, callerEntityID objectids.ApplicationID, includeHistory bool) ([]dg.Grant, error)
 	ActiveForEdge(ctx context.Context, projectID objectids.ProjectID, edge dg.Edge) (dg.Grant, bool, error)
 	// ReapproveStale replaces a stale grant with one for what its callee holds
 	// now, approved by approver; the old grant stays as superseded.
-	ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id int64, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error)
+	ReapproveStale(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, approver objectids.UserID, choose []dg.Item, access dg.Access) (dg.Grant, error)
 	// RequestReapproval records the change request that re-approves a stale
 	// grant (kind delegation), unless one is open.
-	RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id int64, proposer objectids.UserID) (bool, error)
+	RequestReapproval(ctx context.Context, projectID objectids.ProjectID, id objectids.ObjectID, proposer objectids.UserID) (bool, error)
 }
 
 // Callees reads what a version holds now.
@@ -49,7 +49,7 @@ type Callees interface {
 
 // Changes reads the change request of a governed grant.
 type Changes interface {
-	DelegationChangeForGrant(ctx context.Context, projectID objectids.ProjectID, grantID int64) (agentlifecycle.ChangeRequest, bool, error)
+	DelegationChangeForGrant(ctx context.Context, projectID objectids.ProjectID, grantID objectids.ObjectID) (agentlifecycle.ChangeRequest, bool, error)
 }
 
 // Access resolves what a person holds access to in a project.
@@ -112,7 +112,7 @@ type View struct {
 	RequestedItems []dg.Item
 	// ChangeRequestID is the change request that approves a governed grant, 0
 	// when the grant is not governed.
-	ChangeRequestID int64
+	ChangeRequestID objectids.ObjectID
 	ChangeState     agentlifecycle.ChangeState
 	// SecondApproverRequired is true when approving this grant needs a person
 	// other than its proposer: the grant was stamped so, or the rule applies
@@ -183,7 +183,7 @@ func (s *Service) Propose(ctx context.Context, req ProposeRequest) (View, error)
 }
 
 // Get reads one grant of the caller.
-func (s *Service) Get(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64) (View, error) {
+func (s *Service) Get(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID) (View, error) {
 	s.checkDrift(ctx, projectID, callerID)
 	grant, err := s.grants.Get(ctx, projectID, grantID)
 	if err != nil {
@@ -216,7 +216,7 @@ func (s *Service) List(ctx context.Context, projectID objectids.ProjectID, calle
 // Approve approves a pending grant of the caller. choose lists the items the
 // approver keeps (nil keeps all); the approver's own access limits it. A
 // governed grant is refused with dg.ErrGoverned: its change request approves.
-func (s *Service) Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64, approver objectids.UserID, choose []dg.Item) (View, error) {
+func (s *Service) Approve(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID, approver objectids.UserID, choose []dg.Item) (View, error) {
 	grant, err := s.grants.Get(ctx, projectID, grantID)
 	if err != nil {
 		return View{}, err
@@ -265,7 +265,7 @@ func (s *Service) Approve(ctx context.Context, projectID objectids.ProjectID, ca
 // Revoke ends an active grant of the caller. A governed grant is revoked by
 // rejecting or withdrawing its change request while that is open, and here
 // once it is decided.
-func (s *Service) Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID int64, actor objectids.UserID) (View, error) {
+func (s *Service) Revoke(ctx context.Context, projectID objectids.ProjectID, callerID objectids.ApplicationID, grantID objectids.ObjectID, actor objectids.UserID) (View, error) {
 	grant, err := s.grants.Get(ctx, projectID, grantID)
 	if err != nil {
 		return View{}, err

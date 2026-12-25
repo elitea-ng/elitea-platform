@@ -1221,27 +1221,27 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.pool.Query(ctx, `
-		SELECT id, uuid, is_seen, meta, event_type, created_at
+		SELECT id, is_seen, meta, event_type, created_at
 		FROM centry.notifications
 		WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2
-		ORDER BY created_at DESC, id DESC
+		ORDER BY created_at DESC, seq DESC
 		LIMIT 50`, project, user.ID)
 
 	items := make([]map[string]any, 0)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var id int
-			var uuid, eventType string
+			var id objectids.NotificationID
+			var eventType string
 			var isSeen bool
 			var meta []byte
 			// timestamptz since shared 0316: written in UTC, as before.
 			var createdAt time.Time
-			if rows.Scan(&id, &uuid, &isSeen, &meta, &eventType, &createdAt) == nil {
+			if rows.Scan(&id, &isSeen, &meta, &eventType, &createdAt) == nil {
 				var metaObj any
 				_ = json.Unmarshal(meta, &metaObj) // meta is a DB jsonb column; malformed means nil metaObj
 				items = append(items, map[string]any{
-					"id": fmt.Sprintf("%d", id), "uuid": uuid, "is_seen": isSeen,
+					"id": id, "uuid": id, "is_seen": isSeen,
 					"meta": metaObj, "event_type": eventType, "created_at": createdAt.UTC(),
 				})
 			}
@@ -2633,7 +2633,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	// Fetch tools
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -2642,12 +2642,11 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tSettings []byte
-			if toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
+			if toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
 				continue
 			}
 			var selectedTools any
@@ -2657,7 +2656,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 				_ = json.Unmarshal(tSettings, &settings) // DB jsonb column
 			}
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,
@@ -4741,14 +4740,14 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			// A fork of a published version records which listing version it
 			// came from, so an upstream update has a base to diff against
 			// (ADR-0051 decision 3). A fork of anything else has no such version.
-			var originListing int64
+			var originListing objectids.ListingID
 			var originVersion objectids.ObjectID
 			var originDigest [32]byte
 			if sourceVersion, isGUID := objectids.Param[objectids.ObjectID](fmt.Sprint(v["id"])); isGUID {
 				if match, found, lookupErr := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindAgent, sourceVersion); lookupErr == nil && found {
 					originListing, originVersion, originDigest = match.ListingID, sourceVersion, match.Digest
 					forkMeta[marketplace.MetaOriginKind] = marketplace.OriginForked
-					forkMeta[marketplace.MetaOriginListingID] = strconv.FormatInt(match.ListingID, 10)
+					forkMeta[marketplace.MetaOriginListingID] = match.ListingID.String()
 					forkMeta[marketplace.MetaOriginVersionID] = sourceVersion.String()
 					forkMeta[marketplace.MetaOriginDigest] = hex.EncodeToString(match.Digest[:])
 					forkMeta[marketplace.MetaOriginVersionName] = match.VersionName
@@ -4805,7 +4804,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			createdVersionID = vID
-			if originListing > 0 {
+			if originListing.Valid() {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
 					ProjectID: forkProject, EntityKind: marketplace.KindAgent, EntityID: objectids.ObjectID(appID),
 					ListingID: originListing, VersionID: originVersion, Digest: originDigest,
@@ -5319,7 +5318,10 @@ func (h *Handler) ExportConverter(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	notificationID := chi.URLParam(r, "notificationID")
+	// An id that is not a GUID is the zero id: it matches no notification, like a
+	// GUID nobody has.
+	single := chi.URLParam(r, "notificationID") != ""
+	notificationID, _ := objectids.Param[objectids.NotificationID](chi.URLParam(r, "notificationID"))
 	ctx := r.Context()
 
 	user, ok := auth.UserFromContext(ctx)
@@ -5333,13 +5335,13 @@ func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 	project, known := objectids.Param[objectids.ProjectID](projectID)
 	switch r.Method {
 	case http.MethodPut:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else if known {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)
 		}
 	case http.MethodDelete:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else if known {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)

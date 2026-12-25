@@ -26,11 +26,11 @@ type fakeRepo struct {
 	// IsWorkspaceBucket calls.
 	gateCalls      int
 	workspaceCalls int
-	nextID         int64
-	buckets        map[int64]repos.BucketRow
+	nextID         uint64
+	buckets        map[objectids.BucketID]repos.BucketRow
 	policies       map[objectids.ProjectID]repos.ProjectStoragePolicy
-	sizes          map[int64]int64
-	counts         map[int64]int64
+	sizes          map[objectids.BucketID]int64
+	counts         map[objectids.BucketID]int64
 	// objects backs UpsertObject/DeleteObjects/SumProjectBytes (S12) with
 	// real per-object tracking, independent of sizes/counts above (which
 	// stay directly seedable via setAggregate for S8's bucket-enrichment
@@ -66,23 +66,23 @@ type fakeMemberKey struct {
 }
 
 type fakeObjectRecord struct {
-	bucketID   int64
+	bucketID   objectids.BucketID
 	key        string
 	byteLength int64
 	expiresAt  *time.Time
 	createdAt  time.Time
 }
 
-func fakeObjectKey(bucketID int64, key string) string {
+func fakeObjectKey(bucketID objectids.BucketID, key string) string {
 	return fmt.Sprintf("%d\x00%s", bucketID, key)
 }
 
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
-		buckets:  make(map[int64]repos.BucketRow),
+		buckets:  make(map[objectids.BucketID]repos.BucketRow),
 		policies: make(map[objectids.ProjectID]repos.ProjectStoragePolicy),
-		sizes:    make(map[int64]int64),
-		counts:   make(map[int64]int64),
+		sizes:    make(map[objectids.BucketID]int64),
+		counts:   make(map[objectids.BucketID]int64),
 		objects:  make(map[string]fakeObjectRecord),
 		grants:   make(map[string]repos.TransferGrantRow),
 
@@ -94,7 +94,7 @@ func newFakeRepo() *fakeRepo {
 // setAggregate seeds the size_bytes/object_count SumBucketBytes and
 // CountBucketObjects report for a bucket — the real repository derives
 // these from the objects table, which this fake does not model directly.
-func (r *fakeRepo) setAggregate(bucketID, sizeBytes, objectCount int64) {
+func (r *fakeRepo) setAggregate(bucketID objectids.BucketID, sizeBytes, objectCount int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sizes[bucketID] = sizeBytes
@@ -104,7 +104,7 @@ func (r *fakeRepo) setAggregate(bucketID, sizeBytes, objectCount int64) {
 // objectKeys reports the keys of the metadata rows a bucket still holds,
 // in ascending order. DeleteBucket's regression tests need it: a test that
 // only counts bytes cannot tell a cleaned-up row from an orphaned one.
-func (r *fakeRepo) objectKeys(bucketID int64) []string {
+func (r *fakeRepo) objectKeys(bucketID objectids.BucketID) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	keys := make([]string, 0, len(r.objects))
@@ -158,7 +158,7 @@ func (r *fakeRepo) CreateBucket(_ context.Context, input repos.NewBucketInput) (
 	r.nextID++
 	now := time.Now()
 	row := repos.BucketRow{
-		ID:            r.nextID,
+		ID:            objectids.V4FromTestNumber[objectids.BucketID](r.nextID),
 		ProjectID:     input.ProjectID,
 		Name:          input.Name,
 		DisplayName:   input.DisplayName,
@@ -173,7 +173,7 @@ func (r *fakeRepo) CreateBucket(_ context.Context, input repos.NewBucketInput) (
 	return row, nil
 }
 
-func (r *fakeRepo) UpdateBucketRetention(_ context.Context, id int64, retentionDays *int32, expiresAt *time.Time) (repos.BucketRow, error) {
+func (r *fakeRepo) UpdateBucketRetention(_ context.Context, id objectids.BucketID, retentionDays *int32, expiresAt *time.Time) (repos.BucketRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, ok := r.buckets[id]
@@ -187,7 +187,7 @@ func (r *fakeRepo) UpdateBucketRetention(_ context.Context, id int64, retentionD
 	return b, nil
 }
 
-func (r *fakeRepo) SetBucketPinned(_ context.Context, id int64, pinned bool) (repos.BucketRow, error) {
+func (r *fakeRepo) SetBucketPinned(_ context.Context, id objectids.BucketID, pinned bool) (repos.BucketRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, ok := r.buckets[id]
@@ -200,7 +200,7 @@ func (r *fakeRepo) SetBucketPinned(_ context.Context, id int64, pinned bool) (re
 	return b, nil
 }
 
-func (r *fakeRepo) UpdateBucketTags(_ context.Context, id int64, tags json.RawMessage) (repos.BucketRow, error) {
+func (r *fakeRepo) UpdateBucketTags(_ context.Context, id objectids.BucketID, tags json.RawMessage) (repos.BucketRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, ok := r.buckets[id]
@@ -216,7 +216,7 @@ func (r *fakeRepo) UpdateBucketTags(_ context.Context, id int64, tags json.RawMe
 	return b, nil
 }
 
-func (r *fakeRepo) SoftDeleteBucket(_ context.Context, id int64) error {
+func (r *fakeRepo) SoftDeleteBucket(_ context.Context, id objectids.BucketID) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, ok := r.buckets[id]; !ok {
@@ -230,7 +230,7 @@ func (r *fakeRepo) SoftDeleteBucket(_ context.Context, id int64) error {
 // never call UpsertObject) to the real total of tracked objects (S12) —
 // this is what lets both a pre-seeded aggregate and a genuine
 // upload-then-sum round trip work through the same fake.
-func (r *fakeRepo) SumBucketBytes(_ context.Context, bucketID int64) (int64, error) {
+func (r *fakeRepo) SumBucketBytes(_ context.Context, bucketID objectids.BucketID) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	total := r.sizes[bucketID]
@@ -242,7 +242,7 @@ func (r *fakeRepo) SumBucketBytes(_ context.Context, bucketID int64) (int64, err
 	return total, nil
 }
 
-func (r *fakeRepo) CountBucketObjects(_ context.Context, bucketID int64) (int64, error) {
+func (r *fakeRepo) CountBucketObjects(_ context.Context, bucketID objectids.BucketID) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	count := r.counts[bucketID]
@@ -291,7 +291,7 @@ func (r *fakeRepo) UpsertObject(_ context.Context, input repos.NewObjectInput) (
 }
 
 // ReserveObjectKey mirrors the insert-if-absent claim: a zero-length row.
-func (r *fakeRepo) ReserveObjectKey(_ context.Context, bucketID int64, key, _ string, expiresAt *time.Time) (bool, error) {
+func (r *fakeRepo) ReserveObjectKey(_ context.Context, bucketID objectids.BucketID, key, _ string, expiresAt *time.Time) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	k := fakeObjectKey(bucketID, key)
@@ -302,7 +302,7 @@ func (r *fakeRepo) ReserveObjectKey(_ context.Context, bucketID int64, key, _ st
 	return true, nil
 }
 
-func (r *fakeRepo) ListObjects(_ context.Context, bucketID int64, prefix string) ([]repos.ObjectRow, error) {
+func (r *fakeRepo) ListObjects(_ context.Context, bucketID objectids.BucketID, prefix string) ([]repos.ObjectRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var rows []repos.ObjectRow
@@ -315,7 +315,7 @@ func (r *fakeRepo) ListObjects(_ context.Context, bucketID int64, prefix string)
 	return rows, nil
 }
 
-func (r *fakeRepo) DeleteObjects(_ context.Context, bucketID int64, keys []string) error {
+func (r *fakeRepo) DeleteObjects(_ context.Context, bucketID objectids.BucketID, keys []string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, key := range keys {
@@ -345,7 +345,7 @@ func (r *fakeRepo) SumProjectBytes(_ context.Context, projectID objectids.Projec
 	return total, nil
 }
 
-func (r *fakeRepo) GetBucketByID(_ context.Context, id int64) (repos.BucketRow, error) {
+func (r *fakeRepo) GetBucketByID(_ context.Context, id objectids.BucketID) (repos.BucketRow, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	b, ok := r.buckets[id]

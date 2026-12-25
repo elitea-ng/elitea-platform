@@ -44,7 +44,7 @@ func (m *memoryStore) CreateSuspension(_ context.Context, s NewSuspension) (Susp
 		}
 	}
 	created := Suspension{
-		ID: int64(len(m.rows) + 1), Target: s.Target, Reason: s.Reason, ActorID: s.ActorID,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](uint64(len(m.rows) + 1)), Target: s.Target, Reason: s.Reason, ActorID: s.ActorID,
 		Source: s.Source, ResumeRequires: s.ResumeRequires, CreatedAt: time.Now(), Detail: s.Detail,
 	}
 	m.cancelled = append(m.cancelled, s.Target)
@@ -69,7 +69,7 @@ func (m *memoryStore) ResumeSuspension(_ context.Context, r ResumeRecord) (Suspe
 	return Suspension{}, ErrNotFound
 }
 
-func (m *memoryStore) ApproveResume(_ context.Context, id int64, approvedBy objectids.UserID) (Suspension, error) {
+func (m *memoryStore) ApproveResume(_ context.Context, id objectids.ObjectID, approvedBy objectids.UserID) (Suspension, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.rows {
@@ -88,7 +88,7 @@ func (m *memoryStore) ApproveResume(_ context.Context, id int64, approvedBy obje
 	return Suspension{}, ErrNotFound
 }
 
-func (m *memoryStore) GetSuspension(_ context.Context, id int64) (Suspension, error) {
+func (m *memoryStore) GetSuspension(_ context.Context, id objectids.ObjectID) (Suspension, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, row := range m.rows {
@@ -210,16 +210,16 @@ func TestAdmissionRefusesEachScopeAndOnlyWhatItCovers(t *testing.T) {
 func TestMostSpecificSuspensionIsNamed(t *testing.T) {
 	t.Parallel()
 	active := []Suspension{
-		{ID: 1, Target: Target{Scope: ScopePlatform}},
-		{ID: 2, Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7)}},
-		{ID: 3, Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Target: Target{Scope: ScopePlatform}},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](2), Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(7)}},
+		{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), Target: Target{Scope: ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}},
 	}
 	refusal, _ := AsSuspended(CheckSnapshot(active, Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(3)}))
-	if refusal == nil || refusal.SuspensionID != 3 {
+	if refusal == nil || refusal.SuspensionID != objectids.V4FromTestNumber[objectids.ObjectID](3) {
 		t.Fatalf("refusal = %+v, want the agent suspension", refusal)
 	}
 	refusal, _ = AsSuspended(CheckSnapshot(active, Subject{ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(4)}))
-	if refusal == nil || refusal.SuspensionID != 2 {
+	if refusal == nil || refusal.SuspensionID != objectids.V4FromTestNumber[objectids.ObjectID](2) {
 		t.Fatalf("refusal = %+v, want the project suspension", refusal)
 	}
 }
@@ -239,7 +239,7 @@ func TestGateCachesUntilInvalidatedOrOld(t *testing.T) {
 
 	// A row written behind the gate's back (another replica) is not seen
 	// until an invalidation arrives...
-	store.rows = append(store.rows, Suspension{ID: 9, Target: Target{Scope: ScopePlatform}})
+	store.rows = append(store.rows, Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](9), Target: Target{Scope: ScopePlatform}})
 	if err := gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(1)}); err != nil {
 		t.Fatal("the snapshot is fresh; the remote row is not read yet")
 	}
@@ -465,7 +465,7 @@ func TestSelfTestPassesAndLeavesNothingActive(t *testing.T) {
 	if err != nil || outcome != "ok" {
 		t.Fatalf("outcome = %s, err = %v", outcome, err)
 	}
-	if len(recorded) != 1 || !recorded[0].Refused || !recorded[0].Resumed || recorded[0].SuspensionID == 0 {
+	if len(recorded) != 1 || !recorded[0].Refused || !recorded[0].Resumed || !recorded[0].SuspensionID.Valid() {
 		t.Fatalf("recorded = %+v", recorded)
 	}
 	active, _ := store.LoadActiveSuspensions(context.Background())
@@ -538,7 +538,7 @@ func TestGateInvalidationAfterFailedRefreshForcesReload(t *testing.T) {
 
 	// Inside the back-off, the database recovers and a suspension lands.
 	store.loadErr = nil
-	store.rows = append(store.rows, Suspension{ID: 99, Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(5)}})
+	store.rows = append(store.rows, Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](99), Target: Target{Scope: ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(5)}})
 	gate.Invalidate()
 	if !errors.Is(gate.Check(ctx, Subject{ProjectID: objectids.ProjectIDFromTestNumber(5)}), ErrExecutionSuspended) {
 		t.Fatal("an invalidation during the back-off must force a reload")

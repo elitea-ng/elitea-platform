@@ -37,7 +37,7 @@ func (f *fakeStore) RunDetail(_ context.Context, _ objectids.ProjectID, applicat
 	}, nil
 }
 
-func (f *fakeStore) TurnText(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, _ int64) (agentmonitoring.TurnText, error) {
+func (f *fakeStore) TurnText(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, _ objectids.ObjectID) (agentmonitoring.TurnText, error) {
 	if applicationID != objectids.ApplicationIDFromTestNumber(5) || runID != objectids.ObjectIDFromTestNumber(9) || turnID != objectids.ObjectIDFromTestNumber(31) {
 		return agentmonitoring.TurnText{}, agentmonitoring.ErrRunNotFound
 	}

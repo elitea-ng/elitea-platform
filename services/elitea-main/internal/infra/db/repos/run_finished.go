@@ -160,9 +160,9 @@ func insertRunFinished(ctx context.Context, tx chainExecutor, owner objectids.Us
 		return fmt.Errorf("run finished: encode the meta: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`,
+ON CONFLICT (id) DO NOTHING`,
 		reviewNotificationUUID(runfinished.NotificationKey(meta.ChainRootExecutionID)),
 		meta.ProjectID, owner, string(raw), string(runfinished.EventType)); err != nil {
 		return fmt.Errorf("run finished: write the notification: %w", err)

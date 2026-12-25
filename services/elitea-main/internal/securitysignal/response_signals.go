@@ -14,7 +14,6 @@ package securitysignal
 import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,7 +35,7 @@ const (
 // UserRestriction is one start or end of a response.
 type UserRestriction struct {
 	// ResponseID is the response row (shared 0379).
-	ResponseID int64
+	ResponseID objectids.ObjectID
 	// Phase is RestrictionStarted or RestrictionEnded.
 	Phase string
 	// Kind is throttle_user or require_approval.
@@ -71,7 +70,7 @@ var responseSignalNamespace = uuid.MustParse("6b1f9c2e-4a7d-5e30-9c8b-2d5e7f1a3b
 // DeriveUserRestrictedSignal answers the signal of one change; false for a
 // change that names no response, person, kind or phase.
 func DeriveUserRestrictedSignal(c UserRestriction) (Input, bool) {
-	if c.ResponseID <= 0 || !c.UserID.Valid() {
+	if !c.ResponseID.Valid() || !c.UserID.Valid() {
 		return Input{}, false
 	}
 	var disposition Disposition
@@ -91,7 +90,7 @@ func DeriveUserRestrictedSignal(c UserRestriction) (Input, bool) {
 		// Every label value is from a closed set: nothing a caller wrote.
 		return Input{}, false
 	}
-	id := strconv.FormatInt(c.ResponseID, 10)
+	id := c.ResponseID.String()
 	labels := []string{LabelResponseKind + c.Kind, LabelResponseCause + c.Cause, LabelResponseID + id, LabelPhase + c.Phase}
 	if c.Phase == RestrictionEnded {
 		labels = append(labels, LabelResponseEndedBy+c.EndedBy)

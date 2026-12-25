@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -145,7 +144,7 @@ func (m *MonitoringEvidence) heldClause(ctx context.Context, s string) (string, 
 // except the results of runs made under the consent keepConsentID. It returns
 // the number of rows erased. Held rows are erased by a later pass, once the
 // hold is released.
-func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID int64) (int, error) {
+func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID objectids.ObjectID) (int, error) {
 	s, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
@@ -188,7 +187,7 @@ WHERE r.created_at < $2 AND NOT (%[2]s)`, s, held), projectID, cutoff)
 func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunReadEvent) error {
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionHistoryRead, Effect: securityaudit.EffectAllow,
-		Reasons:      []string{"mode:" + e.Mode, "consent:" + strconv.FormatInt(e.ConsentID, 10)},
+		Reasons:      []string{"mode:" + e.Mode, "consent:" + e.ConsentID.String()},
 		PrincipalRef: userref.Ref(e.Actor),
 		ResourceType: "monitoring_run",
 		ResourceID:   "monitoring_run:" + e.RunID.String(),

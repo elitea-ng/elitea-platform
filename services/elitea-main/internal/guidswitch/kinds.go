@@ -22,6 +22,7 @@ const (
 	KindIdentityProvider    = "identity_provider"
 	KindNativeAuthorization = "native_authorization"
 	KindLegalHold           = "legal_hold"
+	KindRoleGrant           = "role_grant"
 )
 
 // The kinds of a chat (story #4679).
@@ -73,6 +74,49 @@ const (
 	KindMonitoringRun       = "monitoring_run"
 	KindMonitoringTurn      = "monitoring_turn"
 )
+
+// The releases, the governance objects and the Marketplace, story #4682. A
+// delegation grant is in its project schema; every other kind is global.
+const (
+	KindRelease           = "release"
+	KindVersionRevision   = "version_revision"
+	KindReleaseGate       = "release_gate"
+	KindChangeRequest     = "change_request"
+	KindChangeApproval    = "change_request_approval"
+	KindAgentProposal     = "agent_proposal"
+	KindWorkforceProposal = "workforce_proposal"
+	KindAutomaticAction   = "automatic_action"
+	KindMonitoringConsent = "monitoring_consent"
+	KindListing           = "listing"
+	KindListingFeedback   = "listing_feedback"
+	KindAgentHeartbeat    = "agent_heartbeat"
+	KindDelegationGrant   = "delegation_grant"
+)
+
+// The kinds of story #4683: storage, MCP servers, notifications, signals.
+const (
+	KindConnectorRequest  = "connector_request"
+	KindModerationState   = "moderation_state"
+	KindNotification      = "notification"
+	KindProjectQuota      = "project_quota"
+	KindSchedule          = "schedule"
+	KindStatistic         = "statistic"
+	KindMCPPrebuiltServer = "mcp_prebuilt_server"
+	KindMCPServer         = "mcp_server"
+	KindMCPTool           = "mcp_tool"
+	KindSuspension        = "suspension"
+	KindRetentionPolicy   = "retention_policy"
+	KindSignalDigest      = "security_signal_digest"
+	KindSignalRoute       = "security_signal_route"
+	KindSignalResponse    = "security_signal_response"
+	KindSignalReview      = "security_signal_review"
+	KindSignalWindow      = "security_signal_window"
+	KindBucket            = "bucket"
+	KindStoredObject      = "stored_object"
+)
+
+// notificationsTable holds the rows of the bell.
+const notificationsTable = "centry.notifications"
 
 // KindSpec says what the engine needs to know about one kind of object. The
 // table kindTable is the only place that lists kinds: the plan, the map, the
@@ -169,6 +213,7 @@ var kindTable = []KindSpec{
 	{Name: KindIdentityProvider, Global: true, Table: "elitea_auth.identity_providers", Shared: true, InMap: true, Optional: true},
 	{Name: KindNativeAuthorization, Global: true, Table: "elitea_auth.native_authorizations", Shared: true, InMap: true, Optional: true},
 	{Name: KindLegalHold, Global: true, Table: "elitea_runtime.legal_holds", Shared: true, InMap: true, Optional: true},
+	{Name: KindRoleGrant, Global: true, Table: "elitea_auth.admin_role_grants", Shared: true, InMap: true, KeepSeq: true, Optional: true},
 
 	// The objects of a chat, story #4679. The order of messages, items, steps,
 	// participants, canvas versions and context frames is read from seq. Messages,
@@ -222,6 +267,46 @@ var kindTable = []KindSpec{
 	{Name: KindEvalHumanScore, Table: "eval_human_scores", InMap: true, KeepSeq: true, Optional: true},
 	{Name: KindMonitoringRun, Table: "monitoring_runs", InMap: true, KeepSeq: true, Optional: true},
 	{Name: KindMonitoringTurn, Table: "monitoring_turn_results", InMap: true, KeepSeq: true, Optional: true},
+
+	// Story #4682. The code reads these tables in the order of their numbers (the
+	// latest release, the current gate, the newest listing), so the numbers stay
+	// in seq.
+	{Name: KindRelease, Global: true, Table: releasesTable, Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindVersionRevision, Global: true, Table: "elitea_lifecycle.version_revisions", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindReleaseGate, Global: true, Table: "elitea_lifecycle.release_gates", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindChangeRequest, Global: true, Table: "elitea_lifecycle.change_requests", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindChangeApproval, Global: true, Table: "elitea_lifecycle.change_request_approvals", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindAgentProposal, Global: true, Table: "elitea_lifecycle.agent_proposals", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindWorkforceProposal, Global: true, Table: "elitea_lifecycle.agent_workforce_proposals", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindAutomaticAction, Global: true, Table: "elitea_lifecycle.agent_automatic_actions", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindMonitoringConsent, Global: true, Table: "elitea_lifecycle.monitoring_consents", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindListing, Global: true, Table: listingsTable, Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindListingFeedback, Global: true, Table: "elitea_marketplace.listing_feedback", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindAgentHeartbeat, Global: true, Table: "elitea_runtime.agent_heartbeats", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindDelegationGrant, Table: "delegation_grants", InMap: true, KeepSeq: true, Optional: true},
+
+	// Story #4683. The numbers stay in seq where the code reads an order: the newest
+	// review of a signal, the oldest active suspension, the bell. A security signal
+	// and a run step are rows of a sealed journal: they keep their row number, and
+	// outside a signal is its event_id and a step is its step_id.
+	{Name: KindConnectorRequest, Global: true, Table: "centry.connector_requests", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindModerationState, Global: true, Table: "centry.moderation_state", Shared: true, InMap: true, Optional: true},
+	{Name: KindNotification, Global: true, Table: notificationsTable, Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindProjectQuota, Global: true, Table: "centry.project_quota", Shared: true, InMap: true, Optional: true},
+	{Name: KindSchedule, Global: true, Table: "centry.schedule", Shared: true, InMap: true, Optional: true},
+	{Name: KindStatistic, Global: true, Table: "centry.statistic", Shared: true, InMap: true, Optional: true},
+	{Name: KindMCPPrebuiltServer, Global: true, Table: "elitea_mcp.prebuilt_servers", Shared: true, InMap: true, Optional: true},
+	{Name: KindMCPServer, Global: true, Table: "elitea_mcp.registered_servers", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindMCPTool, Global: true, Table: "elitea_mcp.registered_tools", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSuspension, Global: true, Table: "elitea_runtime.execution_suspensions", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindRetentionPolicy, Global: true, Table: "elitea_runtime.retention_policy", Shared: true, InMap: true, Optional: true},
+	{Name: KindSignalDigest, Global: true, Table: "elitea_runtime.security_signal_notification_digests", Shared: true, InMap: true, Optional: true},
+	{Name: KindSignalRoute, Global: true, Table: "elitea_runtime.security_signal_notification_routes", Shared: true, InMap: true, Optional: true},
+	{Name: KindSignalResponse, Global: true, Table: "elitea_runtime.security_signal_responses", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSignalReview, Global: true, Table: "elitea_runtime.security_signal_reviews", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindSignalWindow, Global: true, Table: "elitea_runtime.security_signal_windows", Shared: true, InMap: true, Optional: true},
+	{Name: KindBucket, Global: true, Table: "elitea_storage.buckets", Shared: true, InMap: true, KeepSeq: true, Optional: true},
+	{Name: KindStoredObject, Global: true, Table: "elitea_storage.objects", Shared: true, InMap: true, Optional: true},
 }
 
 // lookupKind finds a kind by its name.

@@ -204,6 +204,7 @@ var keptNumberColumns = []string{
 	"shared elitea_runtime.legal_holds.user_id",
 	"shared elitea_runtime.run_steps.actor",
 	"shared elitea_runtime.run_steps.actor_user_id",
+	"shared elitea_runtime.run_steps.release_id",
 }
 
 // AuditEvidenceSteps returns the steps for Options.After.

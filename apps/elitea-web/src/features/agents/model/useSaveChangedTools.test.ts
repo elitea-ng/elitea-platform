@@ -8,7 +8,7 @@ import type { AgentToolAssociation } from '../lib/types';
 import { getChangedTools, useSaveChangedTools } from './useSaveChangedTools';
 
 function tool(id: number, selected: readonly string[]): AgentToolAssociation {
-  return { id, tool_id: guid(id), type: 'toolkit', settings: { selected_tools: selected } };
+  return { id: guid(id), tool_id: guid(id), type: 'toolkit', settings: { selected_tools: selected } };
 }
 
 describe('getChangedTools', () => {
@@ -45,7 +45,7 @@ describe('getChangedTools', () => {
   });
 
   it('treats a tool with no settings.selected_tools as an empty selection', () => {
-    const current = [{ id: 1, type: 'toolkit' }];
+    const current = [{ id: '00000001-0000-4000-8001-000000000000', type: 'toolkit' }];
     const original = [tool(1, ['x'])];
     expect(getChangedTools(current, original)).toHaveLength(1);
   });

@@ -25,25 +25,25 @@ func triggerUserRestricted(ctx context.Context, env Env) ([]string, error) {
 	m := env.Markers
 	at := time.Date(2026, 12, 10, 9, 30, 0, 0, time.UTC)
 	changes := []securitysignal.UserRestriction{
-		{ResponseID: 9101, Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionThrottleUser,
+		{ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](9101), Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionThrottleUser,
 			Cause: "rule", UserID: objectids.UserIDFromTestNumber(1), ProjectID: Project, CauseEventID: m.SecretText(), At: at},
-		{ResponseID: 9101, Phase: securitysignal.RestrictionEnded, Kind: securitysignal.RestrictionThrottleUser,
+		{ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](9101), Phase: securitysignal.RestrictionEnded, Kind: securitysignal.RestrictionThrottleUser,
 			Cause: "rule", EndedBy: "expiry", UserID: objectids.UserIDFromTestNumber(1), ProjectID: Project, CauseEventID: m.PromptText(), At: at.Add(time.Hour)},
-		{ResponseID: 9102, Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionRequireApproval,
+		{ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](9102), Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionRequireApproval,
 			Cause: "manual", UserID: objectids.UserIDFromTestNumber(1), ProjectID: objectids.ProjectID{}, CauseEventID: "6f1e0a2b-3c4d-4e5f-8a9b-0c1d2e3f4a5b", At: at},
 	}
 	var inputs []securitysignal.Input
 	for _, c := range changes {
 		in, ok := securitysignal.DeriveUserRestrictedSignal(c)
 		if !ok {
-			return nil, fmt.Errorf("the response %d %s derived no signal", c.ResponseID, c.Phase)
+			return nil, fmt.Errorf("the response %s %s derived no signal", c.ResponseID, c.Phase)
 		}
 		inputs = append(inputs, in)
 	}
 	for _, c := range []securitysignal.UserRestriction{
-		{ResponseID: 9103, Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionThrottleUser,
+		{ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](9103), Phase: securitysignal.RestrictionStarted, Kind: securitysignal.RestrictionThrottleUser,
 			Cause: m.PromptText(), UserID: objectids.UserIDFromTestNumber(1)},
-		{ResponseID: 9103, Phase: securitysignal.RestrictionEnded, Kind: securitysignal.RestrictionThrottleUser,
+		{ResponseID: objectids.V4FromTestNumber[objectids.ObjectID](9103), Phase: securitysignal.RestrictionEnded, Kind: securitysignal.RestrictionThrottleUser,
 			Cause: "manual", EndedBy: m.SecretText(), UserID: objectids.UserIDFromTestNumber(1)},
 	} {
 		if _, ok := securitysignal.DeriveUserRestrictedSignal(c); ok {

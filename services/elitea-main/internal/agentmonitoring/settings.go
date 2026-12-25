@@ -146,7 +146,7 @@ func capNames(err error) string {
 
 // ConsentRecord is one row of the append-only consent record.
 type ConsentRecord struct {
-	ID        int64
+	ID        objectids.ObjectID
 	State     string // granted or revoked
 	DecidedBy objectids.UserID
 	DecidedAt time.Time

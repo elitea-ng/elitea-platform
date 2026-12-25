@@ -236,18 +236,18 @@ func TestPositionOrdersChatsByGUID(t *testing.T) {
 	}
 }
 
-// A removed chat is written as its GUID in `id` and `uuid`; a message or a
-// notification keeps its number.
+// A removed chat, message or notification is written as its GUID in `id` and `uuid`.
 func TestTombstoneJSON(t *testing.T) {
-	chat := objectids.ConversationIDFromTestNumber(7)
-	got, err := json.Marshal(Tombstone{Chat: chat, Reason: ReasonDeleted, DeletedAt: "x"})
 	want := `{"id":"00000000-0000-0000-0000-000000000007","uuid":"00000000-0000-0000-0000-000000000007","reason":"deleted","deleted_at":"x"}`
-	if err != nil || string(got) != want {
-		t.Fatalf("chat tombstone = %s, %v; want %s", got, err, want)
-	}
-	got, err = json.Marshal(Tombstone{ID: 5, Reason: ReasonDeleted, DeletedAt: "x"})
-	want = `{"id":5,"uuid":null,"reason":"deleted","deleted_at":"x"}`
-	if err != nil || string(got) != want {
-		t.Fatalf("number tombstone = %s, %v; want %s", got, err, want)
+	for name, tombstone := range map[string]Tombstone{
+		"chat":         {Chat: objectids.ConversationIDFromTestNumber(7)},
+		"message":      {Message: objectids.MessageIDFromTestNumber(7)},
+		"notification": {Object: objectids.ObjectIDFromTestNumber(7)},
+	} {
+		tombstone.Reason, tombstone.DeletedAt = ReasonDeleted, "x"
+		got, err := json.Marshal(tombstone)
+		if err != nil || string(got) != want {
+			t.Errorf("%s tombstone = %s, %v; want %s", name, got, err, want)
+		}
 	}
 }

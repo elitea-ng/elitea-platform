@@ -211,7 +211,7 @@ func (f extractorFunc) Extract(ctx context.Context, data []byte) (extract.Docume
 func TestAttachmentObjectServiceUsesTheSidecar(t *testing.T) {
 	t.Parallel()
 	key := attachmentTestConversation + "/report.pdf"
-	version := AttachmentObjectVersion{ObjectID: 9, ByteLength: 4, UpdatedAt: 77, MediaType: "application/pdf"}
+	version := AttachmentObjectVersion{ObjectID: objectids.V4FromTestNumber[objectids.ObjectID](9), ByteLength: 4, UpdatedAt: 77, MediaType: "application/pdf"}
 
 	t.Run("a hit never opens the object", func(t *testing.T) {
 		t.Parallel()

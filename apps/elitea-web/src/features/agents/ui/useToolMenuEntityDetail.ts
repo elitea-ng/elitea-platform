@@ -29,7 +29,7 @@ function toApplicationTool(tool: unknown): AgentToolAssociation {
 function computeAddedToolkitIds(currentTools: readonly AgentToolAssociation[]): ReadonlySet<string> {
   const ids = currentTools
     .filter((tool) => tool.type !== 'application')
-    // The menu's rows are keyed by the toolkit instance id; `tool.id` is the attachment row's (#3776).
+    // The menu's rows are keyed by the toolkit instance id (#3776).
     .map(resolveToolkitId)
     .filter((id): id is string => id !== undefined)
     // Strings: the list's rows carry string ids while a version's tools[] carry numbers.

@@ -278,7 +278,7 @@ func (h *Handler) copyForkAttachments(ctx context.Context, projectIDText string,
 		retentionDays = *policyRetention
 	}
 	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
-	buckets := map[string]int64{}
+	buckets := map[string]objectids.BucketID{}
 	for _, item := range copies {
 		info, err := h.attachments.AttachmentObject(ctx, projectID, item.Bucket, item.From)
 		if errors.Is(err, storage.ErrNotFound) {

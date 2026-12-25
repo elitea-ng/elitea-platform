@@ -77,18 +77,18 @@ func (f *forkAttachmentRows) AttachmentPolicy(context.Context, objectids.Project
 	return forkBucket, nil, nil, nil
 }
 
-func (f *forkAttachmentRows) LookupAttachmentBucket(context.Context, objectids.ProjectID, string) (int64, error) {
-	return 1, nil
+func (f *forkAttachmentRows) LookupAttachmentBucket(context.Context, objectids.ProjectID, string) (objectids.BucketID, error) {
+	return objectids.V4FromTestNumber[objectids.BucketID](1), nil
 }
 
-func (f *forkAttachmentRows) RecordAttachmentObject(_ context.Context, _ int64, key string, byteLength int64, mediaType string, _ *time.Time) error {
+func (f *forkAttachmentRows) RecordAttachmentObject(_ context.Context, _ objectids.BucketID, key string, byteLength int64, mediaType string, _ *time.Time) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rows[key] = conversations.AttachmentObjectInfo{MediaType: mediaType, ByteLength: byteLength}
 	return nil
 }
 
-func (f *forkAttachmentRows) DeleteAttachmentObjects(_ context.Context, _ int64, keys []string) error {
+func (f *forkAttachmentRows) DeleteAttachmentObjects(_ context.Context, _ objectids.BucketID, keys []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, key := range keys {
@@ -810,7 +810,7 @@ func (s keyedObjects) Put(ctx context.Context, ref storage.ObjectRef, body io.Re
 // failingRows refuses to record the metadata of a copied object.
 type failingRows struct{ *forkAttachmentRows }
 
-func (failingRows) RecordAttachmentObject(context.Context, int64, string, int64, string, *time.Time) error {
+func (failingRows) RecordAttachmentObject(context.Context, objectids.BucketID, string, int64, string, *time.Time) error {
 	return errors.New("metadata store is down")
 }
 

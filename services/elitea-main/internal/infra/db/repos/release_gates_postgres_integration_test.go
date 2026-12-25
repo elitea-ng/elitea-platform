@@ -29,7 +29,7 @@ type releaseGateFixture struct {
 	gate      *releasegate.Gate
 	draft     objectids.ApplicationVersionID
 	released  objectids.ApplicationVersionID
-	releaseID int64
+	releaseID objectids.ReleaseID
 	datasetA  objectids.ObjectID
 	datasetB  objectids.ObjectID
 	dimension string

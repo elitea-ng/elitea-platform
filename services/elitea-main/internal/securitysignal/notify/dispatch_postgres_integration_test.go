@@ -109,7 +109,7 @@ func bellRows(t *testing.T, pool *pgxpool.Pool, where string, args ...any) []bel
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
 SELECT user_id, project_id, meta::text FROM centry.notifications
- WHERE event_type = 'security_signal' AND `+where+` ORDER BY id`, args...)
+ WHERE event_type = 'security_signal' AND `+where+` ORDER BY seq`, args...)
 	if err != nil {
 		t.Fatal(err)
 	}

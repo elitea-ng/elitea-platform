@@ -67,7 +67,7 @@ func (s serviceSuspender) SuspendAgent(ctx context.Context, actorUserID objectid
 // announceYank tells the people of every holder of a yanked version, and
 // suspends the installed agents when asked. It logs and carries on: the yank is
 // already recorded, and a notification that fails must not undo it.
-func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID objectids.ObjectID, reason string, actor objectids.UserID, suspend bool) {
+func (h *Handler) announceYank(ctx context.Context, listingID objectids.ListingID, versionID objectids.ObjectID, reason string, actor objectids.UserID, suspend bool) {
 	holders, err := marketplace.HoldersOf(ctx, h.pool, listingID, versionID)
 	if err != nil {
 		slog.ErrorContext(ctx, "marketplace yank: list the holders failed", "listing_id", listingID, "error", err)
@@ -93,7 +93,7 @@ func (h *Handler) announceYank(ctx context.Context, listingID int64, versionID o
 			"listing_id": listingID, "version_id": versionID, "mode": holder.Mode,
 		}
 		for _, person := range marketplace.OwnersOf(ctx, h.pool, holder.ProjectID, holder.EntityID, holder.InstalledBy) {
-			key := fmt.Sprintf("yank-%d-%s-%s-%s-%s", listingID, versionID, holder.ProjectID, holder.EntityID, person)
+			key := fmt.Sprintf("yank-%s-%s-%s-%s-%s", listingID, versionID, holder.ProjectID, holder.EntityID, person)
 			if err := marketplace.Notify(ctx, h.pool, key, holder.ProjectID, person, marketplace.NotifyVersionYanked, meta); err != nil {
 				slog.WarnContext(ctx, "marketplace yank: notify failed", "project_id", holder.ProjectID, "error", err)
 			}

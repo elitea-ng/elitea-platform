@@ -14,9 +14,10 @@ import (
 // The digests of Marketplace versions (review of the first round).
 //
 // The digest of a listing version covers its definition and its requirements
-// (marketplace.DigestOf). The switch rewrites one path of the definition,
-// model_project_id, so a digest taken before the switch no longer equals the
-// digest of the stored definition, and the check that a hired agent still matches
+// (marketplace.DigestOf). The switch rewrites two paths of the definition, the
+// model_project_id of an agent and the listing_id of a member of a team, so a
+// digest taken before the switch no longer equals the digest of the stored
+// definition, and the check that a hired agent still matches
 // its listing would fail for every such version. The same digest is pinned by
 // installs.digest and by change_requests.marketplace_digest.
 //
@@ -26,7 +27,9 @@ import (
 // holds the path, while the numbers are still there, and keeps the old digest of
 // each valid one; the second computes the digest again over the converted
 // definition and moves the old digest to the new one in the three tables.
-// Only versions that hold the path are touched; the others did not change.
+// Only versions that hold a path are touched; the others did not change. The
+// first step keeps the number of the listing, and the second finds the listing by
+// it: listings.seq holds the number after the switch.
 
 const digestHelperTable = StateSchema + ".marketplace_digest"
 
@@ -65,7 +68,7 @@ func (marketplaceDigestsBefore) Units(context.Context, *Env) ([]Unit, error) {
 				continue
 			}
 			valid++
-			if _, err := tx.Exec(ctx, `INSERT INTO `+digestHelperTable+` (listing_id, old_digest) VALUES ($1, $2) ON CONFLICT DO NOTHING`, v.listing, v.digest); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO `+digestHelperTable+` (listing_id, old_digest) VALUES ($1::bigint, $2) ON CONFLICT DO NOTHING`, v.listing, v.digest); err != nil {
 				return nil, err
 			}
 		}
@@ -90,13 +93,6 @@ func (marketplaceDigestsAfter) Units(context.Context, *Env) ([]Unit, error) {
 		}
 		var moved, installs, changes int64
 		for _, v := range versions {
-			var kept bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+digestHelperTable+` WHERE listing_id = $1 AND old_digest = $2)`, v.listing, v.digest).Scan(&kept); err != nil {
-				return nil, err
-			}
-			if !kept {
-				continue
-			}
 			fresh, err := v.compute()
 			if err != nil {
 				return nil, err
@@ -104,23 +100,23 @@ func (marketplaceDigestsAfter) Units(context.Context, *Env) ([]Unit, error) {
 			if bytes.Equal(fresh[:], v.digest) {
 				continue
 			}
-			tag, err := tx.Exec(ctx, `UPDATE `+listingVersionsTable+` SET digest = $3 WHERE listing_id = $1 AND version_id::text = $2 AND digest = $4`, v.listing, v.version, fresh[:], v.digest)
+			tag, err := tx.Exec(ctx, `UPDATE `+listingVersionsTable+` SET digest = $3 WHERE listing_id::text = $1 AND version_id::text = $2 AND digest = $4`, v.listing, v.version, fresh[:], v.digest)
 			if err != nil {
 				return nil, fmt.Errorf("compute the digest of a listing version again: %w", err)
 			}
 			moved += tag.RowsAffected()
-			if err := recordDigestMove(ctx, tx, listingVersionsTable, fmt.Sprintf("%d/%s", v.listing, v.version), KindListingVersion, v.version, v.digest, fresh[:]); err != nil {
+			if err := recordDigestMove(ctx, tx, listingVersionsTable, v.listing+"/"+v.version, KindListingVersion, v.version, v.digest, fresh[:]); err != nil {
 				return nil, err
 			}
 			// The installs and the requests that pinned the old digest of this
 			// listing pin the new one. The old digest is the same for every
 			// version with the same definition, and so is the new one.
-			tag, err = tx.Exec(ctx, `UPDATE elitea_marketplace.installs SET digest = $2 WHERE listing_id = $1 AND digest = $3`, v.listing, fresh[:], v.digest)
+			tag, err = tx.Exec(ctx, `UPDATE elitea_marketplace.installs SET digest = $2 WHERE listing_id::text = $1 AND digest = $3`, v.listing, fresh[:], v.digest)
 			if err != nil {
 				return nil, err
 			}
 			installs += tag.RowsAffected()
-			tag, err = tx.Exec(ctx, `UPDATE elitea_lifecycle.change_requests SET marketplace_digest = $2 WHERE marketplace_listing_id = $1 AND marketplace_digest = $3`, v.listing, fresh[:], v.digest)
+			tag, err = tx.Exec(ctx, `UPDATE elitea_lifecycle.change_requests SET marketplace_digest = $2 WHERE marketplace_listing_id::text = $1 AND marketplace_digest = $3`, v.listing, fresh[:], v.digest)
 			if err != nil {
 				return nil, err
 			}
@@ -132,7 +128,7 @@ func (marketplaceDigestsAfter) Units(context.Context, *Env) ([]Unit, error) {
 }
 
 type digestVersion struct {
-	listing      int64
+	listing      string // the number before the switch, the GUID after it
 	version      string
 	digest       []byte
 	definition   json.RawMessage
@@ -144,7 +140,8 @@ type digestVersion struct {
 // the step media-urls rewrites (it runs between the two reads).
 func readDigestVersions(ctx context.Context, tx pgx.Tx) ([]digestVersion, error) {
 	return queryDigestVersions(ctx, tx, `
- WHERE definition::text LIKE '%model_project_id%' OR definition::text ~ $1`, mediaURLFilter)
+ WHERE v.definition::text LIKE '%model_project_id%' OR v.definition::text ~ $1
+    OR v.definition @? '$.members[*].listing_id'`, mediaURLFilter)
 }
 
 // readKeptDigestVersions reads, after the rewrite, the versions whose old digest
@@ -152,13 +149,14 @@ func readDigestVersions(ctx context.Context, tx pgx.Tx) ([]digestVersion, error)
 // the digest is still the old one until it is computed again.
 func readKeptDigestVersions(ctx context.Context, tx pgx.Tx) ([]digestVersion, error) {
 	return queryDigestVersions(ctx, tx, `
- WHERE (listing_id, digest) IN (SELECT listing_id, old_digest FROM `+digestHelperTable+`)`)
+  JOIN `+listingsTable+` AS l ON l.id = v.listing_id
+  JOIN `+digestHelperTable+` AS h ON h.listing_id = l.seq AND h.old_digest = v.digest`)
 }
 
 func queryDigestVersions(ctx context.Context, tx pgx.Tx, where string, args ...any) ([]digestVersion, error) {
 	rows, err := tx.Query(ctx, `
-SELECT listing_id, version_id::text, digest, definition, requirements
-  FROM `+listingVersionsTable+where, args...)
+SELECT v.listing_id::text, v.version_id::text, v.digest, v.definition, v.requirements
+  FROM `+listingVersionsTable+` AS v`+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read the digests of the listing versions: %w", err)
 	}

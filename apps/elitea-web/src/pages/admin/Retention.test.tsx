@@ -217,7 +217,10 @@ describe('AdminRetention - legal holds', () => {
     await user.click(within(row).getByRole('button', { name: 'Release' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/resumes on the next retention sweep/)).toBeInTheDocument();
-    await confirmDangerousAction(user, 'User 00000042-0000-4000-8001-000000000000', { code: 'request', text: 'matter closed' });
+    // The dialog names the hold as the row does, and asks for the 8 characters that the row shows.
+    expect(within(dialog).getByText('User 00000042…')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Type “00000042” to confirm')).toBeInTheDocument();
+    await confirmDangerousAction(user, '00000042', { code: 'request', text: 'matter closed' });
     await waitFor(() => expect(recorded).toHaveLength(1));
     expect(recorded[0]!.url).toMatch(/\/admin\/legal_holds\/00000011-0000-4000-8001-000000000000\/release$/);
     expect(recorded[0]!.body).toEqual({ reason_code: 'request', reason: 'matter closed' });

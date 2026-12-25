@@ -237,22 +237,22 @@ func (s *ConnectorRequests) registeredMCPTools(ctx context.Context, projects []o
 	rows, err := s.pool.Query(ctx, `
 SELECT s.id, s.server_url FROM elitea_mcp.registered_servers AS s
 WHERE s.project_id = ANY($1::uuid[]) AND s.server_url <> ''
-ORDER BY s.updated_at DESC, s.id DESC`, projects)
+ORDER BY s.updated_at DESC, s.seq DESC`, projects)
 	if undefinedTable(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("connector inventory: read the MCP registrations: %w", err)
 	}
-	var serverID int64
+	var serverID objectids.ObjectID
 	for rows.Next() {
-		var id int64
+		var id objectids.ObjectID
 		var url string
 		if err := rows.Scan(&id, &url); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if canonical, err := connectorapproval.CanonicalMCPURL(url); err == nil && canonical == target && serverID == 0 {
+		if canonical, err := connectorapproval.CanonicalMCPURL(url); err == nil && canonical == target && !serverID.Valid() {
 			serverID = id
 		}
 	}
@@ -260,12 +260,12 @@ ORDER BY s.updated_at DESC, s.id DESC`, projects)
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	if serverID == 0 {
+	if !serverID.Valid() {
 		return nil, nil
 	}
 	tools, err := s.pool.Query(ctx, `
 SELECT name, description, input_schema::text FROM elitea_mcp.registered_tools
-WHERE server_id = $1 ORDER BY ordinal, id`, serverID)
+WHERE server_id = $1 ORDER BY ordinal, seq`, serverID)
 	if err != nil {
 		return nil, fmt.Errorf("connector inventory: read the MCP tools: %w", err)
 	}

@@ -921,9 +921,9 @@ func (r *WorkspaceHandoffsRepository) NotifyReclaimRequest(ctx context.Context, 
 		"conversation_uuid": handoff.ConversationUUID, "epoch": handoff.Epoch,
 	})
 	if _, err := r.pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta),
+ON CONFLICT (id) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta),
 		string(notifications.EventTypeWorkspaceReclaimRequested)); err != nil {
 		return fmt.Errorf("workspace handoff: notify reclaim request: %w", err)
 	}
@@ -1068,9 +1068,9 @@ func (r *WorkspaceHandoffsRepository) NotifyIdleExpiring(
 			" because nobody used it. Send a prompt to the thread or take it back to keep it.",
 	})
 	tag, err := r.pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta),
+ON CONFLICT (id) DO NOTHING`, id, handoff.ProjectID, handoff.OwnerUserID, string(meta),
 		string(notifications.EventTypeWorkspaceIdleExpiring))
 	if err != nil {
 		return false, fmt.Errorf("workspace handoff: notify idle expiry: %w", err)

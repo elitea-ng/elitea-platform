@@ -383,16 +383,14 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 		return ConversationChanges{}, fmt.Errorf("conversations: list changes: %w", err)
 	}
 	positions := []changesync.Position{}
-	uuids := []*string{}
 	for rows.Next() {
-		row, position, conversationUUID, err := scanConversationRow(rows, true)
+		row, position, _, err := scanConversationRow(rows, true)
 		if err != nil {
 			rows.Close()
 			return ConversationChanges{}, fmt.Errorf("conversations: scan change: %w", err)
 		}
 		page.Rows = append(page.Rows, row)
 		positions = append(positions, position)
-		uuids = append(uuids, conversationUUID)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -400,7 +398,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 	}
 	rowsTruncated := len(page.Rows) > limit
 	if rowsTruncated {
-		page.Rows, positions, uuids = page.Rows[:limit], positions[:limit], uuids[:limit]
+		page.Rows, positions = page.Rows[:limit], positions[:limit]
 	}
 	// The pre-1.10 shape (conversationChangesQuery.archivedStated): an
 	// archived row leaves the client's list as an `access_lost` tombstone,
@@ -420,7 +418,7 @@ func loadConversationChanges(ctx context.Context, pool *pgxpool.Pool, q conversa
 				at = archivedAt
 			}
 			archivedTombs = append(archivedTombs, changesync.Tombstone{
-				Chat: positions[i].Chat, UUID: uuids[i], Reason: changesync.ReasonAccessLost, DeletedAt: changesync.FormatTime(at),
+				Chat: positions[i].Chat, Reason: changesync.ReasonAccessLost, DeletedAt: changesync.FormatTime(at),
 			})
 		}
 		page.Rows = kept

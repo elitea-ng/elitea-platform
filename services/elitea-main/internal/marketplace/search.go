@@ -272,17 +272,17 @@ func likeExpressions(publicSchema string, userID objectids.UserID, args *argList
 func orderBy(p SearchParams, args *argList) string {
 	switch p.Sort {
 	case SortHires:
-		return " ORDER BY hires DESC, l.created_at DESC, l.id DESC"
+		return " ORDER BY hires DESC, l.created_at DESC, l.seq DESC"
 	case SortLikes:
 		// `likes` is the output column of the page query's select list: the
 		// count of the listing's kind (agents and skills together).
-		return " ORDER BY likes DESC, hires DESC, l.created_at DESC, l.id DESC"
+		return " ORDER BY likes DESC, hires DESC, l.created_at DESC, l.seq DESC"
 	case SortRating:
-		return " ORDER BY l.rating_avg DESC NULLS LAST, l.rating_count DESC, l.id DESC"
+		return " ORDER BY l.rating_avg DESC NULLS LAST, l.rating_count DESC, l.seq DESC"
 	case SortNewest:
-		return " ORDER BY l.created_at DESC, l.id DESC"
+		return " ORDER BY l.created_at DESC, l.seq DESC"
 	case SortName:
-		return " ORDER BY lower(l.name), l.id"
+		return " ORDER BY lower(l.name), l.seq"
 	}
 	// Relevance: a match in the name first, then a prefix, then the
 	// editorial flag and the hires.
@@ -292,7 +292,7 @@ func orderBy(p SearchParams, args *argList) string {
 		prefix := args.add(likeEscape(q) + "%")
 		score = fmt.Sprintf(`(CASE WHEN lower(l.name) LIKE %s ESCAPE '\' THEN 2 ELSE 0 END + CASE WHEN lower(l.name) LIKE %s ESCAPE '\' THEN 1 ELSE 0 END)`, name, prefix)
 	}
-	return " ORDER BY " + score + " DESC, l.featured DESC, hires DESC, l.created_at DESC, l.id DESC"
+	return " ORDER BY " + score + " DESC, l.featured DESC, hires DESC, l.created_at DESC, l.seq DESC"
 }
 
 // Search answers a page of listings and the facet counts.
@@ -331,11 +331,11 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 	if err != nil {
 		return Page{}, fmt.Errorf("marketplace: page: %w", err)
 	}
-	var ids []int64
+	var ids []objectids.ListingID
 	for rows.Next() {
 		var (
 			row       ListingSummary
-			id        int64
+			id        objectids.ListingID
 			entity    *objectids.ObjectID
 			publisher *objectids.UserID
 			pubName   string
@@ -347,7 +347,7 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 			rows.Close()
 			return Page{}, fmt.Errorf("marketplace: scan: %w", err)
 		}
-		row.ID = strconv.FormatInt(id, 10)
+		row.ID = id.String()
 		row.EntityID = optionalText(entity)
 		row.CurrentVer = parseVersionRef(current)
 		if publisher != nil {
@@ -377,7 +377,7 @@ LEFT JOIN auth_core__user au ON au.id = l.publisher_id%s%s LIMIT %s OFFSET %s`,
 			return Page{}, err
 		}
 		for i := range page.Rows {
-			id, _ := strconv.ParseInt(page.Rows[i].ID, 10, 64)
+			id := ids[i]
 			if list := hired[id]; list != nil {
 				page.Rows[i].Hired = list
 			}
@@ -407,20 +407,20 @@ func parseVersionRef(packed *string) *VersionRef {
 }
 
 // hiredIn lists the hires of the listings in one project.
-func hiredIn(ctx context.Context, db DB, projectID objectids.ProjectID, listingIDs []int64) (map[int64][]Hired, error) {
+func hiredIn(ctx context.Context, db DB, projectID objectids.ProjectID, listingIDs []objectids.ListingID) (map[objectids.ListingID][]Hired, error) {
 	rows, err := db.Query(ctx, `
 SELECT i.listing_id, i.entity_id, i.mode, i.version_id, v.name
 FROM elitea_marketplace.installs i
 JOIN elitea_marketplace.listing_versions v ON v.listing_id = i.listing_id AND v.version_id = i.version_id
-WHERE i.project_id = $1 AND i.dismissed_at IS NULL AND i.listing_id = ANY($2::bigint[])
+WHERE i.project_id = $1 AND i.dismissed_at IS NULL AND i.listing_id = ANY($2::uuid[])
 ORDER BY i.created_at, i.entity_id`, projectID, listingIDs)
 	if err != nil {
 		return nil, fmt.Errorf("marketplace: read the hires: %w", err)
 	}
 	defer rows.Close()
-	out := map[int64][]Hired{}
+	out := map[objectids.ListingID][]Hired{}
 	for rows.Next() {
-		var listing int64
+		var listing objectids.ListingID
 		var entity, version objectids.ObjectID
 		var hired Hired
 		if err := rows.Scan(&listing, &entity, &hired.Mode, &version, &hired.VersionName); err != nil {
@@ -522,7 +522,7 @@ type VersionJSON struct {
 
 // GetParams says who reads a listing.
 type GetParams struct {
-	ListingID    int64
+	ListingID    objectids.ListingID
 	ProjectID    objectids.ProjectID
 	UserID       objectids.UserID
 	PublicSchema string
@@ -544,7 +544,7 @@ func Get(ctx context.Context, db DB, p GetParams) (Detail, error) {
 		return Detail{}, fmt.Errorf("marketplace: read the listing: %w", err)
 	}
 	isPublisher := publisher != nil && *publisher == p.UserID && p.UserID.Valid()
-	hired, err := hiredIn(ctx, db, p.ProjectID, []int64{p.ListingID})
+	hired, err := hiredIn(ctx, db, p.ProjectID, []objectids.ListingID{p.ListingID})
 	if err != nil {
 		return Detail{}, err
 	}
@@ -559,7 +559,7 @@ func Get(ctx context.Context, db DB, p GetParams) (Detail, error) {
 	}
 	var (
 		row     ListingSummary
-		id      int64
+		id      objectids.ListingID
 		entity  *objectids.ObjectID
 		pub     *objectids.UserID
 		pubName string
@@ -582,7 +582,7 @@ WHERE l.id = %s`, currentVersionSQL, likes, liked, args.add(p.ListingID)), args.
 	if err != nil {
 		return Detail{}, fmt.Errorf("marketplace: read the listing card: %w", err)
 	}
-	row.ID = strconv.FormatInt(id, 10)
+	row.ID = id.String()
 	row.EntityID = optionalText(entity)
 	row.CurrentVer = parseVersionRef(current)
 	if pub != nil {
@@ -623,7 +623,7 @@ WHERE l.id = %s`, currentVersionSQL, likes, liked, args.add(p.ListingID)), args.
 	return detail, nil
 }
 
-func fillAgentDetail(ctx context.Context, db DB, listingID int64, detail *Detail) error {
+func fillAgentDetail(ctx context.Context, db DB, listingID objectids.ListingID, detail *Detail) error {
 	var definition []byte
 	err := db.QueryRow(ctx, `
 SELECT definition FROM elitea_marketplace.listing_versions
@@ -657,7 +657,7 @@ ORDER BY published_at DESC, version_id DESC LIMIT 1`, listingID).Scan(&definitio
 	return nil
 }
 
-func listVersions(ctx context.Context, db DB, listingID int64, includeWithdrawn bool) ([]VersionJSON, error) {
+func listVersions(ctx context.Context, db DB, listingID objectids.ListingID, includeWithdrawn bool) ([]VersionJSON, error) {
 	rows, err := db.Query(ctx, `
 SELECT version_id, name, state, state_reason, release_notes, digest, published_at, withdrawn_at IS NOT NULL, requirements
 FROM elitea_marketplace.listing_versions

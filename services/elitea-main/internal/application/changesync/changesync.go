@@ -377,39 +377,32 @@ const (
 	ReasonAccessLost = "access_lost"
 )
 
-// Tombstone is one removal on the wire. Chat or Message holds the GUID of the
-// removed chat or message, which the wire writes as both `id` and `uuid`
-// (clients that read `uuid` keep working). ID is then zero and not written. A
-// removed notification sets ID.
+// Tombstone is one removal on the wire. Chat, Message or Object (a notification)
+// holds the GUID of what was removed, which the wire writes as both `id` and
+// `uuid` (clients that read `uuid` keep working).
 type Tombstone struct {
-	ID        int64                    `json:"id"`
 	Chat      objectids.ConversationID `json:"-"`
 	Message   objectids.MessageID      `json:"-"`
-	UUID      *string                  `json:"uuid"`
+	Object    objectids.ObjectID       `json:"-"`
 	Reason    string                   `json:"reason"`
 	DeletedAt string                   `json:"deleted_at"`
 }
 
-// MarshalJSON writes the GUID of the chat or the message as `id` and `uuid`.
+// MarshalJSON writes the GUID of the removed object as `id` and `uuid`.
 func (t Tombstone) MarshalJSON() ([]byte, error) {
-	type wire struct {
-		ID        any     `json:"id"`
+	var id *string
+	for _, named := range []objectids.ObjectID{objectids.ObjectID(t.Chat), objectids.ObjectID(t.Message), t.Object} {
+		if named.Valid() {
+			text := named.String()
+			id = &text
+		}
+	}
+	return json.Marshal(struct {
+		ID        *string `json:"id"`
 		UUID      *string `json:"uuid"`
 		Reason    string  `json:"reason"`
 		DeletedAt string  `json:"deleted_at"`
-	}
-	out := wire{ID: t.ID, UUID: t.UUID, Reason: t.Reason, DeletedAt: t.DeletedAt}
-	text := ""
-	switch {
-	case t.Chat.Valid():
-		text = t.Chat.String()
-	case t.Message.Valid():
-		text = t.Message.String()
-	}
-	if text != "" {
-		out.ID, out.UUID = text, &text
-	}
-	return json.Marshal(out)
+	}{ID: id, UUID: id, Reason: t.Reason, DeletedAt: t.DeletedAt})
 }
 
 // FormatTime is the wire spelling of a tombstone instant.

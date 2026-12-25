@@ -28,7 +28,7 @@ func TestGrantAgainAfterThePlatformSwitchWasCycledWritesANewRow(t *testing.T) {
 	// The switch is turned on again after the grant.
 	since := time.Now()
 	renewed, changed, err := store.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", objectids.UserIDFromTestNumber(7), "", since)
-	if err != nil || !changed || renewed.ID <= old.ID {
+	if err != nil || !changed || renewed.ID == old.ID {
 		t.Fatalf("a grant the switch cycle voided was not renewed: %+v changed = %v err = %v", renewed, changed, err)
 	}
 	// A grant newer than the switch is the state the project is in: a second

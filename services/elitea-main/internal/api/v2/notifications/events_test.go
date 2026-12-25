@@ -80,7 +80,7 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 		cancel: cancel,
 		events: []notificationapp.Event{{
 			Cursor:    5,
-			UUID:      "81816ebd-64de-4a55-815a-2d37471abf2e",
+			ID:        testNotification("81816ebd-64de-4a55-815a-2d37471abf2e"),
 			ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(8)),
 			UserID:    objectids.UserIDFromTestNumber(42),
 			Meta:      json.RawMessage(`{"message":"Scheduled indexing completed"}`),
@@ -119,7 +119,7 @@ func TestCurrentNotificationEventsAreUserScopedAndPreserveSocketPayload(t *testi
 	for _, want := range []string{
 		"id: 4\nevent: notifications_ready\ndata: {\"cursor\":4}",
 		"id: 5\nevent: notifications_notify\ndata: ",
-		`"id":5`,
+		`"id":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
 		`"uuid":"81816ebd-64de-4a55-815a-2d37471abf2e"`,
 		`"project_id":"00000000-0000-0000-0000-000000000008"`,
 		`"user_id":"00000000-0000-0000-0000-000000000042"`,
@@ -167,7 +167,7 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 		events: []notificationapp.Event{
 			{
 				Cursor:    5,
-				UUID:      "81816ebd-64de-4a55-815a-2d37471abf2e",
+				ID:        testNotification("81816ebd-64de-4a55-815a-2d37471abf2e"),
 				ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(7)),
 				UserID:    objectids.UserIDFromTestNumber(42),
 				Meta: json.RawMessage(
@@ -178,7 +178,7 @@ func TestCurrentNotificationEventsAdvancesOversizedRowsThroughDurableResync(t *t
 			},
 			{
 				Cursor:    6,
-				UUID:      "81816ebd-64de-4a55-815a-2d37471abf2f",
+				ID:        testNotification("81816ebd-64de-4a55-815a-2d37471abf2f"),
 				ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(7)),
 				UserID:    objectids.UserIDFromTestNumber(42),
 				Meta:      json.RawMessage(`{"message":"next"}`),
@@ -323,4 +323,13 @@ func withCurrentNotificationProject(request *http.Request, projectID string) *ht
 		chi.RouteCtxKey,
 		routeContext,
 	))
+}
+
+// testNotification is a notification id in a fixture.
+func testNotification(text string) objectids.NotificationID {
+	id, ok := objectids.Param[objectids.NotificationID](text)
+	if !ok {
+		panic("the fixture holds no id: " + text)
+	}
+	return id
 }

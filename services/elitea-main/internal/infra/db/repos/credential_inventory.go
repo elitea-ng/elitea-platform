@@ -1385,9 +1385,9 @@ func insertReviewNotification(ctx context.Context, pool *pgxpool.Pool, key strin
 		project = projectID
 	}
 	_, err = pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, $2, $3, $4::jsonb, $5, now(), now())
-ON CONFLICT (uuid) DO NOTHING`, reviewNotificationUUID(key), project, userID, encoded, string(eventType))
+ON CONFLICT (id) DO NOTHING`, reviewNotificationUUID(key), project, userID, encoded, string(eventType))
 	return err
 }
 

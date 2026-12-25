@@ -24,7 +24,7 @@ import (
 const runStepColumns = `s.id, s.run_id, s.seq, s.step_id::text, s.generation, s.project_id, s.project_guid, s.application_id, s.application_guid,
        (SELECT h.project_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id),
        (SELECT h.application_id FROM elitea_runtime.run_step_heads h WHERE h.run_id = s.run_id),
-       s.release_id,
+       COALESCE(s.release_guid, (SELECT r.id FROM elitea_lifecycle.application_releases r WHERE r.seq = s.release_id)),
        s.definition_digest, s.kind, s.actor, s.node_id, s.name, s.toolkit_id, s.started_at, s.ended_at,
        s.summary::text, s.retrieval::text, s.cited_step_ids, s.cited_document_ids,
        s.inputs_digest, s.inputs_size, s.inputs_original_size, s.inputs_truncated, s.inputs_filtered, s.inputs_media_type, s.inputs_object_key,
@@ -110,7 +110,7 @@ type RunStepDetails struct {
 	Generation       int64             `json:"generation"`
 	Kind             string            `json:"kind"`
 	ApplicationID    *string           `json:"application_id,omitempty"`
-	ReleaseID        *int64            `json:"release_id,omitempty"`
+	ReleaseID        *string           `json:"release_id,omitempty"`
 	DefinitionDigest string            `json:"definition_digest,omitempty"`
 	NodeID           string            `json:"node_id,omitempty"`
 	Name             string            `json:"name,omitempty"`
@@ -190,7 +190,7 @@ func FromRunStep(r runevidence.Record) Event {
 	}
 	details := RunStepDetails{
 		RowID: r.ID, RunID: r.RunID, StepID: r.StepID, Seq: r.Seq, Generation: r.Generation, Kind: string(r.Kind),
-		ApplicationID: applicationText(r.ApplicationID), ReleaseID: r.ReleaseID, NodeID: r.NodeID, Name: r.Name, ToolkitID: toolkit,
+		ApplicationID: applicationText(r.ApplicationID), ReleaseID: releaseText(r.ReleaseID), NodeID: r.NodeID, Name: r.Name, ToolkitID: toolkit,
 		StartedAt: r.StartedAt.UTC().Format(time.RFC3339Nano), EndedAt: r.EndedAt.UTC().Format(time.RFC3339Nano),
 		Summary: summary, CitedStepIDs: cited, CitedDocumentIDs: documents,
 		Inputs: contentRef(r.Inputs), Outputs: contentRef(r.Outputs),
@@ -242,6 +242,15 @@ func contentRef(m runevidence.ContentMeta) RunStepContentRef {
 
 // oldNumber is an id written as a number, before the switch.
 var oldNumber = regexp.MustCompile(`^[0-9]+$`)
+
+// releaseText is the GUID text of an optional release.
+func releaseText(id *objectids.ReleaseID) *string {
+	if id == nil || id.IsZero() {
+		return nil
+	}
+	text := id.String()
+	return &text
+}
 
 // applicationText is the GUID text of an optional agent.
 func applicationText(id *objectids.ApplicationID) *string {

@@ -29,9 +29,8 @@ import { type AgentId, type VersionId } from '@elitea/client-core/ids';
  *
  *     **This replaces an earlier port of this branch that called the
  *     generated `useDeleteApplicationTool` (`DELETE /elitea_core/tool/
- *     prompt_lib/{projectId}/{toolId}`) with `tool.id`. That was wrong in
- *     two independent ways, both verified by reading the Go source rather
- *     than the endpoint's name:**
+ *     prompt_lib/{projectId}/{toolId}`) with `tool.id`. That was wrong
+ *     (verified by reading the Go source rather than the endpoint's name):**
  *       - That route is wired to `toolkits.Handler.Delete` ->
  *         `pgRepo.DeleteToolkit` -> `DELETE FROM p_{id}.elitea_tools WHERE
  *         id = $1` (`router.go:984`, `toolkits/handler.go:631,1067`). It
@@ -40,15 +39,8 @@ import { type AgentId, type VersionId } from '@elitea/client-core/ids';
  *         DELETE CASCADE` (`001_initial.sql:455`) — so it also detaches
  *         that toolkit from every OTHER agent in the project. Detaching one
  *         tool from one version is not what it does.
- *       - `tool.id` is `entity_tool_mapping.id` (the mapping row's own
- *         serial), while that route's path parameter is `elitea_tools.id`.
- *         Both are `SERIAL` in the same schema, so the call does not fail
- *         loudly — it deletes whichever unrelated toolkit instance happens
- *         to carry that serial.
  *     The relation PATCH is keyed on `elitea_tools.id` too, so the id sent
- *     is `resolveToolkitId(tool)` (`tool.tool_id`), NOT `tool.id`. The
- *     baseline sent `tool.id` here, which was correct against the legacy
- *     runtime's `tools[]` shape and is not against this backend's.
+ *     is `resolveToolkitId(tool)` (`tool.tool_id`).
  *  2. `useUpdateApplicationRelationMutation` (`@/api/applications`) -> the
  *     real generated `useUpdateApplicationRelation`, same tag, real
  *     endpoint, no deviation beyond the RTK-Query-to-TanStack-Query call

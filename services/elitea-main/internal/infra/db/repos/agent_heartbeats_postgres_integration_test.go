@@ -173,7 +173,7 @@ func (h *heartbeatHarness) rows() []heartbeatRow {
 	h.t.Helper()
 	result, err := h.pool.Query(h.t.Context(), `
 SELECT outcome, reason_code, reason, execution_id, conversation_uuid::text, paused_until
-FROM elitea_runtime.agent_heartbeats WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031' ORDER BY id`)
+FROM elitea_runtime.agent_heartbeats WHERE project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031' ORDER BY seq`)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestAgentHeartbeat_ActStartsAnUnattendedRunUnderTheOwnersMandate(t *testing
 		t.Fatalf("starts = %d", len(h.starter.requests))
 	}
 	request := h.starter.requests[0]
-	if !request.Heartbeat || request.ReleaseID == 0 || request.Unattended == nil || request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
+	if !request.Heartbeat || !request.ReleaseID.Valid() || request.Unattended == nil || request.ActorUserID != objectids.UserIDFromTestNumber(11) ||
 		request.ConversationUUID != *row.conversation || !strings.Contains(request.UserInput, "Read the build log") {
 		t.Fatalf("start request = %+v", request)
 	}
@@ -457,7 +457,7 @@ func TestAgentHeartbeat_QuietHoursSkipWithoutARow(t *testing.T) {
 
 func TestAgentHeartbeat_KillSwitchSkips(t *testing.T) {
 	h := newHeartbeatHarness(t, map[string]any{"mode": "heartbeat"}, true)
-	h.gate = heartbeatTestGate{err: &safety.SuspendedError{SuspensionID: 1}}
+	h.gate = heartbeatTestGate{err: &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](1)}}
 	h.scan()
 	if len(h.rows()) != 0 || len(h.completer.requests) != 0 {
 		t.Fatal("a suspended agent was triaged")
@@ -494,7 +494,7 @@ func TestAgentHeartbeat_TeamProjectNeedsAReviewedMediumTier(t *testing.T) {
 	if len(h.completer.requests) != 0 || h.settings().LastSkipReason != heartbeat.ReasonReviewRequired {
 		t.Fatalf("low tier woke: %+v", h.settings())
 	}
-	var releaseID int64
+	var releaseID objectids.ReleaseID
 	if err := h.pool.QueryRow(t.Context(), `
 SELECT release_id FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = '00000000-0000-0000-0000-000000000001' AND application_id = '00000000-0000-0000-0000-000000000031'`).Scan(&releaseID); err != nil {
 		t.Fatal(err)

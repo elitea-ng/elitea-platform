@@ -501,7 +501,7 @@ func (r *AgentIdleCompactionsRepository) loadIdleCompactionTarget(ctx context.Co
 	var triggerOrigin, threadID string
 	var resourceProject, projectionProject objectids.ProjectID
 	var applicationID *objectids.ApplicationID
-	var releaseID *int64
+	var releaseID *objectids.ReleaseID
 	var releaseVersionID *objectids.ApplicationVersionID
 	var releaseDigest []byte
 	// The source's release (shared 0198) with its version row and digest:

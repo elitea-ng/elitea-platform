@@ -82,7 +82,7 @@ func (f *fakeStore) AppendConsent(_ context.Context, _ objectids.ProjectID, stat
 	f.consents = append(f.consents, state)
 	f.notes = append(f.notes, note)
 	f.sinces = append(f.sinces, since)
-	return agentmonitoring.ConsentRecord{ID: 1, State: state}, true, nil
+	return agentmonitoring.ConsentRecord{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), State: state}, true, nil
 }
 
 type fakeGate struct {
@@ -122,7 +122,7 @@ func call(router http.Handler, method, path, role string, source auth.Authentica
 func enabledGate() fakeGate {
 	return fakeGate{
 		platform: agentmonitoring.PlatformSettings{Enabled: true, EnabledSince: time.Now().Add(-48 * time.Hour), Caps: agentmonitoring.DefaultCaps(), ReevaluateDays: 1},
-		consent:  agentmonitoring.Consent{PlatformEnabled: true, PlatformEnabledSince: time.Now().Add(-48 * time.Hour), ID: 3, Granted: true, GrantedAt: time.Now().Add(-time.Hour)},
+		consent:  agentmonitoring.Consent{PlatformEnabled: true, PlatformEnabledSince: time.Now().Add(-48 * time.Hour), ID: objectids.V4FromTestNumber[objectids.ObjectID](3), Granted: true, GrantedAt: time.Now().Add(-time.Hour)},
 	}
 }
 
@@ -311,7 +311,7 @@ func TestOverviewAndRemoveNameTheCallerToTheStore(t *testing.T) {
 // a non-member does not, and an unreadable consent is never answered as "no".
 func TestNoticeTellsEveryChatReader(t *testing.T) {
 	since := time.Now().Add(-time.Hour)
-	open := fakeGate{consent: agentmonitoring.Consent{ID: 1, Granted: true, GrantedAt: time.Now(), PlatformEnabled: true, PlatformEnabledSince: since}}
+	open := fakeGate{consent: agentmonitoring.Consent{ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Granted: true, GrantedAt: time.Now(), PlatformEnabled: true, PlatformEnabledSince: since}}
 	const path = "/projects/00000000-0000-0000-0000-000000000003/agent_monitoring/notice"
 	for name, tc := range map[string]struct {
 		gate fakeGate

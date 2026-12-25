@@ -204,10 +204,6 @@ test('an openapi toolkit authored in the form is offered to the model and its ca
     ((await withTools.json()) as {
       version_details?: { tools?: readonly { id?: string; tool_id?: string; type?: string }[] };
     }).version_details?.tools ?? [];
-  // `tool_id`, NOT `id`. On this row `id` is the MAPPING's own key
-  // (`entity_tool_mapping.id`) and `tool_id` is the toolkit's — measured, they
-  // differ, and matching on `id` reports "the attach was a no-op" about a
-  // mapping that is right there.
   const attached = frozenTools.find((tool) => String(tool.tool_id ?? '') === toolkitId);
   expect(
     attached,

@@ -71,12 +71,12 @@ describe('useValidateApplicationVersion', () => {
 });
 
 describe('useManualValidateApplicationVersion', () => {
-  const tools: AgentToolAssociation[] = [{ id: 1, type: 'toolkit' }];
+  const tools: AgentToolAssociation[] = [{ id: '00000001-0000-4000-8001-000000000000', type: 'toolkit' }];
 
   it('resolves {kind: "skipped"} when required ids are missing', async () => {
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: undefined, projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: 1 },
+        { applicationId: undefined, projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: '00000001-0000-4000-8001-000000000000' },
         false,
       ),
     );
@@ -91,7 +91,7 @@ describe('useManualValidateApplicationVersion', () => {
     server.use(getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }));
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: 1, needValidateTheWholeAgent: false },
+        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: '00000001-0000-4000-8001-000000000000', needValidateTheWholeAgent: false },
         false,
       ),
     );
@@ -110,17 +110,17 @@ describe('useManualValidateApplicationVersion', () => {
         application_id: '00000003-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
-        tools: [{ id: 1, type: 'toolkit' }],
+        tools: [{ id: '00000001-0000-4000-8001-000000000000', type: 'toolkit' }],
       }),
     );
     const { result } = renderHookWithProviders(() =>
-      useManualValidateApplicationVersion({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: 1 }, false),
+      useManualValidateApplicationVersion({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: '00000001-0000-4000-8001-000000000000' }, false),
     );
     let outcome;
     await act(async () => {
       outcome = await result.current.doValidateVersion();
     });
-    expect(outcome).toEqual({ kind: 'toolsReplacement', tools: [{ id: 1, type: 'toolkit' }] });
+    expect(outcome).toEqual({ kind: 'toolsReplacement', tools: [{ id: '00000001-0000-4000-8001-000000000000', type: 'toolkit' }] });
   });
 
   it('resolves {kind: "availableToolsPatch"} for the edited tool when the form is dirty', async () => {
@@ -131,11 +131,11 @@ describe('useManualValidateApplicationVersion', () => {
         application_id: '00000003-0000-4000-8001-000000000000',
         name: 'base',
         status: 'draft',
-        tools: [{ id: 2, type: 'toolkit', settings: { available_tools: ['a', 'b'] } }],
+        tools: [{ id: '00000002-0000-4000-8001-000000000000', type: 'toolkit', settings: { available_tools: ['a', 'b'] } }],
       }),
     );
     const { result } = renderHookWithProviders(() =>
-      useManualValidateApplicationVersion({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: 1 }, true),
+      useManualValidateApplicationVersion({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools, toolId: '00000001-0000-4000-8001-000000000000' }, true),
     );
     let outcome;
     await act(async () => {
@@ -146,7 +146,7 @@ describe('useManualValidateApplicationVersion', () => {
 
   it('also validates a sub-application (type: application) tool matching toolId', async () => {
     const subApplicationTools: AgentToolAssociation[] = [
-      { id: 9, type: 'application', settings: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000011-0000-4000-8001-000000000000' } },
+      { id: '00000009-0000-4000-8001-000000000000', type: 'application', settings: { application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000011-0000-4000-8001-000000000000' } },
     ];
     let calls = 0;
     server.use(
@@ -164,7 +164,7 @@ describe('useManualValidateApplicationVersion', () => {
     );
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools: subApplicationTools, toolId: 9 },
+        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools: subApplicationTools, toolId: '00000009-0000-4000-8001-000000000000' },
         false,
       ),
     );
@@ -186,7 +186,7 @@ describe('issue 3721: the manual validation records toolkit_errors', () => {
     );
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
-        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools: [], toolId: 41, needValidateTheWholeAgent: false },
+        { applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools: [], toolId: '00000041-0000-4000-8001-000000000000', needValidateTheWholeAgent: false },
         false,
       ),
     );
@@ -199,7 +199,7 @@ describe('issue 3721: the manual validation records toolkit_errors', () => {
 });
 
 describe('useToolsValidationInfo / useToolValidationInfo', () => {
-  const tools: AgentToolAssociation[] = [{ id: 1, tool_id: '00000005-0000-4000-8001-000000000000', type: 'toolkit' }];
+  const tools: AgentToolAssociation[] = [{ id: '00000005-0000-4000-8001-000000000000', tool_id: '00000005-0000-4000-8001-000000000000', type: 'toolkit' }];
 
   it('return empty when there is no stored validation info', () => {
     const { result } = renderHook(() => useToolsValidationInfo({ applicationId: '00000003-0000-4000-8001-000000000000', projectId: 'p1', versionId: '00000007-0000-4000-8001-000000000000', tools }));

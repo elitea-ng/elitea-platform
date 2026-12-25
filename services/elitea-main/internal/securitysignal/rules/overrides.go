@@ -92,7 +92,7 @@ type StoredOverride struct {
 	Multiple *float64
 	// NotifyRouteID is the notification route a firing goes to; nil is the
 	// routes' own matching.
-	NotifyRouteID *int64
+	NotifyRouteID *objectids.ObjectID
 	// Responses are the bound responses (E5.14, #2416 and #2676): none
 	// until an administrator binds one.
 	Responses Responses

@@ -554,7 +554,7 @@ func (repository *CurrentRuntimeArtifactRepository) DeleteRuntimeArtifact(
 // wildcards, so the prefix alone could match a neighbour.
 func (repository *CurrentRuntimeArtifactRepository) objectRow(
 	ctx context.Context,
-	bucketID int64,
+	bucketID objectids.BucketID,
 	name string,
 ) (ObjectRow, bool, error) {
 	rows, err := repository.objects.ListObjects(ctx, bucketID, name)

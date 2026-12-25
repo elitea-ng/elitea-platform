@@ -6909,14 +6909,17 @@ export interface components {
             id?: string;
             name?: string | null;
         };
-        /** @description NOTE(W2): two row shapes merged into one `tools` array — entity_tool_mapping rows carry id/tool_id/entity_type/selected_tools, plus the joined elitea_tools payload under `config` in fetchVersionDetails (applications/handler.go:256-271) but under `settings` in GetVersionExpanded (:1101-1114) and publicApplicationDetail (eliteacore/handler.go:1411-1425); application_tools rows carry id/name/type/settings plus author_id in fetchVersionDetails and author_id in GetVersionExpanded, and publicApplicationDetail emits the sub-agent references as their own entries. `project_id` names the project the tool belongs to and is emitted by GetVersionExpanded on EVERY tool and by publicApplicationDetail on the sub-agent entries; it is what lets the runtime say which tenant schema an `application`-type tool refers to. Only `id` is common to all. The IMPORT and the FORK echoes carry a third shape: the import names each link it wrote with `id`, `name` and `type` taken from the toolkit it imported (eliteacore/handler.go, the link phase of ExportImportPost) — the two literals `"custom"` and `""` that stood there named no toolkit at all — and the fork writes an empty list, because it copies no toolkit. On that import path `id` is the `elitea_tools` row and it is serialized as a STRING, unlike the integer the read paths above emit. */
+        /** @description NOTE(W2): two row shapes merged into one `tools` array — entity_tool_mapping rows carry id/tool_id/entity_type/selected_tools, plus the joined elitea_tools payload under `config` in fetchVersionDetails (applications/handler.go:256-271) but under `settings` in GetVersionExpanded (:1101-1114) and publicApplicationDetail (eliteacore/handler.go:1411-1425); application_tools rows carry id/name/type/settings plus author_id in fetchVersionDetails and author_id in GetVersionExpanded, and publicApplicationDetail emits the sub-agent references as their own entries. `project_id` names the project the tool belongs to and is emitted by GetVersionExpanded on EVERY tool and by publicApplicationDetail on the sub-agent entries; it is what lets the runtime say which tenant schema an `application`-type tool refers to. Only `id` is common to all. The IMPORT and the FORK echoes carry a third shape: the import names each link it wrote with `id`, `name` and `type` taken from the toolkit it imported (eliteacore/handler.go, the link phase of ExportImportPost) — the two literals `"custom"` and `""` that stood there named no toolkit at all — and the fork writes an empty list, because it copies no toolkit. `id` names the toolkit on every path. */
         VersionToolRef: {
             /** Format: uuid */
             author_id?: string;
             config?: components["schemas"]["ToolSettings"];
             entity_type?: string;
-            /** @description entity_tool_mapping.id or application_tools.id */
-            id: number;
+            /**
+             * Format: uuid
+             * @description The toolkit that the version uses (the same id as tool_id), or the agent, for a sub-agent row of an old tenant.
+             */
+            id: string;
             name?: string;
             /** Format: uuid */
             project_id?: string;

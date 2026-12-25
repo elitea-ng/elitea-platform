@@ -433,8 +433,12 @@ WHERE ($1::uuid IS NULL OR grant_row.user_id = $1::uuid)
   AND ($2::text IS NULL OR grant_row.role_name = $2::text)
   AND grant_row.occurred_at >= $3::timestamptz
   AND grant_row.occurred_at < $4::timestamptz
-  AND (grant_row.occurred_at, grant_row.id) < ($5::timestamptz, $6::bigint)
-ORDER BY grant_row.occurred_at DESC, grant_row.id DESC
+  AND (grant_row.occurred_at < $5::timestamptz
+       OR (grant_row.occurred_at = $5::timestamptz
+           AND ($6::uuid IS NULL
+                OR grant_row.seq < (SELECT position.seq FROM elitea_auth.admin_role_grants AS position
+                                    WHERE position.id = $6::uuid))))
+ORDER BY grant_row.occurred_at DESC, grant_row.seq DESC
 LIMIT $7::integer
 `
 
@@ -444,12 +448,12 @@ type ListAccessHistoryRoleGrantsParams struct {
 	FromTime   pgtype.Timestamptz `db:"from_time" json:"from_time"`
 	ToTime     pgtype.Timestamptz `db:"to_time" json:"to_time"`
 	BeforeTime pgtype.Timestamptz `db:"before_time" json:"before_time"`
-	BeforeID   int64              `db:"before_id" json:"before_id"`
+	BeforeID   pgtype.UUID        `db:"before_id" json:"before_id"`
 	RowLimit   int32              `db:"row_limit" json:"row_limit"`
 }
 
 type ListAccessHistoryRoleGrantsRow struct {
-	ID          int64              `db:"id" json:"id"`
+	ID          objectids.ObjectID `db:"id" json:"id"`
 	UserID      objectids.UserID   `db:"user_id" json:"user_id"`
 	UserName    *string            `db:"user_name" json:"user_name"`
 	UserEmail   *string            `db:"user_email" json:"user_email"`
@@ -474,6 +478,8 @@ type ListAccessHistoryRoleGrantsRow struct {
 // handler passes 'infinity' for the first page), and `from_time`/`to_time`
 // bound the period (from inclusive, to exclusive; -infinity and infinity when
 // open). Each count takes the same filters without the position.
+// A role grant has a GUID; the rows of one instant are in the order they were
+// written (seq). No before_id takes every row of the instant.
 func (q *Queries) ListAccessHistoryRoleGrants(ctx context.Context, arg ListAccessHistoryRoleGrantsParams) ([]ListAccessHistoryRoleGrantsRow, error) {
 	rows, err := q.db.Query(ctx, listAccessHistoryRoleGrants,
 		arg.UserID,

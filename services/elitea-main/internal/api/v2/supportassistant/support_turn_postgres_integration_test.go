@@ -290,13 +290,13 @@ func (a *testAttachmentStore) AttachmentPolicy(ctx context.Context, projectID ob
 	return bucketName, policy.MaxObjectBytes, policy.RetentionDefaultDays, nil
 }
 
-func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (int64, error) {
+func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string, retentionDays int32) (objectids.BucketID, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err == nil {
 		return row.ID, nil
 	}
 	if !errors.Is(err, storage.ErrNotFound) {
-		return 0, err
+		return objectids.BucketID{}, err
 	}
 	expiresAt := time.Now().AddDate(0, 0, int(retentionDays))
 	row, err = a.buckets.CreateBucket(ctx, repos.NewBucketInput{
@@ -309,33 +309,33 @@ func (a *testAttachmentStore) RequireAttachmentBucket(ctx context.Context, proje
 	if errors.Is(err, storage.ErrAlreadyExists) {
 		row, err = a.buckets.GetBucket(ctx, projectID, bucketName)
 		if err != nil {
-			return 0, err
+			return objectids.BucketID{}, err
 		}
 		return row.ID, nil
 	}
-	return 0, err
+	return objectids.BucketID{}, err
 }
 
-func (a *testAttachmentStore) ReserveAttachmentObject(ctx context.Context, bucketID int64, key string, mediaType string, expiresAt *time.Time) (bool, error) {
+func (a *testAttachmentStore) ReserveAttachmentObject(ctx context.Context, bucketID objectids.BucketID, key string, mediaType string, expiresAt *time.Time) (bool, error) {
 	return a.objects.ReserveObjectKey(ctx, bucketID, key, mediaType, expiresAt)
 }
 
-func (a *testAttachmentStore) RecordAttachmentObject(ctx context.Context, bucketID int64, key string, byteLength int64, mediaType string, expiresAt *time.Time) error {
+func (a *testAttachmentStore) RecordAttachmentObject(ctx context.Context, bucketID objectids.BucketID, key string, byteLength int64, mediaType string, expiresAt *time.Time) error {
 	_, err := a.objects.UpsertObject(ctx, repos.NewObjectInput{
 		BucketID: bucketID, Key: key, ByteLength: byteLength, MediaType: mediaType, ExpiresAt: expiresAt,
 	})
 	return err
 }
 
-func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (int64, error) {
+func (a *testAttachmentStore) LookupAttachmentBucket(ctx context.Context, projectID objectids.ProjectID, bucketName string) (objectids.BucketID, error) {
 	row, err := a.buckets.GetBucket(ctx, projectID, bucketName)
 	if err != nil {
-		return 0, err
+		return objectids.BucketID{}, err
 	}
 	return row.ID, nil
 }
 
-func (a *testAttachmentStore) ListAttachmentObjectKeys(ctx context.Context, bucketID int64, keyPrefix string) ([]string, error) {
+func (a *testAttachmentStore) ListAttachmentObjectKeys(ctx context.Context, bucketID objectids.BucketID, keyPrefix string) ([]string, error) {
 	rows, err := a.objects.ListObjects(ctx, bucketID, keyPrefix)
 	if err != nil {
 		return nil, err
@@ -347,7 +347,7 @@ func (a *testAttachmentStore) ListAttachmentObjectKeys(ctx context.Context, buck
 	return keys, nil
 }
 
-func (a *testAttachmentStore) DeleteAttachmentObjects(ctx context.Context, bucketID int64, keys []string) error {
+func (a *testAttachmentStore) DeleteAttachmentObjects(ctx context.Context, bucketID objectids.BucketID, keys []string) error {
 	return a.objects.DeleteObjects(ctx, bucketID, keys)
 }
 

@@ -104,7 +104,7 @@ var (
 
 // Response is one stored response.
 type Response struct {
-	ID             int64
+	ID             objectids.ObjectID
 	Kind           string
 	TargetUserID   objectids.UserID
 	Cause          string

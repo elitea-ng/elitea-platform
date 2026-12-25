@@ -375,7 +375,7 @@ func TestHandlerPostgres_DeletingAHiredAgentRecordsTheDismissal(t *testing.T) {
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("hired-agent"))
 	applicationID := created["id"].(string)
-	var listing int64
+	var listing objectids.ListingID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, name)
 VALUES ('agent', $1, $2, 'L') RETURNING id`, objectids.ProjectIDFromTestNumber(2), objectids.ApplicationIDFromTestNumber(1)).Scan(&listing); err != nil {

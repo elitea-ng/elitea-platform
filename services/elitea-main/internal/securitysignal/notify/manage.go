@@ -25,7 +25,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"sync"
 
 	"github.com/jackc/pgx/v5"
@@ -72,7 +71,7 @@ func (m *RouteManager) List(ctx context.Context) ([]Route, error) {
 }
 
 // Get answers one route.
-func (m *RouteManager) Get(ctx context.Context, id int64) (Route, error) {
+func (m *RouteManager) Get(ctx context.Context, id objectids.ObjectID) (Route, error) {
 	return NewStore(m.db).GetRoute(ctx, id)
 }
 
@@ -111,7 +110,7 @@ func (m *RouteManager) Update(ctx context.Context, r Route, authorID objectids.U
 }
 
 // Delete deletes a route that is not the default.
-func (m *RouteManager) Delete(ctx context.Context, id int64, authorID objectids.UserID) error {
+func (m *RouteManager) Delete(ctx context.Context, id objectids.ObjectID, authorID objectids.UserID) error {
 	return m.change(ctx, authorID, ActionRouteDeleted, func(tx pgx.Tx) (*Route, *Route, error) {
 		store := NewStore(tx)
 		before, err := store.GetRoute(ctx, id)
@@ -198,7 +197,7 @@ func appendRouteEvent(ctx context.Context, tx pgx.Tx, action string, authorID ob
 	if err != nil {
 		return fmt.Errorf("security signal notification routes: the audit appender: %w", err)
 	}
-	id := int64(0)
+	var id objectids.ObjectID
 	if after != nil {
 		id = after.ID
 	} else if before != nil {
@@ -211,7 +210,7 @@ func appendRouteEvent(ctx context.Context, tx pgx.Tx, action string, authorID ob
 		Reasons:      RouteChangeReasons(before, after),
 		PrincipalRef: userref.Ref(authorID),
 		ResourceType: RouteResource,
-		ResourceID:   strconv.FormatInt(id, 10),
+		ResourceID:   id.String(),
 	}
 	securityaudit.MarkControlDisabled(&event, RouteWeakening(before, after)...)
 	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {

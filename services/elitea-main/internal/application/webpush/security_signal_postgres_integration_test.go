@@ -293,7 +293,7 @@ func TestTheOutboxTriggerQueuesSecuritySignalAndTheOlderTypes(t *testing.T) {
 	subscribe(t, repo, user, "https://push.example.com/trigger")
 	for _, eventType := range []string{"run_finished", "chat_mention", "agent_approval_required", "security_signal"} {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, NULL, $2, '{}'::jsonb, $3, now() AT TIME ZONE 'utc', now() AT TIME ZONE 'utc')`, uuid.NewString(), user, eventType); err != nil {
 			t.Fatal(err)
 		}

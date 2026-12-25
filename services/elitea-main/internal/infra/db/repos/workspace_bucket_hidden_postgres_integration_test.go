@@ -24,7 +24,7 @@ func TestPostgresWorkspaceBucketIsAbsentFromEveryArtifactQuery(t *testing.T) {
 	ctx := context.Background()
 	project := objectids.ProjectIDFromTestNumber(1)
 
-	var workspaceID, ordinaryID int64
+	var workspaceID, ordinaryID objectids.BucketID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 VALUES ($1, $2, $2, 'workspace') RETURNING id`, project.String(), storage.WorkspaceBucketName).Scan(&workspaceID); err != nil {
@@ -42,7 +42,7 @@ VALUES ($1, 'elitea-workspaces-2', 'x', 'workspace')`, project.String()); err ==
 		t.Fatalf("a second workspace bucket per project was accepted")
 	}
 	for _, seed := range []struct {
-		bucket int64
+		bucket objectids.BucketID
 		bytes  int64
 	}{{workspaceID, 1000}, {ordinaryID, 7}} {
 		if _, err := pool.Exec(ctx, `
@@ -51,7 +51,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1, 'k'
 		}
 	}
 	past := time.Now().Add(-time.Hour)
-	grants := map[int64]string{
+	grants := map[objectids.BucketID]string{
 		workspaceID: "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
 		ordinaryID:  "1b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b",
 	}

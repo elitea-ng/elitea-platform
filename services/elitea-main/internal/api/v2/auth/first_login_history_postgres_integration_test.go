@@ -32,7 +32,7 @@ func TestAnInitialAdminFirstSignInWritesOneBootstrapHistoryRow(t *testing.T) {
 	}
 	rows, err := pool.Query(context.Background(), `
 SELECT role_name, role_mode, action, source, actor_user_id
-FROM elitea_auth.admin_role_grants WHERE user_id = $1 ORDER BY id`, userID)
+FROM elitea_auth.admin_role_grants WHERE user_id = $1 ORDER BY seq`, userID)
 	require.NoError(t, err)
 	defer rows.Close()
 	var history []row

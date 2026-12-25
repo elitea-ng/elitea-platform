@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -179,7 +178,7 @@ VALUES ($1, $2, $3)`, record.ID, tenantProjectID, decidedBy); err != nil {
 
 // consentEvent is the audit event of one consent row. It names ids and the
 // state, never the note.
-func consentEvent(consentID int64, state string, tenantProjectID objectids.ProjectID, decidedBy objectids.UserID) securityaudit.SecurityEvent {
+func consentEvent(consentID objectids.ObjectID, state string, tenantProjectID objectids.ProjectID, decidedBy objectids.UserID) securityaudit.SecurityEvent {
 	action := ActionConsentGranted
 	if state == "revoked" {
 		action = ActionConsentRevoked
@@ -188,7 +187,7 @@ func consentEvent(consentID int64, state string, tenantProjectID objectids.Proje
 		Type:         securityaudit.TypeConfigChanged,
 		Action:       action,
 		Effect:       securityaudit.EffectAllow,
-		Reasons:      []string{"state:" + state, "consent:" + strconv.FormatInt(consentID, 10)},
+		Reasons:      []string{"state:" + state, "consent:" + consentID.String()},
 		PrincipalRef: decidedBy.String(),
 		ResourceType: "agent_monitoring_consent",
 		ResourceID:   "agent_monitoring_consent:" + tenantProjectID.String(),
@@ -219,7 +218,7 @@ func (m *MonitoringWatch) drainOne(ctx context.Context) (bool, error) {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var (
-		consentID int64
+		consentID objectids.ObjectID
 		by        objectids.UserID
 		project   objectids.ProjectID
 	)
@@ -692,7 +691,7 @@ FROM %s.monitoring_turn_results WHERE run_id = $1 ORDER BY seq`, schema), runID)
 // agreed anew. Nothing is returned for a turn whose text is erased, or for a conversation under a legal
 // hold's erase (the hold keeps it, the read still stops with consent: the
 // handler checks that).
-func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, consentID int64) (agentmonitoring.TurnText, error) {
+func (m *MonitoringWatch) TurnText(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runID, turnID objectids.ObjectID, consentID objectids.ObjectID) (agentmonitoring.TurnText, error) {
 	schema, err := tenantschema.Quote(tenantProjectID.String())
 	if err != nil {
 		return agentmonitoring.TurnText{}, err

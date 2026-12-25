@@ -33,7 +33,7 @@ UPDATE p_00000000000000000000000000000002.entity_tool_mapping SET selected_tools
 	if status != http.StatusOK || body["awaiting_approval"] != true {
 		t.Fatalf("upgrade = %d %v, want a change request awaiting approval", status, body)
 	}
-	changeID := mustInt(t, body["change_request_id"].(string))
+	changeID := mustObject[objectids.ObjectID](t, body["change_request_id"].(string))
 	if _, err := h.pool.Exec(ctx, `DELETE FROM p_00000000000000000000000000000002.elitea_tools WHERE id = $1`, toolkit); err != nil {
 		t.Fatalf("delete the toolkit: %v", err)
 	}

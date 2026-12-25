@@ -285,12 +285,12 @@ test('the second set is laid over a copy: the first rules are not changed', () =
   assert.deepEqual([merged.names.user_id, merged.names.a_id, merged.ids.A], ['user', 'agent', 'user']);
 });
 
-test('the only integer ids left are rows of a journal and rows with no object of their own', () => {
+test('the only integer ids left are rows of a journal', () => {
   const { decisions } = transform(readFileSync(SPEC_PATH, 'utf8'), loadRules());
   const left = decisions.filter((d) => d.decision === 'stay' && /integer/.test(d.type)).map((d) => d.pointer.replace('#/components/schemas/', '').replace('/properties/', '.'));
   assert.deepEqual(left.sort(), [
     'AdministrationAccessReviewExportEntry.id', 'AdministrationCentralOverrideEntry.id', 'AuditChainBreak.row_id', 'AuditExportChainBreak.link_id',
-    'AuditExportChainLink.id', 'AuditSpan.id', 'ChainAcknowledgedBreak.link_id', 'ElevationReviewChange.id', 'VersionToolRef.id',
+    'AuditExportChainLink.id', 'AuditSpan.id', 'ChainAcknowledgedBreak.link_id', 'ElevationReviewChange.id',
   ]);
 });
 

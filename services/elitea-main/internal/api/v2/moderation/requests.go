@@ -174,7 +174,7 @@ const (
 // request whose author has since been deleted still lists — with an empty
 // address rather than vanishing.
 type requestRow struct {
-	ID               int64               `json:"id"`
+	ID               objectids.ObjectID  `json:"id"`
 	UserID           objectids.UserID    `json:"user_id"`
 	UserEmail        string              `json:"user_email"`
 	ProjectID        objectids.ProjectID `json:"project_id"`
@@ -371,7 +371,7 @@ LEFT JOIN public.auth_core__user u ON u.id = m.user_id`+where, args...).Scan(&to
 // be refused explicitly. None of them is ever applied. See this file's header on
 // why the person answering a request may not edit what was asked.
 type requestDecisionBody struct {
-	ID               *int64               `json:"id"`
+	ID               *objectids.ObjectID  `json:"id"`
 	Status           *string              `json:"status"`
 	RejectionComment *string              `json:"rejection_comment"`
 	Meta             json.RawMessage      `json:"meta"`
@@ -401,7 +401,7 @@ func (h *Handler) AdministrationRequestUpdate(w http.ResponseWriter, r *http.Req
 		writeModerationError(w, http.StatusBadRequest, reason)
 		return
 	}
-	if body.ID == nil || *body.ID <= 0 {
+	if body.ID == nil || !body.ID.Valid() {
 		writeModerationError(w, http.StatusBadRequest, "id is required")
 		return
 	}
@@ -580,7 +580,7 @@ func decisionFields(body requestDecisionBody) (status string, comment *string, e
 // event after committing and swallows any failure into a log line — can produce
 // exactly that.
 func (h *Handler) applyDecision(
-	ctx context.Context, id int64, status string, comment *string,
+	ctx context.Context, id objectids.ObjectID, status string, comment *string,
 ) (*requestRow, error) {
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
@@ -656,7 +656,7 @@ func insertDecisionNotification(ctx context.Context, tx pgx.Tx, row requestRow) 
 	// moderation_state row stays `pending`. Every generated notification query
 	// in internal/db/queries binds both columns for the same reason.
 	if _, err := tx.Exec(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::text::uuid, FALSE, $2, $3, $4, $5, now(), now())`,
 		uuid.NewString(), row.ProjectID, row.UserID, encoded, string(eventType),
 	); err != nil {

@@ -227,9 +227,7 @@ func TestChatSyncMessageDeltaMatchesTheLegacyRowsAndReportsDeletes(t *testing.T)
 	}
 	found := map[string]bool{}
 	for _, tomb := range next.Tombstones {
-		if tomb.UUID != nil {
-			found[*tomb.UUID] = tomb.Reason == changesync.ReasonDeleted
-		}
+		found[tomb.Message.String()] = tomb.Reason == changesync.ReasonDeleted
 	}
 	for _, uuid := range deleted.Deleted {
 		if !found[uuid] {

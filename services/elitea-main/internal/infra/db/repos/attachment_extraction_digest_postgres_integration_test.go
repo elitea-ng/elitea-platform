@@ -50,7 +50,7 @@ func TestAttachmentExtractionDigestFindsAByteIdenticalReupload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create user bucket: %v", err)
 	}
-	for _, id := range []int64{bucket.ID, otherBucket.ID} {
+	for _, id := range []objectids.BucketID{bucket.ID, otherBucket.ID} {
 		if _, err := objects.UpsertObject(ctx, NewObjectInput{
 			BucketID: id, Key: key, ByteLength: 4, MediaType: "application/pdf",
 		}); err != nil {

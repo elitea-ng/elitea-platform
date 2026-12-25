@@ -268,7 +268,7 @@ notification AS (
     )
 )
 INSERT INTO centry.notifications (
-    uuid,
+    id,
     is_seen,
     project_id,
     user_id,
@@ -277,7 +277,7 @@ INSERT INTO centry.notifications (
     created_at,
     updated_at
 )
-SELECT sqlc.arg(notification_uuid)::text::uuid,
+SELECT sqlc.arg(notification_id)::uuid,
        FALSE,
        notification.resource_project_id,
        notification.user_id,
@@ -301,7 +301,7 @@ SELECT sqlc.arg(notification_uuid)::text::uuid,
        now(),
        now()
 FROM notification
-ON CONFLICT (uuid) DO NOTHING;
+ON CONFLICT (id) DO NOTHING;
 
 -- name: MarkIndexMetaInitialized :one
 UPDATE elitea_runtime.index_ingest_jobs AS i

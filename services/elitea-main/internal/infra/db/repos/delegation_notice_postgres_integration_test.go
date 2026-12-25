@@ -85,7 +85,7 @@ SELECT COALESCE(meta -> 'delegation_notices_v1', 'null'::jsonb) FROM p_000000000
 	if len(notices) != 2 || notices[0].ID != "call-1" || notices[1].ID != "call-2" {
 		t.Fatalf("notices = %+v (%s)", notices, meta)
 	}
-	if notices[0].Reason != "no_grant" || notices[0].Missing[0].Name != "Git" || notices[1].Reason != "stale" || notices[1].GrantID != 5 {
+	if notices[0].Reason != "no_grant" || notices[0].Missing[0].Name != "Git" || notices[1].Reason != "stale" || notices[1].GrantID.String() != "00000000-0000-0000-0000-000000000005" {
 		t.Fatalf("notices = %+v", notices)
 	}
 	if notices[0].Edge.CallerName != "Real Agent2" || notices[1].Edge.CallerName != "Real Agent2" {

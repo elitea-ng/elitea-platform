@@ -48,7 +48,7 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 		return nil, fmt.Errorf("the runtime safety producer derived %d signals from the approval and the trip, want 3", len(inputs))
 	}
 	if failed, ok := securitysignal.DeriveSelfTestFailedSignal(securitysignal.SelfTestFailure{
-		SuspensionID: 9, Reason: safety.SelfTestFailureLeftActive,
+		SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](9), Reason: safety.SelfTestFailureLeftActive,
 	}); ok {
 		inputs = append(inputs, failed)
 	}
@@ -60,7 +60,7 @@ func triggerRuntimeSafety(ctx context.Context, env Env) ([]string, error) {
 	// run them.
 	hook := securitysignal.SafetySignals(env.Ingester)
 	suspension := safety.Suspension{
-		ID: 9001, Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: Project, ApplicationID: Application},
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](9001), Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: Project, ApplicationID: Application},
 		Reason: m.PromptText(), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 		Detail: map[string]any{"tool_name": m.ToolResultText(), "note": m.SecretText()},
 	}

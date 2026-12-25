@@ -128,7 +128,7 @@ func (s *AgentWorkforce) ProposeDismissal(ctx context.Context, run storage.Propo
 	if err != nil {
 		return storage.DismissalOutcome{}, err
 	}
-	if outcome.ProposalID > 0 {
+	if outcome.ProposalID.Valid() {
 		if proposal, readErr := s.GetProposal(ctx, run.ProjectID, outcome.ProposalID); readErr == nil {
 			s.notifyManagers(ctx, proposal)
 		}
@@ -171,7 +171,7 @@ func (s *AgentWorkforce) notifyManagers(ctx context.Context, proposal WorkforceP
 			"project_id": proposal.ProjectID, "application_id": proposal.ApplicationID, "proposal_id": proposal.ID,
 			"stage": proposal.Stage, "event": "proposed",
 		}
-		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%d-proposed-%s", proposal.ID, id),
+		_ = insertReviewNotification(ctx, s.pool, fmt.Sprintf("workforce-%s-proposed-%s", proposal.ID, id),
 			proposal.ProjectID, id, WorkforceNotificationEventType, meta)
 	}
 }

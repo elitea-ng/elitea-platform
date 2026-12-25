@@ -170,24 +170,24 @@ type CentryAuditEvent struct {
 }
 
 type CentryNotification struct {
-	ID        int32                `db:"id" json:"id"`
-	Uuid      pgtype.UUID          `db:"uuid" json:"uuid"`
-	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
-	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    objectids.UserID     `db:"user_id" json:"user_id"`
-	Meta      []byte               `db:"meta" json:"meta"`
-	EventType string               `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
-	SyncAt    pgtype.Timestamptz   `db:"sync_at" json:"sync_at"`
+	ID        objectids.NotificationID `db:"id" json:"id"`
+	Seq       int64                    `db:"seq" json:"seq"`
+	IsSeen    bool                     `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID     `db:"project_id" json:"project_id"`
+	UserID    objectids.UserID         `db:"user_id" json:"user_id"`
+	Meta      []byte                   `db:"meta" json:"meta"`
+	EventType string                   `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz       `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz       `db:"updated_at" json:"updated_at"`
+	SyncAt    pgtype.Timestamptz       `db:"sync_at" json:"sync_at"`
 }
 
 type CentryNotificationTombstone struct {
-	ID               int64              `db:"id" json:"id"`
-	NotificationID   int32              `db:"notification_id" json:"notification_id"`
-	NotificationUuid pgtype.UUID        `db:"notification_uuid" json:"notification_uuid"`
-	UserID           objectids.UserID   `db:"user_id" json:"user_id"`
-	DeletedAt        pgtype.Timestamptz `db:"deleted_at" json:"deleted_at"`
+	ID               int64                    `db:"id" json:"id"`
+	NotificationID   objectids.NotificationID `db:"notification_id" json:"notification_id"`
+	NotificationUuid pgtype.UUID              `db:"notification_uuid" json:"notification_uuid"`
+	UserID           objectids.UserID         `db:"user_id" json:"user_id"`
+	DeletedAt        pgtype.Timestamptz       `db:"deleted_at" json:"deleted_at"`
 }
 
 type CentryProject struct {
@@ -212,7 +212,7 @@ type CentryProjectGroupAssociation struct {
 }
 
 type CentryProjectQuotum struct {
-	ID                     int32               `db:"id" json:"id"`
+	ID                     objectids.ObjectID  `db:"id" json:"id"`
 	ProjectID              objectids.ProjectID `db:"project_id" json:"project_id"`
 	DataRetentionLimit     *int32              `db:"data_retention_limit" json:"data_retention_limit"`
 	TestDurationLimit      *int32              `db:"test_duration_limit" json:"test_duration_limit"`
@@ -252,7 +252,7 @@ type CentrySocialUser struct {
 }
 
 type CentryStatistic struct {
-	ID                    int32               `db:"id" json:"id"`
+	ID                    objectids.ObjectID  `db:"id" json:"id"`
 	ProjectID             objectids.ProjectID `db:"project_id" json:"project_id"`
 	StartTime             pgtype.Timestamp    `db:"start_time" json:"start_time"`
 	VuhUsed               *int32              `db:"vuh_used" json:"vuh_used"`
@@ -424,7 +424,8 @@ type EliteaAuthAdminElevation struct {
 }
 
 type EliteaAuthAdminRoleGrant struct {
-	ID          int64              `db:"id" json:"id"`
+	ID          objectids.ObjectID `db:"id" json:"id"`
+	Seq         int64              `db:"seq" json:"seq"`
 	UserID      objectids.UserID   `db:"user_id" json:"user_id"`
 	RoleName    string             `db:"role_name" json:"role_name"`
 	RoleMode    string             `db:"role_mode" json:"role_mode"`
@@ -792,7 +793,7 @@ type EliteaStorageAttachmentChunk struct {
 }
 
 type EliteaStorageBucket struct {
-	ID            int64               `db:"id" json:"id"`
+	ID            objectids.BucketID  `db:"id" json:"id"`
 	ProjectID     objectids.ProjectID `db:"project_id" json:"project_id"`
 	Name          string              `db:"name" json:"name"`
 	DisplayName   string              `db:"display_name" json:"display_name"`
@@ -808,8 +809,8 @@ type EliteaStorageBucket struct {
 }
 
 type EliteaStorageObject struct {
-	ID             int64              `db:"id" json:"id"`
-	BucketID       int64              `db:"bucket_id" json:"bucket_id"`
+	ID             objectids.ObjectID `db:"id" json:"id"`
+	BucketID       objectids.BucketID `db:"bucket_id" json:"bucket_id"`
 	Key            string             `db:"key" json:"key"`
 	ByteLength     int64              `db:"byte_length" json:"byte_length"`
 	MediaType      string             `db:"media_type" json:"media_type"`
@@ -835,7 +836,7 @@ type EliteaStorageProjectStoragePolicy struct {
 type EliteaStorageTransferGrant struct {
 	ID          pgtype.UUID         `db:"id" json:"id"`
 	ProjectID   objectids.ProjectID `db:"project_id" json:"project_id"`
-	BucketID    int64               `db:"bucket_id" json:"bucket_id"`
+	BucketID    objectids.BucketID  `db:"bucket_id" json:"bucket_id"`
 	Key         string              `db:"key" json:"key"`
 	Method      string              `db:"method" json:"method"`
 	ContentType string              `db:"content_type" json:"content_type"`

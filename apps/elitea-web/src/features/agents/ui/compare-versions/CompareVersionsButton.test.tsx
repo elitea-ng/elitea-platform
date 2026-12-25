@@ -266,7 +266,7 @@ describe('CompareVersionsButton', () => {
     await screen.findAllByTestId('text-diff-modified');
 
     await user.click(screen.getByRole('tab', { name: 'Tools & Skills' }));
-    // One toolkit attached to both versions through two mapping rows: one paired row, two cards.
+    // One toolkit attached to both versions: one paired row, two cards.
     expect(screen.getAllByText('qa5-hitl-del')).toHaveLength(2);
     expect(screen.getAllByText('Toolkit')).toHaveLength(2);
     expect(screen.getByText('QA5-cmp-sub')).toBeInTheDocument();

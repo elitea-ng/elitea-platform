@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -468,7 +467,7 @@ func TestHireAboveLowTierNeedsApproval(t *testing.T) {
 		t.Fatalf("a write-tool hire = %v, want tools disabled and a change request", body)
 	}
 	appID := mustApp(t, body["application_id"].(string))
-	changeID, _ := strconv.ParseInt(body["change_request_id"].(string), 10, 64)
+	changeID := mustObject[objectids.ObjectID](t, body["change_request_id"].(string))
 
 	ctx := context.Background()
 	var mapped int
@@ -765,7 +764,7 @@ func TestFeaturedFlagNeedsAnAdministrator(t *testing.T) {
 	if status != http.StatusForbidden {
 		t.Errorf("featuring without the permission answered %d, want 403", status)
 	}
-	if ok, err := marketplace.SetFeatured(context.Background(), h.pool, mustInt(t, id), true, objectids.UserIDFromTestNumber(1)); err != nil || !ok {
+	if ok, err := marketplace.SetFeatured(context.Background(), h.pool, mustObject[objectids.ListingID](t, id), true, objectids.UserIDFromTestNumber(1)); err != nil || !ok {
 		t.Fatalf("set featured: %v %v", ok, err)
 	}
 	if n := len(rowsOf(h.search("?featured=true"))); n != 1 {
@@ -854,20 +853,20 @@ func mustAppVersion(t *testing.T, text string) objectids.ApplicationVersionID {
 	return id
 }
 
-func mustInt(t *testing.T, text string) int64 {
+func mustObject[T ~[16]byte](t *testing.T, text string) T {
 	t.Helper()
-	n, err := strconv.ParseInt(text, 10, 64)
-	if err != nil {
-		t.Fatal(err)
+	id, ok := objectids.Param[T](text)
+	if !ok {
+		t.Fatalf("%q is not the id of an object", text)
 	}
-	return n
+	return id
 }
 
 // seedSkillListing inserts a skill listing the way a publish would leave it,
 // with its public twin id, and returns the listing id.
 func (h *marketplaceHarness) seedSkillListing(name string, sourceEntity, twin int) string {
 	h.t.Helper()
-	var id int64
+	var id objectids.ListingID
 	if err := h.pool.QueryRow(context.Background(), `
 INSERT INTO elitea_marketplace.listings (kind, source_project_id, source_entity_id, entity_id, name, search_text, publisher_id)
 VALUES ('skill', $5, $1, $2, $3, lower($3), $4) RETURNING id`,
@@ -881,7 +880,7 @@ VALUES ($1, $2, 'v1', decode(repeat('ab', 32), 'hex'), jsonb_build_object('name'
 		id, objectids.SkillVersionIDFromTestNumber(uint64(twin)), name); err != nil {
 		h.t.Fatalf("seed a skill listing version: %v", err)
 	}
-	return strconv.FormatInt(id, 10)
+	return id.String()
 }
 
 // skillTwin is the id a skill listing names as its entity, and so the id a

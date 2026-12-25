@@ -54,12 +54,12 @@ func serve(t *testing.T, method, pattern, target, body string, handler http.Hand
 func TestApproveResolvesGovernanceAndAnswersRefusals(t *testing.T) {
 	store := &fakeStore{}
 	handler := NewHandler(store, func(*http.Request) (bool, error) { return true, nil })
-	recorder := serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/5/approve",
+	recorder := serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005/approve",
 		`{"note":"ok"}`, handler.ApproveChangeRequest)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
-	if store.approval.ApproverID != objectids.UserIDFromTestNumber(8) || !store.approval.Governance || store.approval.ChangeID != 5 || store.approval.Note != "ok" {
+	if store.approval.ApproverID != objectids.UserIDFromTestNumber(8) || !store.approval.Governance || store.approval.ChangeID != objectids.V4FromTestNumber[objectids.ObjectID](5) || store.approval.Note != "ok" {
 		t.Fatalf("approval = %+v", store.approval)
 	}
 
@@ -75,7 +75,7 @@ func TestApproveResolvesGovernanceAndAnswersRefusals(t *testing.T) {
 			http.StatusConflict, "version_name_taken"},
 	} {
 		store.approveErr = tc.err
-		recorder = serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/5/approve", "",
+		recorder = serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005/approve", "",
 			handler.ApproveChangeRequest)
 		var body map[string]any
 		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
@@ -86,7 +86,7 @@ func TestApproveResolvesGovernanceAndAnswersRefusals(t *testing.T) {
 
 	// A cause that is not a refusal is never echoed.
 	store.approveErr = errors.New("pq: secret detail")
-	recorder = serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/5/approve", "",
+	recorder = serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005/approve", "",
 		handler.ApproveChangeRequest)
 	if recorder.Code != http.StatusInternalServerError || strings.Contains(recorder.Body.String(), "secret") {
 		t.Fatalf("status %d body %s", recorder.Code, recorder.Body)
@@ -95,7 +95,7 @@ func TestApproveResolvesGovernanceAndAnswersRefusals(t *testing.T) {
 
 func TestApproveRefusesUnknownFields(t *testing.T) {
 	handler := NewHandler(&fakeStore{}, nil)
-	recorder := serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/5/approve",
+	recorder := serve(t, http.MethodPost, "/api"+ApprovePath, "/api/change_requests/prompt_lib/00000000-0000-0000-0000-000000000001/00000000-0000-0000-0000-000000000031/00000000-0000-4000-8000-000000000005/approve",
 		`{"governance":true}`, handler.ApproveChangeRequest)
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status %d", recorder.Code)

@@ -30,7 +30,7 @@ func (f *fakeService) Create(_ context.Context, actor safetyapp.Actor, request s
 	if f.err != nil {
 		return safetyapp.Suspension{}, f.err
 	}
-	return safetyapp.Suspension{ID: 5, Target: request.Target, Reason: request.Reason, ActorID: actor.UserID,
+	return safetyapp.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](5), Target: request.Target, Reason: request.Reason, ActorID: actor.UserID,
 		Source: safetyapp.SourceManual, ResumeRequires: safetyapp.ResumeAnyAdmin, CreatedAt: time.Unix(0, 0)}, nil
 }
 
@@ -134,7 +134,7 @@ func TestErrorsMapToTypedAnswers(t *testing.T) {
 	}{
 		{safetyapp.ErrConfirmationRequired, http.StatusBadRequest, "confirmation_required"},
 		{safetyapp.ErrResumeForbidden, http.StatusForbidden, "resume_forbidden"},
-		{&safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: 3, Target: safetyapp.Target{Scope: safetyapp.ScopePlatform}}}, http.StatusConflict, "already_suspended"},
+		{&safetyapp.AlreadySuspendedError{Existing: safetyapp.Suspension{ID: objectids.V4FromTestNumber[objectids.ObjectID](3), Target: safetyapp.Target{Scope: safetyapp.ScopePlatform}}}, http.StatusConflict, "already_suspended"},
 		{safetyapp.ErrNotFound, http.StatusNotFound, ""},
 		{safetyapp.ErrNotActive, http.StatusConflict, ""},
 		{safetyapp.ErrScopeForbidden, http.StatusForbidden, ""},

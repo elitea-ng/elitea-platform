@@ -130,15 +130,15 @@ WITH taken AS (
     DELETE FROM elitea_runtime.web_push_queue
     WHERE notification_id IN (
         SELECT notification_id FROM elitea_runtime.web_push_queue
-        ORDER BY notification_id
+        ORDER BY created_at
         LIMIT $1
         FOR UPDATE SKIP LOCKED)
-    RETURNING notification_id)
+    RETURNING notification_id, created_at)
 SELECT taken.notification_id, n.id IS NOT NULL, COALESCE(n.user_id, '00000000-0000-0000-0000-000000000000'::uuid),
        COALESCE(n.project_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(n.event_type, ''), COALESCE(n.meta::text, '{}')
 FROM taken
 LEFT JOIN centry.notifications AS n ON n.id = taken.notification_id
-ORDER BY taken.notification_id`, limit)
+ORDER BY taken.created_at, n.seq`, limit)
 		if err != nil {
 			return err
 		}
@@ -208,7 +208,7 @@ DELETE FROM elitea_runtime.web_push_deliveries WHERE expires_at <= clock_timesta
 WITH due AS (
     SELECT notification_id, subscription_id FROM elitea_runtime.web_push_deliveries
     WHERE next_attempt_at <= clock_timestamp()
-    ORDER BY next_attempt_at, notification_id
+    ORDER BY next_attempt_at, created_at
     LIMIT $1
     FOR UPDATE SKIP LOCKED)
 UPDATE elitea_runtime.web_push_deliveries AS d

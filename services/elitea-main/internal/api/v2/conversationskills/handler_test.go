@@ -64,7 +64,7 @@ func (stub *repoStub) PinSkill(_ context.Context, _ string, _ string, skillID ob
 	return Pin{ID: objectids.ObjectIDFromTestNumber(11), Kind: KindProject, SkillID: &id, Name: "Triage", PinnedBy: objectids.UserIDFromTestNumber(7)}, stub.created, stub.err
 }
 
-func (stub *repoStub) PinListing(_ context.Context, _ string, _ string, listingID int64, versionID objectids.SkillVersionID) (Pin, bool, error) {
+func (stub *repoStub) PinListing(_ context.Context, _ string, _ string, listingID objectids.ListingID, versionID objectids.SkillVersionID) (Pin, bool, error) {
 	stub.pinned = append(stub.pinned, "listing")
 	return Pin{ID: objectids.ObjectIDFromTestNumber(12), Kind: KindListing, ListingID: &listingID, ListingVersionID: &versionID, Name: "Reviewer", PinnedBy: objectids.UserIDFromTestNumber(7)}, stub.created, stub.err
 }

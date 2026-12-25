@@ -65,13 +65,13 @@ type Store interface {
 	Scorecards(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, days int) ([]agentworkforce.Scorecard, error)
 	Impact(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) (repos.WorkforceImpact, error)
 	ListProposals(ctx context.Context, projectID objectids.ProjectID, filter repos.WorkforceFilter) ([]repos.WorkforceProposal, int, error)
-	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID int64) (repos.WorkforceProposal, error)
+	GetProposal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID) (repos.WorkforceProposal, error)
 	ProposeByPerson(ctx context.Context, request repos.NewWorkforceProposal) (repos.WorkforceProposal, error)
 	Approve(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	Reject(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	AskOwner(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
-	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, comment string) (repos.WorkforceProposal, error)
-	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, reason string) (repos.WorkforceProposal, error)
+	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, comment string) (repos.WorkforceProposal, error)
+	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, reason string) (repos.WorkforceProposal, error)
 	DecideAppeal(ctx context.Context, decision repos.AppealDecision) (repos.WorkforceProposal, error)
 	Reinstate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor repos.WorkforceActor, reason string) (repos.WorkforceAgent, error)
 }
@@ -506,19 +506,19 @@ type textBody struct {
 
 // Comment records the owner's comment on a proposal routed to them.
 func (h *Handler) Comment(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.OwnerComment(ctx, projectID, proposalID, userID, text)
 	})
 }
 
 // Appeal is the owner's appeal of an approved decision.
 func (h *Handler) Appeal(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID objectids.ObjectID, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.Appeal(ctx, projectID, proposalID, userID, text)
 	})
 }
 
-func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, int64, objectids.UserID, string) (repos.WorkforceProposal, error)) {
+func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, objectids.ObjectID, objectids.UserID, string) (repos.WorkforceProposal, error)) {
 	if !h.ready(w) {
 		return
 	}
@@ -635,23 +635,19 @@ func agentPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, obj
 	return projectID, applicationID, true
 }
 
-func proposalPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, int64, bool) {
+func proposalPath(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.ObjectID, bool) {
 	projectID, ok := projectPath(w, r)
 	if !ok {
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.ObjectID{}, false
 	}
-	proposalID, ok := pathID(w, r, "proposalID")
-	return projectID, proposalID, ok
+	return projectID, pathID(r, "proposalID"), true
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	raw := chi.URLParam(r, name)
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value <= 0 || (name != "proposalID" && value > 1<<31-1) {
-		apierr.Write(w, apierr.BadRequest("the path's "+name+" is not a valid id"))
-		return 0, false
-	}
-	return value, true
+// pathID reads an id of the path. Text that is not a GUID is the zero id, which
+// no object has, so it answers as an object that does not exist.
+func pathID(r *http.Request, name string) objectids.ObjectID {
+	id, _ := objectids.Param[objectids.ObjectID](chi.URLParam(r, name))
+	return id
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
