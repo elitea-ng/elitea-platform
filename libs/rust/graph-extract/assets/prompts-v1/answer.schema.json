@@ -1,0 +1,43 @@
+{
+  "type": "object",
+  "required": ["entities", "relations", "claims"],
+  "properties": {
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "type", "description"],
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "relations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "target", "type", "description", "weight"],
+        "properties": {
+          "source": { "type": "string" },
+          "target": { "type": "string" },
+          "type": { "type": "string" },
+          "description": { "type": "string" },
+          "weight": { "type": "integer", "minimum": 1, "maximum": 10 }
+        }
+      }
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["text", "subject"],
+        "properties": {
+          "text": { "type": "string" },
+          "subject": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}
