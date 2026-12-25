@@ -15,6 +15,7 @@
  *  4. **The delete confirmation says what it withdraws**, because a group
  *     binding removal takes access away from everybody the group granted.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -189,7 +190,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     renderAdminRoute(<AdminScimGroupBindingsEditor />);
 
     expect(await screen.findByText("Platform Team")).toBeInTheDocument();
-    expect(screen.getByText(`Platform (#00000012…)`)).toBeInTheDocument();
+    expect(screen.getByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`)).toBeInTheDocument();
     expect(screen.getByText("editor")).toBeInTheDocument();
   });
 
@@ -239,7 +240,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.type(screen.getByTestId("admin-scim-binding-name"), "Finance");
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText(`Platform (#00000012…)`, { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
     await user.click(await screen.findByRole("option", { name: "viewer" }));
@@ -340,7 +341,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText(`Platform (#00000012…)`, { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
     await user.click(screen.getByLabelText("Role"));
 
@@ -363,7 +364,7 @@ describe("Admin › Authentication › SCIM group bindings", () => {
     await user.click(screen.getByTestId("admin-scim-group-bindings-add"));
     await user.click(screen.getByLabelText("Project"));
     await user.click(
-      await screen.findByText(`Platform (#00000012…)`, { selector: "li" }),
+      await screen.findByText(`Platform (#${shortId('00000012-0000-4000-8001-000000000000')})`, { selector: "li" }),
     );
 
     // A control that offered a role here would offer a value its own save

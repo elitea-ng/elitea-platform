@@ -4,6 +4,7 @@
  * client through MSW, the same harness `Webhooks.test.tsx` uses for the
  * sibling project-scoped feature.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -88,7 +89,7 @@ describe('RequestProjectDialog — history', () => {
     await waitFor(() => {
       expect(screen.getByText('Marketing Automation')).toBeInTheDocument();
     });
-    expect(screen.getByText('Project #00000042… is ready')).toBeInTheDocument();
+    expect(screen.getByText(`Project #${shortId('00000042-0000-4000-8001-000000000000')} is ready`)).toBeInTheDocument();
     expect(screen.getByText('Rejected Idea')).toBeInTheDocument();
     expect(screen.getByText('Reason: Not now')).toBeInTheDocument();
   });

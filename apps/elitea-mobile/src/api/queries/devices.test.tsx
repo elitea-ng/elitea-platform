@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { shortId } from '@/api/ids';
 import { DeviceError, deviceErrorText, devicesOf, revokeDevice, type NativeDevice } from '@/api/queries/devices';
 import { DevicesView, deviceMeta } from '@/features/settings/DevicesView';
 import { gid } from '@/test/ids';
@@ -55,7 +56,7 @@ describe('devicesOf', () => {
     });
     expect(list.map((d) => [d.endpoint, d.billing])).toEqual([
       ['Model endpoint', 'Bills Team Alpha'],
-      ['Model endpoint', `Bills project ${gid(7)}`],
+      ['Model endpoint', `Bills project ${shortId(gid(7))}`],
       ['Project MCP server', null],
       [null, null],
     ]);

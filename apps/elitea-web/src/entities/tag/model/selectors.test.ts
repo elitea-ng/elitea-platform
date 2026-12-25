@@ -1,3 +1,4 @@
+import { shortId } from '@/shared/ui/IdText';
 import { describe, expect, it } from 'vitest';
 
 import { dedupeTagsById, dedupeTagsByName, filterTagsByQuery, sortTagsByName, tagLabel } from './selectors';
@@ -64,6 +65,6 @@ describe('tagLabel', () => {
   });
 
   it('falls back to #id when the name is blank', () => {
-    expect(tagLabel(tag('00000007-0000-4000-8001-000000000000', '   '))).toBe('#00000007…');
+    expect(tagLabel(tag('00000007-0000-4000-8001-000000000000', '   '))).toBe(`#${shortId('00000007-0000-4000-8001-000000000000')}`);
   });
 });

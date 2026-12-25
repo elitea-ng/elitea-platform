@@ -49,7 +49,7 @@ function parseProject(entry: unknown): ProjectInfo | null {
   if (id === null) return null;
   const name = typeof record.name === "string" && record.name.trim().length > 0
     ? safeLine(record.name, 120)
-    : `Project ${id}`;
+    : `Project ${id.slice(0, 8)}…`;
   const suspended = record.suspended === true;
   return { id, name, suspended };
 }

@@ -5,6 +5,7 @@
  * test asserts the request that reached the server or the sentence the
  * server's answer produced.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -195,7 +196,7 @@ describe('Publish of a governed agent', () => {
     await user.click(screen.getByTestId('request-publish-submit'));
 
     expect(await screen.findByTestId('request-publish-outcome')).toHaveTextContent(
-      'Change request #00000041… is Submitted. It needs 1 approval(s)',
+      `Change request #${shortId('00000041-0000-4000-8001-000000000000')} is Submitted. It needs 1 approval(s)`,
     );
     expect(calls[0]?.body).toEqual({
       kind: 'release',

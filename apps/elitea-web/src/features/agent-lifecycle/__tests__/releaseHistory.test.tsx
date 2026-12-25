@@ -3,6 +3,7 @@
  * current one marked, a release's changes, rollback with a reason, and the
  * open version's draft revisions.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -106,7 +107,7 @@ describe('ReleaseHistoryDialog', () => {
     await user.click(within(current).getByRole('button', { name: 'Changes' }));
 
     const changes = await screen.findByTestId('release-changes');
-    expect(within(changes).getByText('Release #00000002… compared with release #00000001…')).toBeInTheDocument();
+    expect(within(changes).getByText(`Release #${shortId('00000002-0000-4000-8001-000000000000')} compared with release #${shortId('00000001-0000-4000-8001-000000000000')}`)).toBeInTheDocument();
     expect(within(changes).getByText('replace /instructions: Be thorough.')).toBeInTheDocument();
   });
 

@@ -3,6 +3,7 @@
  * (`BucketAccessPanel.test.tsx`) cannot reach through the server, because they
  * are decisions about what to draw rather than about what to fetch.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -44,7 +45,7 @@ describe('BucketAccessDialog', () => {
     renderWithProviders(<BucketAccessDialog {...props({
       rows: [{ user_id: '00000042-0000-4000-8001-000000000000', bucket_permissions: { reports: ['read'] } }],
     })} />);
-    expect(await screen.findByText('#00000042…')).toBeInTheDocument();
+    expect(await screen.findByText(`#${shortId('00000042-0000-4000-8001-000000000000')}`)).toBeInTheDocument();
   });
 
   // The Add button must stay inert until a member is chosen; firing with no

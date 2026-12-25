@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import type { ReactElement } from 'react';
 import { Alert } from 'react-native';
 
+import { shortId } from '@/api/ids';
 import { discoveryDocument13 } from '@/api/__fixtures__/nativeClient';
 import { DiscoveryDocumentSchema } from '@/api/discovery';
 import AgentDelegationsScreen from '@/app/(app)/agent-delegations/[id]';
@@ -149,11 +150,11 @@ it('shows what a stale grant now also holds and re-approves it after a confirmat
   });
   server.on('POST', `${ONE(3)}/approve`, { status: 200, body: grant(4, { state: 'approved' }) });
   await render(withQueries(<AgentDelegationsScreen />));
-  expect(await screen.findByText(`Agent ${gid(53)} now also holds, not approved yet`)).toBeTruthy();
+  expect(await screen.findByText(`Agent ${shortId(gid(53))} now also holds, not approved yet`)).toBeTruthy();
   expect(screen.getByText('Tool git_delete (toolkit:7)')).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: `Re-approve delegation to Agent ${gid(53)}` }));
+  await fireEvent.press(screen.getByRole('button', { name: `Re-approve delegation to Agent ${shortId(gid(53))}` }));
   expect(server.requests.some((r) => r.method === 'POST')).toBe(false);
-  expect(alert.mock.calls[0][0]).toBe(`Re-approve Agent ${gid(53)}?`);
+  expect(alert.mock.calls[0][0]).toBe(`Re-approve Agent ${shortId(gid(53))}?`);
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Approve')!.onPress!());
   await settle();
   expect(server.requests.find((r) => r.method === 'POST')?.url.pathname).toBe(`/api/v2${ONE(3)}/approve`);
@@ -166,7 +167,7 @@ it('points a governed stale grant to its change request when re-approval is aske
   server.on('POST', `${ONE(3)}/approve`, { status: 409, body: { error: 'governed', code: 'DELEGATION_GOVERNED', change_request_id: gid(8) } });
   await render(withQueries(<AgentDelegationsScreen />));
   expect(await screen.findByText(REAPPROVAL_GOVERNED_NOTE)).toBeTruthy();
-  await fireEvent.press(screen.getByRole('button', { name: `Re-approve delegation to Agent ${gid(53)}` }));
+  await fireEvent.press(screen.getByRole('button', { name: `Re-approve delegation to Agent ${shortId(gid(53))}` }));
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Approve')!.onPress!());
   await settle();
   expect(await screen.findByText('This delegation is decided in a change request. Open it on the web or desktop app to approve it.')).toBeTruthy();
@@ -197,7 +198,7 @@ it('revokes after a confirmation, and a failed revoke says so', async () => {
   server.on('GET', LIST, { status: 200, body: { grants: [grant(2, { state: 'approved' })] } });
   server.on('DELETE', ONE(2), { status: 500, body: {} });
   await render(withQueries(<AgentDelegationsScreen />));
-  await fireEvent.press(await screen.findByRole('button', { name: `Revoke delegation to Agent ${gid(52)}` }));
+  await fireEvent.press(await screen.findByRole('button', { name: `Revoke delegation to Agent ${shortId(gid(52))}` }));
   expect(server.requests.some((r) => r.method === 'DELETE')).toBe(false);
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Revoke')!.onPress!());
   await settle();
@@ -245,7 +246,7 @@ describe('DelegationGrantsView', () => {
   it('disables Approve for the proposer when a second approver is required, and says why', async () => {
     const onApprove = jest.fn();
     await render(<DelegationGrantsView {...base} onApprove={onApprove} status={{ kind: 'ready' }} grants={[view(1, { approveBlockedReason: 'second_approver_required' })]} />);
-    const approve = screen.getByRole('button', { name: `Approve delegation to Agent ${gid(61)}` });
+    const approve = screen.getByRole('button', { name: `Approve delegation to Agent ${shortId(gid(61))}` });
     expect(approve).toBeDisabled();
     await fireEvent.press(approve);
     expect(onApprove).not.toHaveBeenCalled();
@@ -262,7 +263,7 @@ describe('DelegationGrantsView', () => {
     );
     expect(screen.getByText('Left out, because nobody who approved holds access to it')).toBeTruthy();
     expect(screen.getByText('Credential reference ref-1 (toolkit:7)')).toBeTruthy();
-    expect(screen.getByText(`Agent ${gid(62)} can use`)).toBeTruthy();
+    expect(screen.getByText(`Agent ${shortId(gid(62))} can use`)).toBeTruthy();
   });
 
   it('draws loading, empty and error states', async () => {

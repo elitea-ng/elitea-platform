@@ -7,7 +7,7 @@ import { ActionMenu } from '@/features/chat/ActionMenu';
 import type { AgentOption } from '@/features/chat/messageModel';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { haptic, hitSlopFor, Icon, ripple, Text } from '@/ui';
-import type { ObjectId } from '@/api/ids';
+import { type ObjectId, shortId } from '@/api/ids';
 
 /**
  * "To: Research ▾" in the composer when the conversation has more than one agent: who the next
@@ -47,7 +47,7 @@ export function TargetChip({
     if (openProp === undefined) setOwnOpen(next);
     onOpenChange?.(next);
   };
-  const name = (option: AgentOption) => option.name ?? `Agent ${option.participantId}`;
+  const name = (option: AgentOption) => option.name ?? `Agent ${shortId(option.participantId)}`;
   const shown = unchosen ? TURN_TAKING_COPY.chooseAgent : viaLead ? TURN_TAKING_COPY.leadSuffix(name(current)) : name(current);
   return (
     <>
