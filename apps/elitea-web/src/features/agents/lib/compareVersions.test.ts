@@ -19,13 +19,13 @@ describe('extractAgentCompareData', () => {
       instructions: 'be brief',
       welcome_message: 'hi',
       conversation_starters: ['a', 'b'],
-      tools: [{ id: 4, name: 'jira', type: 'toolkit' }],
+      tools: [{ id: '00000004-0000-4000-8001-000000000000', name: 'jira', type: 'toolkit' }],
     } as unknown as ApplicationVersionDetail;
     const data = extractAgentCompareData(detail);
     expect(data.instructions).toBe('be brief');
     expect(data.welcomeMessage).toBe('hi');
     expect(data.conversationStarters).toEqual(['a', 'b']);
-    expect(data.tools).toEqual([{ id: '4', name: 'jira', entityType: 'toolkit' }]);
+    expect(data.tools).toEqual([{ id: '00000004-0000-4000-8001-000000000000', name: 'jira', entityType: 'toolkit' }]);
   });
 
   /**

@@ -40,7 +40,7 @@ describe('toAgentToolAssociations', () => {
   it('tolerates a null/absent blob and a non-array selected_tools without throwing', () => {
     expect(toAgentToolAssociations([{ id: '00000001-0000-4000-8001-000000000000' }, { id: '00000002-0000-4000-8001-000000000000', config: null, selected_tools: {} }])).toEqual([
       { id: '00000001-0000-4000-8001-000000000000', settings: {} },
-      { id: 2, settings: {} },
+      { id: '00000002-0000-4000-8001-000000000000', settings: {} },
     ]);
     expect(toAgentToolAssociations(undefined)).toEqual([]);
   });
