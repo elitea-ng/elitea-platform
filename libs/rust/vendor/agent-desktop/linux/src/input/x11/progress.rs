@@ -20,7 +20,7 @@ impl Progress {
 
     pub(crate) fn begin_dispatch(&self) -> bool {
         self.dispatch
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |state| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |state| {
                 (state & CANCELLED == 0).then_some(state | STARTED)
             })
             .is_ok()

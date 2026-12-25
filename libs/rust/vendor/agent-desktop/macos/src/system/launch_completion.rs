@@ -189,7 +189,7 @@ fn callback_error(
 
 fn reserve_launch() -> Result<(), AdapterError> {
     OUTSTANDING_LAUNCHES
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
             (current < MAX_OUTSTANDING_LAUNCHES).then_some(current + 1)
         })
         .map(|_| ())
@@ -209,7 +209,7 @@ fn reserve_launch() -> Result<(), AdapterError> {
 }
 
 fn release_launch() {
-    let _ = OUTSTANDING_LAUNCHES.fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+    let _ = OUTSTANDING_LAUNCHES.try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
         current.checked_sub(1)
     });
 }

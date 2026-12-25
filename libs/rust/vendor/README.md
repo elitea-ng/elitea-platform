@@ -487,7 +487,7 @@ formula text. `Error::Zip` carries `zip` 9's error, which `elitea-office-core`
 already printed with `to_string()`. The lock moves `atoi_simd` 0.16.1 to
 0.18.1 and nothing else.
 
-## `agent-desktop/` — agent-desktop 1.2.0 (`core`, `macos`, `windows`, `linux`) with six patches
+## `agent-desktop/` — agent-desktop 1.2.0 (`core`, `macos`, `windows`, `linux`) with seven patches
 
 The macOS, Windows and Linux drivers behind `elitea-desktop-control`
 (ADR-0047, #1581; Windows and Linux: decision 10, #1586). That crate is its
@@ -502,7 +502,7 @@ synthetic events and a few small read-only accessors that upstream does not have
 | | |
 | --- | --- |
 | Source | `https://github.com/vercel-labs/agent-desktop`, commit `b43ac4f6e892ef608f8851428613c4009f0e84c7`, crates `crates/core`, `crates/macos`, `crates/windows` and `crates/linux` |
-| Tree digest | `65ea3eae722b0a61902c05b448e4c51d1421d4f067b10b7a1b8210c17c08f38c` (1429 files, 9.1 MB, after the patches; command below) |
+| Tree digest | `f1a941e9e4c24b6a33a590eb321b2907f2c70b57b38bdebcc428822d77f40a2e` (1429 files, 9.1 MB, after the patches; command below) |
 | Licence | `Apache-2.0`; the repository's `LICENSE` is at `agent-desktop/LICENSE`. Upstream has no `NOTICE` file. The root `NOTICE` names the copy. |
 | Copied | `LICENSE`, `core/src/**`, `macos/src/**` (Rust and the 8 Objective-C `.m` bridges), `macos/build.rs`, `windows/src/**`, `linux/src/**`; the upstream manifests as `<crate>/Cargo.toml.orig` |
 | Not copied | the unit tests (`*_tests.rs`, `tests.rs`), `src/bin` (the repository's `.gitignore` ignores `bin/`), examples, integration tests, `testdata/` and the `.py` helper scripts of the Windows and Linux crates, the CLI crate (`src/` at the root), `skills/`, `npm/`, `apps/`, benchmarks, probes |
@@ -565,12 +565,18 @@ synthetic events and a few small read-only accessors that upstream does not have
    release build sets `MACOSX_DEPLOYMENT_TARGET=12.0` (tauri.conf.json
    `minimumSystemVersion`), and that build failed (#1697). The behaviour is
    unchanged; upstream has no by-name replacement.
+7. `AtomicUsize::fetch_update` and `AtomicU8::fetch_update` are called by
+   their new name, `try_update`, in `macos/src/system/launch_completion.rs`,
+   `linux/src/input/x11/progress.rs` and `linux/src/system/x11/bounded.rs`.
+   Rust deprecated the old name, so each build printed a warning (#2320). The
+   arguments, the result and the behaviour are the same.
 
 The four `Cargo.toml` files are rewritten as standalone manifests:
 
 - the `workspace = true` keys are written out with the upstream root's values;
-- `rust-version` is 1.89, the upstream value, which is at or below the
-  `rust-toolchain.toml` pin;
+- `rust-version` is 1.89, the upstream value, in core and windows, and 1.95
+  in macos and linux, where `try_update` is stable (patch 7); both are at or
+  below the `rust-toolchain.toml` pin;
 - core is taken by path;
 - `[lib] test = false, doctest = false`, because the tests are not copied;
 - `autobins`, `autoexamples`, `autotests` and `autobenches` are false;
