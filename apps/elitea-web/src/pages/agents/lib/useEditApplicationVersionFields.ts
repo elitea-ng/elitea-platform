@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import type { Tag } from '@/entities/tag';
+import { newTag, type Tag } from '@/entities/tag';
 import { areContextBlocksEqual, contextBlockForSave, readContextBlock, type ContextBlock } from '@/features/agents';
 import { areAgentLlmSettingsEqual, toAgentLlmSettings, type AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import type { ApplicationVersionDetail, OutputContract } from '@/shared/api/generated/model';
@@ -154,15 +154,14 @@ export interface EditApplicationVersionFieldsState {
  * applications read shape and the looser export/fork echoes) -> the
  * `entities/tag` `Tag` the control binds to. A nameless entry is dropped:
  * it cannot be stored (`tags.name` is NOT NULL) and has no label to show.
- * `id` falls back to 0 only for the echo shapes that omit it; the
- * applications version-detail read always sends the real `tags.id`.
+ * A tag of an echo shape that omits `id` gets the key of a new tag.
  */
 function toTags(version: ApplicationVersionDetail | undefined): readonly Tag[] {
   return (version?.tags ?? [])
     .filter(
-      (tag): tag is { id?: number; name: string; data?: unknown } => typeof tag.name === 'string' && tag.name !== '',
+      (tag): tag is { id?: string; name: string; data?: unknown } => typeof tag.name === 'string' && tag.name !== '',
     )
-    .map((tag) => ({ id: tag.id ?? 0, name: tag.name, data: tag.data ?? null }));
+    .map((tag) => ({ ...newTag(tag.name), ...(tag.id === undefined ? {} : { id: tag.id }), data: tag.data ?? null }));
 }
 
 function fromVersion(version: ApplicationVersionDetail | undefined): EditApplicationVersionFields {

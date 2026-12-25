@@ -129,12 +129,12 @@ describe('repository identity (legacy oracle)', () => {
 
   it('Resolves legacy toolkit_configuration_code_repository reference field', () => {
     const settings = {
-    toolkit_configuration_code_repository: 321,
+    toolkit_configuration_code_repository: '00000321-0000-4000-8001-000000000000',
     toolkit_configuration_bucket: 'wiki-artifacts'
     };
 
     const result = getCodeToolkitReference(settings);
-    if (result !== 321) {
+    if (result !== '00000321-0000-4000-8001-000000000000') {
     throw new Error(`Expected legacy code repository reference 321, got '${result}'`);
     }
   });

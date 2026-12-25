@@ -41,7 +41,7 @@ interface HarnessWindow {
     playFloor: () => void;
     playExchange: () => void;
     stopExchange: () => void;
-    setLead: (participantId: number) => void;
+    setLead: (participantId: string) => void;
     playTurn: () => void;
   };
 }
@@ -54,7 +54,7 @@ const harness = (page: Page) => ({
   playExchange: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.playExchange()),
   stopExchange: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.stopExchange()),
   exchangeStops: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.ipc.calls.exchangeStops),
-  setLead: (id: number) => page.evaluate((lead) => (window as unknown as HarnessWindow).__harness.setLead(lead), id),
+  setLead: (id: string) => page.evaluate((lead) => (window as unknown as HarnessWindow).__harness.setLead(lead), id),
   playTurn: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.playTurn()),
 });
 
@@ -82,7 +82,7 @@ test('a thread with a local and a cloud agent answers one message in turn', asyn
   // The turn starts on the first agent named, addressed to both in the text's order.
   await expect.poll(async () => (await h.started()).length).toBe(1);
   const [request] = await h.started();
-  expect(request?.['addressed_to']).toEqual([77, 88]);
+  expect(request?.['addressed_to']).toEqual([harnessGuid(77), harnessGuid(88)]);
   expect(request?.['application_id']).toBe('00000005-0000-4000-8001-000000000000');
   expect(request?.['version_id']).toBe('00000009-0000-4000-8001-000000000000');
   expect(request).not.toHaveProperty('cloud_agent');
@@ -138,7 +138,7 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
 
   // The thread gets a lead: Reviewer.
-  await h.setLead(88);
+  await h.setLead(harnessGuid(88));
 
   // Names no agent: the lead answers it, whichever agent the composer picked.
   await page.getByRole('textbox').fill('fix the flaky test');
@@ -157,7 +157,7 @@ test('in a lead thread an unaddressed message goes to the lead, an addressed one
   await page.getByTestId('workspace-send-button').click();
   await expect.poll(async () => (await h.started()).length).toBe(3);
   const addressed = (await h.started())[2];
-  expect(addressed?.['addressed_to']).toEqual([77]);
+  expect(addressed?.['addressed_to']).toEqual([harnessGuid(77)]);
   expect(addressed?.['application_id']).toBe('00000005-0000-4000-8001-000000000000');
   expect(addressed).not.toHaveProperty('cloud_agent');
 });
@@ -202,7 +202,7 @@ test('a thread run by a team writes its lead and starts on it', async ({ page })
   const [request] = await h.started();
   expect(request?.['application_id']).toBe('00000006-0000-4000-8001-000000000000');
   expect(request?.['version_id']).toBe('00000010-0000-4000-8001-000000000000');
-  expect(request?.['participant_id']).toBe(88);
+  expect(request?.['participant_id']).toBe(harnessGuid(88));
   expect(request).not.toHaveProperty('addressed_to');
   expect(request).not.toHaveProperty('cloud_agent');
 
@@ -212,7 +212,7 @@ test('a thread run by a team writes its lead and starts on it', async ({ page })
   expect(agents.every((row) => row.entity_settings?.executor === undefined)).toBe(true);
   const writes = await h.metaWrites();
   expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({ floor: { policy: 'lead', lead_participant_id: 88 } });
+  expect(writes[0]).toMatchObject({ floor: { policy: 'lead', lead_participant_id: harnessGuid(88) } });
 
   await h.playTurn();
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
@@ -257,7 +257,7 @@ test('the @ menu addresses an agent, and Stop exchange starts no later agent', a
   await expect(chip).not.toContainText('(lead)');
   await page.getByTestId('workspace-send-button').click();
   await expect.poll(async () => (await h.started()).length).toBe(2);
-  expect((await h.started())[1]?.['addressed_to']).toEqual([88]);
+  expect((await h.started())[1]?.['addressed_to']).toEqual([harnessGuid(88)]);
   await h.playTurn();
   await expect(page.getByTestId('workspace-send-button')).toBeVisible();
 

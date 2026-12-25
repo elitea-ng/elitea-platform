@@ -71,7 +71,7 @@ const ADMIN_DEVICE_LIMIT = 200;
 const nativeAdminKeys = {
   clients: getListNativeClientsQueryKey,
   devicesRoot: ['admin', 'nativeDevices'] as const,
-  devices: (userId: number) => ['admin', 'nativeDevices', 'user', userId] as const,
+  devices: (userId: string) => ['admin', 'nativeDevices', 'user', userId] as const,
 };
 
 /** `GET /admin/native_clients/administration`. */
@@ -250,10 +250,10 @@ const MAX_ACTIVE_PAGES = 50;
  * say the history was cut.
  */
 export function useAdminUserNativeDevices(
-  userId: number | undefined,
+  userId: string | undefined,
 ): UseQueryResult<AdminUserNativeDevices, Error> {
   return useQuery({
-    queryKey: nativeAdminKeys.devices(userId ?? 0),
+    queryKey: nativeAdminKeys.devices(userId ?? ''),
     enabled: userId !== undefined,
     queryFn: async ({ signal }): Promise<AdminUserNativeDevices> => {
       const page = async (state: 'active' | 'revoked', offset: number) =>

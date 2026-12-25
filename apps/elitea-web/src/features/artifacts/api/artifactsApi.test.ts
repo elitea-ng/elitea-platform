@@ -188,12 +188,12 @@ describe('artifacts API', () => {
   it('loads and normalizes regular and shared S3 configurations', async () => {
     vi.mocked(eliteaFetch).mockResolvedValue({
       data: {
-        items: [{ id: 1, title: 'Primary' }],
+        items: [{ id: '00000001-0000-4000-8001-000000000000', title: 'Primary' }],
         shared: { items: [{ uid: 'shared', elitea_title: 'Shared', shared: true }] },
       },
     });
     await expect(fetchArtifactStorageConfigurations('p1')).resolves.toEqual([
-      { id: '1', title: 'Primary', shared: false },
+      { id: '00000001-0000-4000-8001-000000000000', title: 'Primary', shared: false },
       { id: 'shared', title: 'Shared', shared: true },
     ]);
     expect(vi.mocked(eliteaFetch).mock.calls[0]?.[0]).toContain('type=s3');

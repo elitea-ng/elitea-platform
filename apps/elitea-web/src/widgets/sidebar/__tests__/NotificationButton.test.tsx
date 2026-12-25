@@ -90,7 +90,7 @@ async function renderNotificationButton(options: RenderOptions = {}): Promise<An
  */
 function wireNotification(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     event_type: 'private_project_created',
     created_at: '2026-01-01T00:00:00Z',
     is_seen: false,
@@ -264,7 +264,7 @@ describe('NotificationButton — trigger + unread badge', () => {
         // (pageSize: 5) returns one unseen row so "Mark all as read" is
         // enabled and its mutation has something to invalidate/refetch.
         if (limit === '1') return HttpResponse.json({ rows: [], total: 0 });
-        return HttpResponse.json({ rows: [wireNotification({ id: 1, is_seen: false })], total: 1 });
+        return HttpResponse.json({ rows: [wireNotification({ id: '00000001-0000-4000-8001-000000000000', is_seen: false })], total: 1 });
       }),
     );
     server.use(http.put(LIST_PATH, () => HttpResponse.json({})));
@@ -304,7 +304,7 @@ describe('NotificationButton — popover', () => {
   it('opens on click, showing up to POPOVER_PAGE_SIZE most-recent-unread rows via NotificationListItem', async () => {
     server.use(
       http.get(LIST_PATH, () =>
-        HttpResponse.json({ rows: [wireNotification({ id: 1 }), wireNotification({ id: 2, is_seen: true })], total: 2 }),
+        HttpResponse.json({ rows: [wireNotification({ id: '00000001-0000-4000-8001-000000000000' }), wireNotification({ id: '00000002-0000-4000-8001-000000000000', is_seen: true })], total: 2 }),
       ),
     );
     const user = userEvent.setup();
@@ -384,7 +384,7 @@ describe('NotificationButton — popover', () => {
 describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => {
   const MESSAGE_TEXT = 'Project was successfully created.';
 
-  function makeGroup(startId: number, count: number): Record<string, unknown>[] {
+  function makeGroup(startId: string, count: number): Record<string, unknown>[] {
     return Array.from({ length: count }, (_, index) => wireNotification({ id: startId + index }));
   }
 
@@ -407,8 +407,8 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         // are the ones this test is about.
         if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup(1, 20), total: 22 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup(21, 2), total: 22 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 22 });
+        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 2), total: 22 });
         return HttpResponse.json({ rows: [], total: 22 });
       }),
     );
@@ -441,8 +441,8 @@ describe('NotificationButton — popover infinite scroll (issue 940/A4)', () => 
         const offset = url.searchParams.get('offset');
         if (url.searchParams.get('limit') !== '20') return HttpResponse.json({ rows: [], total: 0 });
         offsetsRequested.push(offset ?? '');
-        if (offset === '0') return HttpResponse.json({ rows: makeGroup(1, 20), total: 25 });
-        if (offset === '20') return HttpResponse.json({ rows: makeGroup(21, 5), total: 25 });
+        if (offset === '0') return HttpResponse.json({ rows: makeGroup('00000001-0000-4000-8001-000000000000', 20), total: 25 });
+        if (offset === '20') return HttpResponse.json({ rows: makeGroup('00000021-0000-4000-8001-000000000000', 5), total: 25 });
         return HttpResponse.json({ rows: [], total: 25 });
       }),
     );

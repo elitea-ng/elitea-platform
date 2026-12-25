@@ -119,7 +119,7 @@ describe('Settings › General — Send to cloud', () => {
 
   it('shows an editor the state read-only, even in a personal project', async () => {
     grant(['models.project_context.edit', 'models.project_context.view']);
-    mount('project_user_42');
+    mount('project_user_00000042-0000-4000-8001-000000000000');
 
     expect(await within(section()).findByRole('radio', { name: 'Off' })).toBeDisabled();
     expect(within(section()).getByText('Only a project admin can change this.')).toBeInTheDocument();

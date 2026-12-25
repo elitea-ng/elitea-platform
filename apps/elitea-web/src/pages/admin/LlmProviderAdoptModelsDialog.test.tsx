@@ -32,7 +32,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import type { LlmProvider } from './api/adminLlmProvidersApi';
 
 const PROVIDER: LlmProvider = {
-  id: 4,
+  id: '00000004-0000-4000-8001-000000000000',
   uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
@@ -51,7 +51,7 @@ const MODEL_TYPES = ['asr_model', 'embedding_model', 'image_generation_model', '
 /** One row of the platform-model listing, filled in around what a test cares about. */
 function platformModel(overrides: Record<string, unknown>): Record<string, unknown> {
   return {
-    id: 91,
+    id: '00000091-0000-4000-8001-000000000000',
     uuid: 'uuid-91',
     elitea_title: '',
     type: 'llm_model',
@@ -83,14 +83,14 @@ function useCatalogue(items: readonly Record<string, unknown>[] = []): void {
 
 function useProviderModels(body: Record<string, unknown>, status = 200): void {
   server.use(
-    http.post('*/admin/gateway/providers/4/models', () => HttpResponse.json(body, { status })),
+    http.post('*/admin/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => HttpResponse.json(body, { status })),
   );
 }
 
 /** Records every platform-model create the dialog makes. */
 function recordCreates(
   answer: (draft: Record<string, unknown>) => Response = () =>
-    HttpResponse.json({ id: 99 }, { status: 201 }),
+    HttpResponse.json({ id: '00000099-0000-4000-8001-000000000000' }, { status: 201 }),
 ): Array<Record<string, unknown>> {
   const created: Array<Record<string, unknown>> = [];
   server.use(
@@ -232,7 +232,7 @@ describe('LlmProviderAdoptModelsDialog', () => {
     const created = recordCreates((draft) =>
       draft['elitea_title'] === 'gpt-4o-mini'
         ? HttpResponse.json({ error: 'Configuration already exists' }, { status: 400 })
-        : HttpResponse.json({ id: 99 }, { status: 201 }),
+        : HttpResponse.json({ id: '00000099-0000-4000-8001-000000000000' }, { status: 201 }),
     );
     let closed = false;
     const user = userEvent.setup();
@@ -259,7 +259,7 @@ describe('LlmProviderAdoptModelsDialog', () => {
     useCatalogue();
     let listed = 0;
     server.use(
-      http.post('*/admin/gateway/providers/4/models', () => {
+      http.post('*/admin/gateway/providers/00000004-0000-4000-8001-000000000000/models', () => {
         listed += 1;
         return HttpResponse.json({ models: [], total: 0, truncated: false, type: 'open_ai' });
       }),

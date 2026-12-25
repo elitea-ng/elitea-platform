@@ -59,8 +59,8 @@ export type AppRequestStatus = 'pending' | 'approved' | 'rejected';
  * is read.
  */
 export interface AppRequestRow {
-  readonly id: number;
-  readonly user_id: number;
+  readonly id: string;
+  readonly user_id: string;
   /** `''` when the requester's account has since been deleted. */
   readonly user_email: string;
   readonly project_id: ProjectId;
@@ -193,7 +193,7 @@ export function useAdminAppRequests(
  * that it was ever answered; the server refuses it.
  */
 export interface AppRequestDecision {
-  readonly id: number;
+  readonly id: string;
   readonly status: 'approved' | 'rejected';
   /** Required when rejecting, and refused on an approval. */
   readonly rejection_comment?: string;

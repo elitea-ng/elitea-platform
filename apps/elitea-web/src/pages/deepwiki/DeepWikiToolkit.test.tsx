@@ -70,7 +70,7 @@ describe('DeepWikiToolkit', () => {
     server.use(
       http.get(TOOLKIT_ROUTE, () =>
         HttpResponse.json({
-          id: 42,
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'Notes wiki',
           type: 'wikis',
           settings: { repository: 'acme/notes-service', branch: 'main' },
@@ -100,7 +100,7 @@ describe('DeepWikiToolkit', () => {
     const pages = ['wiki_pages/overview/main-page.md', 'wiki_pages/overview/second-page.md'];
     server.use(
       http.get(TOOLKIT_ROUTE, () =>
-        HttpResponse.json({ id: 42, name: 'Notes wiki', type: 'wikis', settings: { repository: 'acme/notes-service' } }),
+        HttpResponse.json({ id: '00000042-0000-4000-8001-000000000000', name: 'Notes wiki', type: 'wikis', settings: { repository: 'acme/notes-service' } }),
       ),
       http.get(LIST_ROUTE, () => HttpResponse.json({ objects: [{ key: MANIFEST_KEY, size_bytes: 1 }] })),
       http.get(OBJECT_ROUTE, ({ params }) =>

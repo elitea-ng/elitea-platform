@@ -13,7 +13,7 @@ const VERSION = {
   agent_type: 'pipeline',
   welcome_message: 'stored hello',
   variables: [{ name: 'x', value: '1' }],
-  tags: [{ id: 4, name: 'sales', data: null }],
+  tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }],
   llm_settings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000' },
   meta: { step_limit: 40, internal_tools: ['attachments'], notes: 'stored note' },
 } as unknown as ApplicationVersionDetail;
@@ -31,7 +31,7 @@ describe('useEditPipelineVersionFields', () => {
       // ceiling named" — the read is strict so a half-built profile can never
       // reach the worker.
       llmSettings: { model_name: 'gpt-4o', model_project_id: '00000009-0000-4000-8001-000000000000', max_tokens: -1 },
-      tags: [{ id: 4, name: 'sales', data: null }],
+      tags: [{ id: '00000004-0000-4000-8001-000000000000', name: 'sales', data: null }],
       notes: 'stored note',
     });
     expect(result.current.isDirty).toBe(false);
@@ -61,10 +61,10 @@ describe('useEditPipelineVersionFields', () => {
   });
 
   /** `tags.name` is NOT NULL, so a nameless entry cannot be stored and has no label to show. */
-  it('drops a nameless tag and fills a missing tag id with 0', () => {
+  it('drops a nameless tag and gives a tag without an id a client id', () => {
     const odd = { ...VERSION, tags: [{ name: null }, { name: 'ops' }] } as unknown as ApplicationVersionDetail;
     expect(renderHook(() => useEditPipelineVersionFields(odd)).result.current.fields.tags).toEqual([
-      { id: 0, name: 'ops', data: null },
+      { id: 'new:ops', name: 'ops', data: null },
     ]);
   });
 
@@ -132,10 +132,10 @@ describe('useEditPipelineVersionFields', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.setTags([{ id: -1, name: 'new', data: null }]);
+      result.current.setTags([{ id: 'new-1', name: 'new', data: null }]);
     });
 
-    expect(result.current.fields.tags).toEqual([{ id: -1, name: 'new', data: null }]);
+    expect(result.current.fields.tags).toEqual([{ id: 'new-1', name: 'new', data: null }]);
     expect(result.current.isDirty).toBe(true);
   });
 
@@ -148,7 +148,7 @@ describe('useEditPipelineVersionFields', () => {
     const { result } = renderHook(() => useEditPipelineVersionFields(VERSION));
 
     act(() => {
-      result.current.setTags([{ id: -999, name: 'sales', data: null }]);
+      result.current.setTags([{ id: 'new-999', name: 'sales', data: null }]);
     });
 
     expect(result.current.isDirty).toBe(false);

@@ -65,7 +65,7 @@ function memberBudgetListUrl(projectId: ProjectId): string {
   return `/elitea_core/user_budgets/${ADMIN_MODE}/${projectId}`;
 }
 
-function memberBudgetUrl(projectId: ProjectId, userId: number): string {
+function memberBudgetUrl(projectId: ProjectId, userId: string): string {
   return `/elitea_core/user_budget/${ADMIN_MODE}/${projectId}/user_budget/${userId}`;
 }
 
@@ -145,7 +145,7 @@ export interface ProjectBudget extends BudgetState {
 }
 
 export interface MemberBudgetRow extends BudgetState {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly name?: string;
   readonly email?: string;
   readonly enforced?: boolean;
@@ -329,7 +329,7 @@ export function useClearProjectBudget(): UseMutationResult<void, Error, ProjectI
 
 export interface MemberBudgetWrite {
   readonly projectId: ProjectId;
-  readonly userId: number;
+  readonly userId: string;
   readonly values: BudgetFormValues;
 }
 
@@ -349,7 +349,7 @@ export function useSaveMemberBudget(): UseMutationResult<void, Error, MemberBudg
 
 export interface MemberBudgetClear {
   readonly projectId: ProjectId;
-  readonly userId: number;
+  readonly userId: string;
 }
 
 export function useClearMemberBudget(): UseMutationResult<void, Error, MemberBudgetClear> {

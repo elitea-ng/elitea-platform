@@ -70,7 +70,7 @@ describe('InventoryToolkit', () => {
     server.use(
       http.get(TOOLKIT_ROUTE, () =>
         HttpResponse.json({
-          id: 42,
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'E2E Inventory',
           type: 'inventory',
           settings: { bucket: 'graphs', llm_model: 'gpt-4o-mini', sources: [] },
@@ -90,7 +90,7 @@ describe('InventoryToolkit', () => {
     server.use(
       http.get(TOOLKIT_ROUTE, () =>
         HttpResponse.json({
-          id: 42,
+          id: '00000042-0000-4000-8001-000000000000',
           name: 'Legacy Inventory',
           type: 'inventory',
           // No `settings` at all — the shape the previous application saved.

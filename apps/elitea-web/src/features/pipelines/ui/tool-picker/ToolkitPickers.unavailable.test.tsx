@@ -32,8 +32,8 @@ const CATALOGUE: Readonly<Record<string, unknown>> = {
 };
 
 const ROWS = [
-  { id: 1, type: 'wikis_query', name: 'Docs wiki', toolkit_name: 'docs_wiki' },
-  { id: 2, type: 'github', name: 'Repo', toolkit_name: 'repo' },
+  { id: '00000001-0000-4000-8001-000000000000', type: 'wikis_query', name: 'Docs wiki', toolkit_name: 'docs_wiki' },
+  { id: '00000002-0000-4000-8001-000000000000', type: 'github', name: 'Repo', toolkit_name: 'repo' },
 ];
 
 function serve(catalogue: Readonly<Record<string, unknown>> | null): void {
@@ -79,7 +79,7 @@ describe('pipeline toolkit pickers — toolkit types the agent worker cannot run
 
     await user.click(view.getByText('Repo'));
     expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), 'repo');
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: '00000002-0000-4000-8001-000000000000' }), 'repo');
   });
 
   it('binds it once the catalogue stops marking it (the worker learned the type)', async () => {
@@ -93,7 +93,7 @@ describe('pipeline toolkit pickers — toolkit types the agent worker cannot run
 
     await user.click(await view.findByTestId('tk-picker'));
     await user.click(await view.findByText('Docs wiki'));
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }), 'docs_wiki');
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: '00000001-0000-4000-8001-000000000000' }), 'docs_wiki');
   });
 
   it('does not offer a row before the catalogue has answered', async () => {

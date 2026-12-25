@@ -50,6 +50,7 @@ import {
   useListTokensQuery,
 } from '@/entities/token';
 import type { PersonalAccessToken } from '@/entities/token';
+import { ShortIds } from "@/shared/ui/IdText";
 import { ExpiryCell, ActionsCell } from './TokenRow';
 import { TokenAdminAccessCell } from './TokenAdminAccessCell';
 import { TokenValueCell } from './TokenValueCell';
@@ -206,7 +207,7 @@ export const TokensTable = memo(function TokensTable({
             case 'token':
               return <TokenValueCell token={row} />;
             case 'project':
-              return projectCellLabel(row, projectNames);
+              return <ShortIds text={projectCellLabel(row, projectNames)} />;
             case 'expires':
               return <ExpiryCell expires={row.expires} />;
             case 'administration':

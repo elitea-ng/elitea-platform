@@ -68,8 +68,8 @@ export interface ToolModalProps {
      * row (#951). The listing that rebuilt it is deliberately light, so the
      * body below is fetched for this one row when the modal opens.
      */
-    readonly traceStepId?: number;
-    readonly traceMessageGroupId?: number;
+    readonly traceStepId?: string;
+    readonly traceMessageGroupId?: string;
   };
 }
 

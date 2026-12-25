@@ -275,9 +275,9 @@ describe("static occurrence controls", () => {
     const rows = convertMessagesToChatHistory(
       [
         {
-          id: 1,
+          id: '00000001-0000-4000-8001-000000000000',
           uuid: response,
-          reply_to_id: 2,
+          reply_to_id: '00000002-0000-4000-8001-000000000000',
           content: "existing answer",
           created_at: "2026-10-02T12:00:00Z",
           meta: {
@@ -474,9 +474,9 @@ describe("static occurrence controls", () => {
     const rows = convertMessagesToChatHistory(
       [
         {
-          id: 1,
+          id: '00000001-0000-4000-8001-000000000000',
           uuid: response,
-          reply_to_id: 2,
+          reply_to_id: '00000002-0000-4000-8001-000000000000',
           content: "existing answer",
           created_at: "2026-10-02T12:00:00Z",
           meta: {

@@ -25,7 +25,7 @@ import { useDesktopBell, useDesktopNotifications } from './useDesktopNotificatio
 const BASE = '/api/v2';
 const globals = globalThis as unknown as Record<string, unknown>;
 
-const row = (id: number, message: string) => ({ id, event_type: 'agent_run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { message } });
+const row = (id: string, message: string) => ({ id, event_type: 'agent_run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { message } });
 
 let rows: ReturnType<typeof row>[];
 
@@ -35,9 +35,9 @@ beforeEach(() => {
   globals['elitea_ui_config'] = { vite_server_url: 'https://elitea.example', vite_base_uri: '/', vite_public_project_id: '00000001-0000-4000-8001-000000000000' };
   configureGeneratedClient({ baseUrl: BASE });
   installTestEventSource();
-  rows = [row(1, 'Earlier run finished')];
+  rows = [row('00000001-0000-4000-8001-000000000000', 'Earlier run finished')];
   server.use(
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
     http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows, total: rows.length })),
   );
 });
@@ -85,27 +85,27 @@ describe('useDesktopNotifications', () => {
   it('announces a notification that arrives later, its kind as the title', async () => {
     const { hook, notices, arrive } = mount();
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
-    await arrive(row(2, 'Nightly report is ready'));
-    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Agent run finished', body: 'Nightly report is ready', about: { id: '2', eventType: 'agent_run_finished' } }]));
+    await arrive(row('00000002-0000-4000-8001-000000000000', 'Nightly report is ready'));
+    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Agent run finished', body: 'Nightly report is ready', about: { id: '00000002-0000-4000-8001-000000000000', eventType: 'agent_run_finished' } }]));
     expect(notices.unread).toBe(2);
   });
 
   it('names a run_finished row to the host, with its origin and the fixed text for its outcome', async () => {
     const { hook, notices, arrive } = mount();
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
-    await arrive({ id: 3, event_type: 'run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { outcome: 'failed', origin: 'cloud', conversation_uuid: 'c-1' } } as unknown as ReturnType<typeof row>);
-    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Run failed', body: 'A run stopped with an error.', about: { id: '3', eventType: 'run_finished', origin: 'cloud' } }]));
+    await arrive({ id: '00000003-0000-4000-8001-000000000000', event_type: 'run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta: { outcome: 'failed', origin: 'cloud', conversation_uuid: 'c-1' } } as unknown as ReturnType<typeof row>);
+    await waitFor(() => expect(notices.shown).toEqual([{ title: 'Run failed', body: 'A run stopped with an error.', about: { id: '00000003-0000-4000-8001-000000000000', eventType: 'run_finished', origin: 'cloud' } }]));
   });
 
   it('hands a fresh cloud run_finished to the handoff host, notices on or off, and nothing else', async () => {
     createStorage('local').setJSON('desktop.systemNotifications', false);
     const { hook, notices, arrive, finished } = mount();
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
-    const runFinished = (id: number, meta: Record<string, string>) =>
+    const runFinished = (id: string, meta: Record<string, string>) =>
       ({ id, event_type: 'run_finished', created_at: '2026-11-01T10:00:00Z', is_seen: false, meta }) as unknown as ReturnType<typeof row>;
-    await arrive(runFinished(4, { outcome: 'completed', origin: 'desktop', conversation_uuid: 'c-desk' }));
-    await arrive(row(5, 'Nightly report is ready'));
-    await arrive(runFinished(6, { outcome: 'completed', origin: 'cloud', conversation_uuid: 'c-1' }));
+    await arrive(runFinished('00000004-0000-4000-8001-000000000000', { outcome: 'completed', origin: 'desktop', conversation_uuid: 'c-desk' }));
+    await arrive(row('00000005-0000-4000-8001-000000000000', 'Nightly report is ready'));
+    await arrive(runFinished('00000006-0000-4000-8001-000000000000', { outcome: 'completed', origin: 'cloud', conversation_uuid: 'c-1' }));
     await waitFor(() => expect(finished).toEqual([['c-1', 'cloud', 'completed']]));
     expect(notices.shown).toEqual([]);
   });
@@ -115,7 +115,7 @@ describe('useDesktopNotifications', () => {
     createStorage('local').setJSON('desktop.systemNotifications', false);
     const { hook, notices, arrive } = mount();
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(1));
-    await arrive(row(2, 'Nightly report is ready'));
+    await arrive(row('00000002-0000-4000-8001-000000000000', 'Nightly report is ready'));
     await waitFor(() => expect(hook.result.current.feed.rows).toHaveLength(2));
     expect(notices.shown).toEqual([]);
     // The count still reaches the Dock badge.

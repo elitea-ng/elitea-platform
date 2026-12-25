@@ -47,12 +47,12 @@ test('a skill is pinned to a conversation, shown apart from the participants, an
     // Pin through the API, as another client would.
     const pinned = await request.post(pinsPath, { data: { skill_id: skillId } });
     expect(pinned.status()).toBe(201);
-    const pin = (await pinned.json()) as { id: number; kind: string; name: string; available: boolean };
+    const pin = (await pinned.json()) as { id: string; kind: string; name: string; available: boolean };
     expect(pin).toMatchObject({ kind: 'project', name: skillName, available: true });
     // Pinning again answers the same pin.
     const again = await request.post(pinsPath, { data: { skill_id: skillId } });
     expect(again.status()).toBe(200);
-    expect(((await again.json()) as { id: number }).id).toBe(pin.id);
+    expect(((await again.json()) as { id: string }).id).toBe(pin.id);
 
     // The conversation panel shows it in its own section, not among the participants.
     await page.goto(`${BASE_URL}/app/chat/${conversationId}`);

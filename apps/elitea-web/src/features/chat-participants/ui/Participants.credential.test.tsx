@@ -24,13 +24,14 @@ import { ParticipantDetailsProvider } from '../lib/context/ParticipantDetailsCon
 import { credentialChecks } from '../lib/hooks/useToolkitCredentialIssues';
 
 import { Participants } from './Participants';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-function toolkitRow(id: number, name: string): Record<string, unknown> {
+function toolkitRow(id: string, name: string): Record<string, unknown> {
   return {
-    id: id + 100,
+    id: id.replace(/^0/, '1'),
     entity_name: 'toolkit',
     entity_meta: { id, project_id: '00000001-0000-4000-8001-000000000000', name },
     entity_settings: { toolkit_type: 'github' },
@@ -38,7 +39,7 @@ function toolkitRow(id: number, name: string): Record<string, unknown> {
   };
 }
 
-function toolkitRecord(id: number, name: string, credentialTitle: string): Record<string, unknown> {
+function toolkitRecord(id: string, name: string, credentialTitle: string): Record<string, unknown> {
   return {
     id,
     name,
@@ -53,13 +54,13 @@ function serve(credentialTitles: readonly string[]): void {
     http.get(`${BASE}/elitea_core/toolkits/prompt_lib/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })),
     http.get(`${BASE}/elitea_core/tools/prompt_lib/00000001-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
-        rows: [toolkitRecord(3, 'broken-github', 'qa_gone'), toolkitRecord(4, 'working-github', 'qa_kept')],
+        rows: [toolkitRecord('00000003-0000-4000-8001-000000000000', 'broken-github', 'qa_gone'), toolkitRecord('00000004-0000-4000-8001-000000000000', 'working-github', 'qa_kept')],
         total: 2,
       }),
     ),
     http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () =>
       HttpResponse.json({
-        items: credentialTitles.map((title, index) => ({ id: index + 1, type: 'github', elitea_title: title })),
+        items: credentialTitles.map((title, index) => ({ id: guid(index + 1), type: 'github', elitea_title: title })),
         total: credentialTitles.length,
         shared: { items: [], total: 0 },
       }),
@@ -91,7 +92,7 @@ describe('Participants panel — a toolkit whose credential was deleted (#4029)'
 
   it('names the missing credential on the broken toolkit only, with a link to the toolkit', async () => {
     serve(['qa_kept']);
-    renderPanel([toolkitRow(3, 'broken-github'), toolkitRow(4, 'working-github')]);
+    renderPanel([toolkitRow('00000003-0000-4000-8001-000000000000', 'broken-github'), toolkitRow('00000004-0000-4000-8001-000000000000', 'working-github')]);
 
     expect(await screen.findByText(/Credential qa_gone is not found\./)).toBeInTheDocument();
     expect(screen.getByText(/Check the toolkit/)).toBeInTheDocument();
@@ -100,7 +101,7 @@ describe('Participants panel — a toolkit whose credential was deleted (#4029)'
 
   it('shows no warning once the credential exists', async () => {
     serve(['qa_kept', 'qa_gone']);
-    renderPanel([toolkitRow(3, 'broken-github')]);
+    renderPanel([toolkitRow('00000003-0000-4000-8001-000000000000', 'broken-github')]);
 
     expect(await screen.findByText('broken-github')).toBeInTheDocument();
     // Let the credential read settle before asserting the absence.
@@ -122,17 +123,17 @@ describe('Participants panel — a project with more credentials than one page (
 
   it('reads every page before calling a credential missing', async () => {
     serve([]);
-    const filler = Array.from({ length: 500 }, (_, index) => ({ id: index + 1, type: 'github', elitea_title: `filler_${index}` }));
+    const filler = Array.from({ length: 500 }, (_, index) => ({ id: guid(index + 1), type: 'github', elitea_title: `filler_${index}` }));
     const offsets: string[] = [];
     server.use(
       http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         const offset = new URL(request.url).searchParams.get('offset') ?? '0';
         offsets.push(offset);
-        const items = offset === '0' ? filler : [{ id: 501, type: 'github', elitea_title: 'qa_gone' }];
+        const items = offset === '0' ? filler : [{ id: '00000501-0000-4000-8001-000000000000', type: 'github', elitea_title: 'qa_gone' }];
         return HttpResponse.json({ items, total: 501, shared: { items: [], total: 0 } });
       }),
     );
-    renderPanel([toolkitRow(3, 'broken-github')]);
+    renderPanel([toolkitRow('00000003-0000-4000-8001-000000000000', 'broken-github')]);
 
     expect(await screen.findByText('broken-github')).toBeInTheDocument();
     await new Promise((resolve) => {

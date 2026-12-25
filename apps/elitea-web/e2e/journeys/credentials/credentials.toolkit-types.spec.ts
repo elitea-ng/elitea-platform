@@ -244,7 +244,7 @@ async function createCredentialThroughForm(
     response.ok(),
     `saving a ${subject.type} credential answered ${response.status()}: ${(await response.text()).slice(0, 300)}`,
   ).toBe(true);
-  const created = (await response.json()) as { id?: string | number };
+  const created = (await response.json()) as { id?: string };
   const id = String(created.id ?? '');
   expect(id, 'the created credential must carry an id').not.toBe('');
   return id;

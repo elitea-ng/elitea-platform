@@ -68,7 +68,7 @@ function basis(suggestion: AdministratorRoleSuggestion): string {
   });
 }
 
-export function AccessRoleSuggestion({ userId }: { readonly userId: number }): ReactNode {
+export function AccessRoleSuggestion({ userId }: { readonly userId: string }): ReactNode {
   // The suggestion route also needs the audit trail read; unknown, the server decides.
   const mayRead = useAdminConsole().holdsAction('audit_trail_view') !== false;
   const query = useGetAdministratorRoleSuggestion(userId, {

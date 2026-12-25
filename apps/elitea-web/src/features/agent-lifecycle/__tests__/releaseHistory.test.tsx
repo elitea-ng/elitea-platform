@@ -3,6 +3,7 @@
  * current one marked, a release's changes, rollback with a reason, and the
  * open version's draft revisions.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,26 +16,26 @@ import { server } from '@/test/setup';
 import { ReleaseHistoryDialog } from '../ui/ReleaseHistoryDialog';
 import { renderWithProviders } from './testUtils';
 
-const release = (id: number, current: boolean, name: string): ApplicationRelease => ({
+const release = (id: string, current: boolean, name: string): ApplicationRelease => ({
   id,
   application_id: '00000031-0000-4000-8001-000000000000',
-  application_version_id: '00000100-0000-4000-8001-000000000000' + id,
+  application_version_id: '00000100-0000-4000-8001-000000000000',
   source_version_id: '00000090-0000-4000-8001-000000000000',
   name,
-  definition_digest: `${String(id).repeat(12)}${'a'.repeat(52)}`.slice(0, 64),
+  definition_digest: `${id.slice(0, 8)}${'a'.repeat(56)}`,
   state: 'published',
   is_published_release: current,
-  published_by: 4,
+  published_by: '00000004-0000-4000-8001-000000000000',
   created_at: '2026-10-28T09:15:02Z',
   withdrawn_at: null,
   withdrawn_by: null,
 });
 
 const DETAIL: ApplicationReleaseDetail = {
-  ...release(2, true, 'v2'),
+  ...release('00000002-0000-4000-8001-000000000000', true, 'v2'),
   definition: {},
   toolkit_pins: [],
-  previous_release_id: 1,
+  previous_release_id: '00000001-0000-4000-8001-000000000000',
   changes: [{ op: 'replace', path: '/instructions', before: 'Be brief.', after: 'Be thorough.' }],
 };
 
@@ -42,15 +43,15 @@ const REVISIONS: VersionRevisionList = {
   total: 2,
   rows: [
     {
-      id: 12,
+      id: '00000012-0000-4000-8001-000000000000',
       revision: 2,
       kind: 'save',
-      actor_id: 4,
+      actor_id: '00000004-0000-4000-8001-000000000000',
       created_at: '2026-10-28T10:00:00Z',
       snapshot: {},
       diff: [{ op: 'replace', path: '/llm_settings/temperature', before: 0.2, after: 0.7 }],
     },
-    { id: 11, revision: 1, kind: 'baseline', actor_id: 4, created_at: '2026-10-28T09:00:00Z', snapshot: {}, diff: [] },
+    { id: '00000011-0000-4000-8001-000000000000', revision: 1, kind: 'baseline', actor_id: '00000004-0000-4000-8001-000000000000', created_at: '2026-10-28T09:00:00Z', snapshot: {}, diff: [] },
   ],
 };
 
@@ -61,12 +62,12 @@ beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   server.use(
     http.get('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000', () =>
-      HttpResponse.json({ total: 2, rows: [release(2, true, 'v2'), release(1, false, 'v1')] }),
+      HttpResponse.json({ total: 2, rows: [release('00000002-0000-4000-8001-000000000000', true, 'v2'), release('00000001-0000-4000-8001-000000000000', false, 'v1')] }),
     ),
-    http.get('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/2', () => HttpResponse.json(DETAIL)),
-    http.post('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/1/rollback', async ({ request }) => {
+    http.get('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/00000002-0000-4000-8001-000000000000', () => HttpResponse.json(DETAIL)),
+    http.post('*/application_releases/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000/rollback', async ({ request }) => {
       rollbacks.push(await request.json());
-      return HttpResponse.json({ from: release(2, false, 'v2'), to: release(1, true, 'v1'), reason: 'regression' });
+      return HttpResponse.json({ from: release('00000002-0000-4000-8001-000000000000', false, 'v2'), to: release('00000001-0000-4000-8001-000000000000', true, 'v1'), reason: 'regression' });
     }),
     http.get('*/version_revisions/prompt_lib/00000007-0000-4000-8001-000000000000/00000031-0000-4000-8001-000000000000/00000090-0000-4000-8001-000000000000', () => HttpResponse.json(REVISIONS)),
   );
@@ -92,21 +93,21 @@ describe('ReleaseHistoryDialog', () => {
   it('marks the current release and offers rollback only to an earlier one', async () => {
     renderDialog();
 
-    const current = await screen.findByTestId('release-row-2');
+    const current = await screen.findByTestId('release-row-00000002-0000-4000-8001-000000000000');
     expect(within(current).getByText('Current')).toBeInTheDocument();
-    expect(screen.queryByTestId('release-rollback-2')).not.toBeInTheDocument();
-    expect(screen.getByTestId('release-rollback-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('release-rollback-00000002-0000-4000-8001-000000000000')).not.toBeInTheDocument();
+    expect(screen.getByTestId('release-rollback-00000001-0000-4000-8001-000000000000')).toBeInTheDocument();
   });
 
   it("shows a release's changes against the release before it", async () => {
     const user = userEvent.setup();
     renderDialog();
 
-    const current = await screen.findByTestId('release-row-2');
+    const current = await screen.findByTestId('release-row-00000002-0000-4000-8001-000000000000');
     await user.click(within(current).getByRole('button', { name: 'Changes' }));
 
     const changes = await screen.findByTestId('release-changes');
-    expect(within(changes).getByText('Release #2 compared with release #1')).toBeInTheDocument();
+    expect(within(changes).getByText(`Release #${shortId('00000002-0000-4000-8001-000000000000')} compared with release #${shortId('00000001-0000-4000-8001-000000000000')}`)).toBeInTheDocument();
     expect(within(changes).getByText('replace /instructions: Be thorough.')).toBeInTheDocument();
   });
 
@@ -114,7 +115,7 @@ describe('ReleaseHistoryDialog', () => {
     const user = userEvent.setup();
     renderDialog();
 
-    await user.click(await screen.findByTestId('release-rollback-1'));
+    await user.click(await screen.findByTestId('release-rollback-00000001-0000-4000-8001-000000000000'));
     await user.type(screen.getByLabelText('Reason (recorded in the audit event)'), 'regression');
     await user.click(screen.getByTestId('release-rollback-confirm'));
 

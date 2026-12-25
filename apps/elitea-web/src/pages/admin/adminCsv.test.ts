@@ -15,7 +15,7 @@ import type { AdminUserRow } from './api/adminUsersApi';
 
 function row(overrides: Partial<AdminUserRow> = {}): AdminUserRow {
   return {
-    id: 1,
+    id: '00000001-0000-4000-8001-000000000000',
     name: 'Ada Admin',
     email: 'ada@example.com',
     last_login: '2026-08-01T10:00:00',
@@ -49,7 +49,7 @@ function project(overrides: Partial<AdminProjectRow> = {}): AdminProjectRow {
   return {
     id: '00000007-0000-4000-8001-000000000000',
     name: 'Alpha',
-    owner_id: 3,
+    owner_id: '00000003-0000-4000-8001-000000000000',
     owner_name: 'Ada Admin',
     admin_names: ['Bo Blocked', 'Cy Coder'],
     status: 'active',

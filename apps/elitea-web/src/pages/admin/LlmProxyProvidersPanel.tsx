@@ -72,7 +72,7 @@ function unsealedProviders(items: readonly LlmProvider[]): readonly LlmProvider[
 }
 
 type CheckResultsUpdater = (
-  updater: (prev: Record<number, LlmProviderCheckResult>) => Record<number, LlmProviderCheckResult>,
+  updater: (prev: Record<string, LlmProviderCheckResult>) => Record<string, LlmProviderCheckResult>,
 ) => void;
 
 /**
@@ -89,7 +89,7 @@ type CheckResultsUpdater = (
  * in the one place an operator is already looking: this row.
  */
 function runProviderCheck(
-  check: { mutate: (id: number, options: { onSuccess: (result: LlmProviderCheckResult) => void; onError: (error: unknown) => void }) => void },
+  check: { mutate: (id: string, options: { onSuccess: (result: LlmProviderCheckResult) => void; onError: (error: unknown) => void }) => void },
   setCheckResults: CheckResultsUpdater,
   row: LlmProvider,
 ): void {
@@ -116,7 +116,7 @@ function runProviderCheck(
 }
 
 /** The row a mutation is currently running against, or `undefined` when it is idle — the `pendingIds` pattern `useAdminAppRequestsPage.ts` uses, narrowed to one id since only one row can be mid-flight per action here. */
-function pendingRowId(mutation: { readonly isPending: boolean; readonly variables: number | undefined }): number | undefined {
+function pendingRowId(mutation: { readonly isPending: boolean; readonly variables: string | undefined }): string | undefined {
   return mutation.isPending ? mutation.variables : undefined;
 }
 
@@ -145,7 +145,7 @@ export function LlmProxyProvidersPanel(): ReactNode {
   // header), so there is no row to invalidate or refetch, and a react-query
   // mutation only ever remembers its LAST call — one entry per row is what
   // lets a Test on row B leave row A's result on screen.
-  const [checkResults, setCheckResults] = useState<Record<number, LlmProviderCheckResult>>({});
+  const [checkResults, setCheckResults] = useState<Record<string, LlmProviderCheckResult>>({});
 
   const onCheck = (row: LlmProvider) => runProviderCheck(checkProvider, setCheckResults, row);
   const onRevalidate = (row: LlmProvider) => revalidateProvider.mutate(row.id);

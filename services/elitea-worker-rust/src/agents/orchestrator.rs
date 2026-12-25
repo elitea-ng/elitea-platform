@@ -32,7 +32,9 @@ use elitea_agent_runtime::toolkits::{
     ArtifactToolAuthority, FrozenToolSnapshot, IndexToolAuthority, IndexToolsWithheld,
     ToolAdmissionPolicy,
 };
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, UserId};
+use elitea_object_ids::{
+    ApplicationId, ApplicationVersionId, DelegationGrantId, ProjectId, UserId,
+};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{
     AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, DescribeCapabilityRequest,
@@ -1151,7 +1153,7 @@ struct LaunchDelegationError {
 
 #[derive(Deserialize)]
 struct AdmittedGrantRecord {
-    id: u64,
+    id: DelegationGrantId,
     caller_entity_id: ApplicationId,
     callee_entity_id: ApplicationId,
     edge_kind: String,

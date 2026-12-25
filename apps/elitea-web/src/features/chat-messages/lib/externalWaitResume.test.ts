@@ -23,7 +23,7 @@ describe('externalWaitResumeLine', () => {
   });
 
   it('names the person who continued early, a participant when the name is unknown, and counts the pending checks', () => {
-    const early = { status: 'resumed_early', resumed_by: 'person', person_id: 7 };
+    const early = { status: 'resumed_early', resumed_by: 'person', person_id: '00000007-0000-4000-8001-000000000000' };
     expect(line({ ...early, person_name: 'Ada Lovelace', counts: { pending: 3 } })).toBe('Continued by Ada Lovelace before CI finished: 3 checks still running.');
     expect(line({ ...early, counts: { pending: 1 } })).toBe('Continued by a participant before CI finished: 1 check still running.');
     expect(line({ ...early, person_name: 'Ada Lovelace' })).toBe('Continued by Ada Lovelace before CI finished.');

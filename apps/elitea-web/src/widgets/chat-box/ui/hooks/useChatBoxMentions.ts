@@ -41,7 +41,7 @@ export interface UseChatBoxMentionsResult {
   /** The `argument-hint` to show after the composer text when it ends with a picked skill (#4501). */
   readonly skillArgumentHintFor: (text: string) => string | undefined;
   /** The `addressed_to` of `question`; clears the picks. */
-  readonly takeAddressedTo: (question: string) => number[];
+  readonly takeAddressedTo: (question: string) => string[];
   /** Puts `@Name` at the start of the composer text and records the agent ("To:" with a lead). */
   readonly handleAddressAgent: (agent: AddressableAgent) => void;
   /**

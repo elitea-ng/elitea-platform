@@ -6,7 +6,7 @@ import { markGrantsTurnedOff } from '@/features/unattended';
 
 import type { StreamStartOutcome } from './useChatBoxHandlers.helpers';
 import { addressedField, type ResolvedTarget } from './useChatBoxSend.floor';
-import { hasId, parseObjectId, type ProjectId, type SkillId } from '@elitea/client-core/ids';
+import { hasId, idOrNone, parseObjectId, sameId, type ProjectId, type SkillId, type UserId } from '@elitea/client-core/ids';
 
 // Derive these types through the public entity API; avoid a cross-slice deep import.
 type UploadAttachments = ReturnType<typeof useUploadAttachments>['uploadAttachments'];
@@ -94,10 +94,9 @@ export function resolveSendModelName(settings: Readonly<Record<string, unknown>>
  * retired models fallen back to `model`, and incompatible sampling/reasoning
  * parameters stripped.
  */
-function matchesCandidateProject(candidateProject: string | number | undefined, configuredProject: unknown): boolean {
+function matchesCandidateProject(candidateProject: string | undefined, configuredProject: unknown): boolean {
   if (configuredProject == null) return true;
-  if (typeof configuredProject !== 'string' && typeof configuredProject !== 'number') return false;
-  return String(candidateProject) === String(configuredProject);
+  return sameId(candidateProject, idOrNone(configuredProject));
 }
 
 function fallbackRetiredSendSettings(settings: Readonly<Record<string, unknown>>, model: SendSelectedModel | null | undefined): Readonly<Record<string, unknown>> | undefined {
@@ -185,25 +184,13 @@ export function resolveStartContract(target: unknown, orchestratorEnabled?: bool
 }
 
 /**
- * The mention list the start route parses, as NUMBERS.
- *
- * `route.go`'s `parseMentionedUserIDs` unmarshals `user_ids` into `[]int64`
- * and answers 400 for anything else, so a list of strings — which is what the
- * composer's payload holds, `ResolvedUserMention.userId` being a string —
- * would refuse the whole turn rather than the mention. Anything that is not a
- * positive integer is dropped HERE: it cannot name a user, and including it
- * would trade a lost notification for a lost message.
+ * The mention list the start route parses (`user_ids`): user GUIDs, each once. Anything else is dropped HERE: it
+ * cannot name a user, and the route would refuse the whole turn for it.
  */
-function positiveIntegerList(raw: unknown): number[] {
+function mentionedUserIDs(raw: unknown): UserId[] {
   if (!Array.isArray(raw)) return [];
-  const ids: number[] = [];
-  for (const value of raw) {
-    const numeric = Number(value);
-    if (Number.isInteger(numeric) && numeric > 0 && !ids.includes(numeric)) ids.push(numeric);
-  }
-  return ids;
+  return [...new Set(raw.map(parseObjectId).filter(hasId))];
 }
-function mentionedUserIDs(raw: unknown): number[] { return positiveIntegerList(raw); }
 
 /**
  * The project skill ids as GUIDs, each once. Anything that is not a GUID
@@ -239,7 +226,7 @@ export function buildPeopleMessageBody(params: Pick<StartBodyBaseParams, 'conver
 export function buildStartBody(params: StartBodyBaseParams & {
   readonly llmSettings: Readonly<Record<string, unknown>> | undefined;
   readonly modelName: string | undefined;
-  readonly participantId: number | undefined;
+  readonly participantId: string | undefined;
   readonly orchestratorEnabled?: boolean | undefined;
 }): Record<string, unknown> | undefined {
   const base = startBodyBase(params);
@@ -249,7 +236,7 @@ export function buildStartBody(params: StartBodyBaseParams & {
   }
   return {
     ...base,
-    participant_id: params.participantId ?? 0,
+    ...(params.participantId === undefined ? {} : { participant_id: params.participantId }),
     llm_settings: {
       ...modelRequestSettings(params.llmSettings),
       ...(params.modelName !== undefined ? { model_name: params.modelName } : {}),
@@ -302,7 +289,7 @@ function startBodyBase(params: StartBodyBaseParams): Record<string, unknown> {
   return base;
 }
 
-export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Record<string, unknown>>; readonly conversationUuid: string; readonly projectId: string | undefined; readonly responseMessageId: string; readonly questionId: string; readonly question: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined; readonly modelName: string | undefined; readonly isApplicationTurn: boolean; readonly participantId: number | undefined; readonly updatedItems?: readonly unknown[] | undefined }): Record<string, unknown> | undefined {
+export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Record<string, unknown>>; readonly conversationUuid: string; readonly projectId: string | undefined; readonly responseMessageId: string; readonly questionId: string; readonly question: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined; readonly modelName: string | undefined; readonly isApplicationTurn: boolean; readonly participantId: string | undefined; readonly updatedItems?: readonly unknown[] | undefined }): Record<string, unknown> | undefined {
   // THE TEXT THIS REGENERATION RUNS FROM. An edited question runs from the
   // text the user just typed, not from the question the transcript still
   // holds (issue 980); a retry runs from the stored one. Reading it off the
@@ -331,7 +318,7 @@ export function buildRegenerateBody(params: { readonly mcpTokens?: Readonly<Reco
         : {}),
     },
     project_id: numericProjectID,
-    participant_id: params.participantId ?? 0,
+    ...(params.participantId === undefined ? {} : { participant_id: params.participantId }),
     conversation_uuid: params.conversationUuid,
     question_id: params.questionId,
     message_id: params.responseMessageId,
@@ -364,7 +351,7 @@ function editedQuestionText(updatedItems: readonly unknown[] | undefined): strin
 export function adhocParticipants(input: { readonly userId: string | undefined; readonly modelName: string; readonly llmSettings: Readonly<Record<string, unknown>> | undefined }): { readonly entity_name: string; readonly entity_meta?: Record<string, unknown>; readonly entity_settings?: Record<string, unknown> }[] {
   const llmSettings = { ...modelRequestSettings(input.llmSettings), model_name: input.modelName, stream: true };
   return [
-    ...(input.userId !== undefined ? [{ entity_name: 'user', entity_meta: { id: Number(input.userId) } }] : []),
+    ...(input.userId !== undefined ? [{ entity_name: 'user', entity_meta: { id: input.userId } }] : []),
     { entity_name: 'dummy', entity_meta: {}, entity_settings: { llm_settings: llmSettings } },
   ];
 }

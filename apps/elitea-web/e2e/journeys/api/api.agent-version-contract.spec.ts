@@ -58,6 +58,7 @@ import {
   type AgentVersionInput,
 } from '../../fixtures/api';
 import { STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -503,9 +504,9 @@ test("saving a version's variables keeps the rest of its meta", async ({ request
       step_limit: 7,
       icon_meta: { icon: 'bolt' },
       internal_tools: ['canvas'],
-      parent_entity_id: 41,
-      parent_project_id: 2,
-      parent_author_id: 3,
+      parent_entity_id: testGuid(41),
+      parent_project_id: testGuid(2),
+      parent_author_id: testGuid(3),
     },
   });
   try {

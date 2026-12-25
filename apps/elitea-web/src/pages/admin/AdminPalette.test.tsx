@@ -30,6 +30,7 @@ import { server } from '@/test/setup';
 import { installWebStorageShim } from '../../test/webstorage';
 import { AdminLayout } from './AdminLayout';
 import { consoleGolden } from './__tests__/consoleActions';
+import { guid } from '@/test/guid';
 
 installWebStorageShim();
 
@@ -56,7 +57,7 @@ let requests: string[] = [];
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
   requests = [];
-  window.admin_ui_config = { user_id: 7 };
+  window.admin_ui_config = { user_id: '00000007-0000-4000-8001-000000000000' };
 });
 
 afterEach(() => {
@@ -425,7 +426,7 @@ describe('finding a page by plain words', () => {
 
 describe('the entity groups', () => {
   const USERS = Array.from({ length: 6 }, (_, index) => ({
-    id: 100 + index,
+    id: guid(100 + index),
     name: `Ada ${String(index)}`,
     email: `ada${String(index)}@example.test`,
     last_login: null,
@@ -511,14 +512,14 @@ describe('the recent list', () => {
     input = await openPalette();
     const recent = await screen.findByTestId('admin-palette-group-recent');
     expect(within(recent).getByRole('option', { name: /^Audit/ })).toBeInTheDocument();
-    expect(window.localStorage.getItem('el.admin.palette.recent.7')).toContain('page:audit-trail');
-    expect(window.localStorage.getItem('el.admin.palette.recent.8')).toBeNull();
+    expect(window.localStorage.getItem('el.admin.palette.recent.00000007-0000-4000-8001-000000000000')).toContain('page:audit-trail');
+    expect(window.localStorage.getItem('el.admin.palette.recent.00000008-0000-4000-8001-000000000000')).toBeNull();
     expect(input).toHaveValue('');
   });
 
   it('leaves out a recent row the document no longer opens', async () => {
     window.localStorage.setItem(
-      'el.admin.palette.recent.7',
+      'el.admin.palette.recent.00000007-0000-4000-8001-000000000000',
       JSON.stringify([{ key: 'page:users', group: 'pages', label: 'Users', gate: 'users', target: { to: '/users' } }]),
     );
     await mountAdmin(personaOf(['security']));

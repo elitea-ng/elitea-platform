@@ -6,7 +6,7 @@ import { LLMModelSelector } from '@/widgets/llm-model-selector';
 
 const noop = (): void => undefined;
 
-export const STORY_MODEL = { id: '1', name: 'claude-sonnet', display_name: 'Claude Sonnet' };
+export const STORY_MODEL = { id: '00000001-0000-4000-8001-000000000000', name: 'claude-sonnet', display_name: 'Claude Sonnet' };
 
 type InputProps = ComponentProps<typeof NewChatInput>;
 

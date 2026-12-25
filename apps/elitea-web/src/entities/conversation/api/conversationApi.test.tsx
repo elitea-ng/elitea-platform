@@ -46,30 +46,30 @@ describe('conversationCreate', () => {
     server.use(
       http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         capturedBody = await request.json();
-        return HttpResponse.json({ id: 1, name: 'New' });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'New' });
       }),
     );
     const result = await conversationCreate({ projectId: '00000007-0000-4000-8001-000000000000', name: 'New', is_private: true });
-    expect(result).toEqual({ id: 1, name: 'New' });
+    expect(result).toEqual({ id: '00000001-0000-4000-8001-000000000000', name: 'New' });
     expect(capturedBody).toEqual({ name: 'New', is_private: true });
   });
 });
 
 describe('useConversationCreateMutation', () => {
   it('resolves via the hook', async () => {
-    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 1, name: 'New' })));
+    server.use(http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000007-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'New' })));
     const { result } = renderHook(() => useConversationCreateMutation(), { wrapper: createWrapper() });
     result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', name: 'New', is_private: true });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
-    expect(result.current.data).toEqual({ id: 1, name: 'New' });
+    expect(result.current.data).toEqual({ id: '00000001-0000-4000-8001-000000000000', name: 'New' });
   });
 });
 
 describe('conversationEdit', () => {
   it('PUTs to elitea_core/conversation/prompt_lib/{projectId}/{id}', async () => {
-    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: 1, name: 'Renamed' })));
+    server.use(http.put(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Renamed' })));
     const result = await conversationEdit({ projectId: '00000007-0000-4000-8001-000000000000', id: '00000001-0000-4000-8001-000000000000', name: 'Renamed' });
-    expect(result).toEqual({ id: 1, name: 'Renamed' });
+    expect(result).toEqual({ id: '00000001-0000-4000-8001-000000000000', name: 'Renamed' });
   });
 });
 
@@ -86,11 +86,11 @@ describe('conversationDetails', () => {
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = request.url;
-        return HttpResponse.json({ id: 1, name: 'Conv' });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Conv' });
       }),
     );
     const result = await conversationDetails({ projectId: '00000007-0000-4000-8001-000000000000', id: '00000001-0000-4000-8001-000000000000' });
-    expect(result).toEqual({ id: 1, name: 'Conv' });
+    expect(result).toEqual({ id: '00000001-0000-4000-8001-000000000000', name: 'Conv' });
     expect(capturedUrl).not.toContain('?');
   });
 
@@ -99,7 +99,7 @@ describe('conversationDetails', () => {
     server.use(
       http.get(`${BASE}/elitea_core/conversation/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, ({ request }) => {
         capturedUrl = request.url;
-        return HttpResponse.json({ id: 1 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000' });
       }),
     );
     await conversationDetails({ projectId: '00000007-0000-4000-8001-000000000000', id: '00000001-0000-4000-8001-000000000000', messages_offset: 0, messages_limit: 10, sort_order: 'desc' });

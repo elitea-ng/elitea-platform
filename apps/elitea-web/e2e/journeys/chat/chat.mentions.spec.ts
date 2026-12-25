@@ -64,7 +64,7 @@ async function readAuthor(request: APIRequestContext): Promise<{ readonly id: st
   const response = await request.get(`${API_BASE}/social/author`);
   expect(response.status(), 'the persona must be resolvable, or nothing below means anything').toBe(200);
   const body = (await response.json()) as { id?: string; name?: string };
-  expect(body.id).toMatch(/^\d+$/);
+  expect(body.id).toMatch(/^[0-9a-f-]{36}$/);
   expect(body.name).not.toBe('');
   return { id: body.id as string, name: body.name as string };
 }
@@ -100,7 +100,7 @@ async function readOtherUsers(
 
 /** One participant row exactly as `GET /conversation/...` and the attach echo state it. */
 interface ParticipantRow {
-  readonly id: number | string;
+  readonly id: string;
   readonly entity_name?: string;
   readonly meta?: { readonly user_name?: string };
 }

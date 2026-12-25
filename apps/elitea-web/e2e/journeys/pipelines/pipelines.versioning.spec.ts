@@ -126,7 +126,7 @@ async function saveAsVersion(page: Page, versionName: string, expectGraphCarry =
   await dialog.getByLabel('Version name').fill(versionName);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 
-  const body = (await (await created).json()) as { id?: string | number };
+  const body = (await (await created).json()) as { id?: string };
   if (carried !== undefined) await carried;
   expect(body.id, 'the create response must carry the new version id').toBeTruthy();
   return String(body.id);
@@ -240,7 +240,7 @@ test('J16b: version creation preserves graph instructions and geometry', async (
     },
   );
   expect(resp.status(), await resp.text()).toBe(201);
-  const created = (await resp.json()) as { id?: string | number };
+  const created = (await resp.json()) as { id?: string };
 
   const stored = await readStoredPipelineVersion(page.request, DEFAULT_PROJECT_ID, id, String(created.id));
   expect(stored.instructions).toBe(instructions);

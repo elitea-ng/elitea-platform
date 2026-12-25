@@ -289,7 +289,7 @@ describe('AgentsWorkshop (ADR-0051 M1)', () => {
     let participants: unknown;
     let creates = 0;
     server.use(
-      getGetCurrentAuthorMockHandler({ id: 5, email: 'me@example.com', name: 'Me' } as never),
+      getGetCurrentAuthorMockHandler({ id: '00000005-0000-4000-8001-000000000000', email: 'me@example.com', name: 'Me' } as never),
       getGetApplicationMockHandler({
         id: '00000001-0000-4000-8001-000000000000',
         name: 'Draft agent',

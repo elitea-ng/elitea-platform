@@ -11,7 +11,7 @@ import { server } from '@/test/setup';
 import { EditApplicationEditorTabs } from './EditApplicationEditorTabs';
 
 const testContext = {
-  id: 42,
+  id: '00000042-0000-4000-8001-000000000000',
   name: 'Saved Test 42',
   created_at: '2026-12-09T10:00:00Z',
   updated_at: '2026-12-09T10:00:00Z',
@@ -21,7 +21,7 @@ const testContext = {
   is_archived: false,
   meta: {
     is_hidden: true,
-    editor_test: { revision: 1, actor_id: '1', project_id: '00000001-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' },
+    editor_test: { revision: 1, actor_id: '00000001-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', application_id: '00000009-0000-4000-8001-000000000000', application_version_id: '00000012-0000-4000-8001-000000000000' },
   },
 };
 
@@ -40,7 +40,7 @@ beforeEach(() => {
     }),
     http.get('/api/v2/elitea_core/conversation/prompt_lib/00000001-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000', () =>
       HttpResponse.json({
-        id: '42',
+        id: '00000042-0000-4000-8001-000000000000',
         source: 'editor_test',
         is_private: true,
         name: 'Saved Test 42',

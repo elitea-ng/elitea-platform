@@ -21,6 +21,7 @@
  * or imported from that unrelated feature slice (which entities/ may not
  * import anyway).
  */
+import { idOrNone } from '@elitea/client-core/ids';
 import { ROLES, WELCOME_MESSAGE_ID } from '@/shared/lib/enums';
 import { ChatParticipantType } from '@/shared/lib/chat';
 
@@ -46,11 +47,11 @@ export interface WelcomeMessage {
   readonly isLoading: false;
   readonly isStreaming: false;
   readonly created_at: number;
-  readonly participant_id?: string | number;
+  readonly participant_id?: string;
 }
 
 /** `chat.helpers.js:7-15`. */
-export function getWelcomeMessage(welcomeMessage: string, participantId?: string | number | null): WelcomeMessage {
+export function getWelcomeMessage(welcomeMessage: string, participantId?: string | null): WelcomeMessage {
   return {
     id: WELCOME_MESSAGE_ID,
     role: ROLES.Assistant,
@@ -63,7 +64,7 @@ export function getWelcomeMessage(welcomeMessage: string, participantId?: string
 }
 
 /** `chat.helpers.js:17-22`. */
-export function getInitialChatHistory(welcomeMessage: string | undefined, participantId?: string | number | null): WelcomeMessage[] {
+export function getInitialChatHistory(welcomeMessage: string | undefined, participantId?: string | null): WelcomeMessage[] {
   return welcomeMessage ? [getWelcomeMessage(welcomeMessage, participantId)] : [];
 }
 
@@ -234,7 +235,7 @@ export function getSelectedConversationModel(
   const modelName = userSettings?.model_name as string | undefined;
   if (!modelName || !availableModels?.length) return null;
 
-  const modelProjectId = userSettings?.model_project_id as string | number | undefined;
+  const modelProjectId = idOrNone(userSettings?.model_project_id);
   const exact = availableModels.find((m) => m.name === modelName && m.project_id === modelProjectId);
   return exact ?? availableModels.find((m) => m.name === modelName) ?? null;
 }

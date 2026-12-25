@@ -53,7 +53,7 @@ export type BulkInviteOutcome =
 
 /** One (user, project) pair's result row. */
 export interface BulkInviteResultRow {
-  readonly user_id: number;
+  readonly user_id: string;
   readonly user_email: string;
   readonly project_id: ProjectId;
   readonly project_name: string;
@@ -80,7 +80,7 @@ export interface BulkInviteReport {
 type BulkInviteBody = Omit<BulkInviteRequest, 'projects'> & { readonly projects: readonly ProjectId[] };
 
 export interface BulkInviteInput {
-  readonly users: readonly number[];
+  readonly users: readonly string[];
   readonly projects: readonly string[];
   readonly role: string;
   /** The reason of the dangerous action (ADR-0059 R3.8b). */

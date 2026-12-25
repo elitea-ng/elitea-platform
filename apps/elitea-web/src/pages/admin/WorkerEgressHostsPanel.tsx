@@ -22,6 +22,7 @@ import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 import { allowlistFromReached, useWorkerEgressHosts } from './api/adminWorkerEgressApi';
 import type { AgentId } from '@elitea/client-core/ids';
 
@@ -133,7 +134,7 @@ function ReachedTable({ data, loading }: { readonly data: Hosts; readonly loadin
           <TableRow key={`${row.project_id}-${row.agent_id ?? 'none'}-${row.host}-${row.port}`}>
             <TableCell>{row.host}</TableCell>
             <TableCell>{row.port}</TableCell>
-            <TableCell>{row.project_id}</TableCell>
+            <TableCell><ShortIds text={row.project_id} /></TableCell>
             <TableCell>{agentLabel(row.agent_id)}</TableCell>
             <TableCell>{row.executions}</TableCell>
             <TableCell data-testid="worker-egress-time">{new Date(row.last_seen).toLocaleString()}</TableCell>
@@ -166,7 +167,7 @@ function RefusedTable({ data }: { readonly data: Hosts }) {
             <TableCell>{row.host}</TableCell>
             <TableCell>{row.port}</TableCell>
             <TableCell>{row.reason}</TableCell>
-            <TableCell>{row.project_id}</TableCell>
+            <TableCell><ShortIds text={row.project_id} /></TableCell>
             <TableCell>{agentLabel(row.agent_id)}</TableCell>
             <TableCell>{row.count}</TableCell>
             <TableCell data-testid="worker-egress-time">{new Date(row.last_seen).toLocaleString()}</TableCell>

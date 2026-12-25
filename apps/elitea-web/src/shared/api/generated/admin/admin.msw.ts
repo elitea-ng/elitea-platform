@@ -4340,7 +4340,7 @@ export const getApproveConnectorRequestResponseMock = (
   granted_projects: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
-  ).map(() => faker.number.int()),
+  ).map(() => faker.string.uuid()),
   egress_hosts: Array.from(
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,

@@ -89,7 +89,7 @@ export const HttpActionRuleWriteRequest = zod
     query_names: zod
       .array(zod.string().max(httpActionRuleWriteRequestQueryNamesItemMax))
       .max(httpActionRuleWriteRequestQueryNamesMax),
-    configuration_id: zod.uuid(),
+    configuration_id: zod.uuid().nullable(),
     toolkit: zod.string().max(httpActionRuleWriteRequestToolkitMax),
     tool: zod.string().max(httpActionRuleWriteRequestToolMax),
     output_bucket: zod

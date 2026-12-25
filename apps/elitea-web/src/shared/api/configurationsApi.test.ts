@@ -38,7 +38,7 @@ describe('getConfigurationsList', () => {
     server.use(
       http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          items: [{ id: 7, elitea_title: 'my creds', label: 'my creds', type: 'open_ai', section: 'ai_credentials' }],
+          items: [{ id: '00000007-0000-4000-8001-000000000000', elitea_title: 'my creds', label: 'my creds', type: 'open_ai', section: 'ai_credentials' }],
           total: 1,
           offset: 0,
           limit: 100,
@@ -101,7 +101,7 @@ describe('listModels', () => {
     server.use(
       http.get(`${BASE}/configurations/configurations/00000001-0000-4000-8001-000000000000`, () => {
         credentialsRouteCalled = true;
-        return HttpResponse.json({ items: [{ id: 7, elitea_title: 'creds', section: 'models' }], total: 1 });
+        return HttpResponse.json({ items: [{ id: '00000007-0000-4000-8001-000000000000', elitea_title: 'creds', section: 'models' }], total: 1 });
       }),
       http.get(`${BASE}/configurations/models/00000001-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({

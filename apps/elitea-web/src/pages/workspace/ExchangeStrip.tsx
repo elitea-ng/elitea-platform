@@ -24,7 +24,7 @@ export interface ExchangeView {
   readonly turnId: string;
   readonly now: string;
   /** `handId`: the hand-off that queued the agent (ADR-0061 decision 3d), which its Skip names. */
-  readonly next: readonly { readonly participantId: number; readonly name: string; readonly handId?: string }[];
+  readonly next: readonly { readonly participantId: string; readonly name: string; readonly handId?: string }[];
 }
 
 /** What the strip shows for the turn on screen, or `undefined` when no exchange runs. */
@@ -35,7 +35,7 @@ export function exchangeOf(turn: Pick<WorkspaceTurn, 'turnId' | 'view'>, agents:
   // Done with no agent after it (a stop, an error): the strip goes.
   if (turn.view.done !== undefined && turn.view.done.continuing !== true) return undefined;
   if (turn.view.floorStopped !== undefined) return undefined;
-  const nameOf = (id: number): string => agents.find((row) => row.participantId === id)?.name ?? t('chat.presence.anotherAgent', 'another agent');
+  const nameOf = (id: string): string => agents.find((row) => row.participantId === id)?.name ?? t('chat.presence.anotherAgent', 'another agent');
   // The host's queue, each entry with its own hand-off; an older host sends only the ids.
   const queue = agent.queue ?? remaining.map((participantId) => ({ participantId }));
   return { turnId: turn.turnId, now: agent.name, next: queue.map((item) => ({ ...item, name: nameOf(item.participantId) })) };
@@ -51,7 +51,7 @@ export function ExchangeStrip({ exchange, ipc }: ExchangeStripProps): ReactNode 
   if (exchange === undefined) return null;
   const fail = (cause: unknown) => { setError(cause instanceof Error ? cause.message : String(cause)); };
   const stop = () => { setError(null); ipc.stopExchange(exchange.turnId).catch(fail); };
-  const skip = (participantId: number, handId: string | undefined) => { setError(null); ipc.skipInExchange(exchange.turnId, participantId, handId).catch(fail); };
+  const skip = (participantId: string, handId: string | undefined) => { setError(null); ipc.skipInExchange(exchange.turnId, participantId, handId).catch(fail); };
   return (
     <Box
       data-testid="workspace-exchange-strip"

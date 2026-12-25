@@ -63,7 +63,7 @@ function seedReads(rows: unknown[]): void {
       HttpResponse.json({
         total: 2,
         rows: [
-          { id: '11', email: 'blocked@example.test', name: 'Blocked Member', roles: [] },
+          { id: '00000011-0000-4000-8001-000000000000', email: 'blocked@example.test', name: 'Blocked Member', roles: [] },
           { id: '12', email: 'free@example.test', name: 'Free Member', roles: [] },
         ],
       })),
@@ -81,7 +81,7 @@ afterEach(() => {
 describe('BucketAccessPanel, through the bucket row', () => {
   it('fetches and renders the bucket’s exceptions when "Manage access" is pressed', async () => {
     seedReads([
-      { user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
+      { user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
     ]);
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
 
@@ -92,7 +92,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
 
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
 
-    expect(await screen.findByTestId('bucket-access-row-11')).toBeInTheDocument();
+    expect(await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000')).toBeInTheDocument();
     expect(screen.getByText('blocked@example.test')).toBeInTheDocument();
     // The stored `[]` must read as "No access", not as the default. Both are
     // falsy, and the whole point of the mapping layer is that they cannot be
@@ -113,13 +113,13 @@ describe('BucketAccessPanel, through the bucket row', () => {
   // A member whose map names ANOTHER bucket has no exception here.
   it('does not list an exception that belongs to a different bucket', async () => {
     seedReads([
-      { user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { datasets: [] } },
+      { user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { datasets: [] } },
     ]);
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
 
     expect(await screen.findByTestId('bucket-access-empty')).toBeInTheDocument();
-    expect(screen.queryByTestId('bucket-access-row-11')).toBeNull();
+    expect(screen.queryByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000')).toBeNull();
   });
 
   // The route REPLACES the member's map, so the request must carry the
@@ -128,7 +128,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
   it('sends the member’s other exceptions back when it changes one bucket', async () => {
     seedReads([
       {
-        user_id: 11,
+        user_id: '00000011-0000-4000-8001-000000000000',
         name: 'Blocked Member',
         email: 'blocked@example.test',
         bucket_permissions: { reports: [], datasets: ['read'] },
@@ -138,19 +138,19 @@ describe('BucketAccessPanel, through the bucket row', () => {
     server.use(
       http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ user_id: 11, bucket_permissions: {} });
+        return HttpResponse.json({ user_id: '00000011-0000-4000-8001-000000000000', bucket_permissions: {} });
       }),
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Permissions for Blocked Member'));
     await userEvent.click(await screen.findByRole('option', { name: 'Read-only' }));
 
     await waitFor(() => {
       expect(sent).toEqual({
-        user_id: 11,
+        user_id: '00000011-0000-4000-8001-000000000000',
         bucket_permissions: { reports: ['read'], datasets: ['read'] },
       });
     });
@@ -159,30 +159,30 @@ describe('BucketAccessPanel, through the bucket row', () => {
   // "Read/write (default)" is a REMOVAL, not a stored grant.
   it('removes the entry when the default is chosen', async () => {
     seedReads([
-      { user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
+      { user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
     ]);
     let sent: unknown;
     server.use(
       http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
         sent = await request.json();
-        return HttpResponse.json({ user_id: 11, bucket_permissions: {} });
+        return HttpResponse.json({ user_id: '00000011-0000-4000-8001-000000000000', bucket_permissions: {} });
       }),
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Permissions for Blocked Member'));
     await userEvent.click(await screen.findByRole('option', { name: 'Read/write (default)' }));
 
     await waitFor(() => {
-      expect(sent).toEqual({ user_id: 11, bucket_permissions: {} });
+      expect(sent).toEqual({ user_id: '00000011-0000-4000-8001-000000000000', bucket_permissions: {} });
     });
   });
 
   it('deletes one exception through the DELETE route', async () => {
     seedReads([
-      { user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
+      { user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
     ]);
     let sent: unknown;
     server.use(
@@ -193,18 +193,18 @@ describe('BucketAccessPanel, through the bucket row', () => {
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Remove exception for Blocked Member'));
 
     await waitFor(() => {
-      expect(sent).toEqual({ user_id: 11, bucket: 'reports' });
+      expect(sent).toEqual({ user_id: '00000011-0000-4000-8001-000000000000', bucket: 'reports' });
     });
   });
 
   it('shows the failure rather than reporting success when the save is refused', async () => {
     seedReads([
-      { user_id: 11, name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
+      { user_id: '00000011-0000-4000-8001-000000000000', name: 'Blocked Member', email: 'blocked@example.test', bucket_permissions: { reports: [] } },
     ]);
     server.use(
       http.put(`${BASE}/artifacts/bucket_permissions/00000007-0000-4000-8001-000000000000`, () =>
@@ -212,7 +212,7 @@ describe('BucketAccessPanel, through the bucket row', () => {
     );
     renderWithProviders(<BucketSidebar {...sidebarProps()} />);
     await userEvent.click(screen.getByLabelText('Manage access to reports'));
-    await screen.findByTestId('bucket-access-row-11');
+    await screen.findByTestId('bucket-access-row-00000011-0000-4000-8001-000000000000');
 
     await userEvent.click(screen.getByLabelText('Permissions for Blocked Member'));
     await userEvent.click(await screen.findByRole('option', { name: 'Read-only' }));

@@ -41,8 +41,8 @@ import { BASE_URL } from '../../../playwright.config';
 const RUN_ID = String(Date.now()).slice(-6);
 
 interface StoredGrant {
-  readonly id: number;
-  readonly callee_application_id: number;
+  readonly id: string;
+  readonly callee_application_id: string;
   readonly state: string;
   readonly items: readonly { readonly kind: string; readonly name: string }[];
   readonly omitted: readonly { readonly kind: string; readonly name: string }[];

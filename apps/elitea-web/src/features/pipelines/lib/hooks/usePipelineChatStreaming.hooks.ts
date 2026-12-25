@@ -29,7 +29,7 @@ export interface UsePipelineChatStreamingParams {
   readonly pipelineVersionDetails: ChatPipelineVersionDetails | undefined;
   readonly pipelineParticipant: Participant | null;
   readonly activeConversation: ChatConversation | null;
-  readonly activeParticipantId: string | number | undefined;
+  readonly activeParticipantId: string | undefined;
   readonly chatHistoryRef: React.RefObject<ChatHistoryMessage[]>;
   readonly setChatHistory: (
     update: ChatHistoryMessage[] | ((prev: ChatHistoryMessage[]) => ChatHistoryMessage[]),
@@ -43,7 +43,7 @@ export interface UsePipelineChatStreamingResult {
   readonly isStreaming: boolean;
   readonly onStopStreaming: (message: ChatHistoryMessage) => () => Promise<void>;
   readonly onStopAll: () => Promise<void>;
-  readonly onDeleteMessage: (messageIdToDelete: string | number, callback?: () => void) => Promise<void>;
+  readonly onDeleteMessage: (messageIdToDelete: string, callback?: () => void) => Promise<void>;
   readonly onDeleteAllMessages: (callback?: () => void) => Promise<void>;
 }
 
@@ -51,7 +51,7 @@ function useIsStreaming(activeConversation: ChatConversation | null): boolean {
   return useMemo(() => activeConversation?.chat_history.some(isMessageInFlight) ?? false, [activeConversation?.chat_history]);
 }
 
-function clearStreamFields(msg: ChatHistoryMessage, streamId: string | number): ChatHistoryMessage {
+function clearStreamFields(msg: ChatHistoryMessage, streamId: string): ChatHistoryMessage {
   return {
     ...msg,
     isStreaming: msg.id === streamId ? false : msg.isStreaming,
@@ -64,7 +64,7 @@ function buildFreshConversation(
   pipelineName: string | undefined,
   pipelineParticipant: Participant | null,
   pipelineVersionDetails: ChatPipelineVersionDetails | undefined,
-  activeParticipantId: string | number | undefined,
+  activeParticipantId: string | undefined,
 ): ChatConversation {
   return {
     name: clipToLimit(`Chat with ${pipelineName ?? ''}`, NAME_MAX_LENGTH),
@@ -118,7 +118,7 @@ export function usePipelineChatStreaming(params: UsePipelineChatStreamingParams)
   }, [adapter, projectId, setChatHistory, socket, chatHistoryRef]);
 
   const onDeleteMessage = useCallback(
-    async (messageIdToDelete: string | number, callback?: () => void) => {
+    async (messageIdToDelete: string, callback?: () => void) => {
       const result = await adapter.deleteMessage({ conversationId: activeConversation?.id, projectId, id: messageIdToDelete });
       if (result.error) {
         onError?.(pipelineErrorMessage(result.error) || 'Failed to delete the message, please try again.');

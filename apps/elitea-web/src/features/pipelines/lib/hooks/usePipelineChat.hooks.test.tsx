@@ -31,7 +31,7 @@ function createWrapper(client: TestSocketClient) {
 function stubAdapter(overrides: Partial<ChatConversationAdapter> = {}): ChatConversationAdapter {
   return {
     createConversation: vi.fn().mockResolvedValue({
-      data: { id: 99, uuid: 'uuid-99', participants: [{ id: '2', entityName: 'application', entityMeta: {}, entitySettings: {} }] },
+      data: { id: '00000099-0000-4000-8001-000000000000', uuid: 'uuid-99', participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application', entityMeta: {}, entitySettings: {} }] },
     }),
     deleteMessage: vi.fn().mockResolvedValue({}),
     deleteAllMessages: vi.fn().mockResolvedValue({}),
@@ -140,7 +140,7 @@ describe('usePipelineChat', () => {
           id: '00000099-0000-4000-8001-000000000000',
           uuid: 'uuid-99',
           chat_history: [],
-          participants: [{ id: '2', entityName: 'application', entityMeta: {}, entitySettings: {} }],
+          participants: [{ id: '00000002-0000-4000-8001-000000000000', entityName: 'application', entityMeta: {}, entitySettings: {} }],
         },
       });
       await sendPromise;
@@ -160,7 +160,7 @@ describe('usePipelineChat', () => {
     await waitFor(() => expect(result.current.activeConversation).not.toBeNull());
 
     act(() => {
-      result.current.onChangeParticipantSettings('2', { entity_settings: { llm_settings: { temperature: 0.9 } } });
+      result.current.onChangeParticipantSettings('00000002-0000-4000-8001-000000000000', { entity_settings: { llm_settings: { temperature: 0.9 } } });
     });
 
     expect(setFieldValue).toHaveBeenCalledWith('version_details.llm_settings.temperature', 0.9);

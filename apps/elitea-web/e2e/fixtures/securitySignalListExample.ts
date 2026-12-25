@@ -8,7 +8,7 @@ export const SECURITY_SIGNAL_LIST_EXAMPLE = {
   signals: [
     {
       signal_id: '9d4c2b1a-8e7f-4d6c-b5a4-3c2d1e0f9a8b',
-      project_id: '00000007-0000-4000-8001-000000000000',
+      project_id: '254d24d7-d582-43db-8eba-218657890e39',
       time: '2026-12-07T09:41:12.204518Z',
       recorded_at: '2026-12-07T09:41:12.310204Z',
       type: 'prompt.injection',
@@ -25,7 +25,7 @@ export const SECURITY_SIGNAL_LIST_EXAMPLE = {
       target: {
         type: 'application',
         id: '66c32f2a-cf41-4b52-9e60-419965a1015e',
-        release_id: '12'
+        release_id: '00000000-0000-4000-8000-006000000012'
       },
       count: 1,
       floor: false,
@@ -70,7 +70,7 @@ export const SECURITY_SIGNAL_LIST_EXAMPLE = {
 
 export const SECURITY_SIGNAL_DETAIL_EXAMPLE = {
   signal_id: '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f',
-  project_id: '00000007-0000-4000-8001-000000000000',
+  project_id: '254d24d7-d582-43db-8eba-218657890e39',
   time: '2026-12-07T09:45:00.000000Z',
   recorded_at: '2026-12-07T09:45:00.081342Z',
   type: 'derived.prompt_attack_burst',

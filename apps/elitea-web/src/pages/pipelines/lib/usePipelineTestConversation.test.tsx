@@ -14,11 +14,11 @@ const identity: PipelineTestChatIdentity = {
   projectId: '00000007-0000-4000-8001-000000000000',
   applicationId: '00000012-0000-4000-8001-000000000000',
   versionId: '00000019-0000-4000-8001-000000000000',
-  userId: "41",
+  userId: "00000041-0000-4000-8001-000000000000",
   pipelineName: "Pipeline",
   agentType: "pipeline",
 };
-function detail(version = "00000019-0000-4000-8001-000000000000", actor = "41") {
+function detail(version = "00000019-0000-4000-8001-000000000000", actor = "00000041-0000-4000-8001-000000000000") {
   return {
     id: "00000010-0000-4000-8001-000000000000",
     uuid: "c79eb6f8-7344-4b57-a9d0-585c28f33fa8",
@@ -37,7 +37,7 @@ function detail(version = "00000019-0000-4000-8001-000000000000", actor = "41") 
     },
     participants: [
       {
-        id: "9",
+        id: "00000009-0000-4000-8001-000000000000",
         entity_name: "application",
         entity_meta: { id: "00000012-0000-4000-8001-000000000000", project_id: '00000007-0000-4000-8001-000000000000' },
         entity_settings: { version_id: version },
@@ -123,7 +123,7 @@ describe("immutable editor Test lifecycle", () => {
       initialProps: { input: identity },
     });
     act(() => hook.result.current.ensure());
-    hook.rerender({ input: { ...identity, userId: "42" } });
+    hook.rerender({ input: { ...identity, userId: "00000042-0000-4000-8001-000000000000" } });
     await act(async () => {first.resolve(detail());await Promise.resolve();});
     expect(hook.result.current.conversation).toBeUndefined();
   });
@@ -157,7 +157,7 @@ describe("immutable editor Test lifecycle", () => {
     const first = deferred<ReturnType<typeof detail>>();
     api.details
       .mockReturnValueOnce(first.promise)
-      .mockResolvedValueOnce(detail("00000019-0000-4000-8001-000000000000", "99"));
+      .mockResolvedValueOnce(detail("00000019-0000-4000-8001-000000000000", "00000099-0000-4000-8001-000000000000"));
     const complete = vi.fn();
     const hook = renderHook(
       ({ id }: {id:string|undefined}) =>
@@ -167,7 +167,7 @@ describe("immutable editor Test lifecycle", () => {
         }),
       { initialProps: { id: "00000010-0000-4000-8001-000000000000" } },
     );
-    hook.rerender({ id: "11" });
+    hook.rerender({ id: "00000011-0000-4000-8001-000000000000" });
     await act(async () => {first.resolve(detail());await Promise.resolve();});
     await waitFor(() => expect(hook.result.current.hasFailed).toBe(true));
     expect(complete).not.toHaveBeenCalled();

@@ -172,7 +172,7 @@ export function useDeleteUsers({
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: ({ ids }: { ids: number[] }) =>
+    mutationFn: ({ ids }: { ids: string[] }) =>
       userDelete(projectId ?? '', { 'id[]': ids }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: getUserListQueryKey(projectId ?? '') });
@@ -185,7 +185,7 @@ export function useDeleteUsers({
 
   const { mutate } = mutation;
   const deleteUserIds = useCallback(
-    (ids: number[]) => {
+    (ids: string[]) => {
       mutate({ ids });
     },
     [mutate],

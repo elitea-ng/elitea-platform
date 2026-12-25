@@ -26,6 +26,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { eventTypeColor } from './auditFormat';
 import { eventTypeLabel } from './AuditTrailFilters';
@@ -150,14 +151,14 @@ export function AuditUserCell({
   userId,
   userEmail,
 }: {
-  readonly userId: number | null;
+  readonly userId: string | null;
   readonly userEmail: string | null;
 }): ReactNode {
   if (userEmail !== null) return <TextCell>{userEmail}</TextCell>;
   if (userId === null) return <TextCell>—</TextCell>;
   return (
     <TextCell>
-      {t('pages.admin.audit.deletedUser', 'Deleted user (ID: {{id}})', { id: userId })}
+      <ShortIds text={t('pages.admin.audit.deletedUser', 'Deleted user (ID: {{id}})', { id: userId })} />
     </TextCell>
   );
 }

@@ -27,7 +27,7 @@ describe('invalidateBuilderFrame', () => {
   // #3937: the worker's own shape, `{"output": "<the tool's JSON text>"}`, read as "names no entity" and refreshed nothing.
   it('refreshes the applications list from the result as the worker streams it', () => {
     const { client, keys } = spyClient();
-    const body = JSON.stringify({ id: 9, entity_type: 'agent', entity_id: '00000009-0000-4000-8001-000000000000', name: 'A', op: 'create' });
+    const body = JSON.stringify({ id: '00000009-0000-4000-8001-000000000000', entity_type: 'agent', entity_id: '00000009-0000-4000-8001-000000000000', name: 'A', op: 'create' });
     expect(invalidateBuilderFrame(client, '00000005-0000-4000-8001-000000000000', toolEnd('builder_apply', JSON.stringify({ output: body })))).toBe(true);
     expect(keys()).toEqual([getListApplicationsQueryKey('00000005-0000-4000-8001-000000000000')]);
   });

@@ -21,6 +21,7 @@ import type { AgentTeamMember } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { AgentRoster, AgentRosterRow, ROSTER_AVATAR_SIZE } from '@/shared/ui/AgentRoster';
 import { Monogram } from '@/shared/ui/Monogram';
+import { shortId } from '@/shared/ui/IdText';
 
 import { withMemberMoved, withoutMember, type TeamDraft } from '../lib/teamDraft';
 import { memberAvatarKey, type MemberAvatar } from '../model/useTeamMemberAvatars';
@@ -34,7 +35,7 @@ export interface TeamMemberListProps {
 }
 
 function memberName(member: AgentTeamMember): string {
-  return member.name === '' ? t('features.agentTeams.unnamedAgent', 'Agent {{id}}', { id: member.application_id }) : member.name;
+  return member.name === '' ? t('features.agentTeams.unnamedAgent', 'Agent {{id}}', { id: shortId(member.application_id) }) : member.name;
 }
 
 /** One icon action with its tooltip; the tooltip text is its accessible name too. */

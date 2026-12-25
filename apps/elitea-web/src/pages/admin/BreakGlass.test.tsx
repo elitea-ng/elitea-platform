@@ -35,7 +35,7 @@ function elevation(overrides: Partial<Elevation>): Elevation {
     reason: 'The model provider is down and the routing must be changed now.',
     ticket: 'INC-4711',
     duration_minutes: 60,
-    person: { id: 12, name: 'Rui Responder', email: 'rui@example.com' },
+    person: { id: '00000012-0000-4000-8001-000000000000', name: 'Rui Responder', email: 'rui@example.com' },
     approver: null,
     denial_reason_code: null,
     requested_at: '2026-11-25T10:00:00Z',
@@ -173,7 +173,7 @@ describe('the approval queue', () => {
   const other = elevation({ id: '0193a1c4-7a5e-7cc1-9a51-000000000001', requested_at: '2026-11-25T09:58:00Z' });
   const own = elevation({
     id: '0193a1c4-7a5e-7cc1-9a51-000000000002',
-    person: { id: 11, name: 'Ada Admin', email: 'ada@example.com' },
+    person: { id: '00000011-0000-4000-8001-000000000000', name: 'Ada Admin', email: 'ada@example.com' },
   });
 
   function serveQueue(approvals: string[]): void {
@@ -273,7 +273,7 @@ describe('the start step', () => {
   const approved = elevation({
     state: 'approved',
     level: 'admin',
-    approver: { id: 11, name: 'Ada Admin', email: 'ada@example.com' },
+    approver: { id: '00000011-0000-4000-8001-000000000000', name: 'Ada Admin', email: 'ada@example.com' },
     request_expires_at: null,
   });
 

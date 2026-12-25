@@ -30,21 +30,14 @@ export type AgentRegistryFilters = {
 
 export const EMPTY_REGISTRY_FILTERS: AgentRegistryFilters = { tier: '', state: '', ownerId: '', projectId: '' };
 
-function adminProjectId(value: string): string | undefined {
+function idFilter(value: string): string | undefined {
   return parseObjectId(value.trim()) ?? undefined;
-}
-
-function adminOwnerId(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!/^[1-9]\d*$/.test(trimmed)) return undefined;
-  const id = Number(trimmed);
-  return Number.isSafeInteger(id) ? id : undefined;
 }
 
 /** The query parameters of a filter set; an id that is not valid is left out. */
 function registryParams(filters: AgentRegistryFilters): ListAdminAgentRegistryParams {
-  const ownerId = adminOwnerId(filters.ownerId);
-  const projectId = adminProjectId(filters.projectId);
+  const ownerId = idFilter(filters.ownerId);
+  const projectId = idFilter(filters.projectId);
   return {
     ...(filters.tier === '' ? {} : { tier: filters.tier }),
     ...(filters.state === '' ? {} : { state: filters.state }),

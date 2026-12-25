@@ -6,9 +6,11 @@ import { proposalIdOf, proposeActions } from './proposedAgents';
 
 describe('proposalIdOf', () => {
   it('reads a new or repeated proposal, in any of the stored encodings', () => {
-    expect(proposalIdOf({ status: 'proposed', proposal_id: '12', message: '' })).toBe(12);
-    expect(proposalIdOf(JSON.stringify({ status: 'already_proposed', proposal_id: 12 }))).toBe(12);
-    expect(proposalIdOf(JSON.stringify(JSON.stringify({ status: 'proposed', proposal_id: '7' })))).toBe(7);
+    expect(proposalIdOf({ status: 'proposed', proposal_id: '00000012-0000-4000-8001-000000000000', message: '' })).toBe('00000012-0000-4000-8001-000000000000');
+    expect(proposalIdOf(JSON.stringify({ status: 'already_proposed', proposal_id: '00000012-0000-4000-8001-000000000000' }))).toBe('00000012-0000-4000-8001-000000000000');
+    expect(proposalIdOf(JSON.stringify(JSON.stringify({ status: 'proposed', proposal_id: '00000007-0000-4000-8001-000000000000' })))).toBe('00000007-0000-4000-8001-000000000000');
+    // An old number names no proposal.
+    expect(proposalIdOf({ status: 'proposed', proposal_id: 7, message: '' })).toBeUndefined();
   });
 
   it('has no proposal for a refusal or an unreadable id', () => {

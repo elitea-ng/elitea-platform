@@ -41,7 +41,7 @@ describe('GovernanceDialog id lists', () => {
   });
 
   it('enables Save when every entry is what its list holds', () => {
-    renderDialog({ scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '11' });
+    renderDialog({ scopeAgentIds: '3d5e7f90-1a2b-4c3d-8e4f-5a6b7c8d9e01, 5c3f1a2e-7b64-4e19-8a0d-2f6b9c4e1d73', scopeUserIds: '00000000-0000-4000-8000-001000000011' });
     expect(screen.getByTestId('governance-save')).toBeEnabled();
   });
 });

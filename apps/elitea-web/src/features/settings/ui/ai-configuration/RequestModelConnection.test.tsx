@@ -55,7 +55,7 @@ function mockCreate(status = 201): void {
       if (status !== 201) {
         return HttpResponse.json({ error: 'forbidden' }, { status });
       }
-      return HttpResponse.json({ id: 1, status: 'pending' }, { status: 201 });
+      return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: 'pending' }, { status: 201 });
     }),
   );
 }

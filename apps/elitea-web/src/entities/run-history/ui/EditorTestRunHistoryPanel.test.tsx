@@ -19,10 +19,11 @@ import { renderWithTheme } from "@/shared/ui/lib/testTheme";
 
 import { server } from "../../../test/setup";
 import { RunHistoryPanel } from "./RunHistoryPanel";
+import { guid } from '@/test/guid';
 
 const identity = {
   revision: 1 as const,
-  actor_id: "1",
+  actor_id: guid(1),
   project_id: '00000001-0000-4000-8001-000000000000',
   application_id: '00000009-0000-4000-8001-000000000000',
   application_version_id: '00000012-0000-4000-8001-000000000000',
@@ -48,7 +49,7 @@ function run(index = 0): EditorTestRun {
     execution_id: `run-${index}`,
     execution_generation: `generation-${index}`,
     response_message_id: `20000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-    response_message_group_id: 100 + index,
+    response_message_group_id: guid(100 + index),
     trace_available: true,
     question_id: "30000000-0000-4000-8000-000000000001",
     admitted_at: "2026-10-02T15:00:00Z",
@@ -80,10 +81,10 @@ function detail(
     editor_test_runs: { rows, limit: 50, offset, has_more: hasMore },
   };
 }
-function trace(id: number, group: number, label: string): MessageTraceStep {
+function trace(id: string, group: number, label: string): MessageTraceStep {
   return {
     id,
-    message_group_id: group,
+    message_group_id: guid(group),
     kind: "tool_call",
     tool_name: label,
     is_error: false,
@@ -258,18 +259,18 @@ describe("editor Test receipt History", () => {
           return HttpResponse.json({
             total: 2,
             rows: [
-              trace(1, 100, "original-tool"),
-              trace(2, 101, "other-run-tool"),
+              trace('00000001-0000-4000-8001-000000000000', 100, "original-tool"),
+              trace('00000002-0000-4000-8001-000000000000', 101, "other-run-tool"),
             ],
           });
         },
       ),
       http.get(
-        `/api/v2/elitea_core/message_trace/prompt_lib/${PROJECT}/1`,
+        `/api/v2/elitea_core/message_trace/prompt_lib/${PROJECT}/${cid(1)}`,
         ({ request }) => {
           reads.push(new URL(request.url));
           return HttpResponse.json({
-            ...trace(1, 100, "original-tool"),
+            ...trace('00000001-0000-4000-8001-000000000000', 100, "original-tool"),
             text: "original detail",
           });
         },
@@ -286,7 +287,7 @@ describe("editor Test receipt History", () => {
     expect(screen.queryByText("other-run-tool")).not.toBeInTheDocument();
     expect(reads).toHaveLength(2);
     for (const url of reads) {
-      expect(url.searchParams.get("message_group_id")).toBe("100");
+      expect(url.searchParams.get("message_group_id")).toBe(guid(100));
       expect(url.searchParams.get("execution_id")).toBe(completed.execution_id);
       expect(url.searchParams.get("execution_generation")).toBe(
         completed.execution_generation,
@@ -344,7 +345,7 @@ describe("editor Test receipt History", () => {
       ),
       http.get(`/api/v2/elitea_core/message_traces/prompt_lib/${PROJECT}/${cid(42)}`, () =>
         HttpResponse.json({
-          rows: [trace(1, 100, "first-page-tool")],
+          rows: [trace('00000001-0000-4000-8001-000000000000', 100, "first-page-tool")],
           total: 1,
         }),
       ),
@@ -389,7 +390,7 @@ describe("editor Test receipt History", () => {
   it.each([
     { application_version_id: '00000013-0000-4000-8001-000000000000' },
     { project_id: '00000002-0000-4000-8001-000000000000' },
-    { actor_id: "999" },
+    { actor_id: guid(999) },
   ])(
     "rejects changed Test scope %j instead of rendering its durable runs",
     async (changed) => {
@@ -541,7 +542,7 @@ describe("editor Test receipt History", () => {
     const user = userEvent.setup();
     listing();
     const failed = { ...run(1), state: "FAILED", question_id: "30000000-0000-4000-8000-000000000002" };
-    const text = (id: number, uuid: string, role: string, content: string): object => ({
+    const text = (id: string, uuid: string, role: string, content: string): object => ({
       id,
       uuid,
       role,
@@ -552,10 +553,10 @@ describe("editor Test receipt History", () => {
         HttpResponse.json({
           ...detail(42, [failed, run(0)]),
           message_groups: [
-            text(1, run(0).question_id, "user", "first question"),
-            text(100, run(0).response_message_id, "assistant", "first answer"),
-            text(2, failed.question_id, "user", "second question"),
-            text(101, failed.response_message_id, "assistant", "second answer"),
+            text('00000001-0000-4000-8001-000000000000', run(0).question_id, "user", "first question"),
+            text('00000100-0000-4000-8001-000000000000', run(0).response_message_id, "assistant", "first answer"),
+            text('00000002-0000-4000-8001-000000000000', failed.question_id, "user", "second question"),
+            text('00000101-0000-4000-8001-000000000000', failed.response_message_id, "assistant", "second answer"),
           ],
         }),
       ),

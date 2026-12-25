@@ -30,7 +30,7 @@ describe('parseConversationMessages', () => {
   it('reads a USER message from the "sent_to_id" this service sends', () => {
     const conversation: TRawConversation = {
       message_groups: [
-        { uuid: 'g1', sent_to_id: 3, message_items: [{ item_type: 'text_message', content: 'Question' }] },
+        { uuid: 'g1', sent_to_id: '00000003-0000-4000-8001-000000000000', message_items: [{ item_type: 'text_message', content: 'Question' }] },
       ],
     };
     expect(parseConversationMessages(conversation)[0]?.role).toBe('user');

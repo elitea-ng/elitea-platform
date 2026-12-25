@@ -637,7 +637,7 @@ LIMIT 64`, schema), projectID, calleeID)
 	}
 	defer rows.Close()
 	type grantRecord struct {
-		ID              int64                          `json:"id"`
+		ID              objectids.ObjectID             `json:"id"`
 		CallerEntityID  objectids.ApplicationID        `json:"caller_entity_id"`
 		CalleeEntityID  objectids.ApplicationID        `json:"callee_entity_id"`
 		EdgeKind        string                         `json:"edge_kind"`

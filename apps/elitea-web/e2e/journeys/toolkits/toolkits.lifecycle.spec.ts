@@ -610,7 +610,7 @@ test('elitea_issues: #2589 — product gap: no warning is shown when a typed Too
     data: { name: existingName, type: 'custom', settings: {} },
   });
   expect(created.status(), await created.text()).toBe(201);
-  const existingId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const existingId = String(((await created.json()) as { id?: string }).id ?? '');
   createdIds.push(existingId);
 
   await page.goto(BASE_URL + '/app/toolkits/create');

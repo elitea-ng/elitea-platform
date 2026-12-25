@@ -164,7 +164,7 @@ async function prepareAgentWithModule(
     `${BASE_URL}/api/v2/elitea_core/application/prompt_lib/${projectId}/${agentId}`,
   );
   const detail = (await readback.json()) as {
-    version_details?: { id?: string | number; meta?: { internal_tools?: readonly string[] } };
+    version_details?: { id?: string; meta?: { internal_tools?: readonly string[] } };
   };
   expect(String(detail.version_details?.id ?? ''), 'the saved builder version must remain selected').toBe(versionId);
   expect(
@@ -183,7 +183,7 @@ async function prepareAgentWithModule(
   expect(new URL(createdResponse.url()).pathname, 'the builder chat must use the agent project').toBe(
     `/api/v2/elitea_core/conversations/prompt_lib/${projectId}`,
   );
-  const conversation = (await createdResponse.json()) as { id?: string | number; uuid?: string };
+  const conversation = (await createdResponse.json()) as { id?: string; uuid?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   const conversationUuid = conversation.uuid ?? '';
@@ -196,10 +196,10 @@ async function prepareAgentWithModule(
   expect(attached.ok(), 'the builder conversation must be readable').toBe(true);
   const participants = ((await attached.json()) as {
     participants?: readonly {
-      id?: string | number;
+      id?: string;
       entity_name?: string;
-      entity_meta?: { id?: string | number; project_id?: string | number };
-      entity_settings?: { version_id?: string | number };
+      entity_meta?: { id?: string; project_id?: string };
+      entity_settings?: { version_id?: string };
     }[];
   }).participants ?? [];
   const applications = participants.filter((row) => row.entity_name === 'application');
@@ -209,7 +209,7 @@ async function prepareAgentWithModule(
   expect(String(application?.entity_meta?.project_id ?? ''), 'the attached application must use the builder project').toBe(projectId);
   expect(String(application?.entity_settings?.version_id ?? ''), 'the attachment must pin the saved builder version').toBe(versionId);
   const participantId = String(application?.id ?? '');
-  expect(participantId, 'the builder application must have an addressable participant').toMatch(/^\d+$/);
+  expect(participantId, 'the builder application must have an addressable participant').toMatch(/^[0-9a-f-]{36}$/);
 
   return {
     projectId, agentId, conversationId, conversationUuid, participantId, versionId,
@@ -243,7 +243,7 @@ async function sendTurn(page: import('@playwright/test').Page, prepared: Prepare
   expect(startUrl.searchParams.get('execution_contract'), 'the builder turn must execute the saved application').toBe(
     'agent.execute.application.v1',
   );
-  const startBody = startResponse.request().postDataJSON() as { participant_id?: number; project_id?: string };
+  const startBody = startResponse.request().postDataJSON() as { participant_id?: string; project_id?: string };
   expect(String(startBody.participant_id ?? ''), 'the admitted target must be the exact builder application participant').toBe(
     prepared.participantId,
   );
@@ -308,8 +308,8 @@ function builderResultCategory(
       const result = JSON.parse(content.slice(
         content.indexOf(resultPrefix) + resultPrefix.length, content.lastIndexOf('MOCKCALLTOOLEND'),
       ).trim()) as { output?: string };
-      const detail = JSON.parse(result.output ?? '') as { id?: number; content?: string; enabled?: boolean };
-      return typeof detail.id === 'number' && detail.id > 0 && typeof detail.content === 'string' &&
+      const detail = JSON.parse(result.output ?? '') as { id?: string; content?: string; enabled?: boolean };
+      return typeof detail.id === 'string' && detail.id !== '' && typeof detail.content === 'string' &&
         typeof detail.enabled === 'boolean' ? 'saved' : 'unexpected_tool_result';
     } catch {
       return 'unexpected_tool_result';
@@ -319,7 +319,7 @@ function builderResultCategory(
 }
 
 interface SkillRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly name?: string;
   readonly description?: string;
 }

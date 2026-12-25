@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography';
 
 import type { ApplicationRelease } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useRollbackRelease } from '../api/releasesApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
@@ -46,7 +47,7 @@ export function RollbackReleaseDialog({
       data-testid="release-rollback-dialog"
     >
       <DialogTitle>
-        {t('features.agentLifecycle.releases.rollbackTitle', 'Roll back to release #{{id}}?', { id: target?.id ?? '' })}
+        <ShortIds text={t('features.agentLifecycle.releases.rollbackTitle', 'Roll back to release #{{id}}?', { id: target?.id ?? '' })} />
       </DialogTitle>
       <DialogContent>
         <Typography variant="bodyMedium">

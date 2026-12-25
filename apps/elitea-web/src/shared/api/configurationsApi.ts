@@ -43,7 +43,7 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
 
 /** A single configuration item returned by the server. */
 export interface ConfigurationItem {
-  readonly id: number;
+  readonly id: string;
   /**
    * A NUMBER on this route (`CurrentConfigurationDTO.ProjectID` is `int32`).
    * It was declared `string` here, and nothing checks a declaration against
@@ -286,7 +286,7 @@ export interface ConfigModel {
   readonly project_id: string;
   readonly default?: boolean;
   readonly display_name?: string;
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uid?: string;
   [key: string]: unknown;
 }

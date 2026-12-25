@@ -94,7 +94,7 @@ describe('API-167 listNotifications', () => {
     server.use(
       http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, ({ request }) => {
         sink.push({ method: request.method, url: request.url, body: null });
-        return HttpResponse.json({ rows: [{ id: 1, event_type: 'rates', created_at: '2026-01-01', is_seen: false }], total: 1 });
+        return HttpResponse.json({ rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'rates', created_at: '2026-01-01', is_seen: false }], total: 1 });
       }),
     );
     const result = await listNotifications({ projectId: '00000007-0000-4000-8001-000000000000' });
@@ -110,12 +110,12 @@ describe('API-168 readNotification (no baseline UI call site — implemented for
     setup();
     const { sink } = capture();
     server.use(
-      http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/42`, async ({ request }) => {
+      http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, async ({ request }) => {
         sink.push({ method: request.method, url: request.url, body: await request.text() });
         return HttpResponse.json({});
       }),
     );
-    await readNotification('00000007-0000-4000-8001-000000000000', 42);
+    await readNotification('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     expect(sink[0]?.method).toBe('PUT');
     expect(sink[0]?.body).toBe('');
   });
@@ -126,12 +126,12 @@ describe('API-169 deleteNotification (no baseline UI call site — implemented f
     setup();
     const { sink } = capture();
     server.use(
-      http.delete(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/42`, ({ request }) => {
+      http.delete(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/00000042-0000-4000-8001-000000000000`, ({ request }) => {
         sink.push({ method: request.method, url: request.url, body: null });
         return HttpResponse.json({});
       }),
     );
-    await deleteNotification('00000007-0000-4000-8001-000000000000', 42);
+    await deleteNotification('00000007-0000-4000-8001-000000000000', '00000042-0000-4000-8001-000000000000');
     expect(sink[0]?.method).toBe('DELETE');
   });
 });
@@ -146,9 +146,9 @@ describe('API-170 / ACT-053 bulkDeleteNotifications', () => {
         return HttpResponse.json({});
       }),
     );
-    await bulkDeleteNotifications('00000007-0000-4000-8001-000000000000', ['11', '12']);
+    await bulkDeleteNotifications('00000007-0000-4000-8001-000000000000', ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000']);
     expect(sink[0]?.method).toBe('DELETE');
-    expect(sink[0]?.body).toEqual({ ids: [11, 12] });
+    expect(sink[0]?.body).toEqual({ ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'] });
   });
 });
 
@@ -162,8 +162,8 @@ describe('API-171 / ACT-054 bulkMarkSeenNotifications', () => {
         return HttpResponse.json({});
       }),
     );
-    await bulkMarkSeenNotifications('00000007-0000-4000-8001-000000000000', ['11', '12'], true);
-    expect(sink[0]?.body).toEqual({ ids: [11, 12], is_seen: true });
+    await bulkMarkSeenNotifications('00000007-0000-4000-8001-000000000000', ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'], true);
+    expect(sink[0]?.body).toEqual({ ids: ['00000011-0000-4000-8001-000000000000', '00000012-0000-4000-8001-000000000000'], is_seen: true });
   });
 
   it("accepts the 'all' sentinel (NotificationList.jsx:50-54 parity)", async () => {

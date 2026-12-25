@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import { useUserList } from '@/shared/api/generated/admin/admin';
 import type { UserRecord } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
@@ -30,8 +31,8 @@ export function useBucketPermissions(projectId: string | undefined) {
 }
 
 export interface BucketAccessMutations {
-  readonly setAccess: (input: { readonly userId: number; readonly access: BucketAccess }) => Promise<void>;
-  readonly removeException: (userId: number) => Promise<void>;
+  readonly setAccess: (input: { readonly userId: string; readonly access: BucketAccess }) => Promise<void>;
+  readonly removeException: (userId: string) => Promise<void>;
   readonly isSaving: boolean;
 }
 
@@ -58,11 +59,11 @@ export function useBucketAccessMutations(
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: bucketAccessQueryKey(projectId ?? '') });
 
-  const existingMap = (userId: number): Readonly<Record<string, readonly string[]>> =>
+  const existingMap = (userId: string): Readonly<Record<string, readonly string[]>> =>
     rows.find((row) => row.user_id === userId)?.bucket_permissions ?? {};
 
   const setAccess = useMutation({
-    mutationFn: async ({ userId, access }: { userId: number; access: BucketAccess }) => {
+    mutationFn: async ({ userId, access }: { userId: string; access: BucketAccess }) => {
       const { projectId: id, bucket: name } = required();
       await saveBucketPermissions(id, userId, withBucketAccess(existingMap(userId), name, access));
     },
@@ -70,7 +71,7 @@ export function useBucketAccessMutations(
   });
 
   const removeException = useMutation({
-    mutationFn: async (userId: number) => {
+    mutationFn: async (userId: string) => {
       const { projectId: id, bucket: name } = required();
       await removeBucketPermission(id, userId, name);
     },
@@ -98,7 +99,7 @@ export function useBucketAccessMutations(
  * 200 (#132).
  */
 export interface BucketAccessCandidate {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly email: string;
 }
@@ -117,12 +118,9 @@ export function useBucketAccessCandidates(projectId: string | undefined): {
     const { rows } = unwrapListPage<UserRecord>(query.data, 'bucketAccessCandidates');
     const mapped: BucketAccessCandidate[] = [];
     for (const row of rows) {
-      const id = Number(row.id);
-      // A member whose id is not numeric cannot be named in an exception; the
-      // route keys on the database user id. Skipping is right, and silent is
-      // right too — the row is still a member, just not one this dialog can
-      // restrict.
-      if (!Number.isInteger(id) || id <= 0) continue;
+      const id = idOrNone(row.id);
+      // The route is keyed by the user id: a member without one cannot be named in an exception.
+      if (id === undefined) continue;
       mapped.push({ id, name: row.name ?? '', email: row.email ?? '' });
     }
     return mapped;

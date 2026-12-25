@@ -282,7 +282,7 @@ function agentParticipantBody(
 
 /** The `user` participant the resolver's author join needs. */
 function userParticipantBody(userId: string): Record<string, unknown> {
-  return { entity_name: 'user', entity_meta: { id: Number(userId) } };
+  return { entity_name: 'user', entity_meta: { id: userId } };
 }
 
 /** POST one agent turn. Returns the raw response so a caller can assert a refusal. */
@@ -302,7 +302,7 @@ async function postTurn(
       data: {
         project_id: input.projectId,
         conversation_uuid: input.conversation.uuid,
-        participant_id: Number(input.participantId),
+        participant_id: input.participantId,
         question_id: randomUUID(),
         interaction_uuid: randomUUID(),
         payload: { user_input: input.prompt },

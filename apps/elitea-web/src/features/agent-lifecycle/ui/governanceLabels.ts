@@ -110,6 +110,6 @@ export function formatWhen(value: string | null | undefined): string {
 }
 
 /** A nullable user id, as one cell. */
-export function formatUser(id: number | null | undefined): string {
+export function formatUser(id: string | null | undefined): string {
   return id === null || id === undefined ? '—' : t('features.agentLifecycle.user', 'user {{id}}', { id });
 }

@@ -11,20 +11,20 @@ import {
 import type { FilterableToolRef } from './useFilterAddedItems';
 
 const TOOLS: readonly FilterableToolRef[] = [
-  { id: 'gh-1', type: 'github' },
-  { id: 'tk-2', type: 'custom' },
+  { id: 1, tool_id: 'gh-1', type: 'github' },
+  { id: 2, tool_id: 'tk-2', type: 'custom' },
   { id: 5, type: 'application', settings: { application_id: 'agent-9' } },
   { id: 6, type: 'application', settings: { application_id: 'pipe-3' } },
   { id: 7, type: 'application', settings: {} }, // no application_id -- must be dropped, not crash
 ];
 
 describe('addedToolkitIds (pure)', () => {
-  it('collects ids of every non-agent/pipeline-typed tool', () => {
-    expect(addedToolkitIds(TOOLS)).toEqual(new Set(['gh-1', 'tk-2', '5', '6', '7']));
+  it('collects the toolkit id of every row that has one, never the number of the row', () => {
+    expect(addedToolkitIds(TOOLS)).toEqual(new Set(['gh-1', 'tk-2']));
   });
 
   it('drops undefined/null/empty-string ids', () => {
-    expect(addedToolkitIds([{ id: undefined, type: 'x' }, { id: '', type: 'y' }])).toEqual(new Set());
+    expect(addedToolkitIds([{ id: 1, type: 'x' }, { id: 2, tool_id: '', type: 'y' }])).toEqual(new Set());
   });
 
   // #3776: the attachment row's own `id` is not the toolkit's id.
@@ -49,7 +49,7 @@ describe('addedApplicationToolIds (pure)', () => {
 
 describe('filterToolkitMenuItems (pure)', () => {
   it('excludes items whose toolkitId is already added', () => {
-    const added = new Set<string | number>(['gh-1']);
+    const added = new Set<string>(['gh-1']);
     const result = filterToolkitMenuItems([{ toolkitId: 'gh-1' }, { toolkitId: 'jira-1' }], added);
     expect(result).toEqual([{ toolkitId: 'jira-1' }]);
   });
@@ -66,7 +66,7 @@ describe('filterToolkitMenuItems (pure)', () => {
 
 describe('filterEntityMenuItems (pure)', () => {
   it('excludes items whose data.id is already added', () => {
-    const added = new Set<string | number>(['agent-9']);
+    const added = new Set<string>(['agent-9']);
     const result = filterEntityMenuItems([{ data: { id: 'agent-9' } }, { data: { id: 'agent-10' } }], added);
     expect(result).toEqual([{ data: { id: 'agent-10' } }]);
   });
@@ -80,7 +80,7 @@ describe('useFilterAddedItems (hook)', () => {
   it('exposes the three id sets and matching filter functions', () => {
     const { result } = renderHook(() => useFilterAddedItems(TOOLS));
 
-    expect(result.current.addedToolkitIds).toEqual(new Set(['gh-1', 'tk-2', '5', '6', '7']));
+    expect(result.current.addedToolkitIds).toEqual(new Set(['gh-1', 'tk-2']));
     expect(result.current.addedAgentIds).toEqual(new Set(['agent-9', 'pipe-3']));
     expect(result.current.addedPipelineIds).toBe(result.current.addedAgentIds);
 

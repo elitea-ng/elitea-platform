@@ -14,11 +14,12 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { server } from '@/test/setup';
 
 import { ChatTemplatesSection } from './ChatTemplatesSection';
+import { guid } from '@/test/guid';
 
 const BASE = '/api/v2';
 const LIST = `${BASE}/elitea_core/chat_templates/prompt_lib/7/templates`;
 
-function template(id: number, name: string, isDefault = false) {
+function template(id: string, name: string, isDefault = false) {
   return {
     id,
     name,
@@ -40,7 +41,7 @@ function mount(canEdit: boolean) {
 }
 
 beforeEach(() => {
-  held = [template(1, 'Support', true), template(2, 'Release')];
+  held = [template('00000001-0000-4000-8001-000000000000', 'Support', true), template('00000002-0000-4000-8001-000000000000', 'Release')];
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(LIST, () => HttpResponse.json({ items: held, total: held.length, limit: 5 })),
@@ -74,7 +75,7 @@ describe('Settings › General — Chat templates', () => {
   });
 
   it('turns "+ Template" off at five', async () => {
-    held = [1, 2, 3, 4, 5].map((id) => template(id, `T${String(id)}`, id === 1));
+    held = [1, 2, 3, 4, 5].map((id) => template(guid(id), `T${String(id)}`, id === 1));
     mount(true);
     await screen.findByTestId('chat-templates-count');
     expect(screen.getByTestId('chat-template-add')).toBeDisabled();
@@ -114,6 +115,6 @@ describe('Settings › General — Chat templates', () => {
     await screen.findByTestId('chat-templates-count');
     await user.click(screen.getAllByTestId('chat-template-delete')[1]!);
     await waitFor(() => expect(screen.getByTestId('chat-templates-count')).toHaveTextContent('1 of 5 templates'));
-    expect(deleted).toBe('2');
+    expect(deleted).toBe('00000002-0000-4000-8001-000000000000');
   });
 });

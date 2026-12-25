@@ -242,7 +242,7 @@ export function useApplicationChat(params: UseApplicationChatParams): UseApplica
   });
 
   const onChangeParticipantSettings = useCallback(
-    (_participantId: string | number, updates: Readonly<Record<string, unknown>>) => {
+    (_participantId: string, updates: Readonly<Record<string, unknown>>) => {
       const llmSettings = (updates['entity_settings'] as { readonly llm_settings?: Record<string, unknown> } | undefined)?.llm_settings;
       if (!llmSettings) return;
       Object.entries(llmSettings).forEach(([key, value]) => setFieldValue(`version_details.llm_settings.${key}`, value));

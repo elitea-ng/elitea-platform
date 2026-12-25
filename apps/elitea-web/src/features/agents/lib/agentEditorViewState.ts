@@ -7,7 +7,7 @@ import { idOrNone, type ProjectId, type VersionId } from '@elitea/client-core/id
  */
 
 export interface AgentEditorAgentLike {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_meta?: { readonly id?: string; readonly project_id?: ProjectId };
   readonly entity_settings?: { readonly version_id?: VersionId };
   readonly meta?: { readonly id?: string; readonly name?: string };

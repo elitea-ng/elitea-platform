@@ -31,6 +31,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { DelegationReview, DelegationReviewProject } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { DrawerPage } from '@/shared/ui/settings/DrawerPage';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { AdminViewOnlyNotice, AdminWritable } from './AdminWritable';
 import { ADMIN_ITEM } from './adminItemIds';
@@ -69,10 +70,10 @@ function ProjectRow({ project }: { readonly project: DelegationReviewProject }):
     <TableRow data-testid={`delegation-review-project-${project.project_id}`} sx={rowSx}>
       <TableCell>
         <Typography variant="bodyMedium" sx={wrapSx}>
-          {project.project_name === '' ? `#${project.project_id}` : project.project_name}
+          <ShortIds text={project.project_name === '' ? `#${project.project_id}` : project.project_name} />
         </Typography>
         <Typography variant="bodySmall" color="text.secondary">
-          #{project.project_id}
+          <ShortIds text={`#${project.project_id}`} />
         </Typography>
       </TableCell>
       <TableCell data-testid={`delegation-review-pending-${project.project_id}`}>{project.pending}</TableCell>
@@ -87,7 +88,7 @@ function ProjectRow({ project }: { readonly project: DelegationReviewProject }):
                 underline="hover"
                 data-testid={`delegation-review-open-${project.project_id}-${caller.application_id}`}
               >
-                {caller.name === '' ? `#${caller.application_id}` : caller.name}
+                <ShortIds text={caller.name === '' ? `#${caller.application_id}` : caller.name} />
               </Link>{' '}
               <Typography component="span" variant="bodySmall" color="text.secondary">
                 {t('pages.admin.delegationReview.callerCounts', '{{pending}} to approve, {{stale}} to re-approve', {

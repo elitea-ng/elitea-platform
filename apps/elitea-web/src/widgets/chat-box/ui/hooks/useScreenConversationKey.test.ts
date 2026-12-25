@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { useScreenConversationKey } from "./useScreenConversationKey";
 
-type Props = { readonly uuid: string | undefined; readonly pendingId: string | number | undefined };
+type Props = { readonly uuid: string | undefined; readonly pendingId: string | undefined };
 
 function render(initialProps: Props) {
   const onCreated = vi.fn();
@@ -28,11 +28,11 @@ describe("useScreenConversationKey (issue 3556)", () => {
     const { result, rerender, onCreated } = render({ uuid: "a-uuid", pendingId: "3" });
     rerender({ uuid: undefined, pendingId: undefined });
     expect(result.current.key).toBeUndefined();
-    act(() => result.current.onCreated({ id: 99, uuid: "new-uuid" }));
-    expect(onCreated).toHaveBeenCalledWith({ id: 99, uuid: "new-uuid" });
-    rerender({ uuid: undefined, pendingId: "99" });
+    act(() => result.current.onCreated({ id: '00000099-0000-4000-8001-000000000000', uuid: "new-uuid" }));
+    expect(onCreated).toHaveBeenCalledWith({ id: '00000099-0000-4000-8001-000000000000', uuid: "new-uuid" });
+    rerender({ uuid: undefined, pendingId: '00000099-0000-4000-8001-000000000000' });
     expect(result.current.key).toBe("new-uuid");
-    rerender({ uuid: "new-uuid", pendingId: "99" });
+    rerender({ uuid: "new-uuid", pendingId: '00000099-0000-4000-8001-000000000000' });
     expect(result.current.key).toBe("new-uuid");
   });
 

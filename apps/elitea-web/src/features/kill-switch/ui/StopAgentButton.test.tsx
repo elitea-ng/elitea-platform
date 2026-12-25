@@ -33,14 +33,14 @@ function serve(granted: readonly string[]): void {
     http.post(`${BASE}/elitea_core/execution_suspensions/prompt_lib/:projectId`, async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
       creates.push(body);
-      const row = { id: 3, scope: 'agent', project_id: '00000007-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', reason: body['reason'], active: true };
+      const row = { id: '00000003-0000-4000-8001-000000000000', scope: 'agent', project_id: '00000007-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', reason: body['reason'], active: true };
       active = [row];
       return HttpResponse.json(row, { status: 201 });
     }),
     http.post(`${BASE}/elitea_core/execution_suspensions/prompt_lib/:projectId/:id`, ({ params }) => {
       resumes.push(String(params['id']));
       active = [];
-      return HttpResponse.json({ id: 3, active: false });
+      return HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', active: false });
     }),
   );
 }
@@ -89,14 +89,14 @@ describe('StopAgentButton', () => {
 
     await user.click(screen.getByRole('button', { name: 'Resume agent' }));
     await waitFor(() => {
-      expect(resumes).toEqual(['3:resume']);
+      expect(resumes).toEqual(['00000003-0000-4000-8001-000000000000:resume']);
     });
     expect(await screen.findByTestId('stop-agent-button')).toBeInTheDocument();
   });
 
   it('shows a project-wide stop without an agent Resume', async () => {
     serve(['safety.suspend']);
-    active = [{ id: 9, scope: 'project', project_id: '00000007-0000-4000-8001-000000000000', application_id: null, reason: 'incident', active: true }];
+    active = [{ id: '00000009-0000-4000-8001-000000000000', scope: 'project', project_id: '00000007-0000-4000-8001-000000000000', application_id: null, reason: 'incident', active: true }];
     renderButton();
 
     expect(await screen.findByTestId('agent-stopped-chip')).toHaveTextContent('Project stopped');
@@ -115,7 +115,7 @@ describe('StopAgentButton', () => {
     expect(rulesOf(button)).toMatch(/[^-]color:\s*var\(--[\w-]*role-danger/);
     expect(rulesOf(button)).not.toMatch(/[^-]color:\s*var\(--[\w-]*error-main/);
 
-    active = [{ id: 3, scope: 'agent', project_id: '00000007-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', reason: 'r', active: true }];
+    active = [{ id: '00000003-0000-4000-8001-000000000000', scope: 'agent', project_id: '00000007-0000-4000-8001-000000000000', application_id: '00000031-0000-4000-8001-000000000000', reason: 'r', active: true }];
     renderButton();
     const chip = await screen.findByTestId('agent-stopped-chip');
     expect(chip).toHaveClass('MuiChip-outlined');

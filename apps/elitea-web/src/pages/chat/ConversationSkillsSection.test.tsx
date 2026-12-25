@@ -13,34 +13,35 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 import { server } from '../../test/setup';
 
 import { ConversationSkillsSection, type ConversationSkillsSectionProps } from './ConversationSkillsSection';
+import { guid } from '@/test/guid';
 
 interface Pin {
-  id: number;
+  id: string;
   kind: 'project' | 'listing';
   skill_id?: string | undefined;
-  listing_id?: number | undefined;
+  listing_id?: string | undefined;
   listing_version_id?: string | undefined;
   name: string;
   description: string;
   version_name?: string;
   trust: { state: 'trusted' | 'untrusted' };
   available: boolean;
-  pinned_by: number;
+  pinned_by: string;
   pinned_at: string;
 }
 
 const skillGuid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 
-function pin(id: number, name: string, overrides: Partial<Pin> = {}): Pin {
+function pin(id: string, name: string, overrides: Partial<Pin> = {}): Pin {
   return {
     id,
     kind: 'project',
-    skill_id: skillGuid(100 + id),
+    skill_id: skillGuid(Number(id.slice(0, 8)) + 100),
     name,
     description: '',
     trust: { state: 'trusted' },
     available: true,
-    pinned_by: 7,
+    pinned_by: '00000007-0000-4000-8001-000000000000',
     pinned_at: '2026-11-16T10:00:00Z',
     ...overrides,
   };
@@ -60,7 +61,7 @@ interface Backend {
 function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend {
   const backend: Backend = { pins: [...initial], posted: [], deleted: [], pinStatus: 201, modelSkills: true, settings: [], ...overrides };
   server.use(
-    http.get('/api/v2/social/author', () => HttpResponse.json({ id: '7', name: 'Dana' })),
+    http.get('/api/v2/social/author', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000', name: 'Dana' })),
     http.get(LIST, () => HttpResponse.json({ rows: backend.pins, total: backend.pins.length, max: 5, model_skills: backend.modelSkills })),
     http.put('/api/v2/elitea_core/conversation_skill_settings/prompt_lib/:projectId/:conversationId', async ({ request }) => {
       const body = (await request.json()) as { model_skills: boolean };
@@ -72,7 +73,7 @@ function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend 
       const body = (await request.json()) as { skill_id: string };
       backend.posted.push(body);
       if (backend.pinStatus !== 201) return HttpResponse.json({ error: 'nope' }, { status: backend.pinStatus });
-      const created = pin(backend.pins.length + 20, `Skill ${body.skill_id}`, { skill_id: body.skill_id });
+      const created = pin(guid(backend.pins.length + 20), `Skill ${body.skill_id}`, { skill_id: body.skill_id });
       backend.pins.push(created);
       return HttpResponse.json(created, { status: 201 });
     }),
@@ -122,20 +123,20 @@ describe('ConversationSkillsSection', () => {
   it('lists the pins apart from the participants, with who pinned them, a Marketplace label and an untrusted badge', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([
-      pin(1, 'Triage'),
-      pin(2, 'Forked', { trust: { state: 'untrusted' }, pinned_by: 9 }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin('00000001-0000-4000-8001-000000000000', 'Triage'),
+      pin('00000002-0000-4000-8001-000000000000', 'Forked', { trust: { state: 'untrusted' }, pinned_by: '00000009-0000-4000-8001-000000000000' }),
+      pin('00000003-0000-4000-8001-000000000000', 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
-    mount({ personName: (id) => (id === 9 ? 'Alex' : undefined) });
+    mount({ personName: (id) => (id === '00000009-0000-4000-8001-000000000000' ? 'Alex' : undefined) });
 
     const section = await screen.findByTestId('conversation-skills');
     expect(await within(section).findByText('Triage')).toBeInTheDocument();
     expect(within(section).getByText('Skills (3)')).toBeInTheDocument();
-    expect(within(section).getByTestId('conversation-skill-pinned-by-1')).toHaveTextContent('Pinned by you');
-    expect(within(section).getByTestId('conversation-skill-pinned-by-2')).toHaveTextContent('Pinned by Alex');
-    expect(within(section).getByTestId('conversation-skill-untrusted-2')).toHaveTextContent('Untrusted');
-    expect(within(section).getByTestId('conversation-skill-untrusted-3')).toBeInTheDocument();
-    expect(within(section).queryByTestId('conversation-skill-untrusted-1')).not.toBeInTheDocument();
+    expect(within(section).getByTestId('conversation-skill-pinned-by-00000001-0000-4000-8001-000000000000')).toHaveTextContent('Pinned by you');
+    expect(within(section).getByTestId('conversation-skill-pinned-by-00000002-0000-4000-8001-000000000000')).toHaveTextContent('Pinned by Alex');
+    expect(within(section).getByTestId('conversation-skill-untrusted-00000002-0000-4000-8001-000000000000')).toHaveTextContent('Untrusted');
+    expect(within(section).getByTestId('conversation-skill-untrusted-00000003-0000-4000-8001-000000000000')).toBeInTheDocument();
+    expect(within(section).queryByTestId('conversation-skill-untrusted-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
     expect(within(section).getByText('Marketplace v1.2')).toBeInTheDocument();
   });
 
@@ -146,27 +147,27 @@ describe('ConversationSkillsSection', () => {
     const user = userEvent.setup();
     configureGeneratedClient({ baseUrl: '/api/v2' });
     mockBackend([
-      pin(2, 'Forked', { trust: { state: 'untrusted' } }),
-      pin(3, 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: 4, listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
+      pin('00000002-0000-4000-8001-000000000000', 'Forked', { trust: { state: 'untrusted' } }),
+      pin('00000003-0000-4000-8001-000000000000', 'Reviewer', { kind: 'listing', skill_id: undefined, listing_id: '00000004-0000-4000-8001-000000000000', listing_version_id: '00000006-0000-4000-8001-000000000000', version_name: 'v1.2', trust: { state: 'untrusted' } }),
     ]);
     mount();
 
     const section = await screen.findByTestId('conversation-skills');
-    await user.hover(await within(section).findByTestId('conversation-skill-untrusted-3'));
+    await user.hover(await within(section).findByTestId('conversation-skill-untrusted-00000003-0000-4000-8001-000000000000'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('A Marketplace listing always runs untrusted in a chat, your own listing too.');
-    await user.unhover(within(section).getByTestId('conversation-skill-untrusted-3'));
+    await user.unhover(within(section).getByTestId('conversation-skill-untrusted-00000003-0000-4000-8001-000000000000'));
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
 
-    await user.hover(within(section).getByTestId('conversation-skill-untrusted-2'));
+    await user.hover(within(section).getByTestId('conversation-skill-untrusted-00000002-0000-4000-8001-000000000000'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Written in another project.');
   });
 
   it('says a pin is not applied for the caller when they cannot read the skill', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockBackend([pin(1, 'Triage'), pin(2, 'Hidden', { available: false })]);
+    mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage'), pin('00000002-0000-4000-8001-000000000000', 'Hidden', { available: false })]);
     mount();
-    expect(await screen.findByTestId('conversation-skill-unavailable-2')).toHaveTextContent('Not applied for you');
-    expect(screen.queryByTestId('conversation-skill-unavailable-1')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('conversation-skill-unavailable-00000002-0000-4000-8001-000000000000')).toHaveTextContent('Not applied for you');
+    expect(screen.queryByTestId('conversation-skill-unavailable-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   it('shows no section for a conversation that is not saved yet', () => {
@@ -185,7 +186,7 @@ describe('ConversationSkillsSection', () => {
 
   it('adds a project skill that is not pinned yet and shows the new list', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    const backend = mockBackend([pin(1, 'Triage')]);
+    const backend = mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage')]);
     mount();
     const user = userEvent.setup();
 
@@ -202,19 +203,19 @@ describe('ConversationSkillsSection', () => {
 
   it('removes a pin', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    const backend = mockBackend([pin(1, 'Triage'), pin(2, 'Release notes')]);
+    const backend = mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage'), pin('00000002-0000-4000-8001-000000000000', 'Release notes')]);
     mount();
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole('button', { name: 'Remove Triage from this conversation' }));
-    await waitFor(() => expect(backend.deleted).toEqual(['1']));
+    await waitFor(() => expect(backend.deleted).toEqual(['00000001-0000-4000-8001-000000000000']));
     expect(await screen.findByText('Skills (1)')).toBeInTheDocument();
     expect(screen.queryByText('Triage')).not.toBeInTheDocument();
   });
 
   it('stops offering Add at five skills', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockBackend([pin(1, 'A'), pin(2, 'B'), pin(3, 'C'), pin(4, 'D'), pin(5, 'E')]);
+    mockBackend([pin('00000001-0000-4000-8001-000000000000', 'A'), pin('00000002-0000-4000-8001-000000000000', 'B'), pin('00000003-0000-4000-8001-000000000000', 'C'), pin('00000004-0000-4000-8001-000000000000', 'D'), pin('00000005-0000-4000-8001-000000000000', 'E')]);
     mount();
     await screen.findByText('Skills (5)');
     expect(screen.getByTestId('conversation-skills-add')).toBeDisabled();
@@ -222,7 +223,7 @@ describe('ConversationSkillsSection', () => {
 
   it('gives the server\'s refusal in words: five skills, or a skill the caller cannot use', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    const backend = mockBackend([pin(1, 'Triage')], { pinStatus: 409 });
+    const backend = mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage')], { pinStatus: 409 });
     mount();
     const user = userEvent.setup();
     await user.click(await screen.findByTestId('conversation-skills-add'));
@@ -239,11 +240,11 @@ describe('ConversationSkillsSection', () => {
 
   it('only lists for a reader who may not write to the conversation', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    mockBackend([pin(1, 'Triage')]);
+    mockBackend([pin('00000001-0000-4000-8001-000000000000', 'Triage')]);
     mount({ readOnly: true });
     await screen.findByText('Triage');
     expect(screen.queryByTestId('conversation-skills-add')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('conversation-skill-remove-1')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('conversation-skill-remove-00000001-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   // ADR-0050 amendment 3, decision 3: the conversation's "Let the model use project skills", on by default.
@@ -273,7 +274,7 @@ describe('ConversationSkillsSection', () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     let asked = false;
     server.use(
-      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '7' })),
+      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000' })),
       http.get(LIST, () => {
         asked = true;
         return HttpResponse.json({ error: 'not found' }, { status: 404 });
@@ -288,7 +289,7 @@ describe('ConversationSkillsSection', () => {
   it('says so when the list cannot be read', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '7' })),
+      http.get('/api/v2/social/author', () => HttpResponse.json({ id: '00000007-0000-4000-8001-000000000000' })),
       http.get(LIST, () => HttpResponse.json({ error: 'boom' }, { status: 500 })),
     );
     mount();

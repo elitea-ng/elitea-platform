@@ -54,8 +54,8 @@ function buildProdParityQueryClient(): QueryClient {
  */
 function moderationRow(status: string): ModerationRequestRow {
   return {
-    id: 1,
-    user_id: 7,
+    id: '00000001-0000-4000-8001-000000000000',
+    user_id: '00000007-0000-4000-8001-000000000000',
     user_email: 'requester@example.com',
     project_id: '00000001-0000-4000-8001-000000000000',
     issue_type: 'Inventory',
@@ -111,7 +111,7 @@ describe('entity_id addressing', () => {
       http.post('*/admin/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
         postedTo = String(params['entityId']);
         postedBody = await request.json();
-        return HttpResponse.json({ id: 1, status: REQUEST_STATUS.PENDING }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: REQUEST_STATUS.PENDING }, { status: 201 });
       }),
     );
 
@@ -156,8 +156,8 @@ describe('useModerationRequests', () => {
         HttpResponse.json({
           total: 2,
           rows: [
-            { id: 2, status: REQUEST_STATUS.PENDING },
-            { id: 1, status: REQUEST_STATUS.REJECTED },
+            { id: '00000002-0000-4000-8001-000000000000', status: REQUEST_STATUS.PENDING },
+            { id: '00000001-0000-4000-8001-000000000000', status: REQUEST_STATUS.REJECTED },
           ],
         }),
       ),

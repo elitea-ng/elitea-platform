@@ -64,7 +64,7 @@ type ShareScope = 'all' | 'partial';
 
 /** The two fields of a message group the picker needs; the rest of the wire row is not its concern. */
 interface PickableMessage {
-  readonly id: string | number;
+  readonly id: string;
   readonly content?: string;
 }
 
@@ -99,8 +99,8 @@ function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [scope, setScope] = useState<ShareScope>('all');
-  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set());
-  const [revokeCandidate, setRevokeCandidate] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
+  const [revokeCandidate, setRevokeCandidate] = useState<string | null>(null);
 
   const links = useShareLinksQuery({ projectId, conversationId }, open);
   const create = useCreateShareLinkMutation();
@@ -110,7 +110,7 @@ function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
   // The server refuses a partial share that names nothing, so do not offer the click.
   const scopeValid = scope === 'all' || selectedIds.size > 0;
 
-  const toggleMessage = useCallback((id: number) => {
+  const toggleMessage = useCallback((id: string) => {
     setSelectedIds((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
@@ -158,7 +158,7 @@ function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
   }, [conversationId, create, expiry, invalidate, password, projectId, scope, selectedIds]);
 
   const handleRevoke = useCallback(
-    (linkId: number) => {
+    (linkId: string) => {
       setError('');
       revoke.mutate(
         { projectId, conversationId, linkId },
@@ -295,8 +295,8 @@ function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
 function MessagePicker(props: {
   readonly projectId: ProjectId;
   readonly conversationId: ChatId;
-  readonly selectedIds: ReadonlySet<number>;
-  readonly onToggle: (id: number) => void;
+  readonly selectedIds: ReadonlySet<string>;
+  readonly onToggle: (id: string) => void;
 }): React.JSX.Element {
   const { projectId, conversationId, selectedIds, onToggle } = props;
   const [pageSize, setPageSize] = useState(PICKER_PAGE_SIZE);
@@ -323,7 +323,7 @@ function MessagePicker(props: {
         </Typography>
       ) : (
         pickable.map((message) => {
-          const id = Number(message.id);
+          const id = message.id;
           const text = (message.content ?? '').trim();
           return (
             <FormControlLabel
@@ -344,7 +344,7 @@ function MessagePicker(props: {
   );
 }
 
-function ShareLinkRow(props: { readonly link: SharedChatLink; readonly onRevoke: (linkId: number) => void }): React.JSX.Element {
+function ShareLinkRow(props: { readonly link: SharedChatLink; readonly onRevoke: (linkId: string) => void }): React.JSX.Element {
   const { link, onRevoke } = props;
   return (
     <Box sx={rowSx} data-testid="share-link-row">

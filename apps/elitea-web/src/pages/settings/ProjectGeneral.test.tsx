@@ -92,13 +92,13 @@ describe('Settings › General — project identity edit gate', () => {
 
   it('lets the owner of a personal project edit its identity as an editor', async () => {
     grant(['models.project_context.edit']);
-    mount('project_user_42');
+    mount('project_user_00000042-0000-4000-8001-000000000000');
     expect(await screen.findByRole('button', { name: EDIT_LABEL })).toBeInTheDocument();
   });
 
   it('shows a viewer the identity read-only, even in a personal project', async () => {
     const served = grant(['models.project_context.view']);
-    mount('project_user_42');
+    mount('project_user_00000042-0000-4000-8001-000000000000');
     expect(await editControlAfterLoad(served)).toBeNull();
   });
 });

@@ -19,7 +19,7 @@ import { renderAdminRoute } from './__tests__/testRouter';
 import { enabledWriteControls, findViewOnlyNotice, serveConsoleLevel } from './__tests__/viewOnly';
 
 const PROVIDER = {
-  id: 4,
+  id: '00000004-0000-4000-8001-000000000000',
   uuid: 'uuid-4',
   elitea_title: 'platform-openai',
   label: '',
@@ -34,7 +34,7 @@ const PROVIDER = {
 };
 
 const MODEL = {
-  id: 11,
+  id: '00000011-0000-4000-8001-000000000000',
   uuid: 'uuid-11',
   elitea_title: 'gpt-4o',
   type: 'llm_model',
@@ -102,8 +102,8 @@ describe('Admin › LLM Proxy › view only', () => {
     expect(await findViewOnlyNotice()).toHaveAttribute('data-item-id', 'providers-models');
     await waitFor(() => expect(screen.getByTestId('llm-providers-add')).toBeDisabled());
     expect(screen.getByTestId('platform-models-add')).toBeDisabled();
-    expect(screen.getByTestId('admin-provider-check-4')).toBeDisabled();
-    expect(screen.getByTestId('admin-provider-adopt-4')).toBeDisabled();
+    expect(screen.getByTestId('admin-provider-check-00000004-0000-4000-8001-000000000000')).toBeDisabled();
+    expect(screen.getByTestId('admin-provider-adopt-00000004-0000-4000-8001-000000000000')).toBeDisabled();
     expect(screen.getByTestId('platform-default-model-clear')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
   });
@@ -118,7 +118,7 @@ describe('Admin › LLM Proxy › view only', () => {
 
     await screen.findByTestId('llm-providers-table');
     await waitFor(() => expect(screen.getByTestId('llm-providers-add')).toBeEnabled());
-    expect(screen.getByTestId('admin-provider-check-4')).toBeEnabled();
+    expect(screen.getByTestId('admin-provider-check-00000004-0000-4000-8001-000000000000')).toBeEnabled();
     expect(screen.queryByTestId('admin-view-only')).not.toBeInTheDocument();
   });
 

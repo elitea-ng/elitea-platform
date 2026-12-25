@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { AgentId, ToolkitId } from '@elitea/client-core/ids';
+import { hasId, type AgentId, type ToolkitId } from '@elitea/client-core/ids';
 
 /**
  * Ported from `apps/elitea-ui/src/hooks/application/useFilterAddedItems.js`
@@ -25,7 +25,7 @@ import type { AgentId, ToolkitId } from '@elitea/client-core/ids';
  */
 export interface FilterableToolRef {
   /** The attachment row's own id (`entity_tool_mapping.id`, a number) — NOT the toolkit's. */
-  readonly id?: string | number | undefined;
+  readonly id?: number | undefined;
   /** The toolkit instance id (`elitea_tools.id`), the one the menu's rows are keyed by (#3776). */
   readonly tool_id?: ToolkitId | undefined;
   readonly type?: string | undefined;
@@ -47,9 +47,8 @@ export function addedToolkitIds(tools: readonly FilterableToolRef[]): ReadonlySe
   return new Set(
     tools
       .filter((tool) => tool.type !== 'agent' && tool.type !== 'pipeline')
-      .map((tool) => tool.tool_id ?? tool.id)
-      .filter((id): id is string => id !== undefined && id !== null && id !== '')
-      .map(String),
+      .map((tool) => tool.tool_id)
+      .filter(hasId),
   );
 }
 
@@ -65,7 +64,7 @@ export function addedApplicationToolIds(tools: readonly FilterableToolRef[]): Re
 
 export function filterToolkitMenuItems<T extends FilterableToolkitMenuItem>(
   toolkits: readonly T[] | undefined,
-  added: ReadonlySet<string | number>,
+  added: ReadonlySet<string>,
 ): readonly T[] {
   if (!toolkits) return [];
   return toolkits.filter((toolkit) => toolkit.toolkitId === undefined || !added.has(String(toolkit.toolkitId)));
@@ -73,7 +72,7 @@ export function filterToolkitMenuItems<T extends FilterableToolkitMenuItem>(
 
 export function filterEntityMenuItems<T extends FilterableEntityMenuItem>(
   items: readonly T[] | undefined,
-  added: ReadonlySet<string | number>,
+  added: ReadonlySet<string>,
 ): readonly T[] {
   if (!items) return [];
   return items.filter((item) => item.data?.id === undefined || !added.has(item.data.id));

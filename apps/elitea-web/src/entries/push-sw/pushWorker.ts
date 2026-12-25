@@ -31,7 +31,7 @@ interface PushPayload {
   readonly title?: string;
   readonly severity?: string;
   readonly link?: string;
-  readonly notification_id?: string | number;
+  readonly notification_id?: string;
   readonly project_id?: ProjectId;
   readonly conversation_uuid?: string;
   readonly outcome?: string;
@@ -114,7 +114,7 @@ const SECURITY_SIGNAL_TITLES: ReadonlySet<string> = new Set([
 ]);
 const SECURITY_SIGNAL_BODY = 'Open your notifications to see it.';
 /** `/settings/notifications?notification=<id>`: the only page a security signal push opens. */
-const SECURITY_SIGNAL_LINK = /^\/settings\/notifications\?notification=[1-9][0-9]{0,18}$/;
+const SECURITY_SIGNAL_LINK = /^\/settings\/notifications\?notification=[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
 function isSecuritySignal(payload: PushPayload): boolean {
   return payload.type === undefined && typeof payload.severity === 'string' && typeof payload.title === 'string';
@@ -154,7 +154,7 @@ function noticeText(payload: PushPayload, product: string): NoticeText {
   return { title: product, body: FALLBACK_BODY };
 }
 
-function present(value: string | number | undefined): value is string | number {
+function present(value: string | undefined): value is string {
   return value !== undefined && value !== '';
 }
 

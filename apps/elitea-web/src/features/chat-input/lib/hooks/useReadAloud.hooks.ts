@@ -57,8 +57,8 @@ export interface UseReadAloudParams {
 
 /** @public */
 export interface UseReadAloudResult {
-  readonly onAutoSpeak: (text: string, msgId?: string | number | null) => void;
-  readonly speakingMessageId: string | number | null;
+  readonly onAutoSpeak: (text: string, msgId?: string | null) => void;
+  readonly speakingMessageId: string | null;
   readonly speakingSegments: readonly TtsSegment[] | null;
   readonly spokenRange: TtsSpokenRange | null;
   readonly showPlayer: boolean;
@@ -79,7 +79,7 @@ function defaultVoiceId(voices: readonly TtsVoice[] | undefined): string | undef
 
 export function useReadAloud(params: UseReadAloudParams): UseReadAloudResult {
   const { projectId, onError } = params;
-  const [speakingMessageId, setSpeakingMessageId] = useState<string | number | null>(null);
+  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
   const [speakingSegments, setSpeakingSegments] = useState<readonly TtsSegment[] | null>(null);
 
   const { data: ttsModelsData } = useModelsList({ projectId, section: 'tts', includeShared: true }, { enabled: !!projectId });
@@ -160,7 +160,7 @@ export function useReadAloud(params: UseReadAloudParams): UseReadAloudResult {
    * word range needs somewhere to live.
    */
   const onAutoSpeak = useCallback(
-    (text: string, msgId?: string | number | null) => {
+    (text: string, msgId?: string | null) => {
       if (!text) return;
       const { text: convertedText, segments }: SpeakableText = toSpeakableText(text);
       if (!convertedText) return;

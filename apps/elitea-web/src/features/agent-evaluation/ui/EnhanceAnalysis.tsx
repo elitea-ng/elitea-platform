@@ -16,6 +16,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import type { EvalEnhanceProposal } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { ShortIds, shortId } from '@/shared/ui/IdText';
 
 import type { MissedResult, RunAnalysis } from '../lib/runAnalysis';
 
@@ -69,7 +70,7 @@ function MissedRow({ entry, onOpen }: { readonly entry: MissedResult; readonly o
   return (
     <Box component="li" sx={missedSx} data-testid={`enhance-missed-${entry.resultId}`}>
       <Typography variant="labelMedium">
-        {t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: entry.caseId })}
+        <ShortIds text={t('features.agentEvaluation.scorecard.caseLabel', 'Case {{id}}', { id: entry.caseId })} />
       </Typography>
       <Typography variant="bodySmall">{entry.dimensionName}</Typography>
       <Typography variant="bodySmall">
@@ -81,7 +82,7 @@ function MissedRow({ entry, onOpen }: { readonly entry: MissedResult; readonly o
         variant="text"
         onClick={() => onOpen(entry.resultId)}
         aria-label={t('features.agentEvaluation.analysis.openResultLabel', 'Show the result of case {{id}} on {{dimension}}', {
-          id: entry.caseId,
+          id: shortId(entry.caseId),
           dimension: entry.dimensionName,
         })}
         data-testid={`enhance-missed-open-${entry.resultId}`}

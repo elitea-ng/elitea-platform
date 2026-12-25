@@ -129,30 +129,16 @@ function getRepositoryFromSettings(settings: unknown): string | null {
  * repository, and reading the reference as if it were a repository name gave
  * "No repository configured" after a successful save.
  */
-export function getCodeToolkitReference(settings: unknown): string | number | null {
+export function getCodeToolkitReference(settings: unknown): string | null {
   if (!settings || typeof settings !== 'object') return null;
   const s = settings as Record<string, unknown>;
-  const alias = firstAlias(
+  return firstAlias(
     s,
     'toolkit_configuration_code_toolkit',
     'code_toolkit',
     'toolkit_configuration_code_repository',
     'code_repository',
   );
-  if (alias !== null) return alias;
-  // A reference may be stored as a NUMERIC toolkit id, which firstAlias skips
-  // because it only accepts strings. The legacy chain returned it as-is, and a
-  // caller resolves it either way.
-  for (const name of [
-    'toolkit_configuration_code_toolkit',
-    'code_toolkit',
-    'toolkit_configuration_code_repository',
-    'code_repository',
-  ]) {
-    const value = s[name];
-    if (typeof value === 'number' && value) return value;
-  }
-  return null;
 }
 
 /** The first non-null result of `read` over `sources`, in order. */

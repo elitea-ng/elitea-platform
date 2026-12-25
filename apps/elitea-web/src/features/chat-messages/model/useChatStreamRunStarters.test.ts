@@ -68,7 +68,7 @@ describe("classifyStartFailure", () => {
           message: "An administrator stopped this agent.",
           scope: "agent",
           scope_key: "31",
-          suspension_id: 12,
+          suspension_id: '00000012-0000-4000-8001-000000000000',
           blocked_notice: { kind: "suspended", reported: true },
         }),
       ),

@@ -10,17 +10,18 @@
  * agent of another project, so it cannot run here); the caller may list teams. A thread's meta write (the lead a team
  * thread's first send writes) is kept (`metaWrites`) and makes that lead the thread's from then on.
  */
+import { idOrNone } from '@elitea/client-core/ids';
 import type { AgentEvent } from '@/shared/desktop/workspaceIpc';
 
 /** A GUID the harness gives an object by its number. */
-const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
+export const guid = (n: number): string => `${String(n).padStart(8, '0')}-0000-4000-8001-000000000000`;
 
 /** The participant id each added entity gets: the user 7, Coder (application 5) 77, Reviewer (application 6) 88. */
-const PARTICIPANT_IDS: Record<string, number> = { user: 7, [`application:${guid(5)}`]: 77, [`application:${guid(6)}`]: 88 };
+const PARTICIPANT_IDS: Record<string, string> = { user: guid(7), [`application:${guid(5)}`]: guid(77), [`application:${guid(6)}`]: guid(88) };
 
 interface AddedRow {
   entity_name: string;
-  entity_meta?: { id?: string | number };
+  entity_meta?: { id?: string };
   entity_settings?: Record<string, unknown>;
 }
 
@@ -31,8 +32,8 @@ const REVIEWER = { id: guid(6), name: 'Reviewer', description: '', versions: [{ 
 
 const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
-/** The thread's lead (`setLead`, or a meta write naming one): its participant id, 0 for none. */
-let LEAD = 0;
+/** The thread's lead (`setLead`, or a meta write naming one): its participant id, `undefined` for none. */
+let LEAD: string | undefined;
 
 /** Every `meta` a conversation update sent, as sent. */
 const META_WRITES: unknown[] = [];
@@ -51,7 +52,7 @@ const TEAMS = {
         { application_id: guid(5), project_id: guid(42), version_id: guid(9), name: 'Coder' },
         { application_id: guid(6), project_id: guid(42), version_id: guid(10), name: 'Reviewer' },
       ],
-      created_by: 3,
+      created_by: guid(3),
       created_at: '2026-11-20T08:00:00Z',
       updated_at: '2026-11-20T08:00:00Z',
     },
@@ -66,7 +67,7 @@ const TEAMS = {
         { application_id: guid(5), project_id: guid(42), version_id: guid(9), name: 'Coder' },
         { application_id: guid(900), project_id: guid(1), version_id: guid(901), name: 'Public helper' },
       ],
-      created_by: 3,
+      created_by: guid(3),
       created_at: '2026-11-20T08:00:00Z',
       updated_at: '2026-11-20T08:00:00Z',
     },
@@ -83,8 +84,7 @@ function metaWritten(body: unknown): Response {
     const meta = (JSON.parse(typeof body === 'string' ? body : '{}') as { meta?: { floor?: { lead_participant_id?: unknown } } }).meta;
     if (meta !== undefined) {
       META_WRITES.push(meta);
-      const lead = Number(meta.floor?.lead_participant_id ?? 0);
-      LEAD = Number.isSafeInteger(lead) && lead > 0 ? lead : 0;
+      LEAD = idOrNone(meta.floor?.lead_participant_id);
     }
   } catch {
     // Not JSON: nothing kept.
@@ -97,7 +97,7 @@ function metaWritten(body: unknown): Response {
  * a saved team's thread has a lead).
  */
 function ledThread(): unknown {
-  const agent = (id: number, application: string, name: string, version: string, cloud: boolean) => ({
+  const agent = (id: string, application: string, name: string, version: string, cloud: boolean) => ({
     id,
     entity_name: 'application',
     entity_meta: { id: application, name, project_id: guid(42) },
@@ -108,7 +108,7 @@ function ledThread(): unknown {
     uuid: 'c0ffee00-0000-4000-8000-000000000077',
     name: 'fix the flaky test',
     meta: { floor: { policy: 'lead', lead_participant_id: LEAD } },
-    participants: [{ id: 7, entity_name: 'user', entity_meta: { id: 3 } }, agent(77, guid(5), 'Coder', guid(9), false), agent(88, guid(6), 'Reviewer', guid(10), reviewerInCloud())],
+    participants: [{ id: guid(7), entity_name: 'user', entity_meta: { id: guid(3) } }, agent(guid(77), guid(5), 'Coder', guid(9), false), agent(guid(88), guid(6), 'Reviewer', guid(10), reviewerInCloud())],
   };
 }
 
@@ -131,7 +131,7 @@ export function floorAnswer(method: string, path: string, body: unknown): Respon
   const team = teamAnswer(method, path, body);
   if (team !== undefined) return team;
   if (method === 'GET' && path.endsWith(`/elitea_core/application/prompt_lib/${guid(42)}/${guid(6)}`)) return json(REVIEWER);
-  if (LEAD > 0 && method === 'GET' && path.endsWith(`/elitea_core/conversation/prompt_lib/${guid(42)}/${guid(77)}`)) return json(ledThread());
+  if (LEAD !== undefined && method === 'GET' && path.endsWith(`/elitea_core/conversation/prompt_lib/${guid(42)}/${guid(77)}`)) return json(ledThread());
   return undefined;
 }
 
@@ -143,7 +143,7 @@ function addedParticipants(body: unknown): unknown[] {
     PARTICIPANT_POSTS.push(rows);
     return rows.map((row, index) => {
       const key = row.entity_name === 'user' ? 'user' : `${row.entity_name}:${String(row.entity_meta?.id ?? '')}`;
-      return { id: PARTICIPANT_IDS[key] ?? 100 + index, entity_name: row.entity_name, entity_meta: row.entity_meta ?? {}, entity_settings: row.entity_settings ?? {} };
+      return { id: PARTICIPANT_IDS[key] ?? guid(100 + index), entity_name: row.entity_name, entity_meta: row.entity_meta ?? {}, entity_settings: row.entity_settings ?? {} };
     });
   } catch {
     return [];
@@ -159,13 +159,13 @@ function playFloor(emit: (event: AgentEvent) => void, first: string): void {
   const on = (id: string) => (seq: number) => ({ turn_id: id, seq });
   const a = on(first);
   const b = on(next);
-  const floor = (position: number, name: string, executor: 'local' | 'cloud') => ({ position, targets: 2, participant_id: position === 0 ? 77 : 88, agent_name: name, executor });
+  const floor = (position: number, name: string, executor: 'local' | 'cloud') => ({ position, targets: 2, participant_id: position === 0 ? guid(77) : guid(88), agent_name: name, executor });
   const settled = { committed: false, conversation_id: guid(77), message_ids: [], changed_files: 0 };
   emit({ ...a(1), kind: 'status', payload: { phase: 'running', project_instructions: ['AGENTS.md'], floor: floor(0, 'Coder', 'local') } });
   emit({ ...a(2), kind: 'text_delta', payload: { text: 'I fixed the flaky test in src/main.rs.' } });
-  emit({ ...a(3), kind: 'done', payload: { ...settled, continuing: true, floor_next: { participant_id: 88, agent_name: 'Reviewer', position: 1 } } });
+  emit({ ...a(3), kind: 'done', payload: { ...settled, continuing: true, floor_next: { participant_id: guid(88), agent_name: 'Reviewer', position: 1 } } });
   emit({ ...a(4), kind: 'status', payload: { phase: 'done' } });
-  emit({ ...a(5), kind: 'turn_continued', payload: { next_turn_id: next, execution_id: 'exec-floor', continuation_index: 1, kind: 'floor', participant_id: 88, agent_name: 'Reviewer', executor: 'cloud' } });
+  emit({ ...a(5), kind: 'turn_continued', payload: { next_turn_id: next, execution_id: 'exec-floor', continuation_index: 1, kind: 'floor', participant_id: guid(88), agent_name: 'Reviewer', executor: 'cloud' } });
   emit({ ...b(1), kind: 'status', payload: { phase: 'running', floor: floor(1, 'Reviewer', 'cloud') } });
   emit({ ...b(2), kind: 'text_delta', payload: { text: 'Reviewed from the conversation: the fix looks right.' } });
   emit({ ...b(3), kind: 'done', payload: settled });
@@ -179,13 +179,13 @@ function playFloor(emit: (event: AgentEvent) => void, first: string): void {
  */
 function playExchange(emit: (event: AgentEvent) => void, first: string): { stopped: () => void } {
   const a = (seq: number) => ({ turn_id: first, seq });
-  emit({ ...a(1), kind: 'status', payload: { phase: 'running', floor: { position: 0, targets: 2, participant_id: 77, agent_name: 'Coder', executor: 'local', exchange: [88] } } });
-  emit({ ...a(2), kind: 'agent_state', payload: { participant_id: 77, state: 'working', activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } } });
+  emit({ ...a(1), kind: 'status', payload: { phase: 'running', floor: { position: 0, targets: 2, participant_id: guid(77), agent_name: 'Coder', executor: 'local', exchange: [guid(88)] } } });
+  emit({ ...a(2), kind: 'agent_state', payload: { participant_id: guid(77), state: 'working', activity: { tool: 'run_command', tool_kind: 'code_execution', program: 'cargo' } } });
   emit({ ...a(3), kind: 'text_delta', payload: { text: 'Running the tests first.' } });
   return {
     stopped: () => {
       emit({ ...a(4), kind: 'floor_stopped', payload: { code: 'stopped_by_person', message: 'You stopped the exchange.' } });
-      emit({ ...a(5), kind: 'agent_state', payload: { participant_id: 77, state: 'idle' } });
+      emit({ ...a(5), kind: 'agent_state', payload: { participant_id: guid(77), state: 'idle' } });
       emit({ ...a(6), kind: 'status', payload: { phase: 'cancelled' } });
     },
   };
@@ -198,10 +198,10 @@ function playExchange(emit: (event: AgentEvent) => void, first: string): { stopp
 export function floorHarness(
   emit: (event: AgentEvent) => void,
   turnId: () => string,
-): { participantPosts: AddedRow[][]; metaWrites: unknown[]; playFloor: () => void; playExchange: () => void; stopExchange: () => void; setLead: (participantId: number) => void } {
+): { participantPosts: AddedRow[][]; metaWrites: unknown[]; playFloor: () => void; playExchange: () => void; stopExchange: () => void; setLead: (participantId: string) => void } {
   let exchange: { stopped: () => void } | undefined;
   // A new harness starts with no lead, no adds and no writes: nothing carries over from an earlier one in the same page (#1932).
-  LEAD = 0;
+  LEAD = undefined;
   PARTICIPANT_POSTS.length = 0;
   META_WRITES.length = 0;
   return {

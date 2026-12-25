@@ -37,7 +37,7 @@ function optimisticItems(questionId: string, question: string, attachmentList: r
   return [{ id: syntheticItemId(), item_type: 'text_message', order_index: 0, item_details: { content: question } }, ...attachments];
 }
 
-export function buildOptimisticUserMessage(questionId: string, question: string, userParticipant: { id?: string; name?: string; avatar?: string } | undefined, participantId: string | number | undefined, attachmentList?: readonly unknown[]): ChatMessage {
+export function buildOptimisticUserMessage(questionId: string, question: string, userParticipant: { id?: string; name?: string; avatar?: string } | undefined, participantId: string | undefined, attachmentList?: readonly unknown[]): ChatMessage {
   const items = optimisticItems(questionId, question, attachmentList);
   return {
     id: questionId,

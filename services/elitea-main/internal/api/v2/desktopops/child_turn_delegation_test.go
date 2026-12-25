@@ -114,7 +114,7 @@ func TestChildStartWithoutAGrantIsRefusedWithTheNoticeAndStartsNothing(t *testin
 }
 
 func TestChildStartWithAStaleGrantIsNarrowedAndAnswersTheNotice(t *testing.T) {
-	grant := dg.Grant{ID: 5, Edge: dg.Edge{CallerEntityID: objectids.ApplicationIDFromTestNumber(11), CalleeEntityID: objectids.ApplicationIDFromTestNumber(21), Kind: dg.EdgeAgentTool}, State: dg.StateStale,
+	grant := dg.Grant{ID: objectids.V4FromTestNumber[objectids.ObjectID](5), Edge: dg.Edge{CallerEntityID: objectids.ApplicationIDFromTestNumber(11), CalleeEntityID: objectids.ApplicationIDFromTestNumber(21), Kind: dg.EdgeAgentTool}, State: dg.StateStale,
 		GrantSet: dg.GrantSet{Toolkits: []dg.ToolkitGrant{{Key: "toolkit:00000000-0000-0000-0000-000000000002", Tools: dg.Tools{Mode: dg.ToolsOnly, Names: []string{"read"}}}}}}
 	h, starts, _ := edgeHandler(t, evaluatorFor(t, delegationGrants{grant}))
 	response := callChild(h, http.MethodPost, childStartURL, childBody("read PROJ-1", "k1"))
@@ -135,7 +135,7 @@ func TestChildStartWithAStaleGrantIsNarrowedAndAnswersTheNotice(t *testing.T) {
 		t.Fatalf("the child was admitted with %s", starts.admitted)
 	}
 	notice, _ := decodeChild(t, response)["delegation_notice"].(map[string]any)
-	if notice["kind"] != "narrowed" || notice["reason"] != "stale" || notice["grant_id"] != float64(5) {
+	if notice["kind"] != "narrowed" || notice["reason"] != "stale" || notice["grant_id"] != objectids.V4FromTestNumber[objectids.ObjectID](5).String() {
 		t.Fatalf("notice = %v", notice)
 	}
 }

@@ -65,7 +65,7 @@ const MODEL_CATALOGUE = {
 };
 
 const LLM_CONFIGURATION = {
-  id: 1,
+  id: '00000001-0000-4000-8001-000000000000',
   project_id: PROJECT_ID,
   elitea_title: 'OpenAI GPT-4o',
   label: 'openai',
@@ -209,7 +209,7 @@ describe('AIConfiguration — the ModelConfiguration layer', () => {
       http.post('*/admin/moderation_status/default/:projectId/:entityId', async ({ params, request }) => {
         postedTo = `${String(params['projectId'])}/${String(params['entityId'])}`;
         postedBody = await request.json();
-        return HttpResponse.json({ id: 1, status: 'pending' }, { status: 201 });
+        return HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', status: 'pending' }, { status: 201 });
       }),
     );
 

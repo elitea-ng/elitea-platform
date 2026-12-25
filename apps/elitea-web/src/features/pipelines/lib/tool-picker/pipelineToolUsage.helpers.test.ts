@@ -94,6 +94,8 @@ describe('pipelineToolUsage.helpers', () => {
       PICKER_KINDS.agent,
       PICKER_KINDS.pipeline,
     ]);
+    // The attachment toolkit is left out, though a pick names it by `id` alone.
+    expect(groups[0]?.items.map((item) => item.tool.name)).toEqual(['GitHub']);
     expect(groups[0]?.items[0]?.usedBy).toEqual(['node-1']);
     expect(groups[1]?.items[0]?.usedBy).toEqual([]);
   });

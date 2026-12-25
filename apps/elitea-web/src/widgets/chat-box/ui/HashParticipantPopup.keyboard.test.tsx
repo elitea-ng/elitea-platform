@@ -27,8 +27,8 @@ import { useChatBoxState } from './hooks/useChatBoxState';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 const IDLE = { participants: [], total: 0, isLoading: false, isFetching: false, isError: false, error: undefined };
-const agentRow = (id: number, name: string) => ({ label: name, participantType: 'application', isPublic: false, data: { id, name } });
-const SCRIBES = [agentRow(11, 'Val Scribe One'), agentRow(12, 'Val Scribe Two'), agentRow(13, 'Val Scribe Three')];
+const agentRow = (id: string, name: string) => ({ label: name, participantType: 'application', isPublic: false, data: { id, name } });
+const SCRIBES = [agentRow('00000011-0000-4000-8001-000000000000', 'Val Scribe One'), agentRow('00000012-0000-4000-8001-000000000000', 'Val Scribe Two'), agentRow('00000013-0000-4000-8001-000000000000', 'Val Scribe Three')];
 
 const onSend = vi.fn();
 const onAddParticipant = vi.fn();
@@ -104,7 +104,7 @@ describe('"#" project picker keys (issue 3931)', () => {
     expect(screen.getByRole('listbox', { name: 'Agents and pipelines' })).toContainElement(row);
 
     await userEvent.keyboard('{Enter}');
-    expect(onAddParticipant).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: '11', name: 'Val Scribe One' }));
+    expect(onAddParticipant).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: '00000011-0000-4000-8001-000000000000', name: 'Val Scribe One' }));
     expect(onSend).not.toHaveBeenCalled();
     expect(input).toHaveValue('hello ');
     expect(screen.queryByTestId('chat-hash-participant-popup')).not.toBeInTheDocument();
@@ -124,7 +124,7 @@ describe('"#" project picker keys (issue 3931)', () => {
     await userEvent.keyboard(' ');
     expect(activeRows()).toEqual([expect.stringContaining('One')]);
     await userEvent.keyboard('{ArrowDown}{Enter}');
-    expect(onAddParticipant).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: '12' }));
+    expect(onAddParticipant).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: '00000012-0000-4000-8001-000000000000' }));
     expect(onSend).not.toHaveBeenCalled();
   });
 

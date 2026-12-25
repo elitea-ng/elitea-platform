@@ -109,7 +109,7 @@ describe('calledToolsOf (#3931)', () => {
 
   it('reads the tool calls of a reloaded reply from its persisted trace', () => {
     const trace = {
-      projectId: '00000001-0000-4000-8001-000000000000', conversationId: '00000002-0000-4000-8001-000000000000', messageGroupId: 3, failed: false,
+      projectId: '00000001-0000-4000-8001-000000000000', conversationId: '00000002-0000-4000-8001-000000000000', messageGroupId: '00000003-0000-4000-8001-000000000000', failed: false,
       steps: [
         { kind: 'thinking_step', tool_name: 'x' },
         { kind: 'tool_call', tool_name: 'index_data', attrs: { metadata: { toolkit_name: 'any-bucket' } } },

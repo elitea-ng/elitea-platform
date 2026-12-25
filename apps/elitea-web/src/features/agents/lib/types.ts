@@ -63,8 +63,8 @@ interface AgentToolMeta {
 }
 
 export interface AgentToolAssociation {
-  /** `entity_tool_mapping.id` (or `application_tools.id`) — the ASSOCIATION row's own id, not the toolkit's. */
-  readonly id?: string | number | undefined;
+  /** `entity_tool_mapping.id` (or `application_tools.id`) — the ASSOCIATION row's own number (a join row has no GUID), not the toolkit's id. */
+  readonly id?: number | undefined;
   /**
    * `elitea_tools.id` — the attached toolkit INSTANCE's id, present on every
    * `entity_tool_mapping`-sourced row (`applications/handler.go`'s

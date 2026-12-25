@@ -92,7 +92,7 @@ describe('an "@" query with a space (issue 4079)', () => {
     const onClose = vi.fn();
     const both = (atQuery: string): ChatBoxPopupsProps => {
       const base = mention(atQuery, onClose);
-      return { ...base, userMentions: { ...base.userMentions, users: [{ id: '1', name: 'Ana Lima' }, { id: '2', name: 'Ana' }] } };
+      return { ...base, userMentions: { ...base.userMentions, users: [{ id: '1', name: 'Ana Lima' }, { id: '00000002-0000-4000-8001-000000000000', name: 'Ana' }] } };
     };
     const { rerender } = renderWithTheme(<ChatBoxPopups {...both('@ana')} />);
     expect(onClose).not.toHaveBeenCalled();
@@ -103,7 +103,7 @@ describe('an "@" query with a space (issue 4079)', () => {
   it('ends a "#" query on the chat\'s agents after a complete name too', () => {
     const onCloseHash = vi.fn();
     const base = mention('', vi.fn());
-    const agents = { agents: [{ participantId: 2, name: 'Ana Lima' }], names: ['Ana', 'Ana Lima'], hashOpen: true, hashQuery: '#ana ', onSelectHash: vi.fn(), onCloseHash };
+    const agents = { agents: [{ participantId: '00000002-0000-4000-8001-000000000000', name: 'Ana Lima' }], names: ['Ana', 'Ana Lima'], hashOpen: true, hashQuery: '#ana ', onSelectHash: vi.fn(), onCloseHash };
     renderWithTheme(<ChatBoxPopups {...base} userMentions={{ ...base.userMentions, isProcessingAtSymbol: false }} agents={agents} />);
     expect(onCloseHash).toHaveBeenCalledOnce();
   });

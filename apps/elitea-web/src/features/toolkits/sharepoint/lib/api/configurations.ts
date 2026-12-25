@@ -46,7 +46,7 @@ async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
  * one source over the other.
  */
 export interface ConfigurationWire {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uid?: string;
   readonly uuid?: string;
   readonly type: string;

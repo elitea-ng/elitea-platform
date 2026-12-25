@@ -33,7 +33,7 @@ function textOf(group: Readonly<Record<string, unknown>>): string {
 
 function idOf(group: Readonly<Record<string, unknown>>, index: number): string {
   const id = group['uuid'] ?? group['id'];
-  return typeof id === 'string' || typeof id === 'number' ? String(id) : String(index);
+  return typeof id === 'string' ? id : String(index);
 }
 
 /** The conversation oldest first, with the messages that have no text left out. */
@@ -63,7 +63,7 @@ export function runPreview(groups: readonly Readonly<Record<string, unknown>>[] 
 export interface RunMessageRefs {
   readonly question_id: string;
   readonly response_message_id: string;
-  readonly response_message_group_id?: number | undefined;
+  readonly response_message_group_id?: string | undefined;
 }
 
 export interface RunMessages {

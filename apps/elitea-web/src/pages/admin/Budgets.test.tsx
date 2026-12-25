@@ -64,7 +64,7 @@ const PROJECT_BUDGET = {
 
 const MEMBER_ROW = {
   project_id: '00000021-0000-4000-8001-000000000000',
-  user_id: 502,
+  user_id: '00000502-0000-4000-8001-000000000000',
   name: 'Bo',
   email: 'bo@example.com',
   roles: ['editor'],
@@ -399,7 +399,7 @@ describe('what reaches the wire', () => {
 
     await screen.findByText('alpha-team');
     await userEvent.click(await screen.findByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
-    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-502'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-00000502-0000-4000-8001-000000000000'));
 
     await waitFor(() => {
       expect(screen.getByTestId('admin-budget-limit')).toHaveValue('25');
@@ -423,7 +423,7 @@ describe('what reaches the wire', () => {
 
     await screen.findByText('alpha-team');
     await userEvent.click(await screen.findByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
-    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-502'));
+    await userEvent.click(await screen.findByTestId('admin-budgets-member-edit-00000502-0000-4000-8001-000000000000'));
 
     await screen.findByTestId('admin-budget-limit');
     expect(screen.queryByTestId('admin-budget-fail-mode')).toBeNull();
@@ -582,8 +582,8 @@ describe('view only (R3.4a, issue 2534)', () => {
 
     // Reading is still reading: the member drawer opens, and its writes are disabled too.
     await userEvent.click(screen.getByTestId('admin-budgets-members-00000021-0000-4000-8001-000000000000'));
-    expect(await screen.findByTestId('admin-budgets-member-edit-502')).toBeDisabled();
-    expect(screen.getByTestId('admin-budgets-member-clear-502')).toBeDisabled();
+    expect(await screen.findByTestId('admin-budgets-member-edit-00000502-0000-4000-8001-000000000000')).toBeDisabled();
+    expect(screen.getByTestId('admin-budgets-member-clear-00000502-0000-4000-8001-000000000000')).toBeDisabled();
     expect(enabledWriteControls()).toEqual([]);
     expect(recorded).toHaveLength(0);
   });

@@ -23,7 +23,7 @@ configure({ asyncUtilTimeout: testTimeout(5_000) });
 vi.setConfig({ testTimeout: testTimeout(30_000) });
 
 const PAGE = '/admin/app/users';
-const BODY = { action: 'set_admin_role', user_id: 7, role_names: ['admin'], reason_code: 'request', reason: 'ticket 1' };
+const BODY = { action: 'set_admin_role', user_id: '00000007-0000-4000-8001-000000000000', role_names: ['admin'], reason_code: 'request', reason: 'ticket 1' };
 
 function refusal(): Response {
   return HttpResponse.json(

@@ -1043,7 +1043,8 @@ type WorkerDelegationGrantV1 struct {
 	CalleeApplicationId string `protobuf:"bytes,12,opt,name=callee_application_id,json=calleeApplicationId,proto3" json:"callee_application_id,omitempty"`
 	// sub_agent, agent_tool, pipeline_child or pipeline_node.
 	EdgeKind string `protobuf:"bytes,3,opt,name=edge_kind,json=edgeKind,proto3" json:"edge_kind,omitempty"`
-	GrantId  uint64 `protobuf:"varint,4,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
+	// The grant, a canonical GUID.
+	GrantId string `protobuf:"bytes,13,opt,name=grant_id,json=grantId,proto3" json:"grant_id,omitempty"`
 	// The lowercase hex SHA-256 of grant_set, as a delegation step records it.
 	Digest string `protobuf:"bytes,5,opt,name=digest,proto3" json:"digest,omitempty"`
 	// The approved set in its canonical JSON form (schema
@@ -1105,11 +1106,11 @@ func (x *WorkerDelegationGrantV1) GetEdgeKind() string {
 	return ""
 }
 
-func (x *WorkerDelegationGrantV1) GetGrantId() uint64 {
+func (x *WorkerDelegationGrantV1) GetGrantId() string {
 	if x != nil {
 		return x.GrantId
 	}
-	return 0
+	return ""
 }
 
 func (x *WorkerDelegationGrantV1) GetDigest() string {
@@ -1733,14 +1734,14 @@ const file_elitea_runtime_v1_command_proto_rawDesc = "" +
 	"\x0fprincipal_bound\x18\v \x01(\v2).elitea.runtime.v1.WorkerPrincipalBoundV1R\x0eprincipalBound\x12B\n" +
 	"\x06grants\x18\x15 \x03(\v2*.elitea.runtime.v1.WorkerDelegationGrantV1R\x06grants\x12.\n" +
 	"\x13root_application_id\x18\x1f \x01(\tR\x11rootApplicationId\x12'\n" +
-	"\x0fgrants_enforced\x18\x17 \x01(\bR\x0egrantsEnforcedJ\x04\b\x04\x10\vJ\x04\b\f\x10\x15J\x04\b\x18\x10\x1fJ\x04\b\x16\x10\x17\"\x80\x02\n" +
+	"\x0fgrants_enforced\x18\x17 \x01(\bR\x0egrantsEnforcedJ\x04\b\x04\x10\vJ\x04\b\f\x10\x15J\x04\b\x18\x10\x1fJ\x04\b\x16\x10\x17\"\x86\x02\n" +
 	"\x17WorkerDelegationGrantV1\x122\n" +
 	"\x15caller_application_id\x18\v \x01(\tR\x13callerApplicationId\x122\n" +
 	"\x15callee_application_id\x18\f \x01(\tR\x13calleeApplicationId\x12\x1b\n" +
 	"\tedge_kind\x18\x03 \x01(\tR\bedgeKind\x12\x19\n" +
-	"\bgrant_id\x18\x04 \x01(\x04R\agrantId\x12\x16\n" +
+	"\bgrant_id\x18\r \x01(\tR\agrantId\x12\x16\n" +
 	"\x06digest\x18\x05 \x01(\tR\x06digest\x12\x1b\n" +
-	"\tgrant_set\x18\x06 \x01(\tR\bgrantSetJ\x04\b\a\x10\vJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03\"\x8f\x02\n" +
+	"\tgrant_set\x18\x06 \x01(\tR\bgrantSetJ\x04\b\a\x10\vJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x04\x10\x05\"\x8f\x02\n" +
 	"\x16WorkerPrincipalBoundV1\x12\x18\n" +
 	"\abounded\x18\x01 \x01(\bR\abounded\x12G\n" +
 	"\btoolkits\x18\x02 \x03(\v2+.elitea.runtime.v1.WorkerPrincipalToolkitV1R\btoolkits\x12/\n" +

@@ -170,8 +170,8 @@ describe('toParticipant', () => {
     expect(toParticipant({ id: '00000001-0000-4000-8001-000000000000', entity_name: 'user' })).toEqual({ id: '00000001-0000-4000-8001-000000000000', entityName: 'user' });
   });
 
-  it('coerces numeric id to string', () => {
-    expect(toParticipant({ id: 99, entity_name: 'llm' })?.id).toBe('99');
+  it('keeps the id', () => {
+    expect(toParticipant({ id: '00000099-0000-4000-8001-000000000000', entity_name: 'llm' })?.id).toBe('00000099-0000-4000-8001-000000000000');
   });
 
   it('defaults unknown entity_name to dummy', () => {
@@ -219,11 +219,11 @@ describe('buildTtsProps', () => {
     expect(result.spokenRange).toBeUndefined();
   });
 
-  it('stringifies numeric speakingMessageId', () => {
+  it('keeps speakingMessageId', () => {
     const result = buildTtsProps({
-      onAutoSpeak: () => {}, speakingMessageId: 42, speakingSegments: [], spokenRange: { start: 0, end: 5 },
+      onAutoSpeak: () => {}, speakingMessageId: '00000042-0000-4000-8001-000000000000', speakingSegments: [], spokenRange: { start: 0, end: 5 },
     });
-    expect(result.speakingMessageId).toBe('42');
+    expect(result.speakingMessageId).toBe('00000042-0000-4000-8001-000000000000');
   });
 
   /* issue 974: `autoSpeak` carries SPEAKING MODE to the answers. It was a hardcoded

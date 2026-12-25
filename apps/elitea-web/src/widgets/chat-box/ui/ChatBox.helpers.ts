@@ -61,11 +61,6 @@ function readStr(record: Record<string, unknown> | null | undefined, key: string
   return typeof v === 'string' ? v : undefined;
 }
 
-function readIdentity(record: Record<string, unknown>, key: string): string | undefined {
-  const v = record[key];
-  return typeof v === 'string' ? v : typeof v === 'number' && Number.isSafeInteger(v) ? String(v) : undefined;
-}
-
 /** Builds a `{[key]: value}` fragment only when `value` is defined — the `exactOptionalPropertyTypes`-safe way to conditionally set an optional field without ever assigning an explicit `undefined`. */
 export function optField<K extends string, V>(key: K, value: V | undefined): { readonly [P in K]?: V } {
   return (value !== undefined ? { [key]: value } : {}) as { readonly [P in K]?: V };
@@ -75,9 +70,9 @@ export function optField<K extends string, V>(key: K, value: V | undefined): { r
 function buildEntityMeta(entityMetaWire: Record<string, unknown> | null | undefined): Participant['entityMeta'] {
   if (!entityMetaWire) return undefined;
   return {
-    ...optField('id', readIdentity(entityMetaWire, 'id')),
+    ...optField('id', readStr(entityMetaWire, 'id')),
     ...optField('name', readStr(entityMetaWire, 'name')),
-    ...optField('projectId', readIdentity(entityMetaWire, 'project_id')),
+    ...optField('projectId', readStr(entityMetaWire, 'project_id')),
   };
 }
 
@@ -117,7 +112,7 @@ export function toParticipant(raw: unknown): Participant | undefined {
   const entityNameRaw = wire['entity_name'];
   const entityName = (typeof entityNameRaw === 'string' && PARTICIPANT_TYPES.has(entityNameRaw) ? entityNameRaw : 'dummy') as Participant['entityName'];
   const idRaw = wire['id'];
-  const id = typeof idRaw === 'string' ? idRaw : typeof idRaw === 'number' ? String(idRaw) : '';
+  const id = typeof idRaw === 'string' ? idRaw : '';
   return {
     id,
     entityName,
@@ -149,14 +144,14 @@ export interface ChatBoxTtsProps {
 /** Builds `ChatMessageList`'s `tts` prop group from a `voiceHooks.useReadAloud()` result. `isSpeakingMode` is a PARAMETER, not the hardcoded `autoSpeak: false` it used to be (issue 974): with that constant — and `ChatMessageList` not forwarding the flag either — `ApplicationAnswer`'s auto-read effect could never fire, so speaking mode captured the user's voice and then answered in silence. */
 export function buildTtsProps(readAloud: {
   readonly onAutoSpeak: (text: string, messageId: string) => void;
-  readonly speakingMessageId: string | number | null | undefined;
+  readonly speakingMessageId: string | null | undefined;
   readonly speakingSegments: readonly unknown[] | null | undefined;
   readonly spokenRange: { readonly start: number; readonly end: number } | null | undefined;
 }, isSpeakingMode = false): ChatBoxTtsProps {
   return {
     autoSpeak: isSpeakingMode,
     onAutoSpeak: readAloud.onAutoSpeak,
-    speakingMessageId: readAloud.speakingMessageId != null ? String(readAloud.speakingMessageId) : undefined,
+    speakingMessageId: readAloud.speakingMessageId ?? undefined,
     speakingSegments: readAloud.speakingSegments ?? undefined,
     spokenRange: readAloud.spokenRange ?? undefined,
   };

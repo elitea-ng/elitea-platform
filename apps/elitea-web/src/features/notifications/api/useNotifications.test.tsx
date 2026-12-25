@@ -44,7 +44,7 @@ describe('useNotificationsList', () => {
     server.use(
       http.get(`${BASE}/notifications/notifications/prompt_lib/00000007-0000-4000-8001-000000000000`, () =>
         HttpResponse.json({
-          rows: [{ id: 1, event_type: 'rates', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
+          rows: [{ id: '00000001-0000-4000-8001-000000000000', event_type: 'rates', created_at: '2026-01-01T00:00:00Z', is_seen: false }],
           total: 1,
         }),
       ),
@@ -55,7 +55,7 @@ describe('useNotificationsList', () => {
     expect(result.current.data?.total).toBe(1);
     // Normalization ran: camelCase field, not the wire's snake_case.
     expect(result.current.data?.rows[0]?.isSeen).toBe(false);
-    expect(result.current.data?.rows[0]?.id).toBe('1');
+    expect(result.current.data?.rows[0]?.id).toBe('00000001-0000-4000-8001-000000000000');
   });
 
   it('does not fire the request while disabled', () => {
@@ -81,7 +81,7 @@ describe('useBulkMarkSeenNotifications', () => {
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useBulkMarkSeenNotifications(), { wrapper });
-    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', ids: ['1'], isSeen: true });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', ids: ['00000001-0000-4000-8001-000000000000'], isSeen: true });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_ROOT });
   });
@@ -95,7 +95,7 @@ describe('useBulkMarkSeenNotifications', () => {
     );
     const { wrapper } = createWrapper();
     const { result } = renderHook(() => useBulkMarkSeenNotifications(), { wrapper });
-    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', ids: ['1'], isSeen: true });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', ids: ['00000001-0000-4000-8001-000000000000'], isSeen: true });
     await waitFor(() => expect(result.current.isError).toBe(true));
   });
 });
@@ -107,7 +107,7 @@ describe('useBulkDeleteNotifications', () => {
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useBulkDeleteNotifications(), { wrapper });
-    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', ids: ['1', '2'] });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', ids: ['00000001-0000-4000-8001-000000000000', '2'] });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_ROOT });
   });
@@ -116,22 +116,22 @@ describe('useBulkDeleteNotifications', () => {
 describe('useReadNotification / useDeleteNotification (no baseline UI call site — parity only)', () => {
   it('useReadNotification PUTs and invalidates', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/1`, () => HttpResponse.json({})));
+    server.use(http.put(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useReadNotification(), { wrapper });
-    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', id: 1 });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', id: '00000001-0000-4000-8001-000000000000' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_ROOT });
   });
 
   it('useDeleteNotification DELETEs and invalidates', async () => {
     configureGeneratedClient({ baseUrl: BASE });
-    server.use(http.delete(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/1`, () => HttpResponse.json({})));
+    server.use(http.delete(`${BASE}/notifications/notification/prompt_lib/00000007-0000-4000-8001-000000000000/00000001-0000-4000-8001-000000000000`, () => HttpResponse.json({})));
     const { wrapper, client } = createWrapper();
     const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
     const { result } = renderHook(() => useDeleteNotification(), { wrapper });
-    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', id: 1 });
+    result.current.mutate({ projectId: '00000007-0000-4000-8001-000000000000', id: '00000001-0000-4000-8001-000000000000' });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: NOTIFICATIONS_QUERY_ROOT });
   });

@@ -290,8 +290,8 @@ describe('SteeringMessages', () => {
 
   it('shows pending only while the answer runs, delivered always, and hides a delivered copy that the transcript holds', () => {
     useChatSteeringStore.getState().apply(RESPONSE, [
-      { id: 'p', responseMessageId: RESPONSE, authorId: 1, content: 'waiting', state: 'pending', revision: 1, queueOrder: 1, messageId: null },
-      { id: 'i', responseMessageId: RESPONSE, authorId: 1, content: 'read', state: 'injected', revision: 1, queueOrder: 2, messageId: 'm-i' },
+      { id: 'p', responseMessageId: RESPONSE, authorId: '00000001-0000-4000-8001-000000000000', content: 'waiting', state: 'pending', revision: 1, queueOrder: 1, messageId: null },
+      { id: 'i', responseMessageId: RESPONSE, authorId: '00000001-0000-4000-8001-000000000000', content: 'read', state: 'injected', revision: 1, queueOrder: 2, messageId: 'm-i' },
     ]);
     const { rerender } = render(<Harness live transcript={ids()} />);
     expect(screen.getAllByTestId('chat-steering-status').map((node) => node.textContent)).toEqual(['Waiting for the next step', 'Delivered']);

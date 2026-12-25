@@ -13,12 +13,13 @@
  * `chat.management.spec.ts`'s M2b journey establishes for the sibling
  * existing-entity picker.
  */
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, addConversationParticipant, createAgentWithVersion, createConversation, deleteAgent, deleteConversation, fillComposer, readCallerIdentity } from '../../fixtures/api';
-import { openChatNumber } from '../../fixtures/chatAddress';
+import { openChatId } from '../../fixtures/chatAddress';
 
 function uniqueName(tag: string): string {
   return `${AUTOTEST_PREFIX}${tag}-${Date.now()}`;
@@ -27,9 +28,9 @@ function uniqueName(tag: string): string {
 const CONVERSATION_PATH = `/elitea_core/conversation/prompt_lib/${DEFAULT_PROJECT_ID}`;
 
 interface ParticipantRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly entity_name?: string;
-  readonly entity_meta?: { readonly id?: string | number };
+  readonly entity_meta?: { readonly id?: string };
 }
 
 async function readParticipants(request: APIRequestContext, conversationId: string): Promise<readonly ParticipantRow[]> {
@@ -43,7 +44,7 @@ async function readParticipants(request: APIRequestContext, conversationId: stri
 async function findCreatedAgentId(request: APIRequestContext, agentName: string): Promise<string | undefined> {
   const response = await request.get(`${API_BASE}/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}?query=${agentName}`);
   if (!response.ok()) return undefined;
-  const body = (await response.json()) as { rows?: readonly { id?: string | number; name?: string }[] };
+  const body = (await response.json()) as { rows?: readonly { id?: string; name?: string }[] };
   const row = (body.rows ?? []).find((r) => r.name === agentName);
   return row?.id === undefined ? undefined : String(row.id);
 }
@@ -160,13 +161,13 @@ test('issue 3361: the agent created from the "+" menu becomes the active partici
 
     // The next turn is addressed to the new agent's participant row. The start is not let through: this journey
     // checks the target, not a model reply.
-    let startBody: { participant_id?: number } | undefined;
+    let startBody: { participant_id?: string } | undefined;
     await page.route(START_RE, async (route) => {
       if (route.request().method() !== 'POST') {
         await route.continue();
         return;
       }
-      startBody = route.request().postDataJSON() as { participant_id?: number };
+      startBody = route.request().postDataJSON() as { participant_id?: string };
       await route.abort();
     });
     const sendButton = await fillComposer(page, 'hello new agent');
@@ -188,7 +189,7 @@ test('issue 3395: an agent created from a new, unsent chat is attached to the co
     await createAgentFromPlusMenu(page, agentName);
 
     // The draft chat becomes a real conversation, once, with the created agent on it.
-    conversationId = await openChatNumber(page);
+    conversationId = await openChatId(page);
     createdAgentId = await findCreatedAgentId(page.request, agentName);
     expect(createdAgentId, 'the created agent must be findable server-side by name').toBeDefined();
     await expect
@@ -228,17 +229,17 @@ test('issue 3537: an agent created from "+" in a chat where another agent answer
     const rowAId = String(rowA?.id);
 
     // Agent A was asked and answered: the history the chat opens on.
-    let startBody: { participant_id?: number } | undefined;
+    let startBody: { participant_id?: string } | undefined;
     await page.route(START_RE, async (route) => {
       if (route.request().method() === 'POST') {
-        startBody = route.request().postDataJSON() as { participant_id?: number };
+        startBody = route.request().postDataJSON() as { participant_id?: string };
         await route.abort();
         return;
       }
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
         items: [
-          { id: '9201', uid: 'u-9201', role: 'user', content: 'Say hello.', conversation_id: conversationId, created_at: '2026-12-11T10:00:00Z', sent_to_id: rowAId },
-          { id: '9202', uid: 'u-9202', role: 'assistant', content: 'Hello!', conversation_id: conversationId, created_at: '2026-12-11T10:00:01Z', sent_to_id: rowAId, author_participant_id: rowAId },
+          { id: testGuid(9201), uid: 'u-9201', role: 'user', content: 'Say hello.', conversation_id: conversationId, created_at: '2026-12-11T10:00:00Z', sent_to_id: rowAId },
+          { id: testGuid(9202), uid: 'u-9202', role: 'assistant', content: 'Hello!', conversation_id: conversationId, created_at: '2026-12-11T10:00:01Z', sent_to_id: rowAId, author_participant_id: rowAId },
         ],
         total: 2, page: 0, page_size: 50, total_pages: 1,
       }) });
@@ -268,7 +269,7 @@ test('issue 3537: an agent created from "+" in a chat where another agent answer
     await expect(page.getByTestId('chat-floor-target'), '"To:" must name the created agent').toContainText(agentName, { timeout: 15_000 });
     const sendButton = await fillComposer(page, 'Who are you?');
     await sendButton.click();
-    await expect.poll(() => startBody?.participant_id, { timeout: 15_000 }).toBe(Number(createdRowId));
+    await expect.poll(() => startBody?.participant_id, { timeout: 15_000 }).toBe(createdRowId);
   } finally {
     await deleteConversation(page.request, conversationId);
     await deleteAgent(page.request, agentA.id);
