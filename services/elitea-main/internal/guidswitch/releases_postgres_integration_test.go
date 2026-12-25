@@ -24,7 +24,7 @@ INSERT INTO elitea_chat.agent_teams (project_id, name, created_by) VALUES (1, 't
 INSERT INTO elitea_lifecycle.application_release_heads (tenant_project_id, application_id, release_id, cause) VALUES (1, 1, 12, 'publish');
 INSERT INTO elitea_lifecycle.release_gates (tenant_project_id, application_id, kind, candidate_version_id, current_release_id) VALUES (1, 1, 'change', 1, 11);
 INSERT INTO elitea_lifecycle.change_requests (tenant_project_id, application_id, kind, risk_tier, proposed_by, summary, candidate_version_id, version_name, release_id, gate_id, current_release_id)
-  VALUES (1, 1, 'release', 'low', 1, 'publish it', 1, 'v1', 12, 1, 11);
+  VALUES (1, 1, 'release', 'low', 1, 'publish it', 1, 'v1', 12, 2, 11);
 INSERT INTO elitea_lifecycle.change_request_approvals (change_request_id, proposed_by, approver_id) VALUES (1, 1, 2);
 INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES (1, 'granted', 1);
 -- The consent of an old row whose seq is not its number: the table refuses an update.
@@ -50,7 +50,8 @@ INSERT INTO elitea_lifecycle.agent_automatic_actions (project_id, application_id
   (1, 1, 'auto_dismiss', 'r_demote', 'watch', 1, 'applied', '{}', repeat('e', 64));
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, auto_hire_proposal_id, certified_release_id, retire_snapshot) VALUES
   (1, 1, 1, 12, '{"published_versions": [{"id": 1, "status": "published"}], "withdrawn_releases": [11, 12, 77], "head_release_id": 12,
-                  "rosters": [{"conversation_id": 1, "participant_id": 1}], "teams": [{"team_id": 2, "version_id": 1}],
+                  "rosters": [{"conversation_id": 1, "participant_id": 1, "entity_settings": {"version_id": 1, "llm_settings": {"model_project_id": 2}}}, {"conversation_id": 1, "participant_id": 77, "entity_settings": {"version_id": "1"}}],
+                  "leads": [{"conversation_id": 1, "floor": {"policy": "lead", "lead_participant_id": 1}}], "teams": [{"team_id": 2, "version_id": 1}],
                   "public_twins": {"applications": [{"id": 1, "owner_id": 2, "shared_owner_id": 1, "shared_id": 1}],
                                    "versions": [{"id": 1, "application_id": 1, "author_id": 1, "shared_owner_id": 1, "shared_id": 1}]}}'),
   (1, 2, 1, NULL, NULL)
@@ -72,7 +73,8 @@ func TestSwitchOfReleasesAndGovernanceObjects(t *testing.T) {
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
 	of := func(table string) []string { return column(t, pool, `SELECT uuid::text FROM `+table+` ORDER BY id`) }
 	releases, listings := of("elitea_lifecycle.application_releases"), of("elitea_marketplace.listings")
-	gate, change := of("elitea_lifecycle.release_gates")[0], of("elitea_lifecycle.change_requests")[0]
+	// The rows of realRows hold a gate of project 2, without a release.
+	gate, change := of("elitea_lifecycle.release_gates")[1], of("elitea_lifecycle.change_requests")[0]
 	approval, consent := of("elitea_lifecycle.change_request_approvals")[0], of("elitea_lifecycle.monitoring_consents")[0]
 	proposal, heartbeat := of("elitea_lifecycle.agent_proposals")[0], of("elitea_runtime.agent_heartbeats")[0]
 	workforce, actions := of("elitea_lifecycle.agent_workforce_proposals"), of("elitea_lifecycle.agent_automatic_actions")
@@ -84,6 +86,7 @@ func TestSwitchOfReleasesAndGovernanceObjects(t *testing.T) {
 	tools := of("p_1.elitea_tools")
 	twinApp, twinVersion := guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.application_versions WHERE id = 1`)
 	chat, team := guid(`SELECT uuid::text FROM p_1.chat_conversations WHERE id = 1`), guid(`SELECT uuid::text FROM elitea_chat.agent_teams WHERE id = 2`)
+	participant := guid(`SELECT uuid::text FROM p_1.chat_participants WHERE id = 1`)
 	require.NotEqual(t, proposal, workforce[0])
 
 	runCore(t, pool, 2)
@@ -100,7 +103,7 @@ func TestSwitchOfReleasesAndGovernanceObjects(t *testing.T) {
 
 	// The columns that name them.
 	require.Equal(t, releases[11], guid(`SELECT release_id::text FROM elitea_lifecycle.application_release_heads`))
-	require.Equal(t, gate+" "+releases[10], guid(`SELECT id::text || ' ' || coalesce(current_release_id::text, 'NULL') FROM elitea_lifecycle.release_gates`))
+	require.Equal(t, gate+" "+releases[10], guid(`SELECT id::text || ' ' || coalesce(current_release_id::text, 'NULL') FROM elitea_lifecycle.release_gates WHERE id = $1::uuid`, gate))
 	require.Equal(t, change+" "+releases[11]+" "+gate+" "+releases[10],
 		guid(`SELECT id::text || ' ' || coalesce(release_id::text, 'NULL') || ' ' || coalesce(gate_id::text, 'NULL') || ' ' || coalesce(current_release_id::text, 'NULL') FROM elitea_lifecycle.change_requests`))
 	require.Equal(t, heartbeat+" "+releases[11], guid(`SELECT id::text || ' ' || release_id::text FROM elitea_runtime.agent_heartbeats`))
@@ -121,8 +124,14 @@ func TestSwitchOfReleasesAndGovernanceObjects(t *testing.T) {
 	require.JSONEq(t, `{"release_id": "`+releases[11]+`", "published_version_id": "`+versions[0]+`", "draft_version_id": "`+versions[0]+`", "detached_toolkit_ids": ["`+tools[0]+`"],
 	  "published_versions": [{"version_id": "`+versions[0]+`", "narrowed": true, "release_id": "`+releases[10]+`", "detached_toolkit_ids": ["`+tools[1]+`"]}]}`,
 		guid(`SELECT applied::text FROM elitea_lifecycle.agent_workforce_proposals WHERE id = $1::uuid`, demotion))
+	// A participant that is gone gets a GUID that names nothing: the reinstatement skips it.
+	goneParticipant := guid(`SELECT retire_snapshot #>> '{rosters,1,participant_id}' FROM elitea_lifecycle.agent_registry WHERE retire_snapshot IS NOT NULL`)
+	_, isGUID := objectids.Param[objectids.ParticipantID](goneParticipant)
+	require.True(t, isGUID, goneParticipant)
 	require.JSONEq(t, `{"published_versions": [{"id": "`+versions[0]+`", "status": "published"}], "withdrawn_releases": ["`+releases[10]+`", "`+releases[11]+`"], "head_release_id": "`+releases[11]+`",
-	  "rosters": [{"conversation_id": "`+chat+`", "participant_id": 1}], "teams": [{"team_id": "`+team+`", "version_id": "`+versions[0]+`"}],
+	  "rosters": [{"conversation_id": "`+chat+`", "participant_id": "`+participant+`", "entity_settings": {"version_id": "`+versions[0]+`", "llm_settings": {"model_project_id": "`+project2+`"}}},
+	              {"conversation_id": "`+chat+`", "participant_id": "`+goneParticipant+`", "entity_settings": {"version_id": "`+versions[0]+`"}}],
+	  "leads": [{"conversation_id": "`+chat+`", "floor": {"policy": "lead", "lead_participant_id": "`+participant+`"}}], "teams": [{"team_id": "`+team+`", "version_id": "`+versions[0]+`"}],
 	  "public_twins": {"applications": [{"id": "`+twinApp+`", "owner_id": "`+project2+`", "shared_owner_id": "`+project1+`", "shared_id": "`+apps[0]+`"}],
 	                   "versions": [{"id": "`+twinVersion+`", "application_id": "`+twinApp+`", "author_id": "`+user1+`", "shared_owner_id": "`+project1+`", "shared_id": "`+versions[0]+`"}]}}`,
 		guid(`SELECT retire_snapshot::text FROM elitea_lifecycle.agent_registry WHERE retire_snapshot IS NOT NULL`), "the twins are rows of the public project")
