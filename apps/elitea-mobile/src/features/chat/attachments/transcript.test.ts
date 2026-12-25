@@ -19,7 +19,7 @@ describe('attachment items in the transcript', () => {
     expect(unsupported).toBe(false);
     expect(attachments).toEqual([
       {
-        key: '501',
+        key: gid(501),
         name: 'photo-a1b2.jpg',
         filepath: `/chat-attachments/${CONV}/photo-a1b2.jpg`,
         storedName: 'photo-a1b2.jpg',
@@ -27,13 +27,13 @@ describe('attachment items in the transcript', () => {
         kind: 'image',
         inlineDataUrl: PNG_DATA_URL,
       },
-      expect.objectContaining({ key: '502', name: 'report-c3d4.pdf', kind: 'document', inlineDataUrl: null }),
+      expect.objectContaining({ key: gid(502), name: 'report-c3d4.pdf', kind: 'document', inlineDataUrl: null }),
     ]);
   });
 
   it('reads the same files from a transcript row (offline copy path)', () => {
     const group = toMessageGroup(transcriptRow([imageItem(), documentItem()]) as never);
-    const [message] = toChatMessages({ participants: [{ id: 1, entity_name: 'user', entity_meta: { id: 9 } }], message_groups: [group as never] });
+    const [message] = toChatMessages({ participants: [{ id: gid(1), entity_name: 'user', entity_meta: { id: gid(9) } }], message_groups: [group as never] });
     expect(message.text).toBe('what is in these?');
     expect(message.attachments.map((a) => a.storedName)).toEqual(['photo-a1b2.jpg', 'report-c3d4.pdf']);
   });
@@ -50,12 +50,12 @@ describe('attachment items in the transcript', () => {
   });
 
   it('skips an item without a usable filepath, and flags it', () => {
-    expect(attachmentOf({ id: 1, item_type: 'attachment_message', item_details: { filepath: `/b/${CONV}/..` } })).toBeNull();
-    expect(groupText(detailsGroup([{ id: 1, item_type: 'attachment_message', order_index: 1, item_details: {} }])).unsupported).toBe(true);
+    expect(attachmentOf({ id: gid(1), item_type: 'attachment_message', item_details: { filepath: `/b/${CONV}/..` } })).toBeNull();
+    expect(groupText(detailsGroup([{ id: gid(1), item_type: 'attachment_message', order_index: 1, item_details: {} }])).unsupported).toBe(true);
   });
 
   it('shows the group content for a message that carries only files', () => {
-    const group = { id: 41, uuid: 'x', content: '(attachment)', message_items: [documentItem(9, 0)] };
+    const group = { id: gid(41), uuid: 'x', content: '(attachment)', message_items: [documentItem(9, 0)] };
     expect(groupText(group)).toMatchObject({ text: '(attachment)', attachments: [expect.objectContaining({ storedName: 'report-c3d4.pdf' })] });
   });
 });

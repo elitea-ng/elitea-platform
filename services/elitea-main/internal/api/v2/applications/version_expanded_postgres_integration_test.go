@@ -81,7 +81,7 @@ func newExpandedFixtureWithHeaderValue(t *testing.T, agentType, headerValue stri
 	if err := runner.ApplyTenant(ctx, objectids.ProjectIDFromTestNumber(1)); err != nil {
 		t.Fatalf("apply tenant migrations to p_00000000000000000000000000000001: %v", err)
 	}
-	seedHandlerUser(t, pool, 7, "expanded@example.com")
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(7), "expanded@example.com")
 
 	// `applications.owner_id` is the owning PROJECT and this row lives in p_00000000000000000000000000000001,
 	// so it holds 1 (#533). User 7 is the version AUTHOR, below. The seed used
@@ -98,7 +98,7 @@ func newExpandedFixtureWithHeaderValue(t *testing.T, agentType, headerValue stri
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.application_versions
 			(id, application_id, name, status, author_id, agent_type, instructions, llm_settings, meta, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', 'draft', 7, $2, 'Use ~Alpha when the caller asks.',
+		VALUES (gen_random_uuid(), $1, 'base', 'draft', '00000000-0000-0000-0000-000000000007', $2, 'Use ~Alpha when the caller asks.',
 			'{"model_name":"gpt-4o","temperature":0.5}'::jsonb,
 			'{"parent_entity_id": "00000000-0000-0000-0000-000000000004", "parent_project_id": "00000000-0000-0000-0000-000000000009", "icon_meta": {"color": "teal"}}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, applicationID, agentType).Scan(&versionID); err != nil {
@@ -128,7 +128,7 @@ func newExpandedFixtureWithHeaderValue(t *testing.T, agentType, headerValue stri
 		t.Fatalf("store the project secret %q: %v", storedName, err)
 	}
 
-	router := newHandlerTestServer(t, pool, auth.User{ID: "7"})
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000007"})
 	return &expandedFixture{pool: pool, router: router, applicationID: applicationID, versionID: versionID}
 }
 
@@ -141,12 +141,12 @@ func seedExpandedSkill(t *testing.T, pool *pgxpool.Pool, versionID objectids.App
 	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at)
-		VALUES (gen_random_uuid(), $1, $2, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC') RETURNING id`, name, description).Scan(&skillID); err != nil {
+		VALUES (gen_random_uuid(), $1, $2, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, name, description).Scan(&skillID); err != nil {
 		t.Fatalf("insert skill %q: %v", name, err)
 	}
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, author_id, meta, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', $2, 7, '{"icon_meta": {"glyph": "star"}}'::jsonb, now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), $1, 'base', $2, '00000000-0000-0000-0000-000000000007', '{"icon_meta": {"glyph": "star"}}'::jsonb, now() AT TIME ZONE 'UTC')
 		RETURNING id`, skillID, instructions).Scan(&skillVersionID); err != nil {
 		t.Fatalf("insert skill version for %q: %v", name, err)
 	}

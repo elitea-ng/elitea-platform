@@ -69,14 +69,17 @@ export const getSearchMarketplaceListingsResponseMock =
   (): MarketplaceListingPage => ({
     rows: [
       {
-        id: "7",
+        id: "00000000-0000-4000-8000-007000000007",
         kind: "agent",
         entity_id: "1732b557-827c-4275-aef7-b38615fe7963",
         name: "Changelog Writer",
         description: "Drafts release notes from merged pull requests.",
         category: "Development",
         tags: ["github", "release"],
-        publisher: { id: "3", name: "Dana Owner" },
+        publisher: {
+          id: "00000000-0000-4000-8000-001000000003",
+          name: "Dana Owner",
+        },
         tier: "medium",
         current_version: {
           id: "a62696f1-c4a4-457d-8cc0-e55fe1d0962b",
@@ -111,7 +114,7 @@ export const getGetMarketplaceListingResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceListingDetail, object>> = {},
 ): MarketplaceListingDetail => ({
   listing: {
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
     entity_id: faker.string.uuid(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -131,7 +134,7 @@ export const getGetMarketplaceListingResponseMock = (
     publisher: faker.helpers.arrayElement([
       faker.helpers.arrayElement([
         {
-          id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+          id: faker.string.uuid(),
           name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         },
         null,
@@ -243,7 +246,7 @@ export const getGetMarketplaceListingResponseMock = (
         (_, i) => i + 1,
       ).map(() => ({
         position: faker.number.int({ min: 1, max: 16 }),
-        listing_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        listing_id: faker.string.uuid(),
         version_id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
         description: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -286,7 +289,7 @@ export const getGetMarketplaceListingResponseMock = (
 export const getUpdateMarketplaceListingResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceListingSummary, object>> = {},
 ): MarketplaceListingSummary => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
   entity_id: faker.string.uuid(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -306,7 +309,7 @@ export const getUpdateMarketplaceListingResponseMock = (
   publisher: faker.helpers.arrayElement([
     faker.helpers.arrayElement([
       {
-        id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+        id: faker.string.uuid(),
         name: faker.string.alpha({ length: { min: 10, max: 20 } }),
       },
       null,
@@ -400,7 +403,7 @@ export const getHireMarketplaceListingResponseMock = (
   tools_enabled: faker.datatype.boolean(),
   awaiting_approval: faker.datatype.boolean(),
   change_request_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   ...overrideResponse,
@@ -409,7 +412,7 @@ export const getHireMarketplaceListingResponseMock = (
 export const getPublishMarketplaceTeamResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceTeamPublishResult, object>> = {},
 ): MarketplaceTeamPublishResult => ({
-  listing_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  listing_id: faker.string.uuid(),
   version_id: faker.string.uuid(),
   version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   digest: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -433,7 +436,7 @@ export const getHireMarketplaceTeamResponseMock = (
     tools_enabled: faker.datatype.boolean(),
     awaiting_approval: faker.datatype.boolean(),
     change_request_id: faker.helpers.arrayElement([
-      faker.string.alpha({ length: { min: 10, max: 20 } }),
+      faker.string.uuid(),
       undefined,
     ]),
     unbound: Array.from(
@@ -448,7 +451,7 @@ export const getGetMarketplaceOriginResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceOrigin, object>> = {},
 ): MarketplaceOrigin => ({
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  listing_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  listing_id: faker.string.uuid(),
   listing_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   listing_state: faker.string.alpha({ length: { min: 10, max: 20 } }),
   version_id: faker.string.uuid(),
@@ -565,7 +568,7 @@ export const getGetMarketplaceFeedbackResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    id: faker.string.uuid(),
     kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
     version_id: faker.string.uuid(),
     version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -717,7 +720,7 @@ export const getGetMarketplaceFeedbackResponseMock = (
   can_review: faker.datatype.boolean(),
   my_review: faker.helpers.arrayElement([
     {
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       kind: faker.string.alpha({ length: { min: 10, max: 20 } }),
       version_id: faker.string.uuid(),
       version_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -794,7 +797,7 @@ export const getSaveMarketplaceReviewResponseMock = (
 ): MarketplaceFeedbackSaved =>
   faker.helpers.arrayElement([
     {
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       created: faker.helpers.arrayElement([
         faker.datatype.boolean(),
         undefined,
@@ -802,7 +805,7 @@ export const getSaveMarketplaceReviewResponseMock = (
       ...overrideResponse,
     },
     {
-      id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+      id: faker.string.uuid(),
       created: faker.helpers.arrayElement([
         faker.datatype.boolean(),
         undefined,
@@ -814,7 +817,7 @@ export const getSaveMarketplaceReviewResponseMock = (
 export const getSaveMarketplaceWorkforceReportResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceFeedbackSaved, object>> = {},
 ): MarketplaceFeedbackSaved => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   created: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   ...overrideResponse,
 });
@@ -824,7 +827,7 @@ export const getActOnMarketplaceFeedbackResponseMock = (
     Extract<MarketplaceFeedbackActionResult, object>
   > = {},
 ): MarketplaceFeedbackActionResult => ({
-  id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  id: faker.string.uuid(),
   action: faker.string.alpha({ length: { min: 10, max: 20 } }),
   ...overrideResponse,
 });
@@ -930,7 +933,7 @@ export const getUpgradeMarketplaceAgentResponseMock = (
   applied: faker.datatype.boolean(),
   awaiting_approval: faker.datatype.boolean(),
   change_request_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   ...overrideResponse,
@@ -947,7 +950,7 @@ export const getGetMarketplaceUpstreamReviewResponseMock = (
   overrideResponse: Partial<Extract<MarketplaceUpstreamReview, object>> = {},
 ): MarketplaceUpstreamReview => ({
   mode: faker.string.alpha({ length: { min: 10, max: 20 } }),
-  listing_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+  listing_id: faker.string.uuid(),
   listing_name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   base: faker.helpers.arrayElement([
     faker.helpers.arrayElement([
@@ -1015,7 +1018,7 @@ export const getProposeMarketplaceUpstreamMergeResponseMock = (
   applied: faker.datatype.boolean(),
   awaiting_approval: faker.datatype.boolean(),
   change_request_id: faker.helpers.arrayElement([
-    faker.string.alpha({ length: { min: 10, max: 20 } }),
+    faker.string.uuid(),
     undefined,
   ]),
   ...overrideResponse,

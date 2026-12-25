@@ -36,7 +36,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -136,7 +135,7 @@ type NewReview struct {
 	SuspensionID int64
 	// ResponseID is the response a throttle_user started.
 	ResponseID int64
-	ReviewerID int64
+	ReviewerID objectids.UserID
 }
 
 // Review is one stored review row as the API returns it (v2.yaml
@@ -322,7 +321,7 @@ func suspensionReason(signal ReviewedSignal) string {
 
 // suspend suspends the signal's agent through the kill switch. The caller
 // must also hold safety.suspend.
-func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal ReviewedSignal, reviewer int64) (int64, bool) {
+func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal ReviewedSignal, reviewer objectids.UserID) (int64, bool) {
 	if h.suspender == nil || h.canSuspend == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the kill switch is not available")
 		return 0, false
@@ -369,7 +368,7 @@ func (h *ReviewHandler) suspend(w http.ResponseWriter, r *http.Request, signal R
 
 // throttle throttles the signal's person through the response engine. The
 // caller must also hold a governance write permission.
-func (h *ReviewHandler) throttle(w http.ResponseWriter, r *http.Request, signal ReviewedSignal, reviewer int64, body ActionRequest) (int64, bool) {
+func (h *ReviewHandler) throttle(w http.ResponseWriter, r *http.Request, signal ReviewedSignal, reviewer objectids.UserID, body ActionRequest) (int64, bool) {
 	if h.throttler == nil || h.canThrottle == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the security signal responses are not available")
 		return 0, false
@@ -421,31 +420,31 @@ func (h *ReviewHandler) throttle(w http.ResponseWriter, r *http.Request, signal 
 }
 
 // begin checks the handler, the caller and the signal.
-func (h *ReviewHandler) begin(w http.ResponseWriter, r *http.Request) (ReviewedSignal, int64, bool) {
+func (h *ReviewHandler) begin(w http.ResponseWriter, r *http.Request) (ReviewedSignal, objectids.UserID, bool) {
 	if h == nil || h.store == nil {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
-		return ReviewedSignal{}, 0, false
+		return ReviewedSignal{}, objectids.UserID{}, false
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	reviewer, ok := principal.OwningUserID()
-	if !ok || reviewer > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "a review needs a signed-in user")
-		return ReviewedSignal{}, 0, false
+		return ReviewedSignal{}, objectids.UserID{}, false
 	}
 	id, err := uuid.Parse(chi.URLParam(r, "signal_id"))
 	if err != nil {
 		apierr.WriteStatus(w, http.StatusNotFound, "security signal not found")
-		return ReviewedSignal{}, 0, false
+		return ReviewedSignal{}, objectids.UserID{}, false
 	}
 	signal, err := h.store.ReviewedSignal(r.Context(), id.String())
 	if errors.Is(err, ErrNotFound) {
 		apierr.WriteStatus(w, http.StatusNotFound, "security signal not found")
-		return ReviewedSignal{}, 0, false
+		return ReviewedSignal{}, objectids.UserID{}, false
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "security signal review: read failed", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not read the security signal")
-		return ReviewedSignal{}, 0, false
+		return ReviewedSignal{}, objectids.UserID{}, false
 	}
 	return signal, reviewer, true
 }

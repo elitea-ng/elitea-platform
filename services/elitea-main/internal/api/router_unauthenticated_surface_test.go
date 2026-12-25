@@ -150,7 +150,7 @@ var pathParameter = regexp.MustCompile(`\{[^}]*\}`)
 // a route that rejects a non-numeric id with a 400 would look "refused" for the
 // wrong reason and hide a missing gate behind a parser.
 func concretePath(pattern string) string {
-	path := pathParameter.ReplaceAllString(pattern, "1")
+	path := pathParameter.ReplaceAllString(pattern, "00000000-0000-0000-0000-000000000001")
 	path = strings.TrimSuffix(path, "/*")
 	if path == "" {
 		return "/"

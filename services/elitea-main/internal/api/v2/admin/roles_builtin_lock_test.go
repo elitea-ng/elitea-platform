@@ -13,7 +13,6 @@ package admin_test
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"regexp"
 	"strings"
@@ -30,24 +29,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
-	migrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
-
-// adminRoleSeedsDDL is the CREATE SCHEMA and CREATE TABLE of shared 0263, read
-// from the migration so the fixture cannot drift from it.
-func adminRoleSeedsDDL(t *testing.T) string {
-	t.Helper()
-	const file = "shared/0263_builtin_admin_roles.sql"
-	body, err := fs.ReadFile(migrations.Files, file)
-	if err != nil {
-		t.Fatalf("read %s: %v", file, err)
-	}
-	ddl := seedTableDDLPattern.FindString(string(body))
-	if ddl == "" {
-		t.Fatalf("%s has no seed-table DDL", file)
-	}
-	return ddl
-}
 
 // seedTableDDLPattern matches the CREATE SCHEMA and the CREATE TABLE up to the
 // first line that closes the column list, whatever its indentation.

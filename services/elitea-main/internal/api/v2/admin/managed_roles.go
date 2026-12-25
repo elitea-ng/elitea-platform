@@ -72,7 +72,7 @@ type managedAssignment struct {
 
 // managedAssignments answers every managed administration assignment, by user
 // and role name. A database without the binding tables has none.
-func managedAssignments(ctx context.Context, q adminaccess.Querier) (map[int]map[string]*managedAssignment, error) {
+func managedAssignments(ctx context.Context, q adminaccess.Querier) (map[objectids.UserID]map[string]*managedAssignment, error) {
 	var present bool
 	if err := q.QueryRow(ctx, `
 SELECT to_regclass('elitea_auth.scim_group_members') IS NOT NULL
@@ -90,21 +90,21 @@ SELECT member.user_id, role.name, binding.id, binding.display_name,
                    AND grant_row.role_mode = 'administration'
                    AND grant_row.role_name = role.name
                    AND grant_row.action = 'granted'
-                 ORDER BY grant_row.id DESC LIMIT 1), true)
+                 ORDER BY grant_row.seq DESC LIMIT 1), true)
 FROM elitea_auth.scim_group_members AS member
 JOIN elitea_auth.scim_group_bindings AS binding ON binding.id = member.binding_id
 JOIN public.auth_core__role AS role ON role.id = member.role_id
 WHERE binding.mode = 'administration'
   AND role.mode = 'administration'
-ORDER BY member.user_id, role.name, binding.id`)
+ORDER BY member.user_id, role.name, binding.display_name, binding.id`)
 	if err != nil {
 		return nil, fmt.Errorf("read managed roles: %w", err)
 	}
 	defer rows.Close()
-	managed := map[int]map[string]*managedAssignment{}
+	managed := map[objectids.UserID]map[string]*managedAssignment{}
 	for rows.Next() {
 		var (
-			userID  int
+			userID  objectids.UserID
 			role    string
 			binding adminaccess.ManagedBinding
 			direct  bool

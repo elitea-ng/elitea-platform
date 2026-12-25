@@ -6,10 +6,10 @@ use serde_json::json;
 
 use super::*;
 
-fn identity(user: i64, deployment: &str) -> SessionIdentity {
+fn identity(user: u128, deployment: &str) -> SessionIdentity {
     SessionIdentity {
         deployment: deployment.to_owned(),
-        user_id: user,
+        user_id: guid(user),
         project_id: guid(1),
         conversation_uuid: "99999999-2222-4333-8444-555555555555".to_owned(),
         reader: None,
@@ -22,18 +22,23 @@ fn identity(user: i64, deployment: &str) -> SessionIdentity {
 fn each_reader_of_a_thread_has_its_own_key() {
     let thread = identity(1, "https://a.example");
     let coder = SessionIdentity {
-        reader: Some(77),
+        reader: Some(guid(77)),
         ..thread.clone()
     };
     let reviewer = SessionIdentity {
-        reader: Some(78),
+        reader: Some(guid(78)),
         ..thread.clone()
     };
     assert_ne!(coder.key(), thread.key());
     assert_ne!(coder.key(), reviewer.key());
     assert_eq!(
         coder.key(),
-        reader_session_key("https://a.example/", 1, &thread.conversation_uuid, 77)
+        reader_session_key(
+            "https://a.example/",
+            guid(1),
+            &thread.conversation_uuid,
+            guid(77)
+        )
     );
 }
 
@@ -58,7 +63,7 @@ async fn info_of_a_thread_with_several_agents_sums_each_agents_session() {
     );
     for (reader, execution) in [(77, "exec-coder"), (78, "exec-reviewer")] {
         let me = SessionIdentity {
-            reader: Some(reader),
+            reader: Some(guid(reader)),
             ..thread.clone()
         };
         let key = me.key();
@@ -186,7 +191,10 @@ fn keys_isolate_users_and_deployments() {
     project.project_id = guid(77);
     assert_eq!(base.key(), project.key());
     // Separated: user 1 + uuid "2…" never collides with user 12 + uuid "…".
-    assert_ne!(session_key("d", 1, "2abc"), session_key("d", 12, "abc"),);
+    assert_ne!(
+        session_key("d", guid(1), "2abc"),
+        session_key("d", guid(12), "abc"),
+    );
 }
 
 #[tokio::test]
@@ -982,7 +990,7 @@ async fn lifecycle_marks_and_deletes() {
     assert!(!state_after.seeded_from_server);
     assert!(
         !sessions
-            .mark_reseed(&me.deployment, 99, &me.conversation_uuid)
+            .mark_reseed(&me.deployment, guid(99), &me.conversation_uuid)
             .await
             .unwrap(),
         "no such session is not an error"
@@ -1278,16 +1286,32 @@ async fn the_seed_boundary_adds_up_and_goes_with_the_conversation() {
     let store = SessionStore::open(dir.path()).unwrap();
     let who = identity(7, "https://a.example");
     let key = who.key();
-    assert_eq!(store.seed_skips(&key).await.unwrap(), Vec::<i64>::new());
+    assert_eq!(
+        store.seed_skips(&key).await.unwrap(),
+        Vec::<MessageId>::new()
+    );
     store
-        .skip_on_seed(&who.deployment, 7, &who.conversation_uuid, vec![21, 20])
+        .skip_on_seed(
+            &who.deployment,
+            guid(7),
+            &who.conversation_uuid,
+            vec![guid(21), guid(20)],
+        )
         .await
         .unwrap();
     store
-        .skip_on_seed(&who.deployment, 7, &who.conversation_uuid, vec![20, 31])
+        .skip_on_seed(
+            &who.deployment,
+            guid(7),
+            &who.conversation_uuid,
+            vec![guid(20), guid(31)],
+        )
         .await
         .unwrap();
-    assert_eq!(store.seed_skips(&key).await.unwrap(), [20, 21, 31]);
+    assert_eq!(
+        store.seed_skips(&key).await.unwrap(),
+        [guid::<MessageId>(20), guid(21), guid(31)]
+    );
     let version: i64 = store
         .call_blocking("t", |conn| {
             conn.query_row("PRAGMA user_version", [], |row| row.get(0))
@@ -1295,10 +1319,13 @@ async fn the_seed_boundary_adds_up_and_goes_with_the_conversation() {
         .unwrap();
     assert_eq!(version, SCHEMA_VERSION);
     store
-        .delete_conversation(&who.deployment, 7, &who.conversation_uuid)
+        .delete_conversation(&who.deployment, guid(7), &who.conversation_uuid)
         .await
         .unwrap();
-    assert_eq!(store.seed_skips(&key).await.unwrap(), Vec::<i64>::new());
+    assert_eq!(
+        store.seed_skips(&key).await.unwrap(),
+        Vec::<MessageId>::new()
+    );
 }
 
 /// ADR-0068: a store of the previous version (schema 2, a number as the project) opens. The
@@ -1312,7 +1339,12 @@ async fn a_store_of_the_previous_version_opens_and_is_cleared() {
         let store = SessionStore::open(dir.path()).unwrap();
         store.open_session(&who, "fp").await.unwrap();
         store
-            .skip_on_seed(&who.deployment, 7, &who.conversation_uuid, vec![21])
+            .skip_on_seed(
+                &who.deployment,
+                guid(7),
+                &who.conversation_uuid,
+                vec![guid(21)],
+            )
             .await
             .unwrap();
         store
@@ -1334,7 +1366,10 @@ async fn a_store_of_the_previous_version_opens_and_is_cleared() {
         })
         .unwrap();
     assert_eq!(rows, 0, "the old sessions are gone");
-    assert_eq!(store.seed_skips(&key).await.unwrap(), Vec::<i64>::new());
+    assert_eq!(
+        store.seed_skips(&key).await.unwrap(),
+        Vec::<MessageId>::new()
+    );
     store.open_session(&who, "fp").await.unwrap();
     let project: String = store
         .call_blocking("t", |conn| {

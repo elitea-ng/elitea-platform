@@ -445,7 +445,7 @@ func (h *Handler) recordScheduleAudit(
 		EventType:  audit.EventTypeSchedule,
 		Action:     action,
 		ProjectID:  &projectID,
-		UserID:     audit.ID(schedule.AuthorID),
+		UserGUID:   audit.UserGUID(schedule.AuthorID),
 		StatusCode: &status,
 		DurationMS: &duration,
 		IsError:    outcome == resultFailed,

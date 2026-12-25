@@ -42,8 +42,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/clienttelemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/failurelimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 )
@@ -180,8 +182,8 @@ func (h *Handler) policy(ctx context.Context) platformconfig.ClientTelemetryPoli
 
 // take charges one report to the user and to the address; when either is
 // over its limit nothing is charged and it answers when to retry.
-func (h *Handler) take(r *http.Request, userID int64) (bool, time.Duration) {
-	userKey := "user:" + strconv.FormatInt(userID, 10)
+func (h *Handler) take(r *http.Request, userID objectids.UserID) (bool, time.Duration) {
+	userKey := userref.Ref(userID)
 	ok, retry := h.perUser.Take(userKey)
 	if !ok {
 		return false, retry

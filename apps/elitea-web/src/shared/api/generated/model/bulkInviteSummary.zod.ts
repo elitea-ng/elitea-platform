@@ -54,7 +54,7 @@ export const BulkInviteSummary = zod
     requested: zod
       .int()
       .describe(
-        "The size of the cross product after duplicate and non-positive ids were dropped, so it can differ from the submitted array lengths.\n",
+        "The size of the cross product after duplicate and empty ids were dropped, so it can differ from the submitted array lengths.\n",
       ),
     added: zod.int(),
     skipped: zod

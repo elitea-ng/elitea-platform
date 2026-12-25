@@ -31,7 +31,7 @@ import (
 // the period under test.
 func plantUsageEvent(
 	t *testing.T, pool *pgxpool.Pool,
-	eventID string, projectID objectids.ProjectID, userID *int,
+	eventID string, projectID objectids.ProjectID, userID *objectids.UserID,
 	provider, model string, prompt, completion int64, costUSD string, occurredAt time.Time,
 ) {
 	t.Helper()
@@ -43,7 +43,7 @@ func plantUsageEvent(
 // test can put a row outside the one under report.
 func plantUsageEventForPeriod(
 	t *testing.T, pool *pgxpool.Pool,
-	eventID string, projectID objectids.ProjectID, userID *int,
+	eventID string, projectID objectids.ProjectID, userID *objectids.UserID,
 	provider, model string, prompt, completion int64, costUSD string,
 	occurredAt, pStart, pEnd time.Time,
 ) {

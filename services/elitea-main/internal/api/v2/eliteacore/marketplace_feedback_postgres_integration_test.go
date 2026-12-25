@@ -34,14 +34,15 @@ import (
 const (
 	secretProjectName = "Skunkworks Secret Lab"
 	otherProjectName  = "Zeta Other Project"
-	moderatorUser     = 99
 )
+
+var moderatorUser = objectids.UserIDFromTestNumber(99)
 
 // moderatorResolver grants the admin published agents permission to one user.
 type moderatorResolver struct{}
 
 func (moderatorResolver) ResolvePermissions(_ context.Context, principal auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	if principal.ID == strconv.Itoa(moderatorUser) {
+	if principal.ID == moderatorUser.String() {
 		return auth.PermissionResolution{UserID: moderatorUser, Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
 	}
 	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: nil}, nil
@@ -56,7 +57,7 @@ func managesAgents(r *http.Request, _ string) (bool, error) {
 		return false, nil
 	}
 	switch user.ID {
-	case "7", "11", "12", strconv.Itoa(moderatorUser):
+	case "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000012", moderatorUser.String():
 		return true, nil
 	}
 	return false, nil
@@ -88,7 +89,7 @@ func newFeedbackFixture(t *testing.T) *feedbackFixture {
 	}
 	for id, name := range map[int]string{11: "Reviewer Eleven", 12: "Reviewer Twelve", 13: "Reader Thirteen", 7: "Publisher Seven"} {
 		if _, err := h.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)
-ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`, id, fmt.Sprintf("u%d@example.test", id), name); err != nil {
+ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`, objectids.UserIDFromTestNumber(uint64(id)), fmt.Sprintf("u%d@example.test", id), name); err != nil {
 			t.Fatalf("seed user %d: %v", id, err)
 		}
 	}
@@ -112,11 +113,11 @@ ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name`, id, fmt.Sprintf("u%d@examp
 }
 
 // router mounts the feedback routes as the user.
-func (f *feedbackFixture) router(userID int) chi.Router {
+func (f *feedbackFixture) router(userID objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: strconv.Itoa(userID)}
+			user := auth.User{ID: userID.String()}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
@@ -138,7 +139,7 @@ func (f *feedbackFixture) hire(project int, entity objectids.ApplicationID, vers
 	}
 	if err := marketplace.RecordInstall(context.Background(), f.pool, marketplace.Install{
 		ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)), EntityKind: marketplace.KindAgent, EntityID: objectids.ObjectID(entity), ListingID: listingID,
-		VersionID: versionID, Digest: stored.Digest, Mode: marketplace.ModeInstall, ToolsOn: true, InstalledBy: 1,
+		VersionID: versionID, Digest: stored.Digest, Mode: marketplace.ModeInstall, ToolsOn: true, InstalledBy: objectids.UserIDFromTestNumber(1),
 	}); err != nil {
 		f.t.Fatalf("record the hire: %v", err)
 	}
@@ -158,7 +159,7 @@ VALUES ($1, 'a seeded agent', $2, now() AT TIME ZONE 'UTC', now() AT TIME ZONE '
 		meta = `{"capabilities":{"can_review_agents":true}}`
 	}
 	if _, err := f.pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.application_versions (application_id, name, status, author_id, meta, created_at)
-VALUES ($1, 'v1', 'published', 1, $2::jsonb, now() AT TIME ZONE 'UTC')`, schemaOf(project)), id, meta); err != nil {
+VALUES ($1, 'v1', 'published', '00000000-0000-0000-0000-000000000001', $2::jsonb, now() AT TIME ZONE 'UTC')`, schemaOf(project)), id, meta); err != nil {
 		f.t.Fatalf("seed the agent version: %v", err)
 	}
 	return id
@@ -186,7 +187,7 @@ RETURNING id`, projectOf(project), hired, stage, manager, text, strings.Repeat("
 	return id
 }
 
-func (f *feedbackFixture) feedback(userID, project int, query string) (int, map[string]any, string) {
+func (f *feedbackFixture) feedback(userID objectids.UserID, project int, query string) (int, map[string]any, string) {
 	f.t.Helper()
 	status, body, raw := f.doRaw(f.router(userID), http.MethodGet,
 		fmt.Sprintf("/elitea_core/marketplace_feedback/prompt_lib/%s/%s%s", projectOf(project), f.listing, query), nil)
@@ -201,7 +202,7 @@ func (h *marketplaceHarness) doRaw(router chi.Router, method, target string, bod
 	return status, decoded, string(raw)
 }
 
-func (f *feedbackFixture) post(userID, project int, path string, body any) (int, map[string]any) {
+func (f *feedbackFixture) post(userID objectids.UserID, project int, path string, body any) (int, map[string]any) {
 	f.t.Helper()
 	return f.do(f.router(userID), http.MethodPost, fmt.Sprintf("/elitea_core/%s/prompt_lib/%s/%s", path, projectOf(project), f.listing), body)
 }
@@ -233,42 +234,42 @@ func TestReviewsComeOnlyFromVerifiedHiresOneEach(t *testing.T) {
 	f.hire(3, app(501), f.v1)
 	f.hire(4, app(601), f.v2)
 
-	status, body := f.post(11, 5, "marketplace_feedback", map[string]any{"rating": 4})
+	status, body := f.post(objectids.UserIDFromTestNumber(11), 5, "marketplace_feedback", map[string]any{"rating": 4})
 	if status != http.StatusForbidden || body["code"] != "not_verified_hire" {
 		t.Fatalf("a project that did not hire it: %d %v, want 403 not_verified_hire", status, body)
 	}
-	status, body = f.post(7, 2, "marketplace_feedback", map[string]any{"rating": 5})
+	status, body = f.post(objectids.UserIDFromTestNumber(7), 2, "marketplace_feedback", map[string]any{"rating": 5})
 	if status != http.StatusForbidden || body["code"] != "own_listing" {
 		t.Fatalf("the publisher: %d %v, want 403 own_listing", status, body)
 	}
 	for _, bad := range []int{0, 6, -1} {
-		if status, _ = f.post(11, 3, "marketplace_feedback", map[string]any{"rating": bad}); status != http.StatusBadRequest {
+		if status, _ = f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback", map[string]any{"rating": bad}); status != http.StatusBadRequest {
 			t.Errorf("rating %d answered %d, want 400", bad, status)
 		}
 	}
 	// A version the project did not hire cannot be reviewed from it.
-	if status, body = f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 4, "version_id": f.v2}); status != http.StatusForbidden {
+	if status, body = f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback", map[string]any{"rating": 4, "version_id": f.v2}); status != http.StatusForbidden {
 		t.Errorf("review of an unhired version: %d %v, want 403", status, body)
 	}
 
-	if status, body = f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 4, "body": "Works, a little slow."}); status != http.StatusCreated {
+	if status, body = f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback", map[string]any{"rating": 4, "body": "Works, a little slow."}); status != http.StatusCreated {
 		t.Fatalf("first review = %d %v", status, body)
 	}
-	status, body = f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 5, "body": "Faster after the update."})
+	status, body = f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback", map[string]any{"rating": 5, "body": "Faster after the update."})
 	if status != http.StatusOK || body["created"] != false {
 		t.Fatalf("second review = %d %v, want 200 and an edit", status, body)
 	}
 	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.listing_feedback WHERE kind = 'review'`); n != 1 {
 		t.Fatalf("a person's two reviews left %d rows, want 1", n)
 	}
-	if status, body = f.post(12, 3, "marketplace_feedback", map[string]any{"rating": 2}); status != http.StatusCreated {
+	if status, body = f.post(objectids.UserIDFromTestNumber(12), 3, "marketplace_feedback", map[string]any{"rating": 2}); status != http.StatusCreated {
 		t.Fatalf("another person of the same project = %d %v", status, body)
 	}
-	if status, body = f.post(13, 4, "marketplace_feedback", map[string]any{"rating": 3, "body": "Fine."}); status != http.StatusCreated {
+	if status, body = f.post(objectids.UserIDFromTestNumber(13), 4, "marketplace_feedback", map[string]any{"rating": 3, "body": "Fine."}); status != http.StatusCreated {
 		t.Fatalf("project 4 review = %d %v", status, body)
 	}
 
-	status, page, _ := f.feedback(13, 4, "")
+	status, page, _ := f.feedback(objectids.UserIDFromTestNumber(13), 4, "")
 	if status != http.StatusOK {
 		t.Fatalf("feedback = %d %v", status, page)
 	}
@@ -290,10 +291,10 @@ func TestReviewsComeOnlyFromVerifiedHiresOneEach(t *testing.T) {
 			}
 		}
 	}
-	if status, page, _ = f.feedback(13, 4, "?version_id="+f.v2); status != http.StatusOK || len(itemsOf(page)) != 1 {
+	if status, page, _ = f.feedback(objectids.UserIDFromTestNumber(13), 4, "?version_id="+f.v2); status != http.StatusOK || len(itemsOf(page)) != 1 {
 		t.Errorf("version filter v2 = %d with %d items, want 1", status, len(itemsOf(page)))
 	}
-	if status, _, _ = f.feedback(13, 4, "?kind=nonsense"); status != http.StatusBadRequest {
+	if status, _, _ = f.feedback(objectids.UserIDFromTestNumber(13), 4, "?kind=nonsense"); status != http.StatusBadRequest {
 		t.Errorf("an unknown kind answered %d, want 400", status)
 	}
 	if page["can_review"] != true {
@@ -303,10 +304,10 @@ func TestReviewsComeOnlyFromVerifiedHiresOneEach(t *testing.T) {
 	if mine, _ := page["my_review"].(map[string]any); mine == nil || mine["rating"] != float64(3) || mine["version_name"] != "v2" {
 		t.Errorf("my_review = %v, want the 3-star review of v2", page["my_review"])
 	}
-	if _, other, _ := f.feedback(7, 2, ""); other["my_review"] != nil {
+	if _, other, _ := f.feedback(objectids.UserIDFromTestNumber(7), 2, ""); other["my_review"] != nil {
 		t.Errorf("the publisher has no review, my_review = %v", other["my_review"])
 	}
-	if _, page, _ = f.feedback(13, 5, ""); page["can_review"] != false {
+	if _, page, _ = f.feedback(objectids.UserIDFromTestNumber(13), 5, ""); page["can_review"] != false {
 		t.Errorf("project 5 did not hire it, can_review = %v", page["can_review"])
 	}
 
@@ -325,18 +326,19 @@ func TestNoOtherProjectNameIsReturned(t *testing.T) {
 	f := newFeedbackFixture(t)
 	f.hire(3, app(501), f.v1)
 	manager := f.workforceManager(3, "Warden", true)
-	if status, body := f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 4, "body": "Good."}); status != http.StatusCreated {
+	if status, body := f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback", map[string]any{"rating": 4, "body": "Good."}); status != http.StatusCreated {
 		t.Fatalf("review = %d %v", status, body)
 	}
 	draft := f.draftReport(3, manager, app(501), f.v1, "retire", "dismissed", "It kept failing on large repositories.")
-	if status, body := f.post(11, 3, "marketplace_feedback_report", map[string]any{"proposal_id": strconv.FormatInt(draft, 10)}); status != http.StatusCreated {
+	if status, body := f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback_report", map[string]any{"proposal_id": strconv.FormatInt(draft, 10)}); status != http.StatusCreated {
 		t.Fatalf("report = %d %v", status, body)
 	}
 
 	// Project 4 never hired it; the reader may still read the listing's feedback.
 	for _, reader := range []struct {
-		user, project int
-	}{{13, 4}, {13, 5}, {7, 2}, {moderatorUser, 4}} {
+		user    objectids.UserID
+		project int
+	}{{objectids.UserIDFromTestNumber(13), 4}, {objectids.UserIDFromTestNumber(13), 5}, {objectids.UserIDFromTestNumber(7), 2}, {moderatorUser, 4}} {
 		status, page, raw := f.feedback(reader.user, reader.project, "")
 		if status != http.StatusOK {
 			t.Fatalf("reader %v: feedback = %d %v", reader, status, page)
@@ -358,7 +360,7 @@ func TestNoOtherProjectNameIsReturned(t *testing.T) {
 		"/elitea_core/marketplace_listing/prompt_lib/00000000-0000-0000-0000-000000000004/" + f.listing,
 		"/elitea_core/marketplace_listings/prompt_lib/00000000-0000-0000-0000-000000000004",
 	} {
-		_, _, raw := f.doRaw(f.router(13), http.MethodGet, target, nil)
+		_, _, raw := f.doRaw(f.router(objectids.UserIDFromTestNumber(13)), http.MethodGet, target, nil)
 		if strings.Contains(raw, secretProjectName) {
 			t.Errorf("%s names another project: %s", target, raw)
 		}
@@ -368,7 +370,7 @@ func TestNoOtherProjectNameIsReturned(t *testing.T) {
 		t.Errorf("project_id stored on %d rows, want 2", n)
 	}
 	// A hidden item is shown to its author's side only.
-	if _, page, _ := f.feedback(11, 3, ""); !anyMine(itemsOf(page)) {
+	if _, page, _ := f.feedback(objectids.UserIDFromTestNumber(11), 3, ""); !anyMine(itemsOf(page)) {
 		t.Errorf("project 3 does not see its own items as mine: %v", page)
 	}
 }
@@ -394,25 +396,25 @@ func TestWorkforceReportAuthorPaths(t *testing.T) {
 	plain := f.workforceManager(3, "Plain helper", false)
 	// A report publishes only from the proposal the agent drafted (ADR-0051
 	// decision 6, #1632): the request names the proposal, never the agent.
-	report := func(user int, proposal int64) (int, map[string]any) {
+	report := func(user objectids.UserID, proposal int64) (int, map[string]any) {
 		return f.post(user, 3, "marketplace_feedback_report", map[string]any{"proposal_id": strconv.FormatInt(proposal, 10)})
 	}
 
 	// An agent and the approving person.
-	status, body := report(11, f.draftReport(3, manager, app(501), f.v1, "retire", "dismissed", "It failed."))
+	status, body := report(objectids.UserIDFromTestNumber(11), f.draftReport(3, manager, app(501), f.v1, "retire", "dismissed", "It failed."))
 	if status != http.StatusCreated {
 		t.Fatalf("agent report = %d %v", status, body)
 	}
 	var kind, label string
-	var author int64
+	var author objectids.UserID
 	var agentID objectids.ApplicationID
 	var version objectids.ObjectID
 	if err := f.pool.QueryRow(ctx, `SELECT author_kind, author_label, author_user_id, author_agent_id, version_id
 FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&kind, &label, &author, &agentID, &version); err != nil {
 		t.Fatal(err)
 	}
-	if kind != "agent" || label != "" || author != 11 || agentID != manager || version.String() != f.v1 {
-		t.Errorf("agent report row = %s %q %d %s %s, want agent, the approver 11, the manager and the hired version", kind, label, author, agentID, version)
+	if kind != "agent" || label != "" || author != objectids.UserIDFromTestNumber(11) || agentID != manager || version.String() != f.v1 {
+		t.Errorf("agent report row = %s %q %s %s %s, want agent, the approver 11, the manager and the hired version", kind, label, author, agentID, version)
 	}
 	// The scorecard is the platform's, from the proposal, never the request's.
 	var scorecard string
@@ -424,28 +426,28 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&kind,
 	// One report per hired agent and stage (the store holds it; the proposals
 	// table holds it too, so a second draft for the stage cannot even be made).
 	if _, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(3), HiredEntityID: objectids.ApplicationIDFromTestNumber(501), AgentID: manager, ApprovedBy: 11,
+		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(3), HiredEntityID: objectids.ApplicationIDFromTestNumber(501), AgentID: manager, ApprovedBy: objectids.UserIDFromTestNumber(11),
 		Outcome: marketplace.OutcomeDismissed, Stage: "retire", Body: "Again.",
 	}); err != marketplace.ErrAlreadyDone {
 		t.Errorf("a second report for the stage = %v, want ErrAlreadyDone", err)
 	}
-	if status, _ = report(11, f.draftReport(3, manager, app(501), f.v1, "demote", "demoted", "Another stage.")); status != http.StatusCreated {
+	if status, _ = report(objectids.UserIDFromTestNumber(11), f.draftReport(3, manager, app(501), f.v1, "demote", "demoted", "Another stage.")); status != http.StatusCreated {
 		t.Errorf("another stage = %d, want 201", status)
 	}
 	// An agent that is not a workforce manager, a hired agent the project does not have.
-	if status, body = report(11, f.draftReport(3, plain, app(502), f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_workforce_manager" {
+	if status, body = report(objectids.UserIDFromTestNumber(11), f.draftReport(3, plain, app(502), f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_workforce_manager" {
 		t.Errorf("a plain agent = %d %v, want 403 not_workforce_manager", status, body)
 	}
-	if status, body = report(11, f.draftReport(3, manager, app(999), f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_verified_hire" {
+	if status, body = report(objectids.UserIDFromTestNumber(11), f.draftReport(3, manager, app(999), f.v1, "retire", "dismissed", "x")); status != http.StatusForbidden || body["code"] != "not_verified_hire" {
 		t.Errorf("an agent that was not hired = %d %v, want 403 not_verified_hire", status, body)
 	}
-	if status, _ = report(11, f.draftReport(3, manager, app(502), f.v1, "watch", "fired", "x")); status != http.StatusBadRequest {
+	if status, _ = report(objectids.UserIDFromTestNumber(11), f.draftReport(3, manager, app(502), f.v1, "watch", "fired", "x")); status != http.StatusBadRequest {
 		t.Errorf("an unknown outcome = %d, want 400", status)
 	}
 
 	// The policy path is the platform's: the store takes the person who set it.
 	policyID, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(3), HiredEntityID: objectids.ApplicationIDFromTestNumber(502), AgentID: manager, ApprovedBy: 12, Policy: true,
+		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(3), HiredEntityID: objectids.ApplicationIDFromTestNumber(502), AgentID: manager, ApprovedBy: objectids.UserIDFromTestNumber(12), Policy: true,
 		Outcome: marketplace.OutcomeDismissed, Stage: "dismissal", ReasonCode: "cost", Body: "Cost twice the median.",
 		Scorecard: json.RawMessage(`{"failure_rate":0.2,"cost_vs_median":2.1,"active_days":14,"transcript":"never stored","nested":{"a":1}}`),
 	})
@@ -456,8 +458,8 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, body["id"]).Scan(&kind,
 FROM elitea_marketplace.listing_feedback WHERE id = $1`, policyID).Scan(&kind, &label, &author, &agentID, &scorecard); err != nil {
 		t.Fatal(err)
 	}
-	if kind != "policy" || label != "policy:auto_feedback" || author != 12 || agentID != manager {
-		t.Errorf("policy report row = %s %q %d %s, want policy:auto_feedback, the policy setter 12 and the manager", kind, label, author, agentID)
+	if kind != "policy" || label != "policy:auto_feedback" || author != objectids.UserIDFromTestNumber(12) || agentID != manager {
+		t.Errorf("policy report row = %s %q %s %s, want policy:auto_feedback, the policy setter 12 and the manager", kind, label, author, agentID)
 	}
 	if strings.Contains(scorecard, "transcript") || strings.Contains(scorecard, "nested") ||
 		!strings.Contains(scorecard, "failure_rate") || !strings.Contains(scorecard, "cost_vs_median") {
@@ -468,14 +470,14 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, policyID).Scan(&kind, &
 	f.hire(2, app(900), f.v1)
 	ownManager := f.workforceManager(2, "Own warden", true)
 	if _, err := marketplace.SaveWorkforceReport(ctx, f.pool, marketplace.ReportInput{
-		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(2), HiredEntityID: objectids.ApplicationIDFromTestNumber(900), AgentID: ownManager, ApprovedBy: 7,
+		ListingID: f.listingN, ProjectID: objectids.ProjectIDFromTestNumber(2), HiredEntityID: objectids.ApplicationIDFromTestNumber(900), AgentID: ownManager, ApprovedBy: objectids.UserIDFromTestNumber(7),
 		Outcome: marketplace.OutcomeKept, Stage: "review",
 	}); err != marketplace.ErrOwnListing {
 		t.Errorf("a report from the publisher's project = %v, want ErrOwnListing", err)
 	}
 
 	// A reader sees the reports as such, with the platform's scorecard.
-	_, page, raw := f.feedback(13, 5, "?kind=workforce_report")
+	_, page, raw := f.feedback(objectids.UserIDFromTestNumber(13), 5, "?kind=workforce_report")
 	if len(itemsOf(page)) != 3 {
 		t.Fatalf("reports = %d, want 3: %s", len(itemsOf(page)), raw)
 	}
@@ -497,12 +499,12 @@ FROM elitea_marketplace.listing_feedback WHERE id = $1`, policyID).Scan(&kind, &
 func TestPublisherReplyFlagAndAdministratorHide(t *testing.T) {
 	f := newFeedbackFixture(t)
 	f.hire(3, app(501), f.v1)
-	status, body := f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 1, "body": "Rude text about a person."})
+	status, body := f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback", map[string]any{"rating": 1, "body": "Rude text about a person."})
 	if status != http.StatusCreated {
 		t.Fatalf("review = %d %v", status, body)
 	}
 	id := body["id"].(string)
-	action := func(user, project int, act string, extra map[string]any) (int, map[string]any) {
+	action := func(user objectids.UserID, project int, act string, extra map[string]any) (int, map[string]any) {
 		payload := map[string]any{"action": act}
 		for k, v := range extra {
 			payload[k] = v
@@ -512,47 +514,50 @@ func TestPublisherReplyFlagAndAdministratorHide(t *testing.T) {
 	}
 
 	// Reply: the publisher only, once.
-	if status, _ = action(13, 4, "reply", map[string]any{"text": "I am not the publisher."}); status != http.StatusForbidden {
+	if status, _ = action(objectids.UserIDFromTestNumber(13), 4, "reply", map[string]any{"text": "I am not the publisher."}); status != http.StatusForbidden {
 		t.Errorf("a reply from a reader = %d, want 403", status)
 	}
-	if status, _ = action(7, 2, "reply", map[string]any{"text": ""}); status != http.StatusBadRequest {
+	if status, _ = action(objectids.UserIDFromTestNumber(7), 2, "reply", map[string]any{"text": ""}); status != http.StatusBadRequest {
 		t.Errorf("an empty reply = %d, want 400", status)
 	}
-	if status, body = action(7, 2, "reply", map[string]any{"text": "Thanks, we fixed it in v2."}); status != http.StatusOK {
+	if status, body = action(objectids.UserIDFromTestNumber(7), 2, "reply", map[string]any{"text": "Thanks, we fixed it in v2."}); status != http.StatusOK {
 		t.Fatalf("reply = %d %v", status, body)
 	}
-	if status, body = action(7, 2, "reply", map[string]any{"text": "Another."}); status != http.StatusConflict || body["code"] != "already_done" {
+	if status, body = action(objectids.UserIDFromTestNumber(7), 2, "reply", map[string]any{"text": "Another."}); status != http.StatusConflict || body["code"] != "already_done" {
 		t.Errorf("a second reply = %d %v, want 409", status, body)
 	}
-	_, page, _ := f.feedback(13, 4, "")
+	_, page, _ := f.feedback(objectids.UserIDFromTestNumber(13), 4, "")
 	if reply, _ := itemsOf(page)[0]["reply"].(map[string]any); reply["body"] != "Thanks, we fixed it in v2." {
 		t.Errorf("the reply = %v", itemsOf(page)[0]["reply"])
 	}
 
 	// Flag: the publisher; a reader cannot. The reason shows to the publisher only.
-	if status, _ = action(13, 4, "flag", nil); status != http.StatusForbidden {
+	if status, _ = action(objectids.UserIDFromTestNumber(13), 4, "flag", nil); status != http.StatusForbidden {
 		t.Errorf("a flag from a reader = %d, want 403", status)
 	}
-	if status, _ = action(7, 2, "flag", map[string]any{"reason": "abusive"}); status != http.StatusOK {
+	if status, _ = action(objectids.UserIDFromTestNumber(7), 2, "flag", map[string]any{"reason": "abusive"}); status != http.StatusOK {
 		t.Fatalf("flag = %d", status)
 	}
-	if status, _ = action(7, 2, "flag", map[string]any{"reason": "abusive"}); status != http.StatusOK {
+	if status, _ = action(objectids.UserIDFromTestNumber(7), 2, "flag", map[string]any{"reason": "abusive"}); status != http.StatusOK {
 		t.Errorf("a repeated flag = %d, want 200 and no change", status)
 	}
 	if n := f.countRows(`SELECT count(*) FROM elitea_marketplace.listing_feedback_events WHERE action = 'flag'`); n != 1 {
 		t.Errorf("flag events = %d, want 1: a repeat changes nothing", n)
 	}
-	_, page, _ = f.feedback(7, 2, "")
+	_, page, _ = f.feedback(objectids.UserIDFromTestNumber(7), 2, "")
 	if item := itemsOf(page)[0]; item["flagged"] != true || item["flag_reason"] != "abusive" {
 		t.Errorf("the publisher sees %v, want the flag and its reason", item)
 	}
-	_, page, _ = f.feedback(13, 4, "")
+	_, page, _ = f.feedback(objectids.UserIDFromTestNumber(13), 4, "")
 	if item := itemsOf(page)[0]; item["flagged"] != true || item["flag_reason"] != nil {
 		t.Errorf("a reader sees %v, want the flag without its reason", item)
 	}
 
 	// Hide: an administrator only, with an audit event.
-	for _, user := range []struct{ id, project int }{{7, 2}, {13, 4}, {11, 3}} {
+	for _, user := range []struct {
+		id      objectids.UserID
+		project int
+	}{{objectids.UserIDFromTestNumber(7), 2}, {objectids.UserIDFromTestNumber(13), 4}, {objectids.UserIDFromTestNumber(11), 3}} {
 		if status, _ = action(user.id, user.project, "hide", map[string]any{"reason": "abuse"}); status != http.StatusForbidden {
 			t.Errorf("hide by %v = %d, want 403", user, status)
 		}
@@ -560,16 +565,16 @@ func TestPublisherReplyFlagAndAdministratorHide(t *testing.T) {
 	if status, body = action(moderatorUser, 4, "hide", map[string]any{"reason": "personal abuse"}); status != http.StatusOK {
 		t.Fatalf("hide = %d %v", status, body)
 	}
-	var actor int64
+	var actor objectids.UserID
 	var reason string
 	if err := f.pool.QueryRow(context.Background(), `SELECT actor_user_id, reason FROM elitea_marketplace.listing_feedback_events
 WHERE action = 'hide' AND feedback_id = $1`, id).Scan(&actor, &reason); err != nil || actor != moderatorUser || reason != "personal abuse" {
-		t.Errorf("the hide event = %d %q (%v), want the administrator and the reason", actor, reason, err)
+		t.Errorf("the hide event = %s %q (%v), want the administrator and the reason", actor, reason, err)
 	}
-	if _, page, _ = f.feedback(13, 4, ""); len(itemsOf(page)) != 0 {
+	if _, page, _ = f.feedback(objectids.UserIDFromTestNumber(13), 4, ""); len(itemsOf(page)) != 0 {
 		t.Errorf("a reader still sees the hidden item: %v", page["items"])
 	}
-	if _, page, _ = f.feedback(11, 3, ""); len(itemsOf(page)) != 1 || itemsOf(page)[0]["state"] != "hidden" {
+	if _, page, _ = f.feedback(objectids.UserIDFromTestNumber(11), 3, ""); len(itemsOf(page)) != 1 || itemsOf(page)[0]["state"] != "hidden" {
 		t.Errorf("the author sees %v, want their hidden item", page["items"])
 	}
 	if _, page, _ = f.feedback(moderatorUser, 4, ""); len(itemsOf(page)) != 1 || itemsOf(page)[0]["hide_reason"] != "personal abuse" {
@@ -579,7 +584,7 @@ WHERE action = 'hide' AND feedback_id = $1`, id).Scan(&actor, &reason); err != n
 		t.Errorf("a hidden review still counts in the rating: %d", n)
 	}
 	// A reply cannot be added to a hidden item.
-	if status, _ = action(7, 2, "reply", map[string]any{"text": "x"}); status == http.StatusOK {
+	if status, _ = action(objectids.UserIDFromTestNumber(7), 2, "reply", map[string]any{"text": "x"}); status == http.StatusOK {
 		t.Errorf("a reply to a hidden item was accepted")
 	}
 	if status, _ = action(moderatorUser, 4, "hide", nil); status != http.StatusOK {
@@ -643,7 +648,7 @@ func TestSignalsAndAdoptionCounters(t *testing.T) {
 UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval '40 days' WHERE entity_id IN ($1, $2)`, app(501), app(601)); err != nil {
 		t.Fatal(err)
 	}
-	if err := marketplace.MarkDismissed(ctx, f.pool, objectids.ProjectIDFromTestNumber(4), marketplace.KindAgent, objectids.ObjectIDFromTestNumber(601), 1); err != nil {
+	if err := marketplace.MarkDismissed(ctx, f.pool, objectids.ProjectIDFromTestNumber(4), marketplace.KindAgent, objectids.ObjectIDFromTestNumber(601), objectids.UserIDFromTestNumber(1)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.pool.Exec(ctx, `UPDATE elitea_marketplace.installs SET dismissed_at = created_at + interval '5 days' WHERE entity_id = $1`, app(601)); err != nil {
@@ -693,7 +698,7 @@ UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval
 	}
 
 	// The signals ride in the feedback response, beside the rating.
-	_, page, _ := f.feedback(13, 4, "")
+	_, page, _ := f.feedback(objectids.UserIDFromTestNumber(13), 4, "")
 	if signals, _ := page["signals"].(map[string]any); signals == nil || signals["listing"].(map[string]any)["active_hires"] != float64(2) {
 		t.Errorf("the feedback response signals = %v", page["signals"])
 	}
@@ -707,7 +712,7 @@ UPDATE elitea_marketplace.installs SET created_at = clock_timestamp() - interval
 		t.Errorf("adoption = %v, want project_count 2 and conversation_count null", a)
 	}
 	// A dismissed agent can still be reviewed by its project: it hired the listing.
-	if status, body := f.post(13, 4, "marketplace_feedback", map[string]any{"rating": 2, "body": "Dropped it."}); status != http.StatusCreated {
+	if status, body := f.post(objectids.UserIDFromTestNumber(13), 4, "marketplace_feedback", map[string]any{"rating": 2, "body": "Dropped it."}); status != http.StatusCreated {
 		t.Errorf("a review from a project whose hire was dismissed = %d %v, want 201", status, body)
 	}
 	if err := marketplace.RefreshAllRatings(ctx, f.pool); err != nil {

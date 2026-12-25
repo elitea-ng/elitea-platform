@@ -39,6 +39,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api"
 	agentexecutionapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/agentexecution"
 	deepwikiapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/deepwiki"
@@ -263,9 +264,9 @@ func (f *piNativeFixture) call(route piNativeRoute, credential piCredential) *ht
 // grant leaves the member's role with these permissions only.
 func (f *piNativeFixture) grant(t *testing.T, permissions ...string) {
 	t.Helper()
-	f.exec(t, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = $1 AND role_id = 900`, dbtest.DefaultProject)
+	f.exec(t, `DELETE FROM public.auth_core__project_role_permission WHERE project_id = $1 AND role_id = '00000000-0000-0000-0000-000000000900'`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-SELECT $2::uuid, 900, unnest($1::text[])`, permissions, dbtest.DefaultProject)
+SELECT $2::uuid, '00000000-0000-0000-0000-000000000900', unnest($1::text[])`, permissions, dbtest.DefaultProject)
 }
 
 func (f *piNativeFixture) grantEveryPermissionBut(t *testing.T, left string) {
@@ -287,14 +288,14 @@ func (f *piNativeFixture) exec(t *testing.T, statement string, args ...any) {
 }
 
 // issue registers a device of userID and returns its access token.
-func (f *piNativeFixture) issue(t *testing.T, userID int, lifetime time.Duration, revoked bool) string {
+func (f *piNativeFixture) issue(t *testing.T, userID objectids.UserID, lifetime time.Duration, revoked bool) string {
 	t.Helper()
 	opaque, err := nativeauth.NewOpaque()
 	if err != nil {
 		t.Fatal(err)
 	}
 	token := nativeauth.PrefixAccessToken + opaque
-	var anchor int64
+	var anchor objectids.TokenID
 	if err := f.pool.QueryRow(t.Context(),
 		`INSERT INTO public.auth_core__token (user_id, name) VALUES ($1, 'device') RETURNING id`, userID).Scan(&anchor); err != nil {
 		t.Fatalf("insert the token anchor: %v", err)
@@ -320,19 +321,19 @@ func newPiNativeFixture(t *testing.T) *piNativeFixture {
 	// The default project of the converted catalog is the project of the test.
 	f.exec(t, `UPDATE centry.project SET create_success = true, suspended = false WHERE id = $1`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (901, 'member@example.test', 'Member'), (902, 'outsider@example.test', 'Outsider'), (903, 'admin@example.test', 'Admin')`)
-	f.exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (900, $1, 'pi_test')`, dbtest.DefaultProject)
-	f.exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 901, 900)`, dbtest.DefaultProject)
+    ('00000000-0000-0000-0000-000000000901', 'member@example.test', 'Member'), ('00000000-0000-0000-0000-000000000902', 'outsider@example.test', 'Outsider'), ('00000000-0000-0000-0000-000000000903', 'admin@example.test', 'Admin')`)
+	f.exec(t, `INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000900', $1, 'pi_test')`, dbtest.DefaultProject)
+	f.exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000901', '00000000-0000-0000-0000-000000000900')`, dbtest.DefaultProject)
 	f.exec(t, `INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 903, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'super_admin'`)
+SELECT '00000000-0000-0000-0000-000000000903', id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'super_admin'`)
 
-	f.device = f.issue(t, 901, time.Hour, false)
-	f.expired = f.issue(t, 901, -time.Minute, false)
-	f.revoked = f.issue(t, 901, time.Hour, true)
-	f.outsider = f.issue(t, 902, time.Hour, false)
-	f.adminDevice = f.issue(t, 903, time.Hour, false)
-	f.cookie = signedSessionCookie(t, apiGroupTestSecret, "901", time.Now().Add(time.Hour))
-	f.adminCookie = signedSessionCookie(t, apiGroupTestSecret, "903", time.Now().Add(time.Hour))
+	f.device = f.issue(t, objectids.UserIDFromTestNumber(901), time.Hour, false)
+	f.expired = f.issue(t, objectids.UserIDFromTestNumber(901), -time.Minute, false)
+	f.revoked = f.issue(t, objectids.UserIDFromTestNumber(901), time.Hour, true)
+	f.outsider = f.issue(t, objectids.UserIDFromTestNumber(902), time.Hour, false)
+	f.adminDevice = f.issue(t, objectids.UserIDFromTestNumber(903), time.Hour, false)
+	f.cookie = signedSessionCookie(t, apiGroupTestSecret, "00000000-0000-0000-0000-000000000901", time.Now().Add(time.Hour))
+	f.adminCookie = signedSessionCookie(t, apiGroupTestSecret, "00000000-0000-0000-0000-000000000903", time.Now().Add(time.Hour))
 	f.router = piRouter(t, pool)
 	return f
 }

@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const ProjectUserActivityRow = zod.object({
-  user_id: zod.int(),
+  user_id: zod.uuid(),
   user_email: zod
     .string()
     .nullable()

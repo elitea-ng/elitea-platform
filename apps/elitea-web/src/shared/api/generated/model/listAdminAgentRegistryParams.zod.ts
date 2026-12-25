@@ -54,7 +54,7 @@ export const listAdminAgentRegistryParamsFormatDefault = `json`;
 export const ListAdminAgentRegistryParams = zod.object({
   tier: AgentRiskTier.optional(),
   state: AgentCertificationState.optional(),
-  owner_id: zod.int().min(1).optional(),
+  owner_id: zod.uuid().optional(),
   project_id: zod.uuid().optional(),
   limit: zod
     .int()

@@ -31,7 +31,7 @@ const (
 // Hands is *localturn.Hands.
 type Hands interface {
 	Hand(context.Context, localturn.HandRequest) (localturn.HandResult, error)
-	Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string) ([]string, error)
+	Skip(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string) ([]string, error)
 }
 
 var _ Hands = (*localturn.Hands)(nil)

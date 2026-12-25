@@ -32,6 +32,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"net/http"
 	"sort"
 	"strconv"
@@ -39,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/guardrailoutcome"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -234,8 +236,8 @@ func (h *GovernanceHandler) auditGuardrailChange(ctx context.Context, tx pgx.Tx,
 	return h.audit.Append(ctx, tx, e)
 }
 
-// governancePrincipal names the caller: "user:<id>" for a person (the
-// signal then names them as its actor), else "token:<id>" for a token with
+// governancePrincipal names the caller: "user:<GUID>" for a person (the
+// signal then names them as its actor), else "token:<GUID>" for a token with
 // no resolved owner, else "unknown". The event always says who, or that it
 // could not be told.
 func governancePrincipal(r *http.Request) string {
@@ -243,13 +245,11 @@ func governancePrincipal(r *http.Request) string {
 	if !ok {
 		return principalUnknown
 	}
-	for _, id := range []string{user.UserID, user.ID} {
-		if n, err := strconv.ParseInt(id, 10, 64); err == nil && n > 0 {
-			return "user:" + strconv.FormatInt(n, 10)
-		}
+	if id, ok := user.OwningUserID(); ok {
+		return userref.Ref(id)
 	}
-	if n, err := strconv.ParseInt(user.TokenID, 10, 64); err == nil && n > 0 {
-		return "token:" + strconv.FormatInt(n, 10)
+	if id, ok := objectids.Param[objectids.TokenID](user.TokenID); ok {
+		return "token:" + id.String()
 	}
 	return principalUnknown
 }

@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/go-chi/chi/v5"
@@ -85,7 +86,7 @@ type sinkRoutes struct {
 	recorder *sinkRecorder
 	enabled  bool
 	now      time.Time
-	user     int64
+	user     objectids.UserID
 }
 
 func newSinkRoutes(t *testing.T) *sinkRoutes {
@@ -119,7 +120,7 @@ func newSinkRoutes(t *testing.T) *sinkRoutes {
 	return h
 }
 
-func sinkRouter(handler *admin.Handler, user int64) chi.Router {
+func sinkRouter(handler *admin.Handler, user objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -557,7 +558,7 @@ func TestAuditExportSinkOAuth2AndSyslogRoundTrip(t *testing.T) {
 
 // Without the services every route answers 503 sink_store_unavailable.
 func TestAuditExportSinkRoutesWithoutServicesAnswer503(t *testing.T) {
-	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), 7)
+	router := sinkRouter(admin.NewHandler(nil, admin.WithAuditExportSinks(nil)), objectids.UserIDFromTestNumber(7))
 	const sink = "/audit_export/sinks/0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10"
 	for _, rt := range [][2]string{
 		{http.MethodGet, admin.AuditExportSinksPath}, {http.MethodPost, admin.AuditExportSinksPath},

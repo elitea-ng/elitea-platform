@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -85,7 +86,7 @@ func serve(h *Handler, method, path, body string) *httptest.ResponseRecorder {
 	router.Get(SettingsPath, h.Settings)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
 	router.ServeHTTP(rec, req)
 	return rec
 }
@@ -122,7 +123,7 @@ func TestRoutesPassTheProjectAndTheActor(t *testing.T) {
 			t.Errorf("%s: project %s, want %s", name, fake.project, p7)
 		}
 		if strings.HasPrefix(name, "create") || name == "update" || name == "delete" || name == "test" {
-			if fake.actor.UserID != 41 {
+			if fake.actor.UserID != objectids.UserIDFromTestNumber(41) {
 				t.Errorf("%s: actor %s, want 41", name, fake.actor.UserID)
 			}
 		}

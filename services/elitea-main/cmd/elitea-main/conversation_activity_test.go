@@ -38,7 +38,7 @@ func TestConversationActivityFramesCarryTheirAudience(t *testing.T) {
 	}
 
 	read := false
-	if err := activity.Publish(context.Background(), objectids.ProjectIDFromTestNumber(7), conversationactivity.Audience{Users: []int64{11}},
+	if err := activity.Publish(context.Background(), objectids.ProjectIDFromTestNumber(7), conversationactivity.Audience{Users: []objectids.UserID{objectids.UserIDFromTestNumber(11)}},
 		conversationactivity.Frame{ConversationID: objectids.ConversationIDFromTestNumber(3), UnreadHint: &read, ReadAt: "2026-10-20T00:00:00Z"}); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestConversationActivityFramesCarryTheirAudience(t *testing.T) {
 	if err := json.Unmarshal(bus.payload, &fields); err != nil {
 		t.Fatal(err)
 	}
-	if fields["audience_project"] != nil || fmt.Sprint(fields["audience"]) != "[11]" || fields["unread_hint"] != false || fields["state"] != nil {
+	if fields["audience_project"] != nil || fmt.Sprint(fields["audience"]) != "[00000000-0000-0000-0000-000000000011]" || fields["unread_hint"] != false || fields["state"] != nil {
 		t.Fatalf("read payload = %s", bus.payload)
 	}
 }

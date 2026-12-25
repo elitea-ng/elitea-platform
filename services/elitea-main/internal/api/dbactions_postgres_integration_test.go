@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -23,17 +24,17 @@ import (
 
 type dbActionPrincipal struct {
 	name    string
-	userID  int
+	userID  objectids.UserID
 	project int
 	role    string
 }
 
 var dbActionPrincipals = []dbActionPrincipal{
-	{"admin", 17301, 1, "admin"},
-	{"editor", 17302, 1, "editor"},
-	{"viewer", 17303, 1, "viewer"},
-	{"foreign admin", 17304, 2, "admin"},
-	{"no project", 17305, 0, ""},
+	{"admin", objectids.UserIDFromTestNumber(17301), 1, "admin"},
+	{"editor", objectids.UserIDFromTestNumber(17302), 1, "editor"},
+	{"viewer", objectids.UserIDFromTestNumber(17303), 1, "viewer"},
+	{"foreign admin", objectids.UserIDFromTestNumber(17304), 2, "admin"},
+	{"no project", objectids.UserIDFromTestNumber(17305), 0, ""},
 }
 
 func TestDBActionRulesAuthorizationMatrixOnACleanDatabase(t *testing.T) {
@@ -47,7 +48,7 @@ func TestDBActionRulesAuthorizationMatrixOnACleanDatabase(t *testing.T) {
 INSERT INTO p_00000000000000000000000000000001.configuration (id,uuid,project_id,elitea_title,type,section,data,meta,shared,status_ok,source,author_id,created_at)
 VALUES ($1,'60000000-0000-4000-8000-000000000741','00000000-0000-0000-0000-000000000001','matrix_sql','sql','credentials',
  '{"host":"warehouse.example.com","port":5432,"username":"etl","password":"{{secret.PASS}}"}'::jsonb,
- '{}'::jsonb,true,true,'user',17301,now() AT TIME ZONE 'UTC')`, sqlConfigID); err != nil {
+ '{}'::jsonb,true,true,'user','00000000-0000-0000-0000-000000017301',now() AT TIME ZONE 'UTC')`, sqlConfigID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -55,12 +56,12 @@ VALUES ($1,'60000000-0000-4000-8000-000000000741','00000000-0000-0000-0000-00000
 	for _, principal := range dbActionPrincipals {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) ON CONFLICT (id) DO NOTHING`,
-			principal.userID, fmt.Sprintf("db-action-%d@test.local", principal.userID)); err != nil {
+			principal.userID, fmt.Sprintf("db-action-%s@test.local", principal.userID)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ($1, $2, $1, 'matrix')`,
-			principal.userID, fmt.Sprintf("db-action-pat-%d", principal.userID)); err != nil {
+			principal.userID, principal.userID.String()); err != nil {
 			t.Fatal(err)
 		}
 		if principal.project != 0 {
@@ -127,7 +128,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		return recorder.Code, recorder.Body.String()
 	}
 
-	status, response := serve("token-17301", http.MethodPost, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
+	status, response := serve("token-00000000-0000-0000-0000-000000017301", http.MethodPost, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000001/rules", body(0))
 	if status != http.StatusCreated {
 		t.Fatalf("admin create answered %d: %s", status, response)
 	}
@@ -194,7 +195,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 			}
 			for _, shape := range []string{"token", "session"} {
 				before := ruleCount()
-				status, response := serve(fmt.Sprintf("%s-%d", shape, principal.userID), r.method, r.path, payload())
+				status, response := serve(fmt.Sprintf("%s-%s", shape, principal.userID), r.method, r.path, payload())
 				checked++
 				if status != want {
 					t.Errorf("%s by %s (%s) answered %d, want %d: %s", r.name, principal.name, shape, status, want, response)
@@ -212,18 +213,18 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 	}
 
 	// Foreign admin's own project: cross-project rule id answers identical 404 to missing id.
-	if status, response := serve("token-17304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
+	if status, response := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rule-names", ""); status != http.StatusOK ||
 		strings.Contains(response, "db_matrix_") {
 		t.Fatalf("foreign admin rule names answered %d: %s", status, response)
 	}
 	crossProject := fmt.Sprintf("/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/%d", rule.ID)
-	statusCross, responseCross := serve("token-17304", http.MethodGet, crossProject, "")
-	statusMissing, responseMissing := serve("token-17304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
+	statusCross, responseCross := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, crossProject, "")
+	statusMissing, responseMissing := serve("token-00000000-0000-0000-0000-000000017304", http.MethodGet, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", "")
 	if statusCross != http.StatusNotFound || statusCross != statusMissing || responseCross != responseMissing {
 		t.Fatalf("cross-project rule id answered %d %s; missing %d %s", statusCross, responseCross, statusMissing, responseMissing)
 	}
-	putCrossStatus, putCrossBody := serve("token-17304", http.MethodPut, crossProject, body(revision()))
-	putMissingStatus, putMissingBody := serve("token-17304", http.MethodPut, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", body(revision()))
+	putCrossStatus, putCrossBody := serve("token-00000000-0000-0000-0000-000000017304", http.MethodPut, crossProject, body(revision()))
+	putMissingStatus, putMissingBody := serve("token-00000000-0000-0000-0000-000000017304", http.MethodPut, "/api/v2/dbactions/prompt_lib/00000000-0000-0000-0000-000000000002/rules/999999", body(revision()))
 	if putCrossStatus != http.StatusNotFound || putCrossStatus != putMissingStatus || putCrossBody != putMissingBody {
 		t.Fatalf("cross-project update answered %d %s; missing %d %s", putCrossStatus, putCrossBody, putMissingStatus, putMissingBody)
 	}

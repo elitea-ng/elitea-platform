@@ -69,7 +69,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 				projectID string,
 			) (auth.PermissionResolution, error) {
 				permissionCalls++
-				if user.UserID != "11" || mode != auth.PermissionModeDefault ||
+				if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault ||
 					projectID != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf(
 						"permission input user=%+v mode=%q project=%q",
@@ -79,7 +79,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 					)
 				}
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentProjectInfoPermission},
 				}, nil
 			},
@@ -92,7 +92,7 @@ func TestCurrentProjectInfoRoutePreservesExactCurrentContract(t *testing.T) {
 		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
-		"11",
+		"00000000-0000-0000-0000-000000000011",
 	))
 
 	want := "{\"teammates_count\":6,\"icon_meta\":" +
@@ -238,7 +238,7 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 					string,
 					string,
 				) (auth.PermissionResolution, error) {
-					resolution := auth.PermissionResolution{UserID: 11}
+					resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 					if test.allowed {
 						resolution.Permissions = []string{
 							handler.CurrentProjectInfoPermission,
@@ -254,7 +254,7 @@ func TestCurrentProjectInfoRouteAuthenticatesAndAuthorizesBeforeRead(t *testing.
 				test.path,
 				test.authenticated,
 				test.remoteAddr,
-				"11",
+				"00000000-0000-0000-0000-000000000011",
 			))
 			if response.Code != test.wantStatus || reader.calls != 0 {
 				t.Fatalf(
@@ -278,7 +278,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 			string,
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentProjectInfoPermission},
 			}, nil
 		},
@@ -299,7 +299,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
-		"11",
+		"00000000-0000-0000-0000-000000000011",
 	))
 	if response.Code != http.StatusOK ||
 		response.Body.String() != "{\"teammates_count\":0,\"icon_meta\":null}\n" {
@@ -316,7 +316,7 @@ func TestCurrentProjectInfoRoutePreservesNullIconAndSafeGenericFailure(t *testin
 		"/api/v2/elitea_core/project_info/prompt_lib/00000000-0000-0000-0000-000000000007/project-info",
 		true,
 		"10.0.0.8:43120",
-		"11",
+		"00000000-0000-0000-0000-000000000011",
 	))
 	if response.Code != http.StatusInternalServerError ||
 		response.Body.String() != "{\"error\":\"Failed to get project info\"}\n" ||

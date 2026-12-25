@@ -170,7 +170,7 @@ func recheckTarget(event string, raw []byte) (string, string, bool) {
 // filter; nothing here can start a run.
 func (h *Handler) handleRecheck(
 	w http.ResponseWriter, r *http.Request, schema string, projectID objectids.ProjectID, trigger triggerRow, raw []byte, event string,
-	record func(status int, projectID objectids.ProjectID, userID int64, versionID objectids.ApplicationVersionID, reason string),
+	record func(status int, projectID objectids.ProjectID, userID objectids.UserID, versionID objectids.ApplicationVersionID, reason string),
 ) {
 	ignore := func(reason string) {
 		record(http.StatusNoContent, projectID, trigger.CreatedBy, trigger.VersionID, reason)

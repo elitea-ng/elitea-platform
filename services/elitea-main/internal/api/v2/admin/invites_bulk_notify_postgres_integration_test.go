@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
@@ -33,8 +34,8 @@ func TestBulkInviteTellsTheNewMembersOnly(t *testing.T) {
 
 	// The caller is user 1. second is already an admin of project 2: a
 	// viewer role there adds a role, not a membership.
-	if first != 1 {
-		t.Fatalf("precondition: the fixture's first user is %d, the caller 1", first)
+	if first != objectids.UserIDFromTestNumber(1) {
+		t.Fatalf("precondition: the fixture's first user is %s, the caller 1", first)
 	}
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
@@ -44,7 +45,7 @@ WHERE role.project_id = $2::uuid AND role.name = 'admin'`, second, projectOf(2))
 	}
 
 	status, summary := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first, second, service}, "projects": projectsOf(1, 2), "role": "viewer",
+		"users": []objectids.UserID{first, second, service}, "projects": projectsOf(1, 2), "role": "viewer",
 	})
 	if status != http.StatusOK || summary.Added != 4 {
 		t.Fatalf("status = %d, summary = %+v, want 4 additions", status, summary)
@@ -52,7 +53,7 @@ WHERE role.project_id = $2::uuid AND role.name = 'admin'`, second, projectOf(2))
 
 	// first is the caller (not told about their own action), second joined
 	// project 1 only, and the service account is refused.
-	want := notifications.UserAddedToProject{ProjectID: projectOf(1), RecipientUserID: second, ActorUserID: 1}
+	want := notifications.UserAddedToProject{ProjectID: projectOf(1), RecipientUserID: second, ActorUserID: objectids.UserIDFromTestNumber(1)}
 	if len(notifier.project) != 1 || notifier.project[0] != want {
 		t.Fatalf("notifications = %+v, want only %+v", notifier.project, want)
 	}
@@ -60,7 +61,7 @@ WHERE role.project_id = $2::uuid AND role.name = 'admin'`, second, projectOf(2))
 	// A second run adds nothing and tells nobody.
 	notifier.project = nil
 	if _, again := postBulkInvite(t, router, map[string]any{
-		"users": []int64{first, second}, "projects": projectsOf(1, 2), "role": "viewer",
+		"users": []objectids.UserID{first, second}, "projects": projectsOf(1, 2), "role": "viewer",
 	}); again.Added != 0 || len(notifier.project) != 0 {
 		t.Fatalf("second run: summary %+v, notifications %+v; want neither", again, notifier.project)
 	}

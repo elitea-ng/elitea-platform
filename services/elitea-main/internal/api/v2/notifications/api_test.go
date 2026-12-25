@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -21,7 +22,7 @@ import (
 )
 
 type currentNotificationStoreStub struct {
-	userID         int64
+	userID         objectids.UserID
 	notificationID int64
 	filter         notificationapp.ListFilter
 	ids            []int64
@@ -37,7 +38,7 @@ type currentNotificationStoreStub struct {
 
 func (stub *currentNotificationStoreStub) Count(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	filter notificationapp.ListFilter,
 ) (int64, error) {
 	stub.operation = "count"
@@ -47,7 +48,7 @@ func (stub *currentNotificationStoreStub) Count(
 
 func (stub *currentNotificationStoreStub) List(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	filter notificationapp.ListFilter,
 ) ([]notificationapp.Notification, error) {
 	stub.operation = "list"
@@ -57,8 +58,7 @@ func (stub *currentNotificationStoreStub) List(
 
 func (stub *currentNotificationStoreStub) Get(
 	_ context.Context,
-	userID,
-	notificationID int64,
+	userID objectids.UserID, notificationID int64,
 ) (notificationapp.Notification, error) {
 	stub.operation = "get"
 	stub.userID, stub.notificationID = userID, notificationID
@@ -67,8 +67,7 @@ func (stub *currentNotificationStoreStub) Get(
 
 func (stub *currentNotificationStoreStub) MarkSeen(
 	_ context.Context,
-	userID,
-	notificationID int64,
+	userID objectids.UserID, notificationID int64,
 ) (notificationapp.Notification, error) {
 	stub.operation = "mark"
 	stub.userID, stub.notificationID = userID, notificationID
@@ -77,8 +76,7 @@ func (stub *currentNotificationStoreStub) MarkSeen(
 
 func (stub *currentNotificationStoreStub) Delete(
 	_ context.Context,
-	userID,
-	notificationID int64,
+	userID objectids.UserID, notificationID int64,
 ) error {
 	stub.operation = "delete"
 	stub.userID, stub.notificationID = userID, notificationID
@@ -87,7 +85,7 @@ func (stub *currentNotificationStoreStub) Delete(
 
 func (stub *currentNotificationStoreStub) BulkSetSeen(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	ids []int64,
 	all,
 	isSeen bool,
@@ -99,7 +97,7 @@ func (stub *currentNotificationStoreStub) BulkSetSeen(
 
 func (stub *currentNotificationStoreStub) BulkDelete(
 	_ context.Context,
-	userID int64,
+	userID objectids.UserID,
 	ids []int64,
 ) (int64, error) {
 	stub.operation = "bulk-delete"
@@ -113,7 +111,7 @@ func TestCurrentNotificationListPreservesCurrentFilterAndWireContract(t *testing
 	store := &currentNotificationStoreStub{
 		count: 1,
 		notifications: []notificationapp.Notification{{
-			ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42,
+			ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: objectids.UserIDFromTestNumber(42),
 			Meta: json.RawMessage(`{"message":"Budget index completed"}`), EventType: "budget_threshold",
 			CreatedAt: createdAt, UpdatedAt: &updatedAt,
 		}},
@@ -129,8 +127,8 @@ func TestCurrentNotificationListPreservesCurrentFilterAndWireContract(t *testing
 
 	handler.list(response, request)
 
-	if response.Code != http.StatusOK || store.userID != 42 || store.operation != "list" {
-		t.Fatalf("status=%d operation=%q user=%d body=%s", response.Code, store.operation, store.userID, response.Body.String())
+	if response.Code != http.StatusOK || store.userID != objectids.UserIDFromTestNumber(42) || store.operation != "list" {
+		t.Fatalf("status=%d operation=%q user=%s body=%s", response.Code, store.operation, store.userID, response.Body.String())
 	}
 	wantFilter := notificationapp.ListFilter{
 		OnlyNew: true, SearchWords: []string{"Budget", "index"}, EventType: "budget_threshold",
@@ -165,7 +163,7 @@ func TestCurrentNotificationDetailAndMarkSeenPreservePydanticTimestampShape(t *t
 	createdAt := time.Date(2026, time.July, 31, 17, 50, 0, 123456000, time.UTC)
 	store := &currentNotificationStoreStub{notification: notificationapp.Notification{
 		ID: 15, UUID: "75cd2484-bbd0-46e7-b607-92b8df784cab", IsSeen: true,
-		ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: 42, Meta: json.RawMessage(`{"message":"Generic activity"}`),
+		ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(2)), UserID: objectids.UserIDFromTestNumber(42), Meta: json.RawMessage(`{"message":"Generic activity"}`),
 		EventType: "arbitrary_activity", CreatedAt: createdAt, UpdatedAt: &createdAt,
 	}}
 	handler := &currentNotificationAPIHandler{store: store}
@@ -177,8 +175,8 @@ func TestCurrentNotificationDetailAndMarkSeenPreservePydanticTimestampShape(t *t
 		t.Run(test.name, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			test.call(response, currentNotificationAPIRequest(http.MethodGet, "/", nil, "15"))
-			if response.Code != http.StatusOK || store.operation != test.want || store.userID != 42 || store.notificationID != 15 {
-				t.Fatalf("status=%d operation=%q user/id=%d/%d body=%s", response.Code, store.operation, store.userID, store.notificationID, response.Body.String())
+			if response.Code != http.StatusOK || store.operation != test.want || store.userID != objectids.UserIDFromTestNumber(42) || store.notificationID != 15 {
+				t.Fatalf("status=%d operation=%q user/id=%s/%d body=%s", response.Code, store.operation, store.userID, store.notificationID, response.Body.String())
 			}
 			if !strings.Contains(response.Body.String(), `"created_at":"2026-07-31T17:50:00.123456"`) ||
 				strings.Contains(response.Body.String(), `17:50:00.123456Z`) {
@@ -196,7 +194,7 @@ func TestCurrentNotificationBulkOperationsAreUserScoped(t *testing.T) {
 	handler.bulkUpdate(update, currentNotificationAPIRequest(
 		http.MethodPut, "/", strings.NewReader(`{"ids":"all","is_seen":true}`), "",
 	))
-	if update.Code != http.StatusOK || store.operation != "bulk-update" || store.userID != 42 ||
+	if update.Code != http.StatusOK || store.operation != "bulk-update" || store.userID != objectids.UserIDFromTestNumber(42) ||
 		!store.all || !store.isSeen || len(store.ids) != 0 || update.Body.String() != "{\"updated\":2}\n" {
 		t.Fatalf("bulk update state=%+v body=%s", store, update.Body.String())
 	}
@@ -205,7 +203,7 @@ func TestCurrentNotificationBulkOperationsAreUserScoped(t *testing.T) {
 	handler.bulkDelete(deleteResponse, currentNotificationAPIRequest(
 		http.MethodDelete, "/", strings.NewReader(`{"ids":[15,16]}`), "",
 	))
-	if deleteResponse.Code != http.StatusOK || store.operation != "bulk-delete" || store.userID != 42 ||
+	if deleteResponse.Code != http.StatusOK || store.operation != "bulk-delete" || store.userID != objectids.UserIDFromTestNumber(42) ||
 		!reflect.DeepEqual(store.ids, []int64{15, 16}) || deleteResponse.Body.String() != "{\"deleted\":2}\n" {
 		t.Fatalf("bulk delete state=%+v body=%s", store, deleteResponse.Body.String())
 	}
@@ -247,12 +245,12 @@ func TestCurrentNotificationRouteBindsEveryMethodToCurrentPermission(t *testing.
 			store := &currentNotificationStoreStub{}
 			route := newCurrentNotificationAPITestRoute(t, store, test.permission)
 			request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
-			authtest.SignIn(request, "42")
+			authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 			request.RemoteAddr = "10.0.0.8:43120"
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
-			if response.Code < 200 || response.Code >= 300 || store.userID != 42 {
-				t.Fatalf("status=%d user=%d operation=%q body=%s", response.Code, store.userID, store.operation, response.Body.String())
+			if response.Code < 200 || response.Code >= 300 || store.userID != objectids.UserIDFromTestNumber(42) {
+				t.Fatalf("status=%d user=%s operation=%q body=%s", response.Code, store.userID, store.operation, response.Body.String())
 			}
 		})
 	}
@@ -262,7 +260,7 @@ func TestCurrentNotificationRouteRejectsCrossProjectPermission(t *testing.T) {
 	store := &currentNotificationStoreStub{}
 	route := newCurrentNotificationAPITestRoute(t, store, "different.permission")
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/notifications/notifications/prompt_lib/00000000-0000-0000-0000-000000000007", nil)
-	authtest.SignIn(request, "42")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000042")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -290,14 +288,14 @@ func newCurrentNotificationAPITestRoute(
 		store,
 		apimw.AuthConfig{
 			PrincipalValidator: currentNotificationPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-				if user.ID != "42" {
+				if user.ID != "00000000-0000-0000-0000-000000000042" {
 					return auth.User{}, errors.New("unexpected user")
 				}
 				return user, nil
 			}),
 			FormSessions: authtest.FormSessions{},
 		},
-		currentNotificationPermissionResolver{userID: 42, permissions: []string{permission}},
+		currentNotificationPermissionResolver{userID: objectids.UserIDFromTestNumber(42), permissions: []string{permission}},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +310,7 @@ func currentNotificationAPIRequest(
 	notificationID string,
 ) *http.Request {
 	request := httptest.NewRequest(method, target, body)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "42", UserID: "42"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"}))
 	if notificationID == "" {
 		return request
 	}

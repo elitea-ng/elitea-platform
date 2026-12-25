@@ -4,7 +4,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 
@@ -93,8 +92,8 @@ func (h *Handler) admitsMarketplaceLike(r *http.Request) bool {
 	if !ok || user.ID == "" {
 		return false
 	}
-	userID, err := strconv.ParseInt(user.ID, 10, 64)
-	if err != nil || userID <= 0 {
+	userID, ok := objectids.Param[objectids.UserID](user.ID)
+	if !ok {
 		return false
 	}
 	entityType, entityID := likeTarget(r)

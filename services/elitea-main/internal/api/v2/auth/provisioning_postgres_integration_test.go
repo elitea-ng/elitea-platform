@@ -14,20 +14,17 @@ package auth
 
 import (
 	"context"
-	"fmt"
-	"os"
 	"testing"
-	"time"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
 // resolveOnce runs one login's resolution in its own committed transaction.
-func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (int, error) {
+func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (objectids.UserID, error) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -36,7 +33,7 @@ func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (i
 
 	userID, err := resolveProvisionedUser(ctx, tx, testBinding, providerRef, email, "Alice", nil, false)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, tx.Commit(ctx)
 }
@@ -55,7 +52,7 @@ func TestASecondSAMLSubjectCannotAdoptTheFirstsAccount(t *testing.T) {
 
 	_, err = resolveOnce(t, pool, SAMLProviderRefPrefix+"alice-nameid-2", "alice@corp.com")
 	require.ErrorIs(t, err, errIdentityConflict,
-		"a second SAML subject adopted account %d by email alone", first)
+		"a second SAML subject adopted account %s by email alone", first)
 }
 
 // And the cross-protocol direction. A deployment may run one OIDC and one SAML
@@ -102,7 +99,7 @@ func TestABareProviderRefAccountIsStillAdoptable(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('alice@corp.com', 'Alice') RETURNING id`,
 	).Scan(&existing))
@@ -124,7 +121,7 @@ func TestAnInvitedAccountIsStillAdoptable(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('bob@corp.com', 'Bob') RETURNING id`,
 	).Scan(&existing))
@@ -143,7 +140,7 @@ func TestAnUnlinkedAccountIsAdopted(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('carol@corp.com', 'Carol') RETURNING id`,
 	).Scan(&existing))
@@ -159,7 +156,7 @@ func TestASuspendedAccountIsReportedAsSuspended(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var dave int64
+	var dave objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name, suspended) VALUES ('dave@corp.com', 'Dave', true) RETURNING id`).Scan(&dave))
 
@@ -173,88 +170,17 @@ func TestASuspendedAccountIsReportedAsSuspended(t *testing.T) {
 
 func newProvisioningPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-
-	const environment = "ELITEA_TEST_DATABASE_URL"
-	databaseURL := testpg.DSN(os.Getenv(environment))
-	if databaseURL == "" {
-		t.Skipf("set %s to run the PostgreSQL integration test", environment)
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	adminConfig, err := pgxpool.ParseConfig(databaseURL)
-	require.NoError(t, err)
-	adminConfig.MaxConns = 2
-	adminPool, err := pgxpool.NewWithConfig(ctx, adminConfig)
-	require.NoError(t, err)
-	require.NoError(t, adminPool.Ping(ctx))
-
-	databaseName := fmt.Sprintf("elitea_prov_it_%d_%d", os.Getpid(), time.Now().UnixNano())
-	quoted := pgx.Identifier{databaseName}.Sanitize()
-	_, err = adminPool.Exec(ctx, "CREATE DATABASE "+quoted)
-	require.NoError(t, err)
-
-	testConfig := adminConfig.Copy()
-	testConfig.ConnConfig.Database = databaseName
-	testConfig.MaxConns = 4
-	pool, err := pgxpool.NewWithConfig(ctx, testConfig)
-	require.NoError(t, err)
-
-	t.Cleanup(func() {
-		pool.Close()
-		dropCtx, dropCancel := context.WithTimeout(context.Background(), 120*time.Second)
-		defer dropCancel()
-		if _, err := adminPool.Exec(dropCtx, "DROP DATABASE "+quoted+" WITH (FORCE)"); err != nil {
-			t.Errorf("drop isolated database: %v", err)
-		}
-		adminPool.Close()
-	})
-
-	// The two tables in the shape 001_initial.sql creates them. They are
-	// restated rather than read from that file because it is a thousand
-	// statements of unrelated schema; these columns are the whole of what the
-	// resolution path touches.
-	_, err = pool.Exec(ctx, `
-		CREATE TABLE auth_core__user (
-			id SERIAL PRIMARY KEY,
-			email TEXT UNIQUE,
-			name TEXT,
-			last_login TIMESTAMP,
-			suspended BOOLEAN NOT NULL DEFAULT false
-		);
-		CREATE TABLE auth_core__user_provider (
-			user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
-			provider_ref TEXT UNIQUE,
-			PRIMARY KEY (user_id, provider_ref)
-		)`)
-	require.NoError(t, err)
-
-	// The SCIM side table the adoption guard reads, from the migration's own
-	// file rather than a copy of it.
-	migration, err := os.ReadFile("../../../../migrations/shared/0096_scim_provisioning.sql")
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, string(migration))
-	require.NoError(t, err)
-
-	// The provider bindings every resolution reads and writes (issue 2558),
-	// from the shipped file, so the foreign key to the link is the real one.
-	bindings, err := os.ReadFile("../../../../migrations/shared/0258_identity_provider_bindings.sql")
-	require.NoError(t, err)
-	_, err = pool.Exec(ctx, string(bindings))
-	require.NoError(t, err)
-
-	return pool
+	return dbtest.New(t).Pool
 }
 
 /* ── M5: a SCIM-provisioned account is adopted only by a paired provider ── */
 
 // seedSCIMAccount is an account a SCIM client provisioned: an address, a SCIM
 // record, and no federated link.
-func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) int {
+func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ($1, 'Provisioned') RETURNING id`, email,
 	).Scan(&id))
@@ -264,7 +190,7 @@ func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) int {
 	return id
 }
 
-func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string, adoptSCIMUsers bool) (int, error) {
+func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string, adoptSCIMUsers bool) (objectids.UserID, error) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -273,7 +199,7 @@ func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string,
 
 	userID, err := resolveProvisionedUserFor(ctx, tx, testBinding, providerRef, email, "Alice", nil, false, adoptSCIMUsers)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, tx.Commit(ctx)
 }
@@ -324,7 +250,7 @@ func TestAnAccountWithoutASCIMRecordIsStillAdoptedWithTheSettingOff(t *testing.T
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('erin@corp.com', 'Erin') RETURNING id`,
 	).Scan(&existing))

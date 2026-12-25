@@ -28,7 +28,7 @@ type bindingResolver struct {
 	toolType string
 }
 
-func (r *bindingResolver) ResolveDelegatedAuthToolkitSettings(context.Context, objectids.ProjectID, int32, objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
+func (r *bindingResolver) ResolveDelegatedAuthToolkitSettings(context.Context, objectids.ProjectID, objectids.UserID, objectids.ToolkitID) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	copied := make(map[string]any, len(r.settings))

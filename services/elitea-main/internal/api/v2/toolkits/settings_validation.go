@@ -224,10 +224,8 @@ func toolkitSettingsFieldErrors(violations []configurationapp.CurrentToolkitSett
 // keeps any later writer of such a user from validating against the wrong
 // user.
 //
-// Substituting the "1" that Create defaults userID to would validate against
-// USER 1's credential visibility instead of the caller's, which is worse than
-// not validating: it would admit a credential the caller cannot see and refuse
-// one they can.
+// No other person is put in the place of a missing caller: that would admit a
+// credential the caller cannot see and refuse one they can.
 func (h *Handler) refuseUnresolvableToolkitSettings(
 	w http.ResponseWriter,
 	r *http.Request,

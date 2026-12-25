@@ -67,6 +67,7 @@ describe('migrate', () => {
   describe('migration 6 (GUID ids, contract 2.0)', () => {
     const GUID = '254d24d7-d582-43db-8eba-218657890e39';
     const CHAT = '0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e1b04';
+    const MESSAGE = '0193a1c4-7a5e-7cc1-9a51-2f0e8c1d4b6a';
 
     async function oldFile(): Promise<Db> {
       const db = new Db(openNodeSqlite());
@@ -104,7 +105,7 @@ describe('migrate', () => {
       const db = await oldFile();
       await migrate(db);
       await db.run("INSERT INTO conversations (project_id, id, name, row_json) VALUES (?, ?, 'Quarterly plan', '{}')", [GUID, CHAT]);
-      await db.run('INSERT INTO messages (project_id, conversation_id, id, row_json) VALUES (?, ?, 9, ?)', [GUID, CHAT, JSON.stringify({ content: 'fresh words' })]);
+      await db.run('INSERT INTO messages (project_id, conversation_id, id, row_json) VALUES (?, ?, ?, ?)', [GUID, CHAT, MESSAGE, JSON.stringify({ content: 'fresh words' })]);
       expect(await db.get('SELECT typeof(project_id) AS p, typeof(id) AS c FROM conversations')).toEqual({ p: 'text', c: 'text' });
       expect(await db.get("SELECT count(*) AS n FROM conversation_search WHERE conversation_search MATCH 'quarterly'")).toEqual({ n: 1 });
       expect(await db.get("SELECT count(*) AS n FROM message_search WHERE message_search MATCH 'fresh'")).toEqual({ n: 1 });
@@ -117,6 +118,9 @@ describe('migrate', () => {
       await migrate(db);
       expect(await db.get("SELECT type FROM pragma_table_info('conversations') WHERE name = 'project_id'")).toEqual({ type: 'TEXT' });
       expect(await db.get("SELECT type FROM pragma_table_info('outbox') WHERE name = 'project_id'")).toEqual({ type: 'TEXT' });
+      for (const table of ['messages', 'notifications']) {
+        expect(await db.get(`SELECT type FROM pragma_table_info('${table}') WHERE name = 'id'`)).toEqual({ type: 'TEXT' });
+      }
     });
   });
 });

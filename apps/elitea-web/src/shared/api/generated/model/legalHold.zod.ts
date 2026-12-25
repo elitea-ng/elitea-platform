@@ -44,16 +44,16 @@ import * as zod from "zod";
 
 export const LegalHold = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     scope: zod.string(),
     project_id: zod.uuid().nullable(),
     agent_id: zod.uuid().nullable(),
-    user_id: zod.int().nullable(),
+    user_id: zod.uuid().nullable(),
     reason: zod.string(),
     active: zod.boolean(),
-    created_by: zod.int(),
+    created_by: zod.uuid(),
     created_at: zod.iso.datetime({ offset: true }),
-    released_by: zod.int().nullable(),
+    released_by: zod.uuid().nullable(),
     released_at: zod.iso.datetime({ offset: true }).nullable(),
     release_reason: zod.string().nullable(),
   })

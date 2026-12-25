@@ -7,9 +7,10 @@ package toolkits
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	refreshapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/inventoryrefresh"
 )
@@ -21,7 +22,7 @@ func TestAForkedInventoryToolkitStartsWithAutoRefreshOff(t *testing.T) {
 	repo := &pgRepo{pool: pool}
 	source := objectids.ToolkitIDFromTestNumber(41).String()
 	created, err := repo.CreateToolkit(ctx, testProject, map[string]any{
-		"name": "kg", "type": "inventory", "_author_id": "7",
+		"name": "kg", "type": "inventory", "_author_id": "00000000-0000-0000-0000-000000000007",
 		"settings": map[string]any{"sources": []any{source}, "source_configs": map[string]any{
 			source: map[string]any{"auto_refresh": true, "branch": "dev", "min_interval_minutes": 30}}},
 	})

@@ -5,10 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
@@ -261,7 +262,7 @@ WHERE uuid = $1::text::uuid`,
 		notification["message"] !=
 			`Index [inline]() is successfully created: {"indexed": 17}` {
 		t.Fatalf(
-			"current terminal notification changed: project=%s user=%d meta=%s",
+			"current terminal notification changed: project=%s user=%s meta=%s",
 			notificationProjectID,
 			notificationUserID,
 			notificationMeta,

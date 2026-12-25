@@ -30,7 +30,7 @@ func providerTokenRouter(pool *pgxpool.Pool) chi.Router {
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			ctx := auth.ContextWithUser(req.Context(),
-				auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindToken, TokenID: "5"})
+				auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", CredentialKind: auth.CredentialKindToken, TokenID: "00000000-0000-0000-0000-000000000005"})
 			ctx = adminaccess.ContextWithTokenCaller(ctx,
 				adminaccess.TokenCaller{Access: adminaccess.TokenAccessScoped})
 			next.ServeHTTP(w, req.WithContext(ctx))

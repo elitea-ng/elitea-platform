@@ -66,17 +66,17 @@ type scheduleView struct {
 	Configured bool   `json:"configured"`
 	Cron       string `json:"cron,omitempty"`
 	// Timezone is the IANA zone the cron is evaluated in. Absent means UTC.
-	Timezone        *string    `json:"timezone,omitempty"`
-	Active          bool       `json:"active"`
-	Input           string     `json:"input,omitempty"`
-	AuthorID        int64      `json:"author_id,omitempty"`
-	CreatedAt       *time.Time `json:"created_at,omitempty"`
-	UpdatedAt       *time.Time `json:"updated_at,omitempty"`
-	LastRun         *time.Time `json:"last_run,omitempty"`
-	LastResult      string     `json:"last_result,omitempty"`
-	LastResultText  string     `json:"last_result_detail,omitempty"`
-	LastResultAt    *time.Time `json:"last_result_at,omitempty"`
-	LastExecutionID string     `json:"last_execution_id,omitempty"`
+	Timezone        *string          `json:"timezone,omitempty"`
+	Active          bool             `json:"active"`
+	Input           string           `json:"input,omitempty"`
+	AuthorID        objectids.UserID `json:"author_id,omitzero"`
+	CreatedAt       *time.Time       `json:"created_at,omitempty"`
+	UpdatedAt       *time.Time       `json:"updated_at,omitempty"`
+	LastRun         *time.Time       `json:"last_run,omitempty"`
+	LastResult      string           `json:"last_result,omitempty"`
+	LastResultText  string           `json:"last_result_detail,omitempty"`
+	LastResultAt    *time.Time       `json:"last_result_at,omitempty"`
+	LastExecutionID string           `json:"last_execution_id,omitempty"`
 	// The outcome of the run LastExecutionID names, resolved at read time
 	// (issue 3552, lastrun.go): `last_result` records only the fire.
 	lastRunView

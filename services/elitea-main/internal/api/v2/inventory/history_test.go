@@ -44,7 +44,7 @@ func askRequest(toolkitName, toolName string) *http.Request {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(inventory.ChatHistory.ChatHeader, "ask-session-1")
 	request.Header.Set(inventory.ChatHistory.ToolkitHeader, "00000000-0000-0000-0000-000000000007")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	return request
 }
 
@@ -84,7 +84,7 @@ func TestAnInvestigateInvokeThroughTheRouteRecordsItsQuestion(t *testing.T) {
 	}
 	got := store.questions[0]
 	if got.Source != providerchat.InventorySource || got.ToolkitID != objectids.ToolkitIDFromTestNumber(7) ||
-		got.ChatKey != "ask-session-1" || got.Question != "who refunds?" || got.UserID != 11 {
+		got.ChatKey != "ask-session-1" || got.Question != "who refunds?" || got.UserID != objectids.UserIDFromTestNumber(11) {
 		t.Errorf("question = %+v", got)
 	}
 }

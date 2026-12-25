@@ -23,7 +23,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -43,8 +42,6 @@ const (
 	TemplatesPath = "/chat_templates/prompt_lib/{projectID}/templates"
 	TemplatePath  = "/chat_templates/prompt_lib/{projectID}/templates/{templateID}"
 	maxBody       = 32 << 10
-	// maxID is the largest id a browser reads without losing digits.
-	maxID = 1 << 53
 )
 
 // Refusal codes.
@@ -60,9 +57,9 @@ const (
 // Store is *repos.ChatTemplates.
 type Store interface {
 	List(ctx context.Context, projectID objectids.ProjectID) ([]chattemplates.Stored, error)
-	Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error)
-	Update(ctx context.Context, projectID objectids.ProjectID, templateID int64, template chattemplates.Template) (chattemplates.Stored, error)
-	Delete(ctx context.Context, projectID objectids.ProjectID, templateID int64) error
+	Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, template chattemplates.Template) (chattemplates.Stored, error)
+	Update(ctx context.Context, projectID objectids.ProjectID, templateID objectids.ObjectID, template chattemplates.Template) (chattemplates.Stored, error)
+	Delete(ctx context.Context, projectID objectids.ProjectID, templateID objectids.ObjectID) error
 }
 
 var _ Store = (*repos.ChatTemplates)(nil)
@@ -92,12 +89,12 @@ type ParticipantJSON struct {
 
 // TemplateJSON is a template on the wire.
 type TemplateJSON struct {
-	ID           int64             `json:"id"`
-	Name         string            `json:"name"`
-	IsDefault    bool              `json:"is_default"`
-	Participants []ParticipantJSON `json:"participants"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	ID           objectids.ObjectID `json:"id"`
+	Name         string             `json:"name"`
+	IsDefault    bool               `json:"is_default"`
+	Participants []ParticipantJSON  `json:"participants"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
 }
 
 // ListJSON is the project's templates.
@@ -257,12 +254,12 @@ func (h *Handler) readBody(w http.ResponseWriter, r *http.Request, projectID obj
 	return template, true
 }
 
-func actor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func actor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return userID, true
 }
@@ -301,13 +298,13 @@ func pathProjectID(w http.ResponseWriter, r *http.Request) (objectids.ProjectID,
 	return id, true
 }
 
-// pathTemplateID parses the template of the path. A template is not one of the
-// objects that move to GUIDs, so its id stays a number.
-func pathTemplateID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, "templateID"), 10, 64)
-	if err != nil || value <= 0 || value > maxID {
-		apierr.Write(w, apierr.BadRequest("the path's templateID is not a valid id"))
-		return 0, false
+// pathTemplateID parses the template of the path. A path that is not a GUID
+// answers like a template nobody has.
+func pathTemplateID(w http.ResponseWriter, r *http.Request) (objectids.ObjectID, bool) {
+	value, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "templateID"))
+	if !ok {
+		writeError(w, r, chattemplates.ErrNotFound)
+		return objectids.ObjectID{}, false
 	}
 	return value, true
 }

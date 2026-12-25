@@ -16,9 +16,9 @@ const row = (id: number, name: string, updatedAt: string, extra: Partial<Convers
   ...extra,
 });
 const message = (id: number, content: string, createdAt = '2026-10-07T10:00:00Z'): ConversationMessage => ({
-  id: String(id),
-  uid: `u-${id}`,
-  conversation_id: '1',
+  id: gid(id),
+  uid: gid(id),
+  conversation_id: gid(1),
   role: 'assistant',
   content,
   created_at: createdAt,

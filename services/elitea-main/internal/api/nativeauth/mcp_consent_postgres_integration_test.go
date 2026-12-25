@@ -195,7 +195,7 @@ func TestAnAgentClientSignsInThroughTheConsentPage(t *testing.T) {
 	}
 	signals := f.signals.take()
 	if len(signals) != 1 || signals[0].Kind != accesssignal.KindAgentAdminClientAuthorized || signals[0].Reason != "read" ||
-		signals[0].EntityID != agentClientID || strconvFormat(signals[0].UserID) != f.person.UserID || !slices.Equal(signals[0].Scopes, scopes) {
+		signals[0].EntityID != agentClientID || strconvFormat(signals[0].UserGUID) != f.person.UserID || !slices.Equal(signals[0].Scopes, scopes) {
 		t.Fatalf("signals = %+v", signals)
 	}
 	if !slices.Contains(f.audit.actions(), "Native sign-in approved: "+agentClientID+" on My laptop") {

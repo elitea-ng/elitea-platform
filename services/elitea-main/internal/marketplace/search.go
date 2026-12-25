@@ -561,7 +561,7 @@ func Get(ctx context.Context, db DB, p GetParams) (Detail, error) {
 		row     ListingSummary
 		id      int64
 		entity  *objectids.ObjectID
-		pub     *int64
+		pub     *objectids.UserID
 		pubName string
 		current *string
 	)
@@ -588,9 +588,9 @@ WHERE l.id = %s`, currentVersionSQL, likes, liked, args.add(p.ListingID)), args.
 	if pub != nil {
 		name := pubName
 		if name == "" {
-			name = "Publisher " + strconv.FormatInt(*pub, 10)
+			name = "Publisher " + pub.String()
 		}
-		row.Publisher = &Publisher{ID: strconv.FormatInt(*pub, 10), Name: name}
+		row.Publisher = &Publisher{ID: pub.String(), Name: name}
 	}
 	if row.Tags == nil {
 		row.Tags = []string{}

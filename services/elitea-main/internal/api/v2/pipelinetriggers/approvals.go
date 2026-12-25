@@ -75,7 +75,7 @@ func parseOnApprovalRequired(raw []byte) (platformconfig.OnApprovalRequired, err
 // effectiveOnApprovalRequired reads: the save is skipped. The table is
 // probed first, because a failed statement would abort the transaction.
 func saveOnApprovalRequired(
-	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID, actorID int64,
+	ctx context.Context, tx pgx.Tx, projectID objectids.ProjectID, target string, versionID objectids.ApplicationVersionID, actorID objectids.UserID,
 	action platformconfig.OnApprovalRequired,
 ) error {
 	if action == "" {
@@ -90,7 +90,7 @@ func saveOnApprovalRequired(
 		return nil
 	}
 	var updatedBy any
-	if actorID > 0 {
+	if actorID.Valid() {
 		updatedBy = actorID
 	}
 	_, err := tx.Exec(ctx, `
@@ -195,7 +195,7 @@ func approvalTargetOf(origin string) string {
 // An error refuses the run: a run without a snapshot would fall back to the
 // platform default, not to the action its schedule or trigger set.
 func (h *Handler) recordRunApprovalPolicy(ctx context.Context, request runRequest, conversationUUID string) error {
-	if request.ActorUserID <= 0 {
+	if !request.ActorUserID.Valid() {
 		// No owner to notify or to continue as: Main applies the platform
 		// default, read when the pause happens.
 		return nil

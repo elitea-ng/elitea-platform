@@ -70,8 +70,8 @@ type Store interface {
 	Approve(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	Reject(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
 	AskOwner(ctx context.Context, decision repos.Decision) (repos.WorkforceProposal, error)
-	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, comment string) (repos.WorkforceProposal, error)
-	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, reason string) (repos.WorkforceProposal, error)
+	OwnerComment(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, comment string) (repos.WorkforceProposal, error)
+	Appeal(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, reason string) (repos.WorkforceProposal, error)
 	DecideAppeal(ctx context.Context, decision repos.AppealDecision) (repos.WorkforceProposal, error)
 	Reinstate(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, actor repos.WorkforceActor, reason string) (repos.WorkforceAgent, error)
 }
@@ -109,7 +109,7 @@ func (h *Handler) ready(w http.ResponseWriter) bool {
 func (h *Handler) actor(w http.ResponseWriter, r *http.Request, projectID objectids.ProjectID) (repos.WorkforceActor, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
 		return repos.WorkforceActor{}, false
 	}
@@ -154,9 +154,50 @@ func (h *Handler) mayReadAgent(w http.ResponseWriter, r *http.Request, projectID
 	return true
 }
 
+// optionalID is the wire form of an id that can be absent: null, never the nil
+// GUID.
+func optionalID[T interface{ Valid() bool }](id T) *T {
+	if !id.Valid() {
+		return nil
+	}
+	return &id
+}
+
+// workforceAgent is the wire form of one agent: an agent without an owner
+// answers null for it.
+type workforceAgent struct {
+	repos.WorkforceAgent
+	BusinessOwnerID  *objectids.UserID `json:"business_owner_id"`
+	TechnicalOwnerID *objectids.UserID `json:"technical_owner_id"`
+}
+
+func wireAgent(agent repos.WorkforceAgent) workforceAgent {
+	return workforceAgent{WorkforceAgent: agent, BusinessOwnerID: optionalID(agent.BusinessOwnerID),
+		TechnicalOwnerID: optionalID(agent.TechnicalOwnerID)}
+}
+
+// workforceProposal is the wire form of one proposal: a proposal about no agent
+// answers null for it.
+type workforceProposal struct {
+	repos.WorkforceProposal
+	ApplicationID *objectids.ApplicationID `json:"application_id"`
+}
+
+func wireProposal(proposal repos.WorkforceProposal) workforceProposal {
+	return workforceProposal{WorkforceProposal: proposal, ApplicationID: optionalID(proposal.ApplicationID)}
+}
+
+func wireProposals(proposals []repos.WorkforceProposal) []workforceProposal {
+	out := make([]workforceProposal, len(proposals))
+	for i, proposal := range proposals {
+		out[i] = wireProposal(proposal)
+	}
+	return out
+}
+
 // AgentView is the workforce state of one agent with its latest scorecard.
 type AgentView struct {
-	repos.WorkforceAgent
+	workforceAgent
 	Scorecard *agentworkforce.Scorecard `json:"scorecard"`
 	// CanManage: the caller is an agent manager in the project.
 	CanManage bool `json:"can_manage"`
@@ -182,7 +223,7 @@ func (h *Handler) GetAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	view := AgentView{WorkforceAgent: agent, CanManage: actor.Manager, IsOwner: agent.IsOwner(actor.UserID)}
+	view := AgentView{workforceAgent: wireAgent(agent), CanManage: actor.Manager, IsOwner: agent.IsOwner(actor.UserID)}
 	if !view.CanManage && !view.IsOwner {
 		// The ladder state is visible to anyone who can list the agent (a
 		// retired agent is badged everywhere); the scorecard is not (5h).
@@ -319,7 +360,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "total": total})
+	writeJSON(w, http.StatusOK, map[string]any{"rows": wireProposals(rows), "total": total})
 }
 
 // Get answers one proposal.
@@ -346,13 +387,13 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 			writeError(w, r, forbidden)
 			return
 		}
-		writeJSON(w, http.StatusOK, proposal)
+		writeJSON(w, http.StatusOK, wireProposal(proposal))
 		return
 	}
 	if !h.mayReadAgent(w, r, projectID, proposal.ApplicationID) {
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 type proposeBody struct {
@@ -391,7 +432,7 @@ func (h *Handler) Propose(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, proposal)
+	writeJSON(w, http.StatusCreated, wireProposal(proposal))
 }
 
 type decisionBody struct {
@@ -456,7 +497,7 @@ func (h *Handler) decide(w http.ResponseWriter, r *http.Request, do func(context
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 type textBody struct {
@@ -465,19 +506,19 @@ type textBody struct {
 
 // Comment records the owner's comment on a proposal routed to them.
 func (h *Handler) Comment(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.OwnerComment(ctx, projectID, proposalID, userID, text)
 	})
 }
 
 // Appeal is the owner's appeal of an approved decision.
 func (h *Handler) Appeal(w http.ResponseWriter, r *http.Request) {
-	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID, userID int64, text string) (repos.WorkforceProposal, error) {
+	h.ownerText(w, r, func(ctx context.Context, projectID objectids.ProjectID, proposalID int64, userID objectids.UserID, text string) (repos.WorkforceProposal, error) {
 		return h.store.Appeal(ctx, projectID, proposalID, userID, text)
 	})
 }
 
-func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, int64, int64, string) (repos.WorkforceProposal, error)) {
+func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(context.Context, objectids.ProjectID, int64, objectids.UserID, string) (repos.WorkforceProposal, error)) {
 	if !h.ready(w) {
 		return
 	}
@@ -498,7 +539,7 @@ func (h *Handler) ownerText(w http.ResponseWriter, r *http.Request, do func(cont
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 type appealDecisionBody struct {
@@ -530,7 +571,7 @@ func (h *Handler) DecideAppeal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, proposal)
+	writeJSON(w, http.StatusOK, wireProposal(proposal))
 }
 
 // Reinstate brings a retired agent back within 30 days.
@@ -555,7 +596,7 @@ func (h *Handler) Reinstate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, agent)
+	writeJSON(w, http.StatusOK, wireAgent(agent))
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, err error) {

@@ -108,13 +108,13 @@ export const getListProjectExecutionSuspensionsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: 12,
+    id: "00000000-0000-4000-8000-010000000012",
     scope: "agent",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
     application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
-    actor_id: 4,
+    actor_id: "00000000-0000-4000-8000-001000000004",
     source: "manual",
     resume_requires: "any_admin",
     created_at: "2026-10-28T09:15:02Z",
@@ -132,13 +132,13 @@ export const getListProjectExecutionSuspensionsResponseMock = (
 
 export const getCreateProjectExecutionSuspensionResponseMock =
   (): ExecutionSuspension => ({
-    id: 12,
+    id: "00000000-0000-4000-8000-010000000012",
     scope: "agent",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
     application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
-    actor_id: 4,
+    actor_id: "00000000-0000-4000-8000-001000000004",
     source: "manual",
     resume_requires: "any_admin",
     created_at: "2026-10-28T09:15:02Z",
@@ -154,13 +154,13 @@ export const getCreateProjectExecutionSuspensionResponseMock =
 
 export const getResumeProjectExecutionSuspensionResponseMock =
   (): ExecutionSuspension => ({
-    id: 12,
+    id: "00000000-0000-4000-8000-010000000012",
     scope: "agent",
     project_id: "254d24d7-d582-43db-8eba-218657890e39",
     application_id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
     toolkit_type: null,
     reason: "The agent sends repeated messages to customers",
-    actor_id: 4,
+    actor_id: "00000000-0000-4000-8000-001000000004",
     source: "manual",
     resume_requires: "any_admin",
     created_at: "2026-10-28T09:15:02Z",
@@ -196,7 +196,7 @@ export const getListProjectSecuritySignalsResponseMock =
         target: {
           type: "application",
           id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
-          release_id: "12",
+          release_id: "00000000-0000-4000-8000-006000000012",
         },
         count: 1,
         floor: false,
@@ -335,7 +335,7 @@ export const getResolveProjectSecuritySignalReferenceResponseMock =
       target: {
         type: "application",
         id: "66c32f2a-cf41-4b52-9e60-419965a1015e",
-        release_id: "12",
+        release_id: "00000000-0000-4000-8000-006000000012",
       },
       count: 49,
       floor: false,
@@ -375,7 +375,7 @@ export const getResolveProjectSecuritySignalReferenceResponseMock =
 export const getCreateRunCapOverrideResponseMock = (
   overrideResponse: Partial<Extract<RunCapOverride, object>> = {},
 ): RunCapOverride => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   cap: faker.string.alpha({ length: { min: 10, max: 64 } }),
   source_execution_id: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 128 } }),
@@ -445,8 +445,8 @@ export const getCreateProjectAuditExportSinkResponseMock =
     last_success_at: "2026-12-13T09:10:00Z",
     dead_letters: 0,
     version: 1,
-    created_by: 41,
-    updated_by: 41,
+    created_by: "00000000-0000-4000-8000-001000000041",
+    updated_by: "00000000-0000-4000-8000-001000000041",
     created_at: "2026-12-13T09:00:00Z",
     updated_at: "2026-12-13T09:00:00Z",
   });
@@ -480,8 +480,8 @@ export const getGetProjectAuditExportSinkResponseMock =
     last_success_at: "2026-12-13T09:10:00Z",
     dead_letters: 0,
     version: 1,
-    created_by: 41,
-    updated_by: 41,
+    created_by: "00000000-0000-4000-8000-001000000041",
+    updated_by: "00000000-0000-4000-8000-001000000041",
     created_at: "2026-12-13T09:00:00Z",
     updated_at: "2026-12-13T09:00:00Z",
   });
@@ -515,8 +515,8 @@ export const getUpdateProjectAuditExportSinkResponseMock =
     last_success_at: "2026-12-13T09:10:00Z",
     dead_letters: 0,
     version: 1,
-    created_by: 41,
-    updated_by: 41,
+    created_by: "00000000-0000-4000-8000-001000000041",
+    updated_by: "00000000-0000-4000-8000-001000000041",
     created_at: "2026-12-13T09:00:00Z",
     updated_at: "2026-12-13T09:00:00Z",
   });

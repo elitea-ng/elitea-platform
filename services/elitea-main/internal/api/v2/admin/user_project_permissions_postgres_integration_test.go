@@ -25,7 +25,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
-// The roles fixture's personal project is `project_user_9` (id 3). A SECOND one
+// The roles fixture's personal project is `project_user_00000000-0000-0000-0000-000000000009` (id 3). A SECOND one
 // is added here: with only one, a write that touched just the project the GET
 // reads would pass every assertion.
 var secondPersonalProjectID = projectOf(6)
@@ -52,7 +52,7 @@ func newUserProjectPermissionsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Rout
 	ctx := context.Background()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('%s', 'project_user_10', 1, '{}', true)`, secondPersonalProjectID),
+			VALUES ('%s', 'project_user_00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', '{}', true)`, secondPersonalProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (project_id, name) VALUES
 			('%[1]s', 'admin'), ('%[1]s', 'editor'), ('%[1]s', 'viewer')`, secondPersonalProjectID),
 		// The second personal project starts with its OWN overrides, different
@@ -70,9 +70,9 @@ func newUserProjectPermissionsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Rout
 			WHERE role.project_id = '%s' AND role.name = 'system'`, personalProjectID),
 		// One member of each personal project, for the append_user_role case.
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(9001, 'upp-member@autotest.local', 'UPP Member')`,
+			('00000000-0000-0000-0000-000000009001', 'upp-member@autotest.local', 'UPP Member')`,
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-			SELECT role.project_id, 9001, role.id
+			SELECT role.project_id, '00000000-0000-0000-0000-000000009001', role.id
 			FROM public.auth_core__project_role role
 			WHERE role.project_id IN ('%s', '%s') AND role.name = 'viewer'`,
 			personalProjectID, secondPersonalProjectID),
@@ -296,7 +296,7 @@ func TestUserProjectPermissionsSaveAppendsTheRoleToExistingMembers(t *testing.T)
 SELECT COUNT(*)
 FROM public.auth_core__project_user_role assignment
 JOIN public.auth_core__project_role role ON role.id = assignment.role_id
-WHERE assignment.project_id = $1 AND assignment.user_id = 9001 AND role.name = 'editor'`,
+WHERE assignment.project_id = $1 AND assignment.user_id = '00000000-0000-0000-0000-000000009001' AND role.name = 'editor'`,
 			projectID).Scan(&roles); err != nil {
 			t.Fatal(err)
 		}
@@ -311,7 +311,7 @@ WHERE assignment.project_id = $1 AND assignment.user_id = 9001 AND role.name = '
 SELECT COUNT(*)
 FROM public.auth_core__project_user_role assignment
 JOIN public.auth_core__project_role role ON role.id = assignment.role_id
-WHERE assignment.user_id = 9001 AND role.name = 'viewer'`).Scan(&kept); err != nil {
+WHERE assignment.user_id = '00000000-0000-0000-0000-000000009001' AND role.name = 'viewer'`).Scan(&kept); err != nil {
 		t.Fatal(err)
 	}
 	if kept != 2 {

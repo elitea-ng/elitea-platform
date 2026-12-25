@@ -30,9 +30,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
-	"strconv"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -48,7 +46,7 @@ const maxThrottleScopeIDs = 100
 type throttleScope struct {
 	projectIDs []objectids.ProjectID
 	agentIDs   []objectids.ApplicationID
-	userIDs    []int64
+	userIDs    []objectids.UserID
 }
 
 // parseThrottleScope reads the throttle dimensions of data's scope. It returns
@@ -61,7 +59,7 @@ func parseThrottleScope(data map[string]any) (throttleScope, error) {
 	if err != nil {
 		return throttleScope{}, err
 	}
-	users, err := throttleIDList[int64](scope, "user_ids")
+	users, err := scopeGUIDList[objectids.UserID](scope, "user_ids", "a person", maxThrottleScopeIDs)
 	if err != nil {
 		return throttleScope{}, err
 	}
@@ -70,36 +68,6 @@ func parseThrottleScope(data map[string]any) (throttleScope, error) {
 		return throttleScope{}, err
 	}
 	return throttleScope{projectIDs: projects, agentIDs: agents, userIDs: users}, nil
-}
-
-// throttleIDList reads one list strictly: a bad entry is an error, never a
-// dropped id.
-func throttleIDList[T ~int64](scope map[string]any, key string) ([]T, error) {
-	value, present := scope[key]
-	if !present || value == nil {
-		return nil, nil
-	}
-	raw, ok := value.([]any)
-	if !ok {
-		return nil, fmt.Errorf("scope.%s must be a list of ids", key)
-	}
-	if len(raw) > maxThrottleScopeIDs {
-		return nil, fmt.Errorf("scope.%s names %d ids; the limit is %d. Use a project rate limit instead",
-			key, len(raw), maxThrottleScopeIDs)
-	}
-	out := make([]T, 0, len(raw))
-	seen := map[int64]bool{}
-	for _, v := range raw {
-		id, ok := wholeID(v)
-		if !ok {
-			return nil, fmt.Errorf("scope.%s entry %v is not a positive whole-number id", key, v)
-		}
-		if !seen[id] {
-			seen[id] = true
-			out = append(out, T(id))
-		}
-	}
-	return out, nil
 }
 
 // scopeGUIDList reads a scope list of GUIDs: each entry is the canonical text
@@ -134,22 +102,6 @@ func scopeGUIDList[T ~[16]byte](scope map[string]any, key, noun string, limit in
 		}
 	}
 	return out, nil
-}
-
-// wholeID reads a positive whole-number id from a JSON number or a numeric
-// string.
-func wholeID(v any) (int64, bool) {
-	switch n := v.(type) {
-	case string:
-		id, err := strconv.ParseInt(n, 10, 64)
-		return id, err == nil && id > 0
-	default:
-		f, ok := toFloat(v)
-		if !ok || f != math.Trunc(f) || f < 1 || f > 1<<53 {
-			return 0, false
-		}
-		return int64(f), true
-	}
 }
 
 // validateThrottleScope checks the throttle scope's shape. It needs no
@@ -187,7 +139,7 @@ func (h *GovernanceHandler) checkThrottleIDsExist(ctx context.Context, w http.Re
 	if len(ts.userIDs) > 0 {
 		var found int64
 		if err := h.db.QueryRow(ctx,
-			`SELECT count(*) FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, ts.userIDs,
+			`SELECT count(*) FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, ts.userIDs,
 		).Scan(&found); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not check scope.user_ids")
 			return false

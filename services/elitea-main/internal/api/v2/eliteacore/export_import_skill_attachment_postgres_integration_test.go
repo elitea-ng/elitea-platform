@@ -32,7 +32,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -658,7 +657,7 @@ func TestImportedSkillIsReadableThroughTheSkillsRoute(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithTimeout(
-		auth.ContextWithUser(context.Background(), auth.User{UserID: strconv.Itoa(importLinkPrincipal)}),
+		auth.ContextWithUser(context.Background(), auth.User{UserID: importLinkPrincipal.String()}),
 		10*time.Second,
 	)
 	defer cancel()
@@ -1354,7 +1353,7 @@ func forkSkillDo(t *testing.T, handler *eliteacore.Handler, body map[string]any)
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-			user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+			user := auth.User{ID: importLinkPrincipal.String()}
 			next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 		})
 	})

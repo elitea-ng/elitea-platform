@@ -55,8 +55,6 @@ export const httpActionRuleWriteRequestQueryNamesItemMax = 64;
 
 export const httpActionRuleWriteRequestQueryNamesMax = 32;
 
-export const httpActionRuleWriteRequestConfigurationIdMin = 0;
-
 export const httpActionRuleWriteRequestToolkitMax = 128;
 
 export const httpActionRuleWriteRequestToolMax = 128;
@@ -91,9 +89,7 @@ export const HttpActionRuleWriteRequest = zod
     query_names: zod
       .array(zod.string().max(httpActionRuleWriteRequestQueryNamesItemMax))
       .max(httpActionRuleWriteRequestQueryNamesMax),
-    configuration_id: zod
-      .int()
-      .min(httpActionRuleWriteRequestConfigurationIdMin),
+    configuration_id: zod.uuid(),
     toolkit: zod.string().max(httpActionRuleWriteRequestToolkitMax),
     tool: zod.string().max(httpActionRuleWriteRequestToolMax),
     output_bucket: zod

@@ -65,6 +65,15 @@ var testBinding = identityrepo.ProviderBinding{Key: "corporate", Issuer: "https:
 
 /* ── transaction stub ──────────────────────────────────────────────────── */
 
+// scriptedUserID is the person of a scripted value: a GUID, or the number of a
+// test person.
+func scriptedUserID(value any) objectids.UserID {
+	if number, ok := value.(int); ok {
+		return objectids.UserIDFromTestNumber(uint64(number))
+	}
+	return value.(objectids.UserID)
+}
+
 // scriptedRow answers one QueryRow with fixed values, or with an error.
 type scriptedRow struct {
 	values []any
@@ -84,6 +93,8 @@ func (r scriptedRow) Scan(dest ...any) error {
 			*typed = r.values[index].(int)
 		case *int64:
 			*typed = int64(r.values[index].(int))
+		case *objectids.UserID:
+			*typed = scriptedUserID(r.values[index])
 		case *bool:
 			*typed = r.values[index].(bool)
 		default:

@@ -1,4 +1,4 @@
-import { requireId } from '@/api/ids';
+import { objectIdSchema, requireId } from '@/api/ids';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
@@ -59,7 +59,7 @@ const Feedback = z.looseObject({
     .catch({ listing: { active_hires: 0, retention_30d: null, dismissal_rate: null, upgrade_adoption: null } }),
 });
 
-const Listings = z.looseObject({ rows: z.array(z.looseObject({ id: z.string().regex(/^\d{1,15}$/) })).max(5) });
+const Listings = z.looseObject({ rows: z.array(z.looseObject({ id: objectIdSchema })).max(5) });
 
 export interface FeedbackItemView {
   id: string;

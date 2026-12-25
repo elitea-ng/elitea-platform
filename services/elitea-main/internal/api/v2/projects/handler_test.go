@@ -84,13 +84,14 @@ func TestGetProjectReportsMissingRepositoryAsUnavailable(t *testing.T) {
 }
 
 func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
-	groupID := int32(8)
+	groupID := objectids.GroupIDFromTestNumber(8)
+	userID := objectids.UserIDFromTestNumber(7)
 	groupName := "delivery"
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
 		want := sqlcgen.ListCurrentUserProjectsParams{
 			CheckPublicRole: true,
 			PublicProjectID: objectids.ProjectIDFromTestNumber(1),
-			UserID:          7,
+			UserID:          &userID,
 		}
 		if !reflect.DeepEqual(params, want) {
 			t.Fatalf("params = %+v, want %+v", params, want)
@@ -99,7 +100,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 			{
 				ID:             objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 				Name:           "promptlib_public",
-				OwnerID:        1,
+				OwnerID:        objectids.PG(objectids.UserIDFromTestNumber(1)),
 				Plugins:        []string{"configuration", "models"},
 				KeycloakGroups: []byte(`{"platform":"public"}`),
 				CreateSuccess:  true,
@@ -109,7 +110,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 			{
 				ID:             objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 				Name:           "promptlib_public",
-				OwnerID:        1,
+				OwnerID:        objectids.PG(objectids.UserIDFromTestNumber(1)),
 				Plugins:        []string{"configuration", "models"},
 				KeycloakGroups: []byte(`{"platform":"public"}`),
 				CreateSuccess:  true,
@@ -118,8 +119,8 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 			},
 			{
 				ID:             objectids.PG(objectids.ProjectIDFromTestNumber(2)),
-				Name:           "project_user_7",
-				OwnerID:        7,
+				Name:           "project_user_00000000-0000-0000-0000-000000000007",
+				OwnerID:        objectids.PG(objectids.UserIDFromTestNumber(7)),
 				Plugins:        nil,
 				KeycloakGroups: []byte(`{}`),
 				CreateSuccess:  true,
@@ -142,7 +143,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 	if contentType := recorder.Header().Get("Content-Type"); contentType != "application/json" {
 		t.Fatalf("Content-Type = %q, want application/json", contentType)
 	}
-	want := `[{"id":"00000000-0000-0000-0000-000000000001","name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{"platform":"public"},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]},{"id":"00000000-0000-0000-0000-000000000002","name":"project_user_7","owner_id":7,"plugins":null,"keycloak_groups":{},"create_success":true,"suspended":true,"groups":[]}]`
+	want := `[{"id":"00000000-0000-0000-0000-000000000001","name":"promptlib_public","owner_id":"00000000-0000-0000-0000-000000000001","plugins":["configuration","models"],"keycloak_groups":{"platform":"public"},"create_success":true,"suspended":false,"groups":[{"id":"00000000-0000-0000-0000-000000000008","name":"delivery"}]},{"id":"00000000-0000-0000-0000-000000000002","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":"00000000-0000-0000-0000-000000000007","plugins":null,"keycloak_groups":{},"create_success":true,"suspended":true,"groups":[]}]`
 	if got := strings.TrimSpace(recorder.Body.String()); got != want {
 		t.Fatalf("body = %s\nwant = %s", got, want)
 	}
@@ -155,7 +156,7 @@ func TestGetProjectReturnsExactCurrentPlainArray(t *testing.T) {
 
 func TestGetProjectPreservesCurrentQuerySemantics(t *testing.T) {
 	store := projectListerFunc(func(_ context.Context, params sqlcgen.ListCurrentUserProjectsParams) ([]sqlcgen.ListCurrentUserProjectsRow, error) {
-		if !params.CheckPublicRole || params.PublicProjectID != objectids.ProjectIDFromTestNumber(1) || params.UserID != 7 ||
+		if !params.CheckPublicRole || params.PublicProjectID != objectids.ProjectIDFromTestNumber(1) || params.UserID == nil || *params.UserID != objectids.UserIDFromTestNumber(7) ||
 			params.Search == nil || *params.Search != "Private" ||
 			params.Offset == nil || *params.Offset != 2 ||
 			params.Limit == nil || *params.Limit != 5 {

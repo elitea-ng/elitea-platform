@@ -83,10 +83,10 @@ func TestMarkdownImagesSaveIsCheckedStoredAndAudited(t *testing.T) {
 		t.Fatalf("switch off: status %d", code)
 	}
 	want := []string{
-		"user:7 key:hosts,key:mode,mode:allowlist,control_disabled:markdown_images_widened",
-		"user:7 key:hosts,mode:allowlist,control_disabled:markdown_images_widened",
-		"user:7 key:hosts,mode:allowlist",
-		"user:7 key:mode,mode:open,control_disabled:markdown_images_widened",
+		"user:00000000-0000-0000-0000-000000000007 key:hosts,key:mode,mode:allowlist,control_disabled:markdown_images_widened",
+		"user:00000000-0000-0000-0000-000000000007 key:hosts,mode:allowlist,control_disabled:markdown_images_widened",
+		"user:00000000-0000-0000-0000-000000000007 key:hosts,mode:allowlist",
+		"user:00000000-0000-0000-0000-000000000007 key:mode,mode:open,control_disabled:markdown_images_widened",
 	}
 	got := markdownImagesEvents(t, pool)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

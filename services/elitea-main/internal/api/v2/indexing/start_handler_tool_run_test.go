@@ -49,7 +49,7 @@ func newStartRequest(t *testing.T, query, body string, authenticated bool) *http
 	routeContext.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routeContext)
 	if authenticated {
-		ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", UserID: "7", AuthType: "user"})
+		ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"})
 	}
 	return request.WithContext(ctx)
 }
@@ -78,7 +78,7 @@ func TestStartRunsAToolWhenAwaitResponseIsNotFalse(t *testing.T) {
 	if runs.calls != 3 {
 		t.Fatalf("the tool ran %d times, want 3", runs.calls)
 	}
-	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) || runs.captured.ActorUserID != 7 {
+	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(1) || runs.captured.ActorUserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("request %+v", runs.captured)
 	}
 	if start.calls != 0 {

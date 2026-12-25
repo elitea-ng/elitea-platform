@@ -201,7 +201,7 @@ SELECT version.application_id, version.id, COALESCE(application.name, version.na
 //
 // FAIL CLOSED. No resolver means no decision, and no decision must not mean
 // "allowed" for the one capability here that spends money and drives tools.
-func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
+func (h *Handler) authorizeRunIdentity(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) error {
 	allowed, err := HoldsRunPermission(ctx, h.permissions, projectID, userID)
 	if err != nil || !allowed {
 		return ErrRunForbidden
@@ -219,11 +219,11 @@ var ErrNoRunPermissionResolver = errors.New("pipeline triggers: no permission re
 // cannot drift apart. No resolver is no decision, as a resolver error is:
 // both are returned as errors, and each caller decides what no decision
 // means (a trigger refuses, a heartbeat act fails).
-func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID int64) (bool, error) {
+func HoldsRunPermission(ctx context.Context, permissions auth.PermissionResolver, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	if permissions == nil {
 		return false, ErrNoRunPermissionResolver
 	}
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	resolution, err := permissions.ResolvePermissions(ctx, auth.User{ID: id, UserID: id},
 		RunPermissionMode, projectID.String())
 	if err != nil {
@@ -249,7 +249,7 @@ func (h *Handler) authorizeRun(ctx context.Context, request runRequest) (context
 	}
 	if request.Authority != nil {
 		ctx = securitycontext.WithRunAuthority(ctx, *request.Authority)
-		if request.Authority.SubjectUserID > 0 {
+		if request.Authority.SubjectUserID.Valid() {
 			request.ActorUserID = request.Authority.SubjectUserID
 			if err := h.authorizeRunIdentity(ctx, request.ProjectID, request.ActorUserID); err != nil {
 				return ctx, request, err
@@ -277,7 +277,7 @@ type runRequest struct {
 	ProjectID objectids.ProjectID
 	// ActorUserID is the identity the run executes as: the trigger's creator,
 	// or the schedule's author. Never a value from the request.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	VersionID   objectids.ApplicationVersionID
 	// Input is the text placed in front of the pipeline. It may be empty; a
 	// pipeline started with no input runs its graph from its own entry node,

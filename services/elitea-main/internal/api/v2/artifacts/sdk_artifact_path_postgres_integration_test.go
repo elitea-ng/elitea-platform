@@ -216,21 +216,21 @@ func TestSDKArtifactPathHonoursTheStoredBucketAccessList(t *testing.T) {
 	}
 	// An EMPTY list is "no access" — the row exists and grants nothing, which
 	// is a different decision from having no row at all.
-	if err := permissions.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), 7,
+	if err := permissions.ReplaceUserBucketPermissions(t.Context(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7),
 		map[string][]string{"reports": {}}); err != nil {
 		t.Fatalf("store the exception: %v", err)
 	}
 
 	blocked := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(blocked,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 7))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), objectids.UserIDFromTestNumber(7)))
 	if blocked.Code != http.StatusForbidden {
 		t.Fatalf("blocked member status = %d, want 403; body=%s", blocked.Code, blocked.Body.String())
 	}
 
 	allowed := httptest.NewRecorder()
 	sdkArtifactRouter(handler).ServeHTTP(allowed,
-		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), 8))
+		withMember(httptest.NewRequest(http.MethodGet, "/artifact/default/00000000-0000-0000-0000-000000000001/reports/a.txt", nil), objectids.UserIDFromTestNumber(8)))
 	if allowed.Code != http.StatusOK {
 		t.Fatalf("unlisted member status = %d, want 200; body=%s", allowed.Code, allowed.Body.String())
 	}

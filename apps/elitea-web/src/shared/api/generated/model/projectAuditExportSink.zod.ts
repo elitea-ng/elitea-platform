@@ -83,8 +83,8 @@ export const ProjectAuditExportSink = zod
     last_success_at: zod.iso.datetime({ offset: true }).nullable(),
     dead_letters: zod.int(),
     version: zod.int(),
-    created_by: zod.int().nullable(),
-    updated_by: zod.int().nullable(),
+    created_by: zod.uuid().nullable(),
+    updated_by: zod.uuid().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
   })

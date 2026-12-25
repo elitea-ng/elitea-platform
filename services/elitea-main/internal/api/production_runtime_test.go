@@ -57,7 +57,7 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		handlerCalls++
 		principal, ok := auth.RuntimePrincipalFromContext(request.Context())
-		if !ok || principal.ID != "7" || principal.UserID != "7" || principal.Email != "active@example.test" {
+		if !ok || principal.ID != "00000000-0000-0000-0000-000000000007" || principal.UserID != "00000000-0000-0000-0000-000000000007" || principal.Email != "active@example.test" {
 			t.Fatalf("runtime principal = %+v, present=%v", principal, ok)
 		}
 		source, ok := auth.AuthenticationSourceFromContext(request.Context())
@@ -68,7 +68,7 @@ func TestProductionRuntimeRoutesAcceptAFormSessionPrincipal(t *testing.T) {
 	})
 	principal := productionRuntimePrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
 		principalCalls++
-		if user.ID != "7" || user.UserID != "7" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000007" || user.UserID != "00000000-0000-0000-0000-000000000007" || user.AuthType != "session" {
 			t.Fatalf("unverified principal shape = %+v", user)
 		}
 		user.Email = "active@example.test"
@@ -220,7 +220,7 @@ func TestProductionRuntimeRoutesKeepIndexStartUnmountedWithoutCompleteDataPlane(
 func formSessionRuntimeRequest(method, target, remoteAddress string) *http.Request {
 	request := httptest.NewRequest(method, target, nil)
 	request.RemoteAddr = remoteAddress
-	authtest.SignIn(request, "7")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000007")
 	return request
 }
 
@@ -241,7 +241,7 @@ func TestProductionRuntimeRoutesAcceptAPersonalAccessToken(t *testing.T) {
 	handler := http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		handlerCalls++
 		principal, ok := auth.RuntimePrincipalFromContext(request.Context())
-		if !ok || principal.UserID != "10" {
+		if !ok || principal.UserID != "00000000-0000-0000-0000-000000000010" {
 			t.Errorf("runtime principal = %+v, present=%v", principal, ok)
 		}
 		source, _ := auth.AuthenticationSourceFromContext(request.Context())
@@ -254,7 +254,7 @@ func TestProductionRuntimeRoutesAcceptAPersonalAccessToken(t *testing.T) {
 		if token != "pat-of-user-10" {
 			return auth.User{}, auth.ErrCredentialRejected
 		}
-		return auth.User{ID: "10", UserID: "10", TokenID: "3", AuthType: "token"}, nil
+		return auth.User{ID: "00000000-0000-0000-0000-000000000010", UserID: "00000000-0000-0000-0000-000000000010", TokenID: "00000000-0000-0000-0000-000000000003", AuthType: "token"}, nil
 	})
 	principal := productionRuntimePrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
 		return user, nil

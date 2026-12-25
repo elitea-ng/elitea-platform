@@ -24,7 +24,7 @@ import (
 
 type handRoles struct{ held []v2adminconsole.Role }
 
-func (h handRoles) HeldRoles(context.Context, int64) ([]v2adminconsole.Role, error) {
+func (h handRoles) HeldRoles(context.Context, objectids.UserID) ([]v2adminconsole.Role, error) {
 	return h.held, nil
 }
 func (h handRoles) GrantingRoles(context.Context, []string) ([]v2adminconsole.GrantingRole, error) {
@@ -46,11 +46,11 @@ type handSource struct {
 	row       RefusalRow
 	found     bool
 	asked     []bool
-	askedFor  []int64
+	askedFor  []objectids.UserID
 	requested []string
 }
 
-func (s *handSource) Refusal(_ context.Context, requestID string, person int64, ownerOnly bool) (RefusalRow, bool, error) {
+func (s *handSource) Refusal(_ context.Context, requestID string, person objectids.UserID, ownerOnly bool) (RefusalRow, bool, error) {
 	s.requested = append(s.requested, requestID)
 	s.asked = append(s.asked, ownerOnly)
 	s.askedFor = append(s.askedFor, person)
@@ -85,7 +85,7 @@ func newHandRig() *handRig {
 	r.console = v2adminconsole.NewHandler(resolver, r.roles, nil)
 	r.runner = steprunner.New(steprunner.Config{
 		Resolver: resolver, Audit: r.audit,
-		Elevation:    func(context.Context, int64, time.Time) (bool, error) { return r.elevated, nil },
+		Elevation:    func(context.Context, objectids.UserID, time.Time) (bool, error) { return r.elevated, nil },
 		ReadsPerHour: func(context.Context) int { return r.reads },
 	})
 	r.tools = HandTools(HandDeps{
@@ -136,7 +136,7 @@ func handCall(name, arguments string) (string, map[string]string) {
 func TestCapabilitiesEqualsTheConsoleDocumentOfTheSameCaller(t *testing.T) {
 	r := newHandRig()
 	user := person(adminaccess.AgentScopeName(adminaccess.Areas()[0], adminaccess.ScopeRead))
-	user.UserID, user.ID = "7", "7"
+	user.UserID, user.ID = "00000000-0000-0000-0000-000000000007", "7"
 
 	got, err := r.tool(t, ToolCapabilities).Run(context.Background(), user, nil)
 	if err != nil {
@@ -190,7 +190,7 @@ func TestExplainRefusalScopesItsRowsAndNamesRolesNotPeople(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(r.source.asked, []bool{true}) || r.source.askedFor[0] != 7 || r.source.requested[0] != handRequestID {
+	if !slices.Equal(r.source.asked, []bool{true}) || r.source.askedFor[0] != objectids.UserIDFromTestNumber(7) || r.source.requested[0] != handRequestID {
 		t.Fatalf("an ordinary caller asked for ownerOnly=%v person=%v", r.source.asked, r.source.askedFor)
 	}
 	encoded, _ := json.Marshal(got)

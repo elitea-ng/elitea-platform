@@ -38,6 +38,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -129,22 +130,20 @@ func prepareReadGateFixture(t *testing.T, pool *pgxpool.Pool) {
 
 	for _, statement := range []string{
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(1, 'admin', 'default'),
-			(2, 'editor', 'default'),
-			(3, 'viewer', 'default')`,
+			('00000000-0000-0000-0000-000000000001', 'admin', 'default'),
+			('00000000-0000-0000-0000-000000000002', 'editor', 'default'),
+			('00000000-0000-0000-0000-000000000003', 'viewer', 'default')`,
 		`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(1, 'dev@elitea.ai', 'Dev User'),
-			(2, 'read-gate-member@autotest.local', 'Read Gate Member'),
-			(3, 'read-gate-outsider@autotest.local', 'Read Gate Outsider')`,
+			('00000000-0000-0000-0000-000000000001', 'dev@elitea.ai', 'Dev User'),
+			('00000000-0000-0000-0000-000000000002', 'read-gate-member@autotest.local', 'Read Gate Member'),
+			('00000000-0000-0000-0000-000000000003', 'read-gate-outsider@autotest.local', 'Read Gate Outsider')`,
 		// The dev account holds the default-mode admin role, exactly as
 		// 001_initial.sql seeds it.
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (1, 1)`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001')`,
 		// The member holds the default-mode admin role TOO. That is the whole
 		// point of the pairing: "admin of a project" must not imply "may read
 		// every account on the platform", and before the gate it did.
-		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES (2, 1)`,
-		`SELECT setval('auth_core__user_id_seq', (SELECT MAX(id) FROM public.auth_core__user) + 1, false)`,
-		`SELECT setval('auth_core__role_id_seq', (SELECT MAX(id) FROM public.auth_core__role) + 1, false)`,
+		`INSERT INTO public.auth_core__user_role (user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -254,14 +253,14 @@ func TestAdminCentralRBACMigrationPromotesOnlyTheBootstrapAccount(t *testing.T) 
 	// seeding one would put a phantom member on every project's member list —
 	// which is exactly how this showed up: as a "N / 2 active" caption reading
 	// 3, and a settings/users snapshot with one row too many.
-	for id, want := range map[int][]string{
-		1: {"admin"},
-		2: {},
-		3: {},
+	for id, want := range map[objectids.UserID][]string{
+		objectids.UserIDFromTestNumber(1): {"admin"},
+		objectids.UserIDFromTestNumber(2): {},
+		objectids.UserIDFromTestNumber(3): {},
 	} {
 		if got := adminRoleNamesSQL(t, pool, id); len(got) != len(want) ||
 			(len(want) == 1 && got[0] != want[0]) {
-			t.Fatalf("administration roles for user %d = %v, want %v", id, got, want)
+			t.Fatalf("administration roles for user %s = %v, want %v", id, got, want)
 		}
 	}
 }
@@ -301,7 +300,7 @@ func TestAdminCentralRBACMigrationLeavesAConfiguredDeploymentAlone(t *testing.T)
 		t.Fatalf("super_admin grants after migration = %v, want none", got)
 	}
 	// And no surprise promotion either.
-	if got := adminRoleNamesSQL(t, pool, 1); len(got) != 0 {
+	if got := adminRoleNamesSQL(t, pool, objectids.UserIDFromTestNumber(1)); len(got) != 0 {
 		t.Fatalf("bootstrap account was promoted on a configured deployment: %v", got)
 	}
 	// The revoked permission really is denied — the guard did not merely skip

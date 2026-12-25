@@ -3,11 +3,12 @@ package agentreleases
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -21,7 +22,7 @@ import (
 type fakeStore struct {
 	rollbackErr    error
 	rollbackReason string
-	rollbackActor  int64
+	rollbackActor  objectids.UserID
 	getErr         error
 }
 
@@ -36,7 +37,7 @@ func (f *fakeStore) GetRelease(_ context.Context, _ objectids.ProjectID, _ objec
 	return repos.ReleaseDetail{Release: agentrelease.Release{ID: releaseID, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), Definition: json.RawMessage(`{"instructions":"x"}`)}}, nil
 }
 
-func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64, actorID int64, reason string) (repos.RollbackOutcome, error) {
+func (f *fakeStore) Rollback(_ context.Context, _ objectids.ProjectID, _ objectids.ApplicationID, releaseID int64, actorID objectids.UserID, reason string) (repos.RollbackOutcome, error) {
 	f.rollbackReason, f.rollbackActor = reason, actorID
 	if f.rollbackErr != nil {
 		return repos.RollbackOutcome{}, f.rollbackErr
@@ -58,7 +59,7 @@ func serve(t *testing.T, handler *Handler, method, target, body string, signedIn
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
 	if signedIn {
-		ctx = auth.ContextWithUser(ctx, auth.User{ID: "4", UserID: "4"})
+		ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004"})
 	}
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request.WithContext(ctx))
@@ -72,8 +73,8 @@ func TestRollbackAnnotatesTheAuditRecord(t *testing.T) {
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", recorder.Code, recorder.Body)
 	}
-	if store.rollbackReason != "v3 is wrong" || store.rollbackActor != 4 {
-		t.Fatalf("rollback got reason %q actor %d", store.rollbackReason, store.rollbackActor)
+	if store.rollbackReason != "v3 is wrong" || store.rollbackActor != objectids.UserIDFromTestNumber(4) {
+		t.Fatalf("rollback got reason %q actor %s", store.rollbackReason, store.rollbackActor)
 	}
 	annotation, ok := slot.Read()
 	if !ok || annotation.Action != AuditActionRolledBack || annotation.EntityType != "application" ||
@@ -211,13 +212,13 @@ func TestRollbackOfGovernedAgentNeedsTheGovernanceRole(t *testing.T) {
 			}
 			_, annotated := slot.Read()
 			if c.want == http.StatusConflict {
-				if !strings.Contains(recorder.Body.String(), agentlifecycle.ChangeRequiredCode) || store.rollbackActor != 0 || annotated {
-					t.Fatalf("refused rollback: body %s, store actor %d, annotated %v", recorder.Body, store.rollbackActor, annotated)
+				if !strings.Contains(recorder.Body.String(), agentlifecycle.ChangeRequiredCode) || store.rollbackActor != (objectids.UserID{}) || annotated {
+					t.Fatalf("refused rollback: body %s, store actor %s, annotated %v", recorder.Body, store.rollbackActor, annotated)
 				}
 				return
 			}
-			if store.rollbackActor != 4 || !annotated {
-				t.Fatalf("rollback not done or not audited: actor %d, annotated %v", store.rollbackActor, annotated)
+			if store.rollbackActor != objectids.UserIDFromTestNumber(4) || !annotated {
+				t.Fatalf("rollback not done or not audited: actor %s, annotated %v", store.rollbackActor, annotated)
 			}
 		})
 	}

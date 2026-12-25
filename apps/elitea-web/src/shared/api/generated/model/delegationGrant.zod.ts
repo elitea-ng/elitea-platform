@@ -46,7 +46,7 @@ import { DelegationItem } from "./delegationItem.zod";
 
 export const DelegationGrant = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     caller_application_id: zod.uuid(),
     callee_application_id: zod.uuid(),
     edge_kind: zod
@@ -90,16 +90,16 @@ export const DelegationGrant = zod
     items: zod.array(DelegationItem),
     requested_items: zod.array(DelegationItem),
     omitted: zod.array(DelegationItem),
-    proposed_by: zod.int().optional(),
-    approved_by: zod.int().optional(),
+    proposed_by: zod.uuid().optional(),
+    approved_by: zod.uuid().optional(),
     approved_at: zod.iso.datetime({ offset: true }).optional(),
-    revoked_by: zod.int().optional(),
+    revoked_by: zod.uuid().optional(),
     revoked_at: zod.iso.datetime({ offset: true }).optional(),
-    superseded_by: zod.int().optional(),
+    superseded_by: zod.uuid().optional(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
     change_request_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("The change request that approves a governed grant."),
     change_state: zod

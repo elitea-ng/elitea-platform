@@ -116,19 +116,19 @@ func TestTheStoredRowGuardRefusesARowThatChanged(t *testing.T) {
 	read := map[string]any{"api_base": "http://a.invalid"}
 	ctx := withStoredRowGuard(context.Background(), storedRowGuard{configType: "open_ai", data: read})
 	if failure, err := checkStoredRowGuard(ctx,
-		guardTx{configType: "open_ai", data: `{"api_base":"http://a.invalid"}`}, `"p_1"`, "7"); failure != nil || err != nil {
+		guardTx{configType: "open_ai", data: `{"api_base":"http://a.invalid"}`}, `"p_1"`, "00000000-0000-0000-0000-000000000007"); failure != nil || err != nil {
 		t.Fatalf("the same row = %+v, %v", failure, err)
 	}
 	for _, tx := range []guardTx{
 		{configType: "open_ai", data: `{"api_base":"http://moved.invalid"}`},
 		{configType: "azure_openai", data: `{"api_base":"http://a.invalid"}`},
 	} {
-		failure, err := checkStoredRowGuard(ctx, tx, `"p_1"`, "7")
+		failure, err := checkStoredRowGuard(ctx, tx, `"p_1"`, "00000000-0000-0000-0000-000000000007")
 		if err != nil || failure == nil || failure.status != http.StatusConflict {
 			t.Errorf("a changed row %+v = %+v, %v; want 409", tx, failure, err)
 		}
 	}
-	if failure, err := checkStoredRowGuard(context.Background(), guardTx{}, `"p_1"`, "7"); failure != nil || err != nil {
+	if failure, err := checkStoredRowGuard(context.Background(), guardTx{}, `"p_1"`, "00000000-0000-0000-0000-000000000007"); failure != nil || err != nil {
 		t.Fatalf("no guard = %+v, %v", failure, err)
 	}
 }

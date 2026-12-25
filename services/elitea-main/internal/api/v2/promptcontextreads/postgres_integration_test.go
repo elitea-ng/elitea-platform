@@ -3,7 +3,6 @@ package promptcontextreads_test
 import (
 	"context"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/vaultkey"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
@@ -92,7 +93,7 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 		{
 			name:       "chat values use regular hidden admin and defaults",
 			path:       "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000001",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"chat_max_upload_count":70,"chat_max_upload_size_mb":250,"chat_max_file_upload_size_mb":175,"chat_max_image_upload_count":12,"chat_max_image_upload_size_mb":3}`,
 			forbidBody: "999",
@@ -100,23 +101,23 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 		{
 			name:       "active PAT uses the same project RBAC",
 			path:       "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000001",
-			userID:     "11",
-			tokenID:    "501",
+			userID:     "00000000-0000-0000-0000-000000000011",
+			tokenID:    "00000000-0000-0000-0000-000000000501",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"chat_max_upload_count":70,"chat_max_upload_size_mb":250,"chat_max_file_upload_size_mb":175,"chat_max_image_upload_count":12,"chat_max_image_upload_size_mb":3}`,
 		},
 		{
 			name:       "active PAT reads project context through the same RBAC",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000001/project-context",
-			userID:     "11",
-			tokenID:    "501",
+			userID:     "00000000-0000-0000-0000-000000000011",
+			tokenID:    "00000000-0000-0000-0000-000000000501",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"id":41,"content":"Project one context","enabled":false,"updated_at":"2026-07-27T13:14:15.120000"}`,
 		},
 		{
 			name:       "project context exact stored projection",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000001/project-context",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"id":41,"content":"Project one context","enabled":false,"updated_at":"2026-07-27T13:14:15.120000"}`,
 			forbidBody: "tenant-two-canary",
@@ -124,7 +125,7 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 		{
 			name:       "missing project context defaults",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000002/project-context",
-			userID:     "12",
+			userID:     "00000000-0000-0000-0000-000000000012",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"id":null,"content":"","enabled":true,"updated_at":null}`,
 			forbidBody: "Project one context",
@@ -132,7 +133,7 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 		{
 			name:       "project two chat reads its own vault",
 			path:       "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000002",
-			userID:     "12",
+			userID:     "00000000-0000-0000-0000-000000000012",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"chat_max_upload_count":999,"chat_max_upload_size_mb":250,"chat_max_file_upload_size_mb":175,"chat_max_image_upload_count":10,"chat_max_image_upload_size_mb":3}`,
 			forbidBody: "70",
@@ -140,55 +141,55 @@ func TestCurrentPromptContextReadsPostgresHTTPRBACAndTenantIsolation(t *testing.
 		{
 			name:       "cross tenant denied before project two data",
 			path:       "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000002",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 			forbidBody: "999",
 		},
 		{
 			name:       "cross tenant denied before project two context",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000002/project-context",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 			forbidBody: "tenant-two-canary",
 		},
 		{
 			name:       "wrong chat permission",
 			path:       "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000001",
-			userID:     "13",
+			userID:     "00000000-0000-0000-0000-000000000013",
 			wantStatus: http.StatusForbidden,
 		},
 		{
 			name:       "wrong project context permission",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000001/project-context",
-			userID:     "16",
+			userID:     "00000000-0000-0000-0000-000000000016",
 			wantStatus: http.StatusForbidden,
 			forbidBody: "Project one context",
 		},
 		{
 			name:       "central role name fallback grants chat endpoint",
 			path:       "/api/v2/elitea_core/chat_config/prompt_lib/00000000-0000-0000-0000-000000000004",
-			userID:     "15",
+			userID:     "00000000-0000-0000-0000-000000000015",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"chat_max_upload_count":44,"chat_max_upload_size_mb":250,"chat_max_file_upload_size_mb":175,"chat_max_image_upload_count":10,"chat_max_image_upload_size_mb":3}`,
 		},
 		{
 			name:       "central role name fallback grants project context PAT",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000004/project-context",
-			userID:     "15",
-			tokenID:    "502",
+			userID:     "00000000-0000-0000-0000-000000000015",
+			tokenID:    "00000000-0000-0000-0000-000000000502",
 			wantStatus: http.StatusOK,
 			wantBody:   `{"id":44,"content":"Central fallback context","enabled":true,"updated_at":"2026-07-27T13:14:15"}`,
 		},
 		{
 			name:       "suspended principal",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000001/project-context",
-			userID:     "14",
+			userID:     "00000000-0000-0000-0000-000000000014",
 			wantStatus: http.StatusUnauthorized,
 		},
 		{
 			name:       "suspended project",
 			path:       "/api/v2/elitea_core/project_context/prompt_lib/00000000-0000-0000-0000-000000000003/project-context",
-			userID:     "11",
+			userID:     "00000000-0000-0000-0000-000000000011",
 			wantStatus: http.StatusForbidden,
 			forbidBody: "suspended-project-canary",
 		},
@@ -286,7 +287,7 @@ func getPromptContextFixture(t *testing.T, client *http.Client, url string) (int
 	if err != nil {
 		t.Fatal(err)
 	}
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response, err := client.Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -363,7 +364,7 @@ CREATE TABLE centry.project (
 -- The token principal reload joins the project binding (shared migration 0071).
 CREATE SCHEMA IF NOT EXISTS elitea_identity;
 CREATE TABLE elitea_identity.token_project_binding (
-    token_id INTEGER PRIMARY KEY,
+    token_id UUID PRIMARY KEY,
     project_id UUID NOT NULL
 );
 INSERT INTO centry.project (id, suspended) VALUES
@@ -373,80 +374,80 @@ INSERT INTO centry.project (id, suspended) VALUES
     ('00000000-0000-0000-0000-000000000004', FALSE);
 
 CREATE TABLE public.auth_core__user (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     email TEXT,
     suspended BOOLEAN NOT NULL DEFAULT FALSE,
     last_login TIMESTAMP WITHOUT TIME ZONE
 );
 INSERT INTO public.auth_core__user (id, email, suspended) VALUES
-    (11, 'project-one@elitea.example', FALSE),
-    (12, 'project-two@elitea.example', FALSE),
-    (13, 'context-only@elitea.example', FALSE),
-    (14, 'suspended@elitea.example', TRUE),
-    (15, 'central-fallback@elitea.example', FALSE),
-    (16, 'chat-only@elitea.example', FALSE);
+    ('00000000-0000-0000-0000-000000000011', 'project-one@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000012', 'project-two@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000013', 'context-only@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000014', 'suspended@elitea.example', TRUE),
+    ('00000000-0000-0000-0000-000000000015', 'central-fallback@elitea.example', FALSE),
+    ('00000000-0000-0000-0000-000000000016', 'chat-only@elitea.example', FALSE);
 CREATE TABLE public.auth_core__token (
-    id INTEGER PRIMARY KEY,
-    user_id INTEGER NOT NULL,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
     expires TIMESTAMP WITHOUT TIME ZONE
 );
 INSERT INTO public.auth_core__token (id, user_id, expires)
 VALUES
-    (501, 11, (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '1 day'),
-    (502, 15, (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '1 day');
+    ('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000011', (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '1 day'),
+    ('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000015', (clock_timestamp() AT TIME ZONE 'UTC') + INTERVAL '1 day');
 
 CREATE TABLE public.auth_core__role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     name TEXT NOT NULL,
     mode TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__role_permission (
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 INSERT INTO public.auth_core__role (id, name, mode)
-VALUES (1, 'fallback-viewer', 'default');
+VALUES ('00000000-0000-0000-0000-000000000001', 'fallback-viewer', 'default');
 INSERT INTO public.auth_core__role_permission (role_id, permission) VALUES
-    (1, 'models.chat.conversation.details'),
-    (1, 'models.project_context.view');
+    ('00000000-0000-0000-0000-000000000001', 'models.chat.conversation.details'),
+    ('00000000-0000-0000-0000-000000000001', 'models.project_context.view');
 CREATE TABLE public.auth_core__project_role (
-    id INTEGER PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_role_permission (
     project_id UUID NOT NULL,
-    role_id INTEGER NOT NULL,
+    role_id UUID NOT NULL,
     permission TEXT NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL
 );
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (101, '00000000-0000-0000-0000-000000000001', 'viewer'),
-    (102, '00000000-0000-0000-0000-000000000001', 'context-only'),
-    (103, '00000000-0000-0000-0000-000000000001', 'chat-only'),
-    (201, '00000000-0000-0000-0000-000000000002', 'viewer'),
-    (301, '00000000-0000-0000-0000-000000000003', 'viewer'),
-    (401, '00000000-0000-0000-0000-000000000004', 'fallback-viewer');
+    ('00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000001', 'viewer'),
+    ('00000000-0000-0000-0000-000000000102', '00000000-0000-0000-0000-000000000001', 'context-only'),
+    ('00000000-0000-0000-0000-000000000103', '00000000-0000-0000-0000-000000000001', 'chat-only'),
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000002', 'viewer'),
+    ('00000000-0000-0000-0000-000000000301', '00000000-0000-0000-0000-000000000003', 'viewer'),
+    ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000004', 'fallback-viewer');
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES
-    ('00000000-0000-0000-0000-000000000001', 101, 'models.chat.conversation.details'),
-    ('00000000-0000-0000-0000-000000000001', 101, 'models.project_context.view'),
-    ('00000000-0000-0000-0000-000000000001', 102, 'models.project_context.view'),
-    ('00000000-0000-0000-0000-000000000001', 103, 'models.chat.conversation.details'),
-    ('00000000-0000-0000-0000-000000000002', 201, 'models.chat.conversation.details'),
-    ('00000000-0000-0000-0000-000000000002', 201, 'models.project_context.view'),
-    ('00000000-0000-0000-0000-000000000003', 301, 'models.project_context.view');
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101', 'models.chat.conversation.details'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101', 'models.project_context.view'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000102', 'models.project_context.view'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000103', 'models.chat.conversation.details'),
+    ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000201', 'models.chat.conversation.details'),
+    ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000201', 'models.project_context.view'),
+    ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000301', 'models.project_context.view');
 INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES
-    ('00000000-0000-0000-0000-000000000001', 11, 101),
-    ('00000000-0000-0000-0000-000000000001', 13, 102),
-    ('00000000-0000-0000-0000-000000000001', 14, 101),
-    ('00000000-0000-0000-0000-000000000001', 16, 103),
-    ('00000000-0000-0000-0000-000000000002', 12, 201),
-    ('00000000-0000-0000-0000-000000000003', 11, 301),
-    ('00000000-0000-0000-0000-000000000004', 15, 401);
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000102'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000101'),
+    ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000016', '00000000-0000-0000-0000-000000000103'),
+    ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000201'),
+    ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000301'),
+    ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000401');
 
 CREATE TABLE centry.secrets_key (id TEXT PRIMARY KEY, data BYTEA NOT NULL, key_id TEXT);
 CREATE TABLE centry.secrets_data (id TEXT PRIMARY KEY, data BYTEA NOT NULL);

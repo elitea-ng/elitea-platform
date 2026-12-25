@@ -39,7 +39,7 @@ func attachSubAgentReference(t *testing.T, pool *pgxpool.Pool, parentAppID, pare
 	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-VALUES (gen_random_uuid(), 'child', 'application', '', $1::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, settings).Scan(&toolID); err != nil {
+VALUES (gen_random_uuid(), 'child', 'application', '', $1::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed the sub-agent tool row: %v", err)
 	}
 	if _, err := pool.Exec(ctx, `
@@ -66,8 +66,8 @@ FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1`, toolID).Sca
 // A version another agent references cannot be deleted silently.
 func TestHandlerPostgres_DeleteVersionRefusesAnInUseVersionWithoutAReplacement(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("inuse-child"))
 	childAppID := child["id"].(string)
@@ -98,8 +98,8 @@ func TestHandlerPostgres_DeleteVersionRefusesAnInUseVersionWithoutAReplacement(t
 // The replacement moves the reference and the delete goes through.
 func TestHandlerPostgres_DeleteVersionWithAReplacementRepointsTheReference(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("replace-child"))
 	childAppID := child["id"].(string)
@@ -130,8 +130,8 @@ func TestHandlerPostgres_DeleteVersionWithAReplacementRepointsTheReference(t *te
 // A replacement belonging to a DIFFERENT agent is refused, and nothing moves.
 func TestHandlerPostgres_DeleteVersionRefusesAReplacementFromAnotherApplication(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("foreign-child"))
 	childAppID := child["id"].(string)
@@ -160,8 +160,8 @@ func TestHandlerPostgres_DeleteVersionRefusesAReplacementFromAnotherApplication(
 // ordinary case must not have acquired a new requirement.
 func TestHandlerPostgres_DeleteVersionStillNeedsNoReplacementWhenNothingReferencesIt(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("free-delete"))
 	applicationID := created["id"].(string)
@@ -185,8 +185,8 @@ func TestHandlerPostgres_DeleteVersionStillNeedsNoReplacementWhenNothingReferenc
 // the delete is refused with the composition refusal and nothing moves.
 func TestHandlerPostgres_DeleteVersionRefusesAReplacementThatClosesACycle(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 
 	_, child := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody("cycle-child"))
 	childAppID := child["id"].(string)
@@ -223,8 +223,8 @@ func TestHandlerPostgres_DeleteVersionRefusesAReplacementThatClosesACycle(t *tes
 // when only its own reference is swapped.
 func TestHandlerPostgres_DeleteVersionWalksTheReplacementThroughEveryParent(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 	create := func(name string) (string, string) {
 		_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody(name))
 		return created["id"].(string), created["version_details"].(map[string]any)["id"].(string)
@@ -268,8 +268,8 @@ func TestHandlerPostgres_DeleteVersionWalksTheReplacementThroughEveryParent(t *t
 // cycle and is refused.
 func TestHandlerPostgres_DeleteVersionWaitsForAConcurrentAttachAndWalksIt(t *testing.T) {
 	pool := newHandlerTestPool(t)
-	seedHandlerUser(t, pool, 1, "one@elitea.ai")
-	router := newHandlerTestServer(t, pool, auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})
+	seedHandlerUser(t, pool, objectids.UserIDFromTestNumber(1), "one@elitea.ai")
+	router := newHandlerTestServer(t, pool, auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})
 	create := func(name string) (string, string) {
 		_, created := do(t, router, http.MethodPost, "/applications/prompt_lib/00000000-0000-0000-0000-000000000001", j14CreateBody(name))
 		return created["id"].(string), created["version_details"].(map[string]any)["id"].(string)
@@ -296,7 +296,7 @@ func TestHandlerPostgres_DeleteVersionWaitsForAConcurrentAttachAndWalksIt(t *tes
 	var toolID objectids.ToolkitID
 	if err := attach.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-VALUES (gen_random_uuid(), 'race-target', 'application', '', jsonb_build_object('application_id', ($1::uuid)::text, 'application_version_id', ($2::uuid)::text), '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'race-target', 'application', '', jsonb_build_object('application_id', ($1::uuid)::text, 'application_version_id', ($2::uuid)::text), '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 RETURNING id`, targetApp, targetSecond).Scan(&toolID); err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ RETURNING id`, targetApp, targetSecond).Scan(&toolID); err != nil {
 		request := httptest.NewRequest(http.MethodDelete,
 			"/version/prompt_lib/00000000-0000-0000-0000-000000000001/"+targetApp+"/"+targetSecond+"?replacement_version_id="+targetBase, nil)
 		router.ServeHTTP(recorder, request.WithContext(auth.ContextWithUser(request.Context(),
-			auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})))
+			auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})))
 		answered <- answer{recorder.Code, recorder.Body.String()}
 	}()
 	// The re-point must be waiting on the version lock while the attach is open.

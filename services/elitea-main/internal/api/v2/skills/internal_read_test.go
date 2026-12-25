@@ -7,11 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -144,9 +145,9 @@ func TestInternalSkillFileReadRoute_AuthzMatrixAndManifestVerification(t *testin
 			return auth.PermissionResolution{}, nil
 		}
 		switch user.UserID {
-		case "11", "12":
+		case "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000012":
 			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{"models.applications.skills.details"}}, nil
-		case "13":
+		case "00000000-0000-0000-0000-000000000013":
 			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(13), Permissions: []string{"models.chat.conversations.list"}}, nil
 		default:
 			return auth.PermissionResolution{}, nil

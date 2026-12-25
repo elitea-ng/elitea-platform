@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const HttpActionRule = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     revision: zod.int(),
     name: zod.string(),
     origin: zod.string(),
@@ -59,7 +59,7 @@ export const HttpActionRule = zod
       "DELETE",
     ]),
     query_names: zod.array(zod.string()),
-    configuration_id: zod.int(),
+    configuration_id: zod.uuid(),
     toolkit: zod.string(),
     tool: zod.string(),
     output_bucket: zod.string().optional(),

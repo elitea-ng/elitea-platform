@@ -77,7 +77,7 @@ describe('a stopped run settles, keeping its partial text', () => {
     const stream = fakeStreamTransport();
     const onSettle = jest.fn(async () => {});
     const c = new TurnController(
-      prepareTurn({ projectId: P, conversationUuid: CONV, participantId: 3, userInput: 'stop me', questionId: '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }),
+      prepareTurn({ projectId: P, conversationUuid: CONV, participantId: gid(3), userInput: 'stop me', questionId: '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b' }),
       { client, transport: stream.transport, appState: null, sleep: async () => {}, random: () => 0.5, onSettle },
     );
     return { c, stream, onSettle };

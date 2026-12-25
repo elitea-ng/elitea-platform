@@ -57,17 +57,17 @@ const (
 
 // Store is *repos.ConnectorRequests.
 type Store interface {
-	Create(ctx context.Context, projectID objectids.ProjectID, requesterID int64, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error)
+	Create(ctx context.Context, projectID objectids.ProjectID, requesterID objectids.UserID, draft connectorapproval.Draft, submit bool) (connectorapproval.Request, error)
 	Get(ctx context.Context, projectID objectids.ProjectID, id int64) (connectorapproval.Request, error)
 	List(ctx context.Context, filter repos.ConnectorRequestFilter) ([]connectorapproval.Request, error)
 	Count(ctx context.Context, filter repos.ConnectorRequestFilter) (int, error)
-	Submit(ctx context.Context, projectID objectids.ProjectID, id, actorID int64) (connectorapproval.Request, error)
-	Withdraw(ctx context.Context, projectID objectids.ProjectID, id, actorID int64, reason string) (connectorapproval.Request, error)
-	Approve(ctx context.Context, id, approverID int64, reason string) (repos.ConnectorApprovalOutcome, error)
-	Reject(ctx context.Context, id, approverID int64, reason string) (connectorapproval.Request, error)
-	UserNames(ctx context.Context, ids []int64) (map[int64]repos.ConnectorRequestUser, error)
+	Submit(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID) (connectorapproval.Request, error)
+	Withdraw(ctx context.Context, projectID objectids.ProjectID, id int64, actorID objectids.UserID, reason string) (connectorapproval.Request, error)
+	Approve(ctx context.Context, id int64, approverID objectids.UserID, reason string) (repos.ConnectorApprovalOutcome, error)
+	Reject(ctx context.Context, id int64, approverID objectids.UserID, reason string) (connectorapproval.Request, error)
+	UserNames(ctx context.Context, ids []objectids.UserID) (map[objectids.UserID]repos.ConnectorRequestUser, error)
 	Inventory(ctx context.Context) (repos.ConnectorInventory, error)
-	CreateInventoryRequests(ctx context.Context, adminID int64) (repos.InventoryOutcome, error)
+	CreateInventoryRequests(ctx context.Context, adminID objectids.UserID) (repos.InventoryOutcome, error)
 }
 
 var _ Store = (*repos.ConnectorRequests)(nil)
@@ -173,27 +173,35 @@ type ConnectorRequest struct {
 	Justification  string                `json:"justification"`
 	State          string                `json:"state"`
 	Origin         string                `json:"origin"`
-	RequestedBy    *int64                `json:"requested_by"`
-	CreatedBy      *int64                `json:"created_by"`
+	RequestedBy    *objectids.UserID     `json:"requested_by"`
+	CreatedBy      *objectids.UserID     `json:"created_by"`
 	RequesterName  *string               `json:"requester_name"`
 	RequesterEmail *string               `json:"requester_email"`
-	DecidedBy      *int64                `json:"decided_by"`
+	DecidedBy      *objectids.UserID     `json:"decided_by"`
 	DecisionReason string                `json:"decision_reason"`
-	AttestationID  *int64                `json:"attestation_id"`
+	AttestationID  *objectids.ObjectID   `json:"attestation_id"`
 	CreatedAt      time.Time             `json:"created_at"`
 	UpdatedAt      time.Time             `json:"updated_at"`
 	SubmittedAt    *time.Time            `json:"submitted_at"`
 	DecidedAt      *time.Time            `json:"decided_at"`
 }
 
-func positive(value int64) *int64 {
-	if value <= 0 {
+// person is the person of a record, or nil when it names nobody.
+func person(value objectids.UserID) *objectids.UserID {
+	if !value.Valid() {
 		return nil
 	}
 	return &value
 }
 
-func response(request connectorapproval.Request, users map[int64]repos.ConnectorRequestUser) ConnectorRequest {
+func given(value objectids.ObjectID) *objectids.ObjectID {
+	if !value.Valid() {
+		return nil
+	}
+	return &value
+}
+
+func response(request connectorapproval.Request, users map[objectids.UserID]repos.ConnectorRequestUser) ConnectorRequest {
 	tools := make([]DeclaredTool, 0, len(request.Tools))
 	for _, tool := range request.Tools {
 		tools = append(tools, DeclaredTool{Name: tool.Name, Category: string(tool.Category),
@@ -204,9 +212,9 @@ func response(request connectorapproval.Request, users map[int64]repos.Connector
 		ToolkitType: request.ToolkitType, PlatformWide: request.PlatformWide, ProjectIDs: request.ProjectIDs,
 		Tools: tools, EgressHosts: request.EgressHosts, DataClasses: request.DataClasses,
 		Justification: request.Justification, State: string(request.State), Origin: string(request.Origin),
-		RequestedBy: positive(request.RequestedBy), CreatedBy: positive(request.CreatedBy),
-		DecidedBy: positive(request.DecidedBy), DecisionReason: request.DecisionReason,
-		AttestationID: positive(request.AttestationID), CreatedAt: request.CreatedAt, UpdatedAt: request.UpdatedAt,
+		RequestedBy: person(request.RequestedBy), CreatedBy: person(request.CreatedBy),
+		DecidedBy: person(request.DecidedBy), DecisionReason: request.DecisionReason,
+		AttestationID: given(request.AttestationID), CreatedAt: request.CreatedAt, UpdatedAt: request.UpdatedAt,
 		SubmittedAt: request.SubmittedAt, DecidedAt: request.DecidedAt,
 	}
 	if user, ok := users[request.Originator()]; ok {
@@ -221,7 +229,7 @@ func response(request connectorapproval.Request, users map[int64]repos.Connector
 }
 
 func (h *Handler) responses(ctx context.Context, requests []connectorapproval.Request) []ConnectorRequest {
-	ids := make([]int64, 0, len(requests))
+	ids := make([]objectids.UserID, 0, len(requests))
 	for _, request := range requests {
 		ids = append(ids, request.Originator())
 	}
@@ -369,20 +377,20 @@ func (h *Handler) GetProject(w http.ResponseWriter, r *http.Request) {
 
 // Submit submits the requester's draft.
 func (h *Handler) Submit(w http.ResponseWriter, r *http.Request) {
-	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id, actor int64, _ string) (connectorapproval.Request, error) {
+	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID, _ string) (connectorapproval.Request, error) {
 		return h.store.Submit(ctx, projectID, id, actor)
 	}, true)
 }
 
 // Withdraw withdraws the requester's draft or submitted request.
 func (h *Handler) Withdraw(w http.ResponseWriter, r *http.Request) {
-	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id, actor int64, reason string) (connectorapproval.Request, error) {
+	h.requesterMove(w, r, func(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID, reason string) (connectorapproval.Request, error) {
 		return h.store.Withdraw(ctx, projectID, id, actor, reason)
 	}, true)
 }
 
 func (h *Handler) requesterMove(w http.ResponseWriter, r *http.Request,
-	move func(ctx context.Context, projectID objectids.ProjectID, id, actor int64, reason string) (connectorapproval.Request, error), optional bool,
+	move func(ctx context.Context, projectID objectids.ProjectID, id int64, actor objectids.UserID, reason string) (connectorapproval.Request, error), optional bool,
 ) {
 	if !h.ready(w) {
 		return
@@ -654,12 +662,12 @@ func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 	return value, true
 }
 
-func signedIn(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func signedIn(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	principal, _ := auth.UserFromContext(r.Context())
 	id, ok := principal.OwningUserID()
-	if !ok || id <= 0 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "this action needs a signed-in user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return id, true
 }

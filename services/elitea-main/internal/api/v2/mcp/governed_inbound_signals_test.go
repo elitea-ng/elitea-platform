@@ -17,6 +17,7 @@ import (
 
 	coreoidc "github.com/coreos/go-oidc/v3/oidc"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal/accesssignaltest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -88,7 +89,7 @@ func TestEveryGovernedMCPRefusalGivesOneSignal(t *testing.T) {
 			}
 			r := got[0]
 			if r.Kind != accesssignal.KindAuthnFailed || r.Reason != test.reason || r.Plane != SignalPlane ||
-				!r.ProjectID.IsZero() || r.UserID != 0 || r.ClientKey != mcpClientKey || !slices.Contains(SignalReasons, r.Reason) {
+				!r.ProjectID.IsZero() || r.UserGUID != (objectids.UserID{}) || r.ClientKey != mcpClientKey || !slices.Contains(SignalReasons, r.Reason) {
 				t.Fatalf("signal = %+v, want %s in the platform partition", r, test.reason)
 			}
 		})

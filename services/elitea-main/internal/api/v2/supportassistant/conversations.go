@@ -71,22 +71,22 @@ const (
 // resolved settings and the caller. Both are guaranteed present by `resolve`,
 // so a failure here is a programming error in the middleware chain rather than
 // anything a request can cause — which is why it answers 500 and not 401.
-func (h *Handler) requestContext(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, int64, bool) {
+func (h *Handler) requestContext(w http.ResponseWriter, r *http.Request) (objectids.ProjectID, objectids.UserID, bool) {
 	settings, ok := settingsFromContext(r.Context())
 	if !ok {
 		h.logger.Error("support assistant: settings missing from request context")
 		apierr.WriteStatus(w, http.StatusInternalServerError, "support assistant is misconfigured")
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	userID, ok := user.OwningUserID()
 	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
-		return objectids.ProjectID{}, 0, false
+		return objectids.ProjectID{}, objectids.UserID{}, false
 	}
 	return settings.ProjectID, userID, true
 }

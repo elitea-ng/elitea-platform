@@ -318,7 +318,7 @@ export function ThreadView({
   // Tool history of the persisted answers (1.1), fetched for the loaded groups.
   const conversationRef = parseObjectId(detail?.id);
   // A fresh array each render is fine: the query is keyed by the ids, not the array.
-  const answerGroups = messages.filter((m) => m.role === 'assistant' && m.groupId !== null).map((m) => m.groupId as number);
+  const answerGroups = messages.flatMap((m) => (m.role === 'assistant' && m.groupId !== null ? [m.groupId] : []));
   const traces = useMessageTraces(
     projectId,
     conversationRef,
@@ -400,7 +400,7 @@ export function ThreadView({
       answerUuid: message.uuid,
       questionUuid: regenerateQuestion.uuid,
       questionText: regenerateQuestion.text,
-      participantId: message.authorParticipantId ?? 0,
+      participantId: message.authorParticipantId,
       // Proven once the transcript is read again: the rewritten answer must
       // carry the regeneration's id as its generation.
       // Unknown (the transcript could not be read again): say nothing.
@@ -544,7 +544,7 @@ export function ThreadView({
     if (plan.kind === 'pick') queueMicrotask(() => void pickInto(plan.source));
     else Alert.alert(plan.title, plan.message);
   });
-  const sendWithFiles = async (text: string, mentions: SendExtras['mentions'], addressedByText: number[] = []): Promise<string | null> => {
+  const sendWithFiles = async (text: string, mentions: SendExtras['mentions'], addressedByText: ObjectId[] = []): Promise<string | null> => {
     if (scanBusy) return 'The scan is still being prepared. Send once it is in the tray.';
     // The agent picked on purpose (chip or #) is an address when the message mentions people, so it keeps its turn.
     const addressedTo = addressWithChosen(addressedByText, mentions, chosen, target.ok && target.kind === 'agent' ? target.choices.map((a) => a.participantId) : []);
@@ -559,7 +559,7 @@ export function ThreadView({
     }
     // Main lets the chip's agent answer first only when it is addressed; otherwise the first
     // addressee answers, so the turn starts as that agent (its live reply carries its name).
-    const redirected = addressedTo.length > 0 && !(target.ok && addressedTo.includes(target.participantId) && !needsChoice);
+    const redirected = addressedTo.length > 0 && !(target.ok && target.participantId !== null && addressedTo.includes(target.participantId) && !needsChoice);
     const addressing: Pick<SendExtras, 'addressedTo' | 'participantId'> =
       addressedTo.length > 0 ? { addressedTo, ...(redirected ? { participantId: addressedTo[0] } : {}) } : {};
     // The first addressee becomes the chosen target, so the next message (a steer while it answers) has one.
@@ -805,7 +805,7 @@ export function ThreadView({
   // The live reply is the participant its frames name (another agent of the conversation can answer),
   // else the conversation's own target.
   const liveParticipant = activeAnimatedParticipant(avatarStates, avatarNow) ?? primaryParticipant;
-  const avatarFor = (participantId: number | null, name: string | null, newest = false) => {
+  const avatarFor = (participantId: ObjectId | null, name: string | null, newest = false) => {
     const primary = participantId === null || participantId === primaryParticipant;
     const label = name ?? (target.ok ? target.name : null) ?? 'Assistant';
     const motion = avatarMotion({ participantId: participantId ?? undefined, newest }, avatarStates, avatarNow, { reducedMotion: design.reduceMotion, dataSaver });
@@ -903,10 +903,10 @@ export function ThreadView({
   const liveAuthor =
     liveParticipant === primaryParticipant
       ? targetName
-      : (participantName((detail?.participants ?? []).find((p) => Number(p.id) === liveParticipant)) ?? targetName);
+      : (participantName((detail?.participants ?? []).find((p) => p.id === liveParticipant)) ?? targetName);
   // ADR-0061 decision 4c: "Running jira_get_issue", "Waiting for you" next to the live reply's avatar.
   const liveActivity = liveActivityLabel(avatarStates, liveParticipant, avatarNow, (id) =>
-    participantName((detail?.participants ?? []).find((p) => Number(p.id) === id)) ?? undefined,
+    participantName((detail?.participants ?? []).find((p) => p.id === id)) ?? undefined,
   );
   const pauseCard =
     pause && !(live && (live.turn.phase === 'sending' || live.turn.phase === 'streaming')) ? (
@@ -1011,7 +1011,7 @@ export function ThreadView({
                       return (
                         <SideTalkRow
                           messages={item.messages}
-                          nameOf={(id) => participantName((detail?.participants ?? []).find((p) => Number(p.id) === id))}
+                          nameOf={(id) => participantName((detail?.participants ?? []).find((p) => p.id === id))}
                         />
                       );
                     case 'persisted': {
@@ -1236,7 +1236,7 @@ export function ThreadView({
 }
 
 const NO_AVATARS: AvatarStates = {};
-const NO_PACKS: ReadonlyMap<number, AvatarPack> = new Map();
+const NO_PACKS: ReadonlyMap<ObjectId, AvatarPack> = new Map();
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },

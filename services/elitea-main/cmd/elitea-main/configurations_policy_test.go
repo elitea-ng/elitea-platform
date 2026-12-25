@@ -3,8 +3,9 @@ package main
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -143,7 +144,7 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			event := configurationapp.CurrentConfigurationLifecycleEvent{
 				EventID: "event-1", ProjectID: after.ProjectID, ConfigurationUUID: after.UUID,
 				Revision: 4, Operation: configurationapp.CurrentConfigurationCreated,
-				ActorID: 13, AttemptCount: 1,
+				ActorID: objectids.UserIDFromTestNumber(13), AttemptCount: 1,
 			}
 			intent := configurationapp.CurrentConfigurationLifecycleIntent{
 				ID: event.EventID, Operation: event.Operation, ActorID: event.ActorID, After: &after,

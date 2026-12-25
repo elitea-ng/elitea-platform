@@ -22,7 +22,6 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -43,7 +42,7 @@ const (
 // Switch is *handoffapp.ProjectSwitchService.
 type Switch interface {
 	State(ctx context.Context, projectID objectids.ProjectID) (handoffapp.ProjectSwitchState, error)
-	Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) (handoffapp.ProjectSwitchState, error)
+	Set(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled *bool) (handoffapp.ProjectSwitchState, error)
 }
 
 var _ Switch = (*handoffapp.ProjectSwitchService)(nil)
@@ -77,7 +76,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	actorID, ok := principal.OwningUserID()
-	if !ok || actorID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the change needs a signed-in user")
 		return
 	}

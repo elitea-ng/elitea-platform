@@ -56,7 +56,7 @@ export const ApplicationVersionExport = zod
     name: zod.string(),
     status: zod.string(),
     application_id: zod.uuid(),
-    author_id: zod.string(),
+    author_id: zod.uuid(),
     agent_type: zod.string(),
     instructions: zod.string(),
     welcome_message: zod.string(),

@@ -58,7 +58,7 @@ export const getListHttpActionRulesResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.number.int(),
+    id: faker.string.uuid(),
     revision: faker.number.int(),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     origin: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -76,7 +76,7 @@ export const getListHttpActionRulesResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-    configuration_id: faker.number.int(),
+    configuration_id: faker.string.uuid(),
     toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
     tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
     output_bucket: faker.helpers.arrayElement([
@@ -94,7 +94,7 @@ export const getListHttpActionRulesResponseMock = (
 export const getCreateHttpActionRuleResponseMock = (
   overrideResponse: Partial<Extract<HttpActionRule, object>> = {},
 ): HttpActionRule => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   revision: faker.number.int(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   origin: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -112,7 +112,7 @@ export const getCreateHttpActionRuleResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-  configuration_id: faker.number.int(),
+  configuration_id: faker.string.uuid(),
   toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
   output_bucket: faker.helpers.arrayElement([
@@ -129,7 +129,7 @@ export const getCreateHttpActionRuleResponseMock = (
 export const getGetHttpActionRuleResponseMock = (
   overrideResponse: Partial<Extract<HttpActionRule, object>> = {},
 ): HttpActionRule => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   revision: faker.number.int(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   origin: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -147,7 +147,7 @@ export const getGetHttpActionRuleResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-  configuration_id: faker.number.int(),
+  configuration_id: faker.string.uuid(),
   toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
   output_bucket: faker.helpers.arrayElement([
@@ -164,7 +164,7 @@ export const getGetHttpActionRuleResponseMock = (
 export const getUpdateHttpActionRuleResponseMock = (
   overrideResponse: Partial<Extract<HttpActionRule, object>> = {},
 ): HttpActionRule => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   revision: faker.number.int(),
   name: faker.string.alpha({ length: { min: 10, max: 20 } }),
   origin: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -182,7 +182,7 @@ export const getUpdateHttpActionRuleResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-  configuration_id: faker.number.int(),
+  configuration_id: faker.string.uuid(),
   toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
   output_bucket: faker.helpers.arrayElement([

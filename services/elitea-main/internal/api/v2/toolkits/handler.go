@@ -1352,9 +1352,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
 	user, _ := auth.UserFromContext(r.Context())
-	userID := user.ID
-	if userID == "" {
-		userID = "1"
+	// The new toolkit records its author, so a request that names no person is
+	// refused.
+	authorID, signedIn := user.OwningUserID()
+	if !signedIn {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required"})
+		return
 	}
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -1420,7 +1423,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if _, ok := body["settings"].(map[string]any); ok {
 		body["settings"] = sealed
 	}
-	body["_author_id"] = userID
+	body["_author_id"] = authorID.String()
 	var item map[string]any
 	var err error
 	if len(secretMutations) > 0 {
@@ -1959,7 +1962,7 @@ func (r *pgRepo) ForkToolkit(ctx context.Context, projectID string, body map[str
 	sourceID := guidText(body["source_id"])
 	// author_id is copied from the source row, and it has to be.
 	//
-	// The column is INTEGER NOT NULL in the tenant table this stack creates
+	// The column is NOT NULL in the tenant table this stack creates
 	// (internal/infra/db/migrations/001_initial.sql), and this INSERT did not
 	// name it. Every fork therefore died with
 	//
@@ -2305,9 +2308,10 @@ func (r *pgRepo) createToolkit(
 	name, _ := body["name"].(string)
 	typ, _ := body["type"].(string)
 	desc, _ := body["description"].(string)
-	authorIDStr, _ := body["_author_id"].(string)
-	if authorIDStr == "" {
-		authorIDStr = "1"
+	authorText, _ := body["_author_id"].(string)
+	author, known := objectids.Param[objectids.UserID](authorText)
+	if !known {
+		return nil, errors.New("create toolkit: the author is not a user id")
 	}
 
 	settingsJSON, _ := json.Marshal(body["settings"])
@@ -2330,7 +2334,7 @@ func (r *pgRepo) createToolkit(
 	var id, retType, retName, retDesc string
 	var settingsRaw, metaRaw []byte
 	var createdAt, authorID any
-	row := queryer.QueryRow(ctx, q, name, typ, desc, string(settingsJSON), string(metaJSON), ownerID, authorIDStr)
+	row := queryer.QueryRow(ctx, q, name, typ, desc, string(settingsJSON), string(metaJSON), ownerID, author)
 	err = row.Scan(
 		&id, &retType, &retName, &retDesc, &settingsRaw, &metaRaw,
 		&createdAt, &authorID)

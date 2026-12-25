@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -55,7 +56,7 @@ func serve(t *testing.T, h http.HandlerFunc, user *auth.User, path, pattern, bod
 }
 
 func tokenUser() *auth.User {
-	return &auth.User{ID: "7", UserID: "7", TokenID: "70", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
+	return &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000070", AuthType: "token", NativeClientID: "ai.elitea.desktop"}
 }
 
 const startURL = "/api/v2/elitea_core/local_turn/prompt_lib/00000000-0000-0000-0000-000000000001/6f1c2d3e-4a5b-4c6d-8e7f-901234567890"
@@ -68,8 +69,8 @@ func TestStartPassesTheTokenPrincipalAndAnswersTheRecall(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
-	if useCase.started.TokenID != "70" || useCase.started.NativeClientID != "ai.elitea.desktop" ||
-		useCase.started.ActorUserID != 7 || useCase.started.ParticipantID != 3 ||
+	if useCase.started.TokenID != "00000000-0000-0000-0000-000000000070" || useCase.started.NativeClientID != "ai.elitea.desktop" ||
+		useCase.started.ActorUserID != objectids.UserIDFromTestNumber(7) || useCase.started.ParticipantID != 3 ||
 		useCase.started.ConversationUUID != "6f1c2d3e-4a5b-4c6d-8e7f-901234567890" {
 		t.Fatalf("start request = %+v", useCase.started)
 	}
@@ -137,7 +138,7 @@ func (f *floorUseCase) Start(ctx context.Context, request localturn.StartRequest
 
 func TestStartRefusesABrowserSession(t *testing.T) {
 	h := &handler{useCase: &fakeUseCase{}}
-	session := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	response := serve(t, h.start, session, startURL, StartPath, `{}`)
 	if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "local_turn_requires_token") {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
@@ -194,7 +195,7 @@ func TestCommitDecodesTheBody(t *testing.T) {
 	}
 	// The commit carries the caller's credential family, which the store
 	// compares with the one that started the turn.
-	if got.Credential != (localturn.Credential{TokenID: "70", NativeClientID: "ai.elitea.desktop"}) {
+	if got.Credential != (localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000070", NativeClientID: "ai.elitea.desktop"}) {
 		t.Fatalf("commit credential = %+v", got.Credential)
 	}
 	trailing := serve(t, h.commit, tokenUser(),

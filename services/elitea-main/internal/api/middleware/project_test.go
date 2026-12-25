@@ -118,7 +118,7 @@ func TestProject_PersonalProjectFallback(t *testing.T) {
 	if !resolver.called {
 		t.Error("resolver should be called for non-system names")
 	}
-	if resolver.gotUID != "42" {
+	if resolver.gotUID != "00000000-0000-0000-0000-000000000042" {
 		t.Errorf("resolver got uid %q, want 42", resolver.gotUID)
 	}
 	if seen.ProjectID != pid(55) {

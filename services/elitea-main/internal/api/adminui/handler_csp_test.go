@@ -47,7 +47,7 @@ func adminIndexFixture(t *testing.T) string {
 func cspTestSessionCookie(t *testing.T, email string) string {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{
-		"uid":   1,
+		"uid":   "00000000-0000-0000-0000-000000000001",
 		"email": email,
 		"exp":   float64(time.Now().Add(time.Hour).Unix()),
 	})

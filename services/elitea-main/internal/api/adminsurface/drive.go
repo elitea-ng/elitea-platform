@@ -574,6 +574,19 @@ var guidPlaceholders = map[string]bool{
 	"versionid": true, "conversationid": true, "skillid": true, "toolkitid": true,
 }
 
+// guidIDRoutes are the routes whose {id} is a GUID. The {id} of the others is
+// still a number.
+var guidIDRoutes = []string{"/api/v2/admin/scim_clients/", "/api/v2/admin/scim_group_bindings/"}
+
+func isGUIDPlaceholder(pattern, name string) bool {
+	if guidPlaceholders[strings.ToLower(name)] {
+		return true
+	}
+	return name == "id" && slices.ContainsFunc(guidIDRoutes, func(prefix string) bool {
+		return strings.HasPrefix(pattern, prefix)
+	})
+}
+
 var placeholder = regexp.MustCompile(`\{([^}:]+)(:[^}]*)?\}`)
 
 func (d driver) path(pattern string, params map[string]string) string {
@@ -588,7 +601,7 @@ func (d driver) path(pattern string, params map[string]string) string {
 		if name == "mode" {
 			return auth.PermissionModeAdministration
 		}
-		if guidPlaceholders[strings.ToLower(name)] {
+		if isGUIDPlaceholder(pattern, name) {
 			return placeholderGUID
 		}
 		return "1"

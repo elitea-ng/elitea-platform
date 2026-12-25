@@ -16,7 +16,7 @@ package main
 //	elitea-main oidc-relink --user USER (--sub NEW_SUB | --clear) [--old-sub OLD_SUB]
 //	elitea-main oidc-relink --user USER (--sub NEW_SUB | --clear) [--old-sub OLD_SUB] --apply --operator OPERATOR_ID
 //
-// USER is the numeric user id or the email address. Without --apply the
+// USER is the user id (a GUID) or the email address. Without --apply the
 // command prints the plan and writes nothing. --sub replaces the old subject
 // with the new one. --clear removes the old link; the next login of the user
 // then joins the account by email, with the usual email rules. --sub is
@@ -57,12 +57,12 @@ func runOIDCRelink(ctx context.Context, args []string, lookup func(string) (stri
 func parseOIDCRelinkArgs(args []string, stderr io.Writer) (repos.OIDCRelinkRequest, bool) {
 	flags := flag.NewFlagSet(oidcRelinkCommand, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	user := flags.String("user", "", "the account: numeric user id or email address")
+	user := flags.String("user", "", "the account: user id (a GUID) or email address")
 	sub := flags.String("sub", "", "the new OIDC subject (the id_token `sub`, without \"oidc:\")")
 	clearLink := flags.Bool("clear", false, "remove the OIDC link; the next login links the account again by email")
 	oldSub := flags.String("old-sub", "", "the subject to change, when the account has more than one OIDC link")
 	apply := flags.Bool("apply", false, "write the change (default: print the plan only)")
-	operator := flags.String("operator", "", "with --apply: the numeric user id of the operator, recorded in the audit event")
+	operator := flags.String("operator", "", "with --apply: the user id (a GUID) of the operator, recorded in the audit event")
 	flags.Usage = func() {
 		_, _ = fmt.Fprintf(stderr, "usage: elitea-main %s --user USER (--sub NEW_SUB | --clear) [--old-sub OLD_SUB] [--apply --operator OPERATOR_ID]\n", oidcRelinkCommand)
 		_, _ = fmt.Fprintln(stderr, "reads DATABASE_URL")
@@ -83,13 +83,13 @@ func parseOIDCRelinkArgs(args []string, stderr io.Writer) (repos.OIDCRelinkReque
 	case !req.Apply && req.Operator != "":
 		_, _ = fmt.Fprintln(stderr, "--operator only applies together with --apply")
 	case req.Apply && req.Operator == "":
-		_, _ = fmt.Fprintln(stderr, "--apply needs --operator: the numeric user id of the operator who makes the change")
+		_, _ = fmt.Fprintln(stderr, "--apply needs --operator: the user id (a GUID) of the operator who makes the change")
 	case !req.Apply:
 		return req, true
 	default:
 		_, canonical, err := repos.CanonicalUserID(req.Operator)
 		if err != nil {
-			_, _ = fmt.Fprintln(stderr, "--operator must be a numeric user id")
+			_, _ = fmt.Fprintln(stderr, "--operator must be the GUID of a user")
 			return repos.OIDCRelinkRequest{}, false
 		}
 		req.Operator = canonical

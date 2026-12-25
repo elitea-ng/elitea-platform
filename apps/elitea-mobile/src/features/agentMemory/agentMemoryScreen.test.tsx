@@ -23,15 +23,15 @@ jest.mock('expo-router', () => ({
   },
 }));
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
-const ME = 5;
-jest.mock('@/state/selfIdentity', () => ({ useSelfUserId: () => 5 }));
+const ME = gid(5);
+jest.mock('@/state/selfIdentity', () => ({ useSelfUserId: () => require('@/test/ids').gid(5) }));
 
 const P = gid(7);
 const LIST = `/elitea_core/agent_memory/prompt_lib/${P}/${gid(41)}`;
 const OPT_OUT = `/elitea_core/agent_memory_opt_out/prompt_lib/${P}/${gid(41)}`;
 
 const entry = (id: number, extra: Record<string, unknown> = {}) => ({
-  id,
+  id: gid(id),
   application_id: gid(41),
   kind: 'fact',
   content: `Note ${id}`,
@@ -51,7 +51,7 @@ const entry = (id: number, extra: Record<string, unknown> = {}) => ({
 const list = (rows: unknown[], extra: Record<string, unknown> = {}) => ({
   rows,
   total: rows.length,
-  people: [{ id: 6, name: 'Bo' }],
+  people: [{ id: gid(6), name: 'Bo' }],
   can_manage: false,
   can_delete: false,
   can_approve: false,
@@ -61,7 +61,7 @@ const list = (rows: unknown[], extra: Record<string, unknown> = {}) => ({
 
 const MINE = entry(1, { content: 'Prefers short answers', kind: 'preference', subject_user_id: ME });
 const PROJECT = entry(2, { content: 'The release ships on Thursdays', pinned: true });
-const BOS = entry(3, { content: 'Bo works in Berlin', subject_user_id: 6, written_by_kind: 'person', written_by_user_id: 6, status: 'pending' });
+const BOS = entry(3, { content: 'Bo works in Berlin', subject_user_id: gid(6), written_by_kind: 'person', written_by_user_id: gid(6), status: 'pending' });
 
 function install(contract = '1.44'): FakeServer {
   const server = fakeServer();
@@ -122,14 +122,14 @@ it('deletes a note only after the confirmation, and drops it from the list', asy
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const server = install();
   server.on('GET', LIST, { status: 200, body: list([MINE, PROJECT]) });
-  server.on('DELETE', `${LIST}/1`, { status: 204 });
+  server.on('DELETE', `${LIST}/${gid(1)}`, { status: 204 });
   await render(withQueries(<AgentMemoryScreen />));
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete note: Prefers short answers' }));
   expect(server.requests.some((r) => r.method === 'DELETE')).toBe(false);
   expect(alert.mock.calls[0][0]).toBe('Delete this note?');
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!());
   await settle();
-  expect(server.requests.find((r) => r.method === 'DELETE')?.url.pathname).toBe(`/api/v2${LIST}/1`);
+  expect(server.requests.find((r) => r.method === 'DELETE')?.url.pathname).toBe(`/api/v2${LIST}/${gid(1)}`);
   await waitFor(() => expect(screen.queryByText('Prefers short answers')).toBeNull());
   expect(screen.getByText(/^1 note$/i)).toBeTruthy();
 });
@@ -138,7 +138,7 @@ it("shows a refused delete in the server's own words and keeps the note", async 
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const server = install();
   server.on('GET', LIST, { status: 200, body: list([MINE]) });
-  server.on('DELETE', `${LIST}/1`, { status: 403, body: { error: 'You may not delete this note.', code: 'memory_change_forbidden' } });
+  server.on('DELETE', `${LIST}/${gid(1)}`, { status: 403, body: { error: 'You may not delete this note.', code: 'memory_change_forbidden' } });
   await render(withQueries(<AgentMemoryScreen />));
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete note: Prefers short answers' }));
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!());
@@ -234,7 +234,7 @@ it('a delete answered 404 not_found (already gone) drops the note without a bann
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const server = install();
   server.on('GET', LIST, { status: 200, body: list([MINE, PROJECT]) });
-  server.on('DELETE', `${LIST}/1`, { status: 404, body: { error: 'The memory entry does not exist.', code: 'not_found' } });
+  server.on('DELETE', `${LIST}/${gid(1)}`, { status: 404, body: { error: 'The memory entry does not exist.', code: 'not_found' } });
   await render(withQueries(<AgentMemoryScreen />));
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete note: Prefers short answers' }));
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!());
@@ -247,7 +247,7 @@ it('a pull to refresh clears a failed write banner', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const server = install();
   server.on('GET', LIST, { status: 200, body: list([MINE]) });
-  server.on('DELETE', `${LIST}/1`, { status: 403, body: { error: 'You may not delete this note.', code: 'memory_change_forbidden' } });
+  server.on('DELETE', `${LIST}/${gid(1)}`, { status: 403, body: { error: 'You may not delete this note.', code: 'memory_change_forbidden' } });
   await render(withQueries(<AgentMemoryScreen />));
   await fireEvent.press(await screen.findByRole('button', { name: 'Delete note: Prefers short answers' }));
   await act(async () => alert.mock.calls[0][2]!.find((b) => b.text === 'Delete')!.onPress!());

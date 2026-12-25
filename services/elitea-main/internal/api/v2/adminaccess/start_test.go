@@ -81,7 +81,7 @@ func startRouterWith(ledger *fakeElevations, starts console.ElevationStartStore,
 
 // signedIn is a browser session of the person, from an OIDC sign-in `age`
 // before requestClock, as apimw.Auth puts it on the context.
-func signedIn(id int64, age time.Duration) auth.User {
+func signedIn(id objectids.UserID, age time.Duration) auth.User {
 	user := browser(id)
 	user.BrowserSessionProvider = browsersession.ProviderOIDC
 	user.BrowserSessionAuthenticationProven = true
@@ -103,7 +103,7 @@ func endPath(id uuid.UUID) string   { return "/access/elevations/" + id.String()
 
 func approvedRequest(id uuid.UUID) registry.ElevationRecord {
 	return registry.ElevationRecord{ID: id, UserID: requester, RequesterUserID: requester, ApproverUserID: approver,
-		BrowserSessionRef: 100 + requester, Path: registry.ElevationPathApproved, Level: registry.ElevationLevelAdmin,
+		BrowserSessionRef: sessionRefOf(requester), Path: registry.ElevationPathApproved, Level: registry.ElevationLevelAdmin,
 		ReasonCode: registry.ElevationReasonIncident, Reason: "the provider is down", Decision: registry.ElevationDecisionApproved,
 		RequestedAt: requestClock.Add(-10 * time.Minute), DecidedAt: requestClock.Add(-5 * time.Minute), Duration: time.Hour}
 }
@@ -141,7 +141,7 @@ func TestAStartNeedsARecentSignIn(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("a recent sign-in: %d %s", rec.Code, rec.Body)
 	}
-	if len(store.starts) != 1 || store.starts[0].BrowserSessionRef != 100+requester || store.starts[0].UserID != requester ||
+	if len(store.starts) != 1 || store.starts[0].BrowserSessionRef != sessionRefOf(requester) || store.starts[0].UserID != requester ||
 		store.starts[0].ID != id || store.starts[0].RequestLifetime != 30*time.Minute || !store.starts[0].At.Equal(requestClock) {
 		t.Fatalf("the ledger was asked %+v", store.starts)
 	}
@@ -226,13 +226,13 @@ func TestTheHolderOrAnApproverEndsAnElevation(t *testing.T) {
 	id := uuid.New()
 	active := approvedRequest(id)
 	active.StartedAt, active.ExpiresAt = requestClock.Add(-time.Minute), requestClock.Add(time.Hour)
-	for _, caller := range []int64{requester, approver} {
+	for _, caller := range []objectids.UserID{requester, approver} {
 		store := &fakeStarts{record: active}
 		rec := callAs(t, startRouter(store, true, requestClock), browser(caller), http.MethodPost, endPath(id))
 		if rec.Code != http.StatusOK {
-			t.Fatalf("end by %d: %d %s", caller, rec.Code, rec.Body)
+			t.Fatalf("end by %s: %d %s", caller, rec.Code, rec.Body)
 		}
-		if len(store.ends) != 1 || store.ends[0].ActorUserID != caller || store.ends[0].ActorSessionRef != 100+caller {
+		if len(store.ends) != 1 || store.ends[0].ActorUserID != caller || store.ends[0].ActorSessionRef != sessionRefOf(caller) {
 			t.Fatalf("the ledger was asked %+v", store.ends)
 		}
 	}
@@ -266,14 +266,14 @@ func TestTheEndShowsTheReasonByTheHistoryRule(t *testing.T) {
 	active.StartedAt, active.ExpiresAt = requestClock.Add(-time.Minute), requestClock.Add(time.Hour)
 	for _, c := range []struct {
 		name      string
-		caller    int64
-		reviewers map[int64]bool
+		caller    objectids.UserID
+		reviewers map[objectids.UserID]bool
 		want      bool
 	}{
 		{"the holder", requester, nil, true},
 		{"the approver of the request", approver, nil, true},
 		{"another approver", superAdmin, nil, false},
-		{"another approver who reviews", superAdmin, map[int64]bool{superAdmin: true}, true},
+		{"another approver who reviews", superAdmin, map[objectids.UserID]bool{superAdmin: true}, true},
 	} {
 		rec := callAs(t, startRouterWith(&fakeElevations{reviewers: c.reviewers}, &fakeStarts{record: active}, true, requestClock),
 			browser(c.caller), http.MethodPost, endPath(id))

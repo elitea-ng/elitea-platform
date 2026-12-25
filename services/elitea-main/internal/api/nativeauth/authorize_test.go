@@ -126,7 +126,7 @@ func TestConsentPageEscapesAndPinsFormAction(t *testing.T) {
 	pages.RenderConsent(recorder, httptest.NewRequest(http.MethodGet, "/", nil), browserauth.NativeConsent{
 		ClientName: "Agent", ClientID: testClientID, Email: "a@example.test",
 		DeviceName: `<script>alert(1)</script>`, Platform: "ios", Origin: testOrigin,
-		Action: nativeapi.DecisionPath, Request: "handle", UserID: "7",
+		Action: nativeapi.DecisionPath, Request: "handle", UserID: "00000000-0000-0000-0000-000000000007",
 		SwitchAccountURL: "/auth/logout?target_to=%2Fx", FormAction: domain.FormActionSource(testRedirect),
 	})
 	body := recorder.Body.String()

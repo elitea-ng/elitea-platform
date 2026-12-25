@@ -8,12 +8,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -58,7 +59,7 @@ func projectSkillsRouter(repo applications.Repository, sink *auditSink) *chi.Mux
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(),
-				auth.User{ID: "1", UserID: "1", Email: "one@elitea.ai"})))
+				auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "one@elitea.ai"})))
 		})
 	})
 	r.Post("/applications/prompt_lib/{projectID}", h.Create)
@@ -158,7 +159,7 @@ func TestAVersionSaveThatChangesUseProjectSkillsIsAudited(t *testing.T) {
 		t.Fatalf("events = %+v", sink.events)
 	}
 	event := sink.events[0]
-	if event.UserID == nil || *event.UserID != 1 || event.ProjectID == nil || *event.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
+	if event.UserGUID == nil || *event.UserGUID != objectids.UserIDFromTestNumber(1) || event.ProjectID == nil || *event.ProjectID != objectids.ProjectIDFromTestNumber(1) ||
 		event.EntityType != "application_version" || event.EntityGUID == nil || event.EntityGUID.String() != "00000000-0000-0000-0000-000000000003" || event.EntityName != "" ||
 		!strings.Contains(event.Action, "Turned on \"Use project skills\"") {
 		t.Fatalf("event = %+v", event)

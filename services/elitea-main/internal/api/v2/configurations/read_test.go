@@ -150,10 +150,10 @@ func TestCurrentConfigurationListRoutePreservesQueryAndResponseContract(t *testi
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationListPermission}}, nil
 	})
 	route := newCurrentConfigurationReadRoute(t, reader, permissions)
 
@@ -208,7 +208,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 		if mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission mode=%q project=%q", mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{handler.CurrentConfigurationGetPermission}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{handler.CurrentConfigurationGetPermission}}, nil
 	})
 	route := newCurrentConfigurationReadRoute(t, reader, permissions)
 
@@ -238,7 +238,7 @@ func TestCurrentConfigurationDetailsRouteMapsNotFoundAndExactDTO(t *testing.T) {
 func TestCurrentConfigurationReadRouteRejectsBeforeServiceAndOtherMethods(t *testing.T) {
 	reader := &currentConfigurationReaderStub{}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route := newCurrentConfigurationReadRoute(t, reader, permissions)
 
@@ -271,7 +271,7 @@ func TestCurrentConfigurationReadRouteRejectsBeforeServiceAndOtherMethods(t *tes
 			request := currentReadRequest(test.method, test.path, test.remoteAddr)
 			if test.forged {
 				request.Header.Del("Cookie")
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			}
 			route.ServeHTTP(response, request)
 			if response.Code != test.wantStatus {
@@ -291,7 +291,7 @@ func newCurrentConfigurationReadRoute(
 ) *handler.CurrentConfigurationReadRoute {
 	t.Helper()
 	principal := currentReadPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "11" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000011" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("unexpected forwarded principal: %+v", user)
 		}
 		return user, nil
@@ -311,7 +311,7 @@ func newCurrentConfigurationReadRoute(
 
 func currentReadRequest(method, path, remoteAddress string) *http.Request {
 	request := httptest.NewRequest(method, path, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = remoteAddress
 	return request
 }
@@ -325,11 +325,11 @@ func currentReadRequest(method, path, remoteAddress string) *http.Request {
 // would leave the id as the whole access control, and these ids are small
 // consecutive integers.
 func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *testing.T) {
-	const viewer = int32(11)
-	other := int32(12)
+	var viewer = objectids.UserIDFromTestNumber(11)
+	other := objectids.UserIDFromTestNumber(12)
 	own := viewer
 
-	var listViewer *int32
+	var listViewer *objectids.UserID
 	rows := map[int32]configurationapp.CurrentConfiguration{
 		// Another member's private row.
 		9: {ID: 9, ProjectID: objectids.ProjectIDFromTestNumber(7), EliteaTitle: "member_private", Type: "aha", Section: "credentials", AuthorID: &other},
@@ -356,7 +356,7 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 		},
 	}
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{
 			handler.CurrentConfigurationListPermission,
 			handler.CurrentConfigurationGetPermission,
 		}}, nil
@@ -370,7 +370,7 @@ func TestCurrentConfigurationReadRouteWithholdsAnotherMembersUnsharedRow(t *test
 		t.Fatalf("list status=%d body=%s", listResponse.Code, listResponse.Body.String())
 	}
 	if listViewer == nil || *listViewer != viewer {
-		t.Fatalf("list request carried viewer %v, want %d", listViewer, viewer)
+		t.Fatalf("list request carried viewer %v, want %s", listViewer, viewer)
 	}
 
 	for name, test := range map[string]struct {

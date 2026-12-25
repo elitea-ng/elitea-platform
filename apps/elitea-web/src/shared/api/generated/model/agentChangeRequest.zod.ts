@@ -47,7 +47,7 @@ import { AgentRiskTier } from "./agentRiskTier.zod";
 
 export const AgentChangeRequest = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     application_id: zod.uuid(),
     kind: zod.enum([
       "release",
@@ -68,35 +68,35 @@ export const AgentChangeRequest = zod
     risk_tier: AgentRiskTier,
     candidate_version_id: zod.uuid().nullable(),
     candidate_revision_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The draft revision the submission saw."),
     version_name: zod.string(),
     category: zod.string(),
     summary: zod.string(),
-    proposed_by: zod.int().nullable(),
+    proposed_by: zod.uuid().nullable(),
     self_approved: zod
       .boolean()
       .describe("A direct publish of a tier that needs no approval."),
     required_approvals: zod.int(),
     required_governance_approvals: zod.int(),
     gate_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The release gate started at submission."),
     gate: AgentChangeRequestGate.optional(),
     override_reason: zod.string(),
-    overridden_by: zod.int().nullable(),
+    overridden_by: zod.uuid().nullable(),
     overridden_at: zod.iso.datetime({ offset: true }).nullable(),
     current_release_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The published release at submission."),
     release_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The release the change request published or certified."),
-    decided_by: zod.int().nullable(),
+    decided_by: zod.uuid().nullable(),
     decided_at: zod.iso.datetime({ offset: true }).nullable(),
     decision_reason: zod.string(),
     created_at: zod.iso.datetime({ offset: true }),

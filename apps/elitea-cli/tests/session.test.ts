@@ -3,7 +3,7 @@ import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { run } from "./support/harness.ts";
-import { OTHER_PROJECT, PROJECT } from "./support/ids.ts";
+import { OTHER_PROJECT, PROJECT, USER } from "./support/ids.ts";
 import { inWorld } from "./support/world.ts";
 
 test("token: prints the access token and nothing else on standard output, a newline after it", async () => {
@@ -133,11 +133,11 @@ test("whoami: names the deployment, the person and the project, and says where t
     const result = await run(w.setup(), "whoami");
     assert.equal(result.code, 0, result.err);
     assert.ok(result.out.includes(`Deployment  ${w.deployment.origin}`), result.out);
-    assert.match(result.out, /User        Example User <e@example\.test> \(id 42\)/);
+    assert.match(result.out, new RegExp(`User        Example User <e@example\\.test> \\(id ${USER}\\)`));
     assert.match(result.out, new RegExp(`Project     Personal \\(#${PROJECT}\\), your personal project`));
     const asJson = JSON.parse((await run(w.setup(), "whoami", "--json")).out);
     assert.deepEqual(asJson, {
-      origin: w.deployment.origin, user: { id: "42", name: "Example User", email: "e@example.test" },
+      origin: w.deployment.origin, user: { id: USER, name: "Example User", email: "e@example.test" },
       project: { id: PROJECT, name: "Personal", source: "personal" }, signed_in: true,
     });
   });

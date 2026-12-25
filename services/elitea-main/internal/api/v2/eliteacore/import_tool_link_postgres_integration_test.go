@@ -44,7 +44,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 	"time"
 
@@ -209,7 +208,8 @@ FROM p_00000000000000000000000000000001.entity_tool_mapping`).
 	// (#533): `applications.owner_id` is the project, as it is on `skills` and
 	// on `elitea_tools`.
 	var applicationOwner objectids.ProjectID
-	var versionAuthor, toolkitAuthor int
+	var toolkitAuthor objectids.UserID
+	var versionAuthor objectids.UserID
 	if err := pool.QueryRow(ctx, `
 SELECT a.owner_id, v.author_id, t.author_id
 FROM p_00000000000000000000000000000001.applications a
@@ -219,13 +219,13 @@ CROSS JOIN p_00000000000000000000000000000001.elitea_tools t`).Scan(&application
 	}
 	for _, author := range []struct {
 		column string
-		value  int
+		value  objectids.UserID
 	}{
 		{"application_versions.author_id", versionAuthor},
 		{"elitea_tools.author_id", toolkitAuthor},
 	} {
 		if author.value != importLinkPrincipal {
-			t.Errorf("%s = %d, want the caller %d", author.column, author.value, importLinkPrincipal)
+			t.Errorf("%s = %s, want the caller %s", author.column, author.value, importLinkPrincipal)
 		}
 	}
 	if applicationOwner != dbtest.DefaultProject {
@@ -490,13 +490,13 @@ ALTER TABLE p_00000000000000000000000000000001.application_versions ADD CONSTRAI
 // wrote rows owned by user 1 (#505). These cases used to send no principal at
 // all and could not have seen that. They now send one, and
 // TestImportWritesToolLinkRows reads the owner column back.
-const importLinkPrincipal = 4242
+var importLinkPrincipal = objectids.UserIDFromTestNumber(4242)
 
 func importLinkRouter(handler *eliteacore.Handler) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
-			user := auth.User{ID: strconv.Itoa(importLinkPrincipal)}
+			user := auth.User{ID: importLinkPrincipal.String()}
 			next.ServeHTTP(w, request.WithContext(auth.ContextWithUser(request.Context(), user)))
 		})
 	})

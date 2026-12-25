@@ -104,7 +104,7 @@ SELECT
     project.keycloak_groups,
     project.create_success,
     project.suspended,
-    project_group.id AS group_id,
+    association.group_id,
     project_group.name AS group_name
 FROM candidate_projects AS project
 JOIN member_projects AS membership ON membership.project_id = project.id

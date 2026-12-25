@@ -102,7 +102,7 @@ type Resolved struct {
 // Stored is a template as the project holds it. Participants lists only those
 // that still exist.
 type Stored struct {
-	ID           int64
+	ID           objectids.ObjectID
 	ProjectID    objectids.ProjectID
 	Name         string
 	Default      bool

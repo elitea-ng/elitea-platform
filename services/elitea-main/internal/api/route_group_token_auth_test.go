@@ -140,10 +140,10 @@ func (r credentialKindResolver) ResolvePermissions(
 		*r.seen = append(*r.seen, principal)
 	}
 	if mode != auth.PermissionModeAdministration {
-		return auth.PermissionResolution{UserID: 1, Permissions: []string{}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{}}, nil
 	}
 	return auth.PermissionResolution{
-		UserID:              1,
+		UserID:              objectids.UserIDFromTestNumber(1),
 		Permissions:         legacyrbac.AdministrationSet(principal.CredentialKind, r.access[principal.TokenID], r.owner),
 		ElevationSessionRef: principal.Credential().ElevationSessionRef(),
 	}, nil
@@ -175,16 +175,16 @@ var credentialKindAdminSet = []string{
 // internal/api/v2/eliteacore (moderation) prove the two checks pass for it.
 func TestANativeSessionOfAnAdminKeepsOnlyTheInApplicationChecks(t *testing.T) {
 	native := auth.User{
-		ID: "1", UserID: "1", TokenID: "5", AuthType: "token", NativeClientID: "desktop",
+		ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000005", AuthType: "token", NativeClientID: "desktop",
 		// What nativeauth.AccessValidator sets; the middleware derives the
 		// kind from NativeClientID either way.
 		CredentialKind: auth.CredentialKindNative,
 	}
-	scoped := auth.User{ID: "1", UserID: "1", TokenID: "6", AuthType: "token", CredentialKind: auth.CredentialKindToken}
-	none := auth.User{ID: "1", UserID: "1", TokenID: "7", AuthType: "token", CredentialKind: auth.CredentialKindToken}
+	scoped := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000006", AuthType: "token", CredentialKind: auth.CredentialKindToken}
+	none := auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token", CredentialKind: auth.CredentialKindToken}
 	access := map[string]legacyrbac.TokenAdminAccess{
-		"6": {Access: legacyrbac.TokenAdminAccessScoped, Scopes: []string{adminaccess.IdentitySSOView}},
-		"7": {Access: legacyrbac.TokenAdminAccessNone},
+		"00000000-0000-0000-0000-000000000006": {Access: legacyrbac.TokenAdminAccessScoped, Scopes: []string{adminaccess.IdentitySSOView}},
+		"00000000-0000-0000-0000-000000000007": {Access: legacyrbac.TokenAdminAccessNone},
 	}
 
 	serve := func(principal auth.User, method, path string) (*httptest.ResponseRecorder, []auth.User) {

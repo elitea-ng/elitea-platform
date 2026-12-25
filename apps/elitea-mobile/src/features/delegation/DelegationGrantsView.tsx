@@ -21,7 +21,7 @@ export interface DelegationGrantsViewProps {
   /** Application id to name, for the callees the app knows. */
   names: Readonly<Record<ObjectId, string>>;
   /** The grant whose approve or revoke is running. */
-  busy: number | null;
+  busy: ObjectId | null;
   /** A failed refresh, approve or revoke, shown above the rows. */
   banner: string | null;
   selectable: boolean;

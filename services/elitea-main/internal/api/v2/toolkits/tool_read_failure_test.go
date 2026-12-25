@@ -69,9 +69,9 @@ func newToolReadFixture(t *testing.T) (*pgRepo, string) {
 	t.Cleanup(cancel)
 
 	database := dbtest.On(pool)
-	agent := database.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "tool-read-fixture", AuthorID: 7})
+	agent := database.SeedAgent(t, dbtest.DefaultProject, dbtest.AgentSeed{Name: "tool-read-fixture", AuthorID: objectids.UserIDFromTestNumber(7)})
 	toolkitID := database.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{
-		Name: "tool-read-fixture", Description: "fixture toolkit", AuthorID: 7})
+		Name: "tool-read-fixture", Description: "fixture toolkit", AuthorID: objectids.UserIDFromTestNumber(7)})
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, created_at)
 		VALUES ($1, $2, 'agent', $3, now() AT TIME ZONE 'UTC')`, agent.VersionID, agent.ID, toolkitID); err != nil {

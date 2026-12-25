@@ -21,7 +21,7 @@ func TestToolkitExportFollowsTheSettingsSchema(t *testing.T) {
 			jsonb_build_object('url', 'https://mcp.example.test/mcp', 'headers', jsonb_build_object('X-Anything', $1::text), 'undeclared', $1::text),
 			jsonb_build_array(jsonb_build_object('name', 'REGION', 'value', $1::text)),
 			jsonb_build_object('mcp', true, 'auth', jsonb_build_object('access_token', $1::text)),
-			'00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC') RETURNING id`, marker).Scan(&toolkitID); err != nil {
+			'00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, marker).Scan(&toolkitID); err != nil {
 		t.Fatal(err)
 	}
 	router := chi.NewRouter()

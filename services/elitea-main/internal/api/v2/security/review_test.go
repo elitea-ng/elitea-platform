@@ -25,7 +25,7 @@ import (
 
 const (
 	reviewedEventID = "5b7c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4"
-	reviewerUser    = "42"
+	reviewerUser    = "00000000-0000-0000-0000-000000000042"
 )
 
 // fakeReviews holds one signal and the rows appended to it.
@@ -240,7 +240,7 @@ func TestAReviewWritesItsRowAndAnnotatesWithoutTheNote(t *testing.T) {
 		t.Fatalf("%d rows, want one per review", len(store.rows))
 	}
 	for _, row := range store.rows {
-		if row.ReviewerID != 42 || row.Note != note || row.Action != "" {
+		if row.ReviewerID != objectids.UserIDFromTestNumber(42) || row.Note != note || row.Action != "" {
 			t.Fatalf("row %+v", row)
 		}
 	}
@@ -288,7 +288,7 @@ func TestEachActionWritesARowAndAnAuditAnnotationWithTheSignalID(t *testing.T) {
 		!strings.Contains(got.Reason, reviewedEventID) {
 		t.Fatalf("suspension %+v, want agent 31 of project 7 naming the signal", got)
 	}
-	if actor := suspender.actors[0]; actor.UserID != 42 || !actor.PlatformAdmin {
+	if actor := suspender.actors[0]; actor.UserID != objectids.UserIDFromTestNumber(42) || !actor.PlatformAdmin {
 		t.Fatalf("suspension actor %+v", actor)
 	}
 }
@@ -402,7 +402,7 @@ func TestThrottleUserNeedsThePolicyPermissionAndMapsTheEngineRefusals(t *testing
 		t.Fatalf("status %d (%s), starts %d", rec.Code, rec.Body, len(throttler.started))
 	}
 	got := throttler.started[0]
-	if got.SignalEventID != reviewedEventID || got.Kind != response.KindThrottleUser || got.OperatorID != 42 ||
+	if got.SignalEventID != reviewedEventID || got.Kind != response.KindThrottleUser || got.OperatorID != objectids.UserIDFromTestNumber(42) ||
 		got.Binding.DurationSeconds == nil || *got.Binding.DurationSeconds != 600 ||
 		got.Binding.RequestsPerMin == nil || *got.Binding.RequestsPerMin != 3 {
 		t.Fatalf("manual start %+v", got)

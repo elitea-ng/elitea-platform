@@ -41,7 +41,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
 		VALUES ('read-paths-fixture', 'github', 'a description',
 			'{"repository":"acme/widgets","access_token":"ghp_supersecret"}'::jsonb,
-			'{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+			'{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&toolkitID); err != nil {
 		t.Fatalf("insert fixture toolkit: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestToolkitReadPathsServeTheStoredRows(t *testing.T) {
 		var otherID objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, meta, owner_id, author_id, created_at)
-			VALUES ('read-paths-empty', 'custom', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+			VALUES ('read-paths-empty', 'custom', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 			RETURNING id`).Scan(&otherID); err != nil {
 			t.Fatalf("insert second toolkit: %v", err)
 		}

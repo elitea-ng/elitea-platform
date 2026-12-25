@@ -37,7 +37,7 @@ func (c *conflictRepo) CheckNames(_ context.Context, _ string, names []string, c
 	return c.checkResult, nil
 }
 
-func (c *conflictRepo) ImportWithChoice(_ context.Context, _ string, _ int64, in handler.ImportChoice) (handler.ImportChoiceResult, error) {
+func (c *conflictRepo) ImportWithChoice(_ context.Context, _ string, _ objectids.UserID, in handler.ImportChoice) (handler.ImportChoiceResult, error) {
 	c.imports = append(c.imports, in)
 	return c.importResult, c.importErr
 }

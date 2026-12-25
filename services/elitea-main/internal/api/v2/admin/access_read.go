@@ -51,7 +51,7 @@ type accessManagedBinding struct {
 
 // accessRoleHolder is one person who holds at least one administration role.
 type accessRoleHolder struct {
-	UserID    int                    `json:"user_id"`
+	UserID    objectids.UserID       `json:"user_id"`
 	Name      string                 `json:"name"`
 	Email     string                 `json:"email"`
 	Suspended bool                   `json:"suspended"`

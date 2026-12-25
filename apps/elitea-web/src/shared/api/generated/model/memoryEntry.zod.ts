@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const MemoryEntry = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     project_id: zod.uuid(),
     content: zod
       .string()

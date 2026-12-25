@@ -60,8 +60,8 @@ export const RunStep = zod
     ]),
     actor: zod
       .string()
-      .describe("user:<id>, or agent:<binding id> for a governed run."),
-    release_id: zod.int().nullable(),
+      .describe("user:<user GUID>, or agent:<binding id> for a governed run."),
+    release_id: zod.uuid().nullable(),
     definition_digest: zod.string().nullable(),
     node_id: zod.string(),
     name: zod.string(),

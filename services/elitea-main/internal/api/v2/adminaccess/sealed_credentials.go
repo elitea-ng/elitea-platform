@@ -125,7 +125,7 @@ func boundAccounts(ctx context.Context, tx pgx.Tx, credentials []registry.Sealed
 	}
 	rows, err := tx.Query(ctx, `
 SELECT id, COALESCE(name, ''), COALESCE(email, '')
-FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, ids)
+FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the bound accounts: %w", err)
 	}

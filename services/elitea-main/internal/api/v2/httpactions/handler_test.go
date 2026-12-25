@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -24,7 +25,7 @@ import (
 type fakeRepo struct {
 	created  []httpaction.Rule
 	updated  []httpaction.Rule
-	actor    int64
+	actor    objectids.UserID
 	expected int64
 	err      error
 }
@@ -41,7 +42,7 @@ func (f *fakeRepo) Get(_ context.Context, projectID objectids.ProjectID, ruleID 
 func (f *fakeRepo) ListNames(context.Context, objectids.ProjectID) ([]repos.HTTPActionRuleName, error) {
 	return []repos.HTTPActionRuleName{}, f.err
 }
-func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID int64, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, actorID objectids.UserID, rule httpaction.Rule) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
@@ -49,7 +50,7 @@ func (f *fakeRepo) Create(_ context.Context, projectID objectids.ProjectID, acto
 	rule.ID, rule.ProjectID, rule.Revision = 41, projectID, 1
 	return repos.HTTPActionRuleRecord{Rule: rule}, nil
 }
-func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID int64, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
+func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, ruleID int64, actorID objectids.UserID, rule httpaction.Rule, expected int64) (repos.HTTPActionRuleRecord, error) {
 	if f.err != nil {
 		return repos.HTTPActionRuleRecord{}, f.err
 	}
@@ -63,13 +64,13 @@ func (f *fakeRepo) Update(_ context.Context, projectID objectids.ProjectID, rule
 type grantAll struct{}
 
 func (grantAll) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage, PermissionList, permissionConfigurationDetails}}, nil
 }
 
 type grantManageOnly struct{}
 
 func (grantManageOnly) ResolvePermissions(_ context.Context, user auth.User, _ string, _ string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 5, Permissions: []string{PermissionManage}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(5), Permissions: []string{PermissionManage}}, nil
 }
 
 type fakeResolver map[string][]net.IPAddr
@@ -119,7 +120,7 @@ func serve(t *testing.T, h *Handler, method, path string, body any) *httptest.Re
 	router.Mount("/httpactions/prompt_lib/{projectID}", h.Routes())
 	request := httptest.NewRequest(method, path, strings.NewReader(raw))
 	request.Header.Set("Content-Type", "application/json")
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -183,9 +184,9 @@ func TestCreateValidationBoundaries(t *testing.T) {
 				}
 				return
 			}
-			if len(repo.created) != 1 || repo.actor != 5 || repo.created[0].Replay != httpaction.ReplayNever ||
+			if len(repo.created) != 1 || repo.actor != objectids.UserIDFromTestNumber(5) || repo.created[0].Replay != httpaction.ReplayNever ||
 				repo.created[0].SchemaVersion != httpaction.RuleSchema {
-				t.Fatalf("repository received %+v (actor %d)", repo.created, repo.actor)
+				t.Fatalf("repository received %+v (actor %s)", repo.created, repo.actor)
 			}
 		})
 	}
@@ -256,8 +257,8 @@ func TestUpdateNeedsRevisionAndPassesIt(t *testing.T) {
 	body := validBody()
 	body["revision"] = 3
 	response := serve(t, h, http.MethodPut, rulesPath+"/4", body)
-	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != 5 {
-		t.Fatalf("update = %d (expected %d, actor %d)", response.Code, repo.expected, repo.actor)
+	if response.Code != http.StatusOK || repo.expected != 3 || repo.actor != objectids.UserIDFromTestNumber(5) {
+		t.Fatalf("update = %d (expected %d, actor %s)", response.Code, repo.expected, repo.actor)
 	}
 	var decoded map[string]any
 	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
@@ -313,7 +314,7 @@ func TestWritesAnnotateTheAuditRow(t *testing.T) {
 	router.Mount("/httpactions/prompt_lib/{projectID}", h.Routes())
 	encoded, _ := json.Marshal(validBody())
 	request := httptest.NewRequest(http.MethodPost, rulesPath, strings.NewReader(string(encoded)))
-	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{ID: "5", UserID: "5"}))
+	ctx, slot := audit.ContextWithAnnotationSlot(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request.WithContext(ctx))
 	if response.Code != http.StatusCreated {

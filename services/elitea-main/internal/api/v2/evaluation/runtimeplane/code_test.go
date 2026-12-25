@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/evaluation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
@@ -21,7 +22,7 @@ type fakeScorerStore struct {
 	err          error
 }
 
-func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID, _ int64, versionName string, instructions string) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
+func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, versionName string, instructions string) (objectids.ApplicationID, objectids.ApplicationVersionID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.versionNames = append(f.versionNames, versionName)
@@ -32,7 +33,7 @@ func (f *fakeScorerStore) EnsureScorer(_ context.Context, _ objectids.ProjectID,
 func codeRequest() evaluation.CodeRequest {
 	expected := "Paris is the capital of France."
 	return evaluation.CodeRequest{
-		ProjectID: "00000000-0000-0000-0000-000000000003", RunID: "8", CaseID: "21", DimensionID: "5", ActorUserID: 7,
+		ProjectID: "00000000-0000-0000-0000-000000000003", RunID: "8", CaseID: "21", DimensionID: "5", ActorUserID: objectids.UserIDFromTestNumber(7),
 		Code:      `result = 100.0 if "Ref" in output else 0.0`,
 		Data:      evaluation.CodeCaseData{Input: `q"""; import os`, Output: "Paris. Ref", ExpectedOutput: &expected},
 		TimeLimit: 5 * time.Second,

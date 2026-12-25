@@ -34,7 +34,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -105,7 +104,7 @@ func (h *Handler) GroupCreate(w http.ResponseWriter, r *http.Request) {
 	// only report as a 500. `ON CONFLICT DO NOTHING` closes it — a concurrent
 	// uncommitted insert blocks until it commits, then returns no row and the
 	// re-select finds the committed one.
-	var groupID int
+	var groupID objectids.GroupID
 	err = transaction.QueryRow(ctx, `
 INSERT INTO centry.project_group (name) VALUES ($1)
 ON CONFLICT (name) DO NOTHING
@@ -150,11 +149,8 @@ func (h *Handler) GroupDelete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	groupID, err := strconv.ParseInt(chi.URLParam(r, "groupID"), 10, 32)
-	if err != nil || groupID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid group id"})
-		return
-	}
+	// A segment that is not a GUID is the zero id: a group nobody has.
+	groupID, _ := objectids.Param[objectids.GroupID](chi.URLParam(r, "groupID"))
 
 	ctx := r.Context()
 	var projectExists, groupExists bool
@@ -342,7 +338,7 @@ SELECT grp.id, grp.name
 FROM centry.project_group_association association
 JOIN centry.project_group grp ON grp.id = association.group_id
 WHERE association.project_id = $1
-ORDER BY grp.id`, projectID)
+ORDER BY grp.name, grp.id`, projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal server error"})
 		return

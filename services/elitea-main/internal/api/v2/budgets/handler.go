@@ -237,10 +237,10 @@ func pathID(r *http.Request, name string) (int64, bool) {
 
 // callerID is the authenticated user's own id, which the project-scoped reads
 // need in order to answer "is this you, and are you an admin here?".
-func callerID(r *http.Request) (int64, bool) {
+func callerID(r *http.Request) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return user.OwningUserID()
 }
@@ -254,7 +254,7 @@ func callerID(r *http.Request) (int64, bool) {
 // and treated it as "not an admin", which turns a database blip into a 403 on a
 // page the caller is entitled to. Here the error propagates and the caller
 // answers 500.
-func (h *Handler) isProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error) {
+func (h *Handler) isProjectAdmin(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error) {
 	isAdmin, err := repos.NewAmountVisibility(h.pool).IsProjectAdmin(ctx, projectID, userID)
 	if err != nil {
 		return false, fmt.Errorf("budgets: %w", err)

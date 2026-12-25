@@ -341,13 +341,13 @@ func TestRegisterAloneDoesNotGrantActivation(t *testing.T) {
 
 	// A real role with a curated grant set, not a stub resolver: what is being
 	// measured is that the two permission STRINGS differ in a database.
-	const registrarUser = int64(4109)
+	registrarUser := objectids.UserIDFromTestNumber(4109)
 	if _, err := pool.Exec(ctx, `
 INSERT INTO auth_core__user (id, email, name) VALUES ($1, 'registrar@autotest.local', 'Registrar')
 ON CONFLICT (id) DO NOTHING`, registrarUser); err != nil {
 		t.Fatalf("seed the registrar: %v", err)
 	}
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO auth_core__role (name, mode) VALUES ('descriptor_registrar', 'administration')
 RETURNING id`).Scan(&roleID); err != nil {

@@ -3,10 +3,11 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	toolkitcalltoolapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcalltool"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
@@ -51,7 +52,7 @@ func newToolkitRunRouter(
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: "7", UserID: "7"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
@@ -107,7 +108,7 @@ func TestToolkitCallDispatchesTheSDKToolNameAndToolkitID(t *testing.T) {
 	if runs.captured.ToolName != "get_issue" {
 		t.Fatalf("tool name %q, want the SDK name", runs.captured.ToolName)
 	}
-	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(7) || runs.captured.ActorUserID != 7 {
+	if runs.captured.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || runs.captured.ProjectID != objectids.ProjectIDFromTestNumber(7) || runs.captured.ActorUserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("request %+v", runs.captured)
 	}
 	// The arguments pass through unchanged — the schema is an open object
@@ -253,12 +254,12 @@ func TestToolkitCallMapsEveryOutcomeOntoAnMCPResult(t *testing.T) {
 func TestToolkitCallWithoutTheRunPermissionRefuses(t *testing.T) {
 	runs := &recordingToolkitRun{}
 	handler := NewHandlerWithToolkitRuns(nil, nil, &recordingStart{}, runs,
-		&fakePermissions{granted: []string{"models.chat.conversations.list"}, userID: 7})
+		&fakePermissions{granted: []string{"models.chat.conversations.list"}, userID: objectids.UserIDFromTestNumber(7)})
 	handler.source = staticSource(runnableToolkitTool())
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: "7", UserID: "7"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})
@@ -301,7 +302,7 @@ func TestCallOfADescriptorWithNoTargetKeepsTheRefusal(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			user := auth.User{ID: "7", UserID: "7"}
+			user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
 		})
 	})

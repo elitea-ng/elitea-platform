@@ -221,6 +221,9 @@ test_ids!(
     SkillId,
     SkillVersionId,
     AgentTeamId,
+    UserId,
+    MessageId,
+    ParticipantId,
 );
 
 /// A GUID for a test: `guid(42)` is `00000000-0000-0000-0000-000000000042`, and the kind of id

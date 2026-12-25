@@ -40,7 +40,7 @@ var ErrInvalidRoute = errors.New("invalid desktop operation route dependencies")
 
 // ResolvedVersionUseCase is *storage.ClientApplicationVersionService.
 type ResolvedVersionUseCase interface {
-	Resolve(ctx context.Context, projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error)
+	Resolve(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error)
 }
 
 var _ ResolvedVersionUseCase = (*storage.ClientApplicationVersionService)(nil)

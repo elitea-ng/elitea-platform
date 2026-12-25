@@ -9,10 +9,11 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
@@ -170,22 +171,22 @@ func TestHyphenatedKeyInInstructionsBlocks(t *testing.T) {
 func TestValidationTokenPinsTheContentItApproved(t *testing.T) {
 	handler := NewHandler(nil)
 	hash := contentHash("pr-reviewer", "description", "instructions")
-	token := handler.issueValidationToken("11", hash)
+	token := handler.issueValidationToken("00000000-0000-0000-0000-000000000011", hash)
 
-	if !handler.verifyValidationToken(token, "11", hash) {
+	if !handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a freshly issued token did not verify")
 	}
-	if handler.verifyValidationToken(token, "12", hash) {
+	if handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000012", hash) {
 		t.Error("a token issued for version 11 verified against version 12")
 	}
-	if handler.verifyValidationToken(token, "11", contentHash("pr-reviewer", "description", "edited instructions")) {
+	if handler.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", contentHash("pr-reviewer", "description", "edited instructions")) {
 		t.Error("a token verified after the content it approved changed")
 	}
-	if handler.verifyValidationToken("", "11", hash) {
+	if handler.verifyValidationToken("", "00000000-0000-0000-0000-000000000011", hash) {
 		t.Error("an empty token verified")
 	}
 	// Another process's token must not be accepted here.
-	if NewHandler(nil).verifyValidationToken(token, "11", hash) {
+	if NewHandler(nil).verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Error("a token minted with a different secret verified")
 	}
 }
@@ -202,13 +203,13 @@ func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := NewHandlerWithKeys(nil, fallback.Purpose(keys.PublishValidation))
-	token := before.issueValidationToken("11", hash)
+	token := before.issueValidationToken("00000000-0000-0000-0000-000000000011", hash)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(validationLabel))
-	if previous := validationSignature(mac.Sum(nil), "11", hash); token != previous {
+	if previous := validationSignature(mac.Sum(nil), "00000000-0000-0000-0000-000000000011", hash); token != previous {
 		t.Fatalf("the fallback kid's token %q differs from the previous release's %q", token, previous)
 	}
-	if !before.verifyValidationToken(token, "11", hash) {
+	if !before.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a token issued before the upgrade is refused")
 	}
 
@@ -222,16 +223,16 @@ func TestValidationTokenNamesItsKidAndRotates(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := NewHandlerWithKeys(nil, rotated.Purpose(keys.PublishValidation))
-	if !after.verifyValidationToken(token, "11", hash) {
+	if !after.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a token of the retired kid is refused inside its overlap window")
 	}
-	if fresh := after.issueValidationToken("11", hash); len(fresh) != validationSignatureChars+keys.KeyIDTagChars ||
+	if fresh := after.issueValidationToken("00000000-0000-0000-0000-000000000011", hash); len(fresh) != validationSignatureChars+keys.KeyIDTagChars ||
 		!strings.HasSuffix(fresh, keys.KeyIDTag("k2")) ||
-		!after.verifyValidationToken(fresh, "11", hash) {
+		!after.verifyValidationToken(fresh, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a new token does not name and verify under the active kid")
 	}
 	clock = now.Add(13 * time.Hour)
-	if after.verifyValidationToken(token, "11", hash) {
+	if after.verifyValidationToken(token, "00000000-0000-0000-0000-000000000011", hash) {
 		t.Fatal("a token of the retired kid verified after its overlap window")
 	}
 }

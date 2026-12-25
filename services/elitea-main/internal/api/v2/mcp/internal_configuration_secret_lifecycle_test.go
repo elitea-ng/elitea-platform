@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
@@ -29,7 +30,7 @@ func TestInternalGitHubCredentialSealsAndRotatesSecret(t *testing.T) {
 	ctx := context.Background()
 	const original = "synthetic-github-credential-before-rotation"
 	const rotated = "synthetic-github-credential-after-rotation"
-	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalCreateConfiguration, map[string]any{
+	created, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalCreateConfiguration, map[string]any{
 		"elitea_title": "github_secret_lifecycle", "label": "GitHub lifecycle", "type": "github",
 		"data": map[string]any{"base_url": "https://api.github.com", "access_token": original},
 	})
@@ -78,14 +79,14 @@ func TestInternalGitHubCredentialSealsAndRotatesSecret(t *testing.T) {
 		return reference
 	}
 	reference := assertSecret(original, created.body)
-	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateConfiguration, map[string]any{"config_id": id, "label": "Renamed GitHub"})
+	updated, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateConfiguration, map[string]any{"config_id": id, "label": "Renamed GitHub"})
 	if err != nil || updated.status != http.StatusOK {
 		t.Fatalf("label update: status=%d error=%v", updated.status, err)
 	}
 	if assertSecret(original, updated.body) != reference {
 		t.Fatal("label update replaces credential reference")
 	}
-	updated, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateConfiguration, map[string]any{"config_id": id, "data": map[string]any{"base_url": "https://api.github.com", "access_token": rotated}})
+	updated, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateConfiguration, map[string]any{"config_id": id, "data": map[string]any{"base_url": "https://api.github.com", "access_token": rotated}})
 	if err != nil || updated.status != http.StatusOK {
 		t.Fatalf("rotation: status=%d error=%v", updated.status, err)
 	}

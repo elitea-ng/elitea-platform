@@ -59,7 +59,7 @@ export const RetentionPolicy = zod
       .string()
       .describe("What applies the maximum of this data class."),
     updated_by: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("Null on a seeded row nobody has edited."),
     updated_at: zod.iso.datetime({ offset: true }),

@@ -3,11 +3,12 @@ package agentworkforce
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -61,7 +62,7 @@ func serve(t *testing.T, store *fakeStore, manager bool, method, path, body stri
 	router.Post(AppealDecidePath, handler.DecideAppeal)
 	router.Post(ReinstatePath, handler.Reinstate)
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "4", UserID: "4", AuthType: "user"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", AuthType: "user"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -74,7 +75,7 @@ func TestProposeCarriesTheManagerFlagAndTheInput(t *testing.T) {
 	if got.Code != http.StatusCreated {
 		t.Fatalf("status %d %s", got.Code, got.Body)
 	}
-	if !store.proposed.Actor.Manager || store.proposed.Actor.UserID != 4 || store.proposed.ApplicationID != objectids.ApplicationIDFromTestNumber(9) ||
+	if !store.proposed.Actor.Manager || store.proposed.Actor.UserID != objectids.UserIDFromTestNumber(4) || store.proposed.ApplicationID != objectids.ApplicationIDFromTestNumber(9) ||
 		store.proposed.Input.Stage != agentworkforce.StageDemote || !store.proposed.Input.Narrowing.RemoveLead {
 		t.Fatalf("proposed %+v", store.proposed)
 	}
@@ -155,7 +156,7 @@ func TestAMalformedAgentIdAnswersLikeAnUnknownOne(t *testing.T) {
 // readStore answers an agent owned by person ownerID and one proposal for it.
 type readStore struct {
 	fakeStore
-	ownerID int64
+	ownerID objectids.UserID
 	read    []string
 	// gone: no agent exists; Agent answers the refusal of the repository.
 	gone bool
@@ -202,7 +203,7 @@ func serveRead(t *testing.T, store *readStore, manager bool, path string) *httpt
 	router.Get(ProposalsPath, handler.List)
 	router.Get(ProposalPath, handler.Get)
 	request := httptest.NewRequest(http.MethodGet, path, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "4", UserID: "4", AuthType: "user"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000004", UserID: "00000000-0000-0000-0000-000000000004", AuthType: "user"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -220,32 +221,37 @@ func TestReadsNeedAManagerOrTheOwner(t *testing.T) {
 		"/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/proposals",
 	}
 	for _, path := range reads {
-		stranger := &readStore{ownerID: 5}
+		stranger := &readStore{ownerID: objectids.UserIDFromTestNumber(5)}
 		if got := serveRead(t, stranger, false, path); got.Code != http.StatusForbidden || strings.Contains(got.Body.String(), "secret") {
 			t.Errorf("a non-owner read %s: %d %s", path, got.Code, got.Body)
 		}
 		if len(stranger.read) != 0 {
 			t.Errorf("%s reached the store for a non-owner: %v", path, stranger.read)
 		}
-		if got := serveRead(t, &readStore{ownerID: 5}, true, path); got.Code != http.StatusOK {
+		if got := serveRead(t, &readStore{ownerID: objectids.UserIDFromTestNumber(5)}, true, path); got.Code != http.StatusOK {
 			t.Errorf("a manager read %s: %d %s", path, got.Code, got.Body)
 		}
 	}
 	// The owner reads their own agent's, not the project-wide inbox.
 	for _, path := range reads[:4] {
-		if got := serveRead(t, &readStore{ownerID: 4}, false, path); got.Code != http.StatusOK {
+		if got := serveRead(t, &readStore{ownerID: objectids.UserIDFromTestNumber(4)}, false, path); got.Code != http.StatusOK {
 			t.Errorf("the owner read %s: %d %s", path, got.Code, got.Body)
 		}
 	}
-	if got := serveRead(t, &readStore{ownerID: 4}, false, reads[4]); got.Code != http.StatusForbidden {
+	if got := serveRead(t, &readStore{ownerID: objectids.UserIDFromTestNumber(4)}, false, reads[4]); got.Code != http.StatusForbidden {
 		t.Errorf("the owner read the project inbox: %d", got.Code)
 	}
 	// The ladder state stays visible; the scorecard does not.
-	stranger := &readStore{ownerID: 5}
+	stranger := &readStore{ownerID: objectids.UserIDFromTestNumber(5)}
 	got := serveRead(t, stranger, false, "/agent_workforce/prompt_lib/00000000-0000-0000-0000-000000000007/agents/00000000-0000-0000-0000-000000000009")
 	var view map[string]any
 	_ = json.Unmarshal(got.Body.Bytes(), &view)
 	if got.Code != http.StatusOK || view["scorecard"] != nil || len(stranger.read) != 0 {
 		t.Fatalf("a non-owner's agent view: %d %v %v", got.Code, view, stranger.read)
+	}
+	// An owner that is not there is null, not the nil GUID.
+	if technical, present := view["technical_owner_id"]; !present || technical != nil ||
+		view["business_owner_id"] != "00000000-0000-0000-0000-000000000005" {
+		t.Fatalf("the owners of the agent view = %v, %v", view["business_owner_id"], view["technical_owner_id"])
 	}
 }

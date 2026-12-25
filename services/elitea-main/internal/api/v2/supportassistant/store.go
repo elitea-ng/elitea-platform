@@ -247,8 +247,8 @@ func (s *store) projectByName(ctx context.Context, name string) (objectids.Proje
 // ensureSystemUser resolves the platform system identity, creating it when the
 // deployment has none. `ON CONFLICT DO NOTHING` plus the UNION is the same
 // race-free upsert-and-read `createSystemUser` uses in the provisioner.
-func (s *store) ensureSystemUser(ctx context.Context) (int64, error) {
-	var userID int64
+func (s *store) ensureSystemUser(ctx context.Context) (objectids.UserID, error) {
+	var userID objectids.UserID
 	err := s.pool.QueryRow(ctx, `
 WITH created AS (
     INSERT INTO public.auth_core__user (email, name)
@@ -261,7 +261,7 @@ UNION ALL
 SELECT id FROM public.auth_core__user WHERE email = $1
 LIMIT 1`, SystemUserEmail, "System").Scan(&userID)
 	if err != nil {
-		return 0, fmt.Errorf("support assistant: resolve system user: %w", err)
+		return objectids.UserID{}, fmt.Errorf("support assistant: resolve system user: %w", err)
 	}
 	return userID, nil
 }
@@ -302,7 +302,7 @@ DO UPDATE SET value = EXCLUDED.value, updated_at = (now() AT TIME ZONE 'UTC'), u
 // sufficient and the least this feature can ask for. Enrolling everybody as
 // editor would hand every user on the platform the ability to edit whatever else
 // ever lands in that project.
-func (s *store) ensureEnrolled(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
+func (s *store) ensureEnrolled(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) error {
 	var exists bool
 	err := s.pool.QueryRow(ctx, `
 SELECT EXISTS (
@@ -336,15 +336,15 @@ type Conversation struct {
 	ID objectids.ConversationID `json:"id"`
 	// UUID repeats the id for the widget that reads the old member; the chat
 	// has one identifier, its GUID.
-	UUID              string         `json:"uuid"`
-	Name              string         `json:"name"`
-	IsPrivate         bool           `json:"is_private"`
-	AuthorID          int64          `json:"author_id"`
-	Source            string         `json:"source"`
-	Meta              map[string]any `json:"meta"`
-	CreatedAt         time.Time      `json:"created_at"`
-	UpdatedAt         time.Time      `json:"updated_at"`
-	MessageGroupCount int            `json:"message_groups_count"`
+	UUID              string           `json:"uuid"`
+	Name              string           `json:"name"`
+	IsPrivate         bool             `json:"is_private"`
+	AuthorID          objectids.UserID `json:"author_id"`
+	Source            string           `json:"source"`
+	Meta              map[string]any   `json:"meta"`
+	CreatedAt         time.Time        `json:"created_at"`
+	UpdatedAt         time.Time        `json:"updated_at"`
+	MessageGroupCount int              `json:"message_groups_count"`
 }
 
 // tenantSchema returns the project's schema QUOTED as a PostgreSQL identifier,
@@ -361,7 +361,7 @@ func tenantSchema(projectID objectids.ProjectID) string {
 
 // listConversations returns the CALLER'S support conversations, newest first.
 func (s *store) listConversations(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, limit, offset int, query string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, limit, offset int, query string,
 ) ([]Conversation, int, error) {
 	schema := tenantSchema(projectID)
 
@@ -434,7 +434,7 @@ func scanConversation(row scanner) (Conversation, error) {
 // `is_hidden: false` could publish its own support transcript into the shared
 // project's ordinary chat listing.
 func (s *store) createConversation(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, name string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, name string,
 ) (Conversation, error) {
 	schema := tenantSchema(projectID)
 	meta, err := json.Marshal(map[string]any{
@@ -465,7 +465,7 @@ RETURNING id, id::text, name, is_private, author_id, source, meta,
 // 404 — a distinct 403 for somebody else's conversation would confirm that the
 // UUID names a real support conversation belonging to a real other user.
 func (s *store) conversationOwnedByCaller(
-	ctx context.Context, projectID objectids.ProjectID, userID int64, conversationUUID string,
+	ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, conversationUUID string,
 ) (objectids.ConversationID, error) {
 	// Text that is not a chat GUID names no chat: the same 404 as a chat that
 	// is not the caller's.

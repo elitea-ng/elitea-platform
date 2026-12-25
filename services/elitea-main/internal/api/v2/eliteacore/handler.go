@@ -1096,7 +1096,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id int
+				var id objectids.UserID
 				var email, name string
 				var roles []string
 				if rows.Scan(&id, &email, &name, &roles) != nil {
@@ -1106,7 +1106,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 					roles = []string{"viewer"}
 				}
 				items = append(items, map[string]any{
-					"id": fmt.Sprintf("%d", id), "email": email, "name": name, "roles": roles,
+					"id": id, "email": email, "name": name, "roles": roles,
 				})
 			}
 		}
@@ -1122,17 +1122,17 @@ func (h *Handler) Roles(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 
 	if project, known := objectids.Param[objectids.ProjectID](projectID); known {
-		q := `SELECT id, name FROM auth_core__project_role WHERE project_id = $1 ORDER BY id`
+		q := `SELECT id, name FROM auth_core__project_role WHERE project_id = $1 ORDER BY seq`
 		rows, err := h.pool.Query(ctx, q, project)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id int
+				var id objectids.RoleID
 				var name string
 				if rows.Scan(&id, &name) != nil {
 					continue
 				}
-				items = append(items, map[string]any{"id": fmt.Sprintf("%d", id), "name": name})
+				items = append(items, map[string]any{"id": id, "name": name})
 			}
 		}
 	}

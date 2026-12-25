@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -29,7 +30,7 @@ const projectAdministratorEmail = "e2e-project-administrator@autotest.local"
 // projectAdministratorEnvironment seeds the built-in project_administrator
 // role in the administration mode, with the registry's set, and one account
 // that holds it and no project role.
-func projectAdministratorEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, int) {
+func projectAdministratorEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router, objectids.UserID) {
 	t.Helper()
 	pool := newUsersWritePostgresPool(t)
 	prepareEscalationFixture(t, pool)
@@ -105,7 +106,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 		usersWriteProjectID, id); err != nil {
 		t.Fatal(err)
 	}
-	recorder := usersWriteDo(t, router, http.MethodDelete, fmt.Sprintf("%s?id=%d", centralMembersPath, id), nil)
+	recorder := usersWriteDo(t, router, http.MethodDelete, fmt.Sprintf("%s?id=%s", centralMembersPath, id), nil)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d body %s, want 200", recorder.Code, recorder.Body.String())
 	}

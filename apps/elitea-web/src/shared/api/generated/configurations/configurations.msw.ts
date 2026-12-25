@@ -118,7 +118,7 @@ export const getListConfigurationsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     uuid: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -154,7 +154,7 @@ export const getListConfigurationsResponseMock = (
     ]),
     source: faker.string.alpha({ length: { min: 10, max: 20 } }),
     author_id: faker.helpers.arrayElement([
-      faker.helpers.arrayElement([faker.number.int(), null]),
+      faker.helpers.arrayElement([faker.string.uuid(), null]),
       undefined,
     ]),
     created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -181,7 +181,7 @@ export const getListConfigurationsResponseMock = (
           { length: faker.number.int({ min: 1, max: 10 }) },
           (_, i) => i + 1,
         ).map(() => ({
-          id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+          id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
           uuid: faker.helpers.arrayElement([
             faker.string.alpha({ length: { min: 10, max: 20 } }),
             undefined,
@@ -217,7 +217,7 @@ export const getListConfigurationsResponseMock = (
           ]),
           source: faker.string.alpha({ length: { min: 10, max: 20 } }),
           author_id: faker.helpers.arrayElement([
-            faker.helpers.arrayElement([faker.number.int(), null]),
+            faker.helpers.arrayElement([faker.string.uuid(), null]),
             undefined,
           ]),
           created_at: faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -253,7 +253,7 @@ export const getListConfigurationModelsResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => ({
-    id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     name: faker.string.alpha({ length: { min: 10, max: 20 } }),
     gateway_model_id: "Claude Haiku 5.5",
     display_name: faker.helpers.arrayElement([
@@ -285,7 +285,7 @@ export const getListConfigurationModelsResponseMock = (
       undefined,
     ]),
     default: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
-    config_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+    config_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
     config_name: faker.helpers.arrayElement([
       faker.string.alpha({ length: { min: 10, max: 20 } }),
       undefined,
@@ -418,10 +418,7 @@ export const getBatchCheckStoredConfigurationConnectionsResponseMock =
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => ({
-      id: faker.helpers.arrayElement([
-        faker.string.alpha({ length: { min: 10, max: 20 } }),
-        faker.number.int(),
-      ]),
+      id: faker.string.uuid(),
       success: faker.datatype.boolean(),
       message: faker.helpers.arrayElement([
         faker.string.alpha({ length: { min: 10, max: 20 } }),
@@ -445,7 +442,7 @@ export const getBatchCheckStoredConfigurationConnectionsResponseMock =
 export const getRevalidateConfigurationResponseMock = (
   overrideResponse: Partial<Extract<RevalidateConfiguration200, object>> = {},
 ): RevalidateConfiguration200 => ({
-  id: faker.number.int(),
+  id: faker.string.uuid(),
   uuid: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
@@ -470,7 +467,7 @@ export const getRevalidateConfigurationResponseMock = (
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,
   ]),
-  author_id: faker.helpers.arrayElement([faker.number.int(), undefined]),
+  author_id: faker.helpers.arrayElement([faker.string.uuid(), undefined]),
   created_at: faker.helpers.arrayElement([
     faker.string.alpha({ length: { min: 10, max: 20 } }),
     undefined,

@@ -18,9 +18,9 @@ jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }))
 
 // The two ways into an agent's memory (#1663): the participant sheet and a Discover agent.
 const P = gid(7);
-const me = { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {}, meta: {} };
-const agent = { id: 2, entity_name: 'application', entity_meta: { id: gid(41), project_id: P }, entity_settings: {}, meta: { name: 'Mira' } };
-const pipeline = { id: 3, entity_name: 'pipeline', entity_meta: { id: gid(42), project_id: P }, entity_settings: {}, meta: { name: 'Flow' } };
+const me = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(5) }, entity_settings: {}, meta: {} };
+const agent = { id: gid(2), entity_name: 'application', entity_meta: { id: gid(41), project_id: P }, entity_settings: {}, meta: { name: 'Mira' } };
+const pipeline = { id: gid(3), entity_name: 'pipeline', entity_meta: { id: gid(42), project_id: P }, entity_settings: {}, meta: { name: 'Flow' } };
 
 let queries: QueryClient;
 const withQueries = (ui: ReactElement) => <QueryClientProvider client={queries}>{ui}</QueryClientProvider>;
@@ -50,7 +50,7 @@ const sheet = (onAgentMemory?: (id: ObjectId, name: string) => void) => (
     projectId={P}
     conversationId={gid(3)}
     participants={[me, agent, pipeline] as never[]}
-    selfUserId={5}
+    selfUserId={gid(5)}
     offline={false}
     onChanged={() => {}}
     onAgentMemory={onAgentMemory}

@@ -8,8 +8,8 @@ jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecur
 
 // listMessageTraces rows in the MessageTraceStep shape (client contract 1.1).
 const toolRow = (id: number, group: number, extra: Record<string, unknown> = {}) => ({
-  id,
-  message_group_id: group,
+  id: gid(id),
+  message_group_id: gid(group),
   kind: 'tool_call',
   step_type: 'tool',
   tool_name: 'list_issues',
@@ -48,15 +48,15 @@ describe('fetchMessageTraces', () => {
         ],
       },
     });
-    const traces = await fetchMessageTraces(gid(7), gid(42), [11, 12, 11], server.client);
+    const traces = await fetchMessageTraces(gid(7), gid(42), [gid(11), gid(12), gid(11)], server.client);
     const query = server.requests[0].url.searchParams;
     expect(query.get('kind')).toBe('tool_call');
-    expect(query.get('message_group_ids')).toBe('11,12');
-    expect(traces?.get(11)?.map((s) => [s.traceId, s.status, s.displayName, s.toolkit])).toEqual([
-      [1, 'done', 'List issues', 'github'],
-      [3, 'running', 'List issues', 'github'],
+    expect(query.get('message_group_ids')).toBe(`${gid(11)},${gid(12)}`);
+    expect(traces?.get(gid(11))?.map((s) => [s.traceId, s.status, s.displayName, s.toolkit])).toEqual([
+      [gid(1), 'done', 'List issues', 'github'],
+      [gid(3), 'running', 'List issues', 'github'],
     ]);
-    expect(traces?.get(12)?.[0]).toMatchObject({ status: 'error', parentAgent: 'researcher', partial: true, inputs: null });
+    expect(traces?.get(gid(12))?.[0]).toMatchObject({ status: 'error', parentAgent: 'researcher', partial: true, inputs: null });
   });
 
   it('reads a call stored as paused (contract 1.2) as waiting, not failed and not done', async () => {
@@ -74,12 +74,12 @@ describe('fetchMessageTraces', () => {
         ],
       },
     });
-    const steps = (await fetchMessageTraces(gid(7), gid(42), [11], server.client))?.get(11) ?? [];
+    const steps = (await fetchMessageTraces(gid(7), gid(42), [gid(11)], server.client))?.get(gid(11)) ?? [];
     expect(steps.map((s) => [s.traceId, s.status, s.waitingFor, s.pauseId])).toEqual([
-      [1, 'waiting', 'approval', 'i-1'],
-      [2, 'waiting', 'answer', null],
-      [3, 'done', undefined, undefined],
-      [4, 'error', undefined, undefined],
+      [gid(1), 'waiting', 'approval', 'i-1'],
+      [gid(2), 'waiting', 'answer', null],
+      [gid(3), 'done', undefined, undefined],
+      [gid(4), 'error', undefined, undefined],
     ]);
   });
 
@@ -92,18 +92,18 @@ describe('fetchMessageTraces', () => {
       { status: 200, body: { total: null, rows: full } },
       { status: 200, body: { total: null, rows: [toolRow(TRACE_PAGE + 1, 12), toolRow(TRACE_PAGE + 2, 12)] } },
     );
-    const traces = await fetchMessageTraces(gid(7), gid(42), [11, 12], server.client);
+    const traces = await fetchMessageTraces(gid(7), gid(42), [gid(11), gid(12)], server.client);
     expect(server.requests.map((r) => r.url.searchParams.get('offset'))).toEqual(['0', String(TRACE_PAGE)]);
-    expect(traces?.get(11)).toHaveLength(TRACE_PAGE);
-    expect(traces?.get(12)?.map((s) => s.traceId)).toEqual([TRACE_PAGE + 1, TRACE_PAGE + 2]);
+    expect(traces?.get(gid(11))).toHaveLength(TRACE_PAGE);
+    expect(traces?.get(gid(12))?.map((s) => s.traceId)).toEqual([gid(TRACE_PAGE + 1), gid(TRACE_PAGE + 2)]);
   });
 
   it('reads "not available" from an older server or a refusal, and asks nothing for no groups', async () => {
     const server = fakeServer();
     server.on('GET', `/elitea_core/message_traces/prompt_lib/${gid(7)}/${gid(42)}`, { status: 404, body: { error: 'not found' } });
-    await expect(fetchMessageTraces(gid(7), gid(42), [11], server.client)).resolves.toBeNull();
+    await expect(fetchMessageTraces(gid(7), gid(42), [gid(11)], server.client)).resolves.toBeNull();
     server.on('GET', `/elitea_core/message_traces/prompt_lib/${gid(7)}/${gid(42)}`, { status: 403, body: { error: 'forbidden' } });
-    await expect(fetchMessageTraces(gid(7), gid(42), [11], server.client)).resolves.toBeNull();
+    await expect(fetchMessageTraces(gid(7), gid(42), [gid(11)], server.client)).resolves.toBeNull();
     await expect(fetchMessageTraces(gid(7), gid(42), [], server.client)).resolves.toEqual(new Map());
     expect(server.requests).toHaveLength(2);
   });
@@ -112,12 +112,12 @@ describe('fetchMessageTraces', () => {
 describe('fetchMessageTraceDetail', () => {
   it("fetches one step's I/O with its group id, capped like a live step", async () => {
     const server = fakeServer();
-    server.on('GET', `/elitea_core/message_trace/prompt_lib/${gid(7)}/1`, {
+    server.on('GET', `/elitea_core/message_trace/prompt_lib/${gid(7)}/${gid(1)}`, {
       status: 200,
       body: { ...toolRow(1, 11), tool_inputs: { state: 'open' }, tool_output: 'y'.repeat(MAX_TOOL_TEXT + 10), text: null, thinking: null },
     });
-    const detail = await fetchMessageTraceDetail(gid(7), 1, 11, server.client);
-    expect(server.requests[0].url.searchParams.get('message_group_id')).toBe('11');
+    const detail = await fetchMessageTraceDetail(gid(7), gid(1), gid(11), server.client);
+    expect(server.requests[0].url.searchParams.get('message_group_id')).toBe(gid(11));
     expect(detail).toMatchObject({ inputs: '{\n  "state": "open"\n}', inputsTruncated: false, outputTruncated: true });
     expect(detail?.output).toHaveLength(MAX_TOOL_TEXT);
   });

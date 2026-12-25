@@ -327,7 +327,7 @@ type turnCanceller struct {
 	canceller agentexecutionapi.CurrentAgentCanceller
 }
 
-func (c turnCanceller) CancelCloudTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, responseMessageID string) error {
+func (c turnCanceller) CancelCloudTurn(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, responseMessageID string) error {
 	if c.canceller == nil {
 		return errors.New("no agent runtime is composed to cancel the cloud turn")
 	}
@@ -422,10 +422,10 @@ func newHandoffLiveEvents(bus events.Bus) workspacehandoff.StateEvents {
 	return handoffLiveEvents{publisher: events.NewWorkspacePublisher(bus)}
 }
 
-func (h handoffLiveEvents) HandoffChanged(ctx context.Context, projectID objectids.ProjectID, audience []int64, event workspacehandoff.StateEvent) {
+func (h handoffLiveEvents) HandoffChanged(ctx context.Context, projectID objectids.ProjectID, audience []objectids.UserID, event workspacehandoff.StateEvent) {
 	h.publisher.Emit(ctx, projectID.String(), workspacehandoff.EventType, struct {
 		workspacehandoff.StateEvent
-		Audience []int64 `json:"audience"`
+		Audience []objectids.UserID `json:"audience"`
 	}{StateEvent: event, Audience: audience})
 }
 

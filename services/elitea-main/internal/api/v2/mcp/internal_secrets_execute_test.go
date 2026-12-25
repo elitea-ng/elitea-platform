@@ -43,7 +43,7 @@ func (handler *recordingInternalSecretHandler) record(
 func TestInternalSecretListUsesPathProjectAndAuthenticatedActor(t *testing.T) {
 	handler := &recordingInternalSecretHandler{}
 	executor := newHandlerInternalSecretExecutor(handler)
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, internalListSecrets, nil)
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), internalListSecrets, nil)
 	if err != nil || result.status != http.StatusOK || handler.calls != 1 ||
 		handler.operation != "list" || handler.request.Method != http.MethodGet {
 		t.Fatalf("status=%d error=%v calls=%d operation=%q", result.status, err, handler.calls, handler.operation)
@@ -52,7 +52,7 @@ func TestInternalSecretListUsesPathProjectAndAuthenticatedActor(t *testing.T) {
 		t.Fatalf("project path ID = %q, want 7", got)
 	}
 	user, ok := auth.UserFromContext(handler.request.Context())
-	if !ok || user.UserID != "41" {
+	if !ok || user.UserID != "00000000-0000-0000-0000-000000000041" {
 		t.Fatalf("request actor = %+v/%v, want user 41", user, ok)
 	}
 }
@@ -85,7 +85,7 @@ func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *te
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{listBody: test.listed}
 			executor := newHandlerInternalSecretExecutor(handler)
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, test.arguments)
 			// The one vault call is the name check's list; nothing is written.
 			if err != nil || result.status != http.StatusOK || handler.calls != 1 || handler.operation != "list" {
 				t.Fatalf("status=%d error=%v handler calls=%d body=%s", result.status, err, handler.calls, result.body)
@@ -131,7 +131,7 @@ func TestInternalSecretEntryChecksTheNameAgainstTheProject(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{listBody: test.listed}
 			result, err := newHandlerInternalSecretExecutor(handler).Execute(
-				context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
+				context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, test.arguments)
 			var body map[string]any
 			if err != nil || result.status != test.status || json.Unmarshal(result.body, &body) != nil ||
 				body["status"] != test.state || body["link"] != test.link {
@@ -166,7 +166,7 @@ func TestInternalSecretValueArgumentIsRefusedNotStoredNotEchoed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}
 			executor := newHandlerInternalSecretExecutor(handler)
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, test.arguments)
 			if err != nil || result.status != http.StatusForbidden || handler.calls != 0 {
 				t.Fatalf("status=%d error=%v handler calls=%d", result.status, err, handler.calls)
 			}
@@ -198,7 +198,7 @@ func TestInternalSecretValidationStopsBeforeHandlerInvocation(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}
 			executor := newHandlerInternalSecretExecutor(handler)
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, test.operation, test.arguments)
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), test.operation, test.arguments)
 			if err != nil || result.status != http.StatusBadRequest || handler.calls != 0 {
 				t.Fatalf("status=%d error=%v calls=%d body=%s", result.status, err, handler.calls, result.body)
 			}
@@ -211,13 +211,13 @@ func TestInternalSecretExecutorRejectsInvalidRequestsBeforeInvocation(t *testing
 		name      string
 		ctx       context.Context
 		projectID int64
-		actorID   int64
+		actorID   objectids.UserID
 		operation internalSecretOperation
 	}{
-		{name: "nil context", projectID: 7, actorID: 41, operation: internalListSecrets},
-		{name: "invalid project", ctx: context.Background(), actorID: 41, operation: internalListSecrets},
+		{name: "nil context", projectID: 7, actorID: objectids.UserIDFromTestNumber(41), operation: internalListSecrets},
+		{name: "invalid project", ctx: context.Background(), actorID: objectids.UserIDFromTestNumber(41), operation: internalListSecrets},
 		{name: "invalid actor", ctx: context.Background(), projectID: 7, operation: internalListSecrets},
-		{name: "unknown operation", ctx: context.Background(), projectID: 7, actorID: 41, operation: "unknown"},
+		{name: "unknown operation", ctx: context.Background(), projectID: 7, actorID: objectids.UserIDFromTestNumber(41), operation: "unknown"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}

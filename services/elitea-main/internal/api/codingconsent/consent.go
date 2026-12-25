@@ -72,14 +72,14 @@ func (p codingProject) label() string {
 // only when it has the personal name AND the person owns it: a project that
 // somebody else made with that name is shown under its own name. Capped, so a person who belongs
 // to very many projects still gets a page.
-func projectsOf(ctx context.Context, db nativeauth.Querier, userID int64) ([]codingProject, error) {
+func projectsOf(ctx context.Context, db nativeauth.Querier, userID objectids.UserID) ([]codingProject, error) {
 	rows, err := db.Query(ctx, `
 		SELECT DISTINCT project.id, project.name, (project.name = $2 AND project.owner_id = $1)
 		FROM public.auth_core__project_user_role AS assignment
 		JOIN centry.project AS project ON project.id = assignment.project_id
 		WHERE assignment.user_id = $1 AND project.suspended IS FALSE AND project.create_success IS TRUE
 		ORDER BY 3 DESC, 2, 1
-		LIMIT 200`, userID, personalproject.NamePrefix+strconv.FormatInt(userID, 10))
+		LIMIT 200`, userID, personalproject.Name(userID))
 	if err != nil {
 		return nil, fmt.Errorf("read the projects of the person: %w", err)
 	}

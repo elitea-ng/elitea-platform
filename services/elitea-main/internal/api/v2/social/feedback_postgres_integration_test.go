@@ -2,12 +2,13 @@ package social_test
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -55,10 +56,10 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:     "canonical default alias and PAT owner authority",
 			target:   "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType: "token",
-			authID:   "91",
-			userID:   "41",
+			authID:   "00000000-0000-0000-0000-000000000091",
+			userID:   "00000000-0000-0000-0000-000000000041",
 			body: `{"description":"admin feedback","rating":5,"location":"/app/chat",` +
-				`"user_id":999,"referrer":"https://attacker.invalid/body",` +
+				`"user_id":"00000000-0000-0000-0000-000000000999","referrer":"https://attacker.invalid/body",` +
 				`"user_agent":"forged"}`,
 			referrer:   "https://elitea.example/app/chat",
 			userAgent:  "EliteaUI/current",
@@ -69,8 +70,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "implicit default alias and editor role",
 			target:     "/api/v2/social/feedbacks/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "42",
-			userID:     "42",
+			authID:     "00000000-0000-0000-0000-000000000042",
+			userID:     "00000000-0000-0000-0000-000000000042",
 			body:       `{"description":"editor feedback","rating":4,"referrer":"https://attacker.invalid/body"}`,
 			wantStatus: http.StatusCreated,
 			wantBody:   "{\"id\":2}\n",
@@ -79,8 +80,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "viewer role and baseline empty description",
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "43",
-			userID:     "43",
+			authID:     "00000000-0000-0000-0000-000000000043",
+			userID:     "00000000-0000-0000-0000-000000000043",
 			body:       `{"description":"","rating":0}`,
 			wantStatus: http.StatusCreated,
 			wantBody:   "{\"id\":3}\n",
@@ -143,8 +144,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "wrong permission",
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "44",
-			userID:     "44",
+			authID:     "00000000-0000-0000-0000-000000000044",
+			userID:     "00000000-0000-0000-0000-000000000044",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -152,8 +153,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "suspended principal",
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			authType:   "user",
-			authID:     "45",
-			userID:     "45",
+			authID:     "00000000-0000-0000-0000-000000000045",
+			userID:     "00000000-0000-0000-0000-000000000045",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusUnauthorized,
 		},
@@ -161,8 +162,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "cross-project membership",
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000008",
 			authType:   "user",
-			authID:     "41",
-			userID:     "41",
+			authID:     "00000000-0000-0000-0000-000000000041",
+			userID:     "00000000-0000-0000-0000-000000000041",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -170,8 +171,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "suspended project",
 			target:     "/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000009",
 			authType:   "user",
-			authID:     "49",
-			userID:     "49",
+			authID:     "00000000-0000-0000-0000-000000000049",
+			userID:     "00000000-0000-0000-0000-000000000049",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -179,8 +180,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			name:       "non-canonical project identifier",
 			target:     "/api/v2/social/feedbacks/default/007",
 			authType:   "user",
-			authID:     "41",
-			userID:     "41",
+			authID:     "00000000-0000-0000-0000-000000000041",
+			userID:     "00000000-0000-0000-0000-000000000041",
 			remote:     "10.0.0.8:43120",
 			wantStatus: http.StatusForbidden,
 		},
@@ -201,7 +202,7 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 			)
 			request.Body = body
 			if test.forged {
-				authtest.ForgeXAuth(request, "41")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000041")
 			}
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)
@@ -241,8 +242,8 @@ func TestCurrentFeedbackCreateHTTPPostgresParityAndNegativeSecurity(t *testing.T
 		route.ServeHTTP(response, currentFeedbackIntegrationRequest(
 			"/api/v2/social/feedbacks/default/00000000-0000-0000-0000-000000000007",
 			"user",
-			"41",
-			"41",
+			"00000000-0000-0000-0000-000000000041",
+			"00000000-0000-0000-0000-000000000041",
 			`{"description":"reject-current-feedback","rating":5}`,
 			"10.0.0.8:43120",
 			"",
@@ -308,7 +309,7 @@ ORDER BY id`)
 	defer rows.Close()
 
 	type feedbackRow struct {
-		userID      int64
+		userID      objectids.UserID
 		referrer    *string
 		description string
 		rating      int
@@ -341,7 +342,7 @@ ORDER BY id`)
 			t.Fatalf("feedback row not stamped with its project: %#v", row)
 		}
 	}
-	if got[0].userID != 41 ||
+	if got[0].userID != objectids.UserIDFromTestNumber(41) ||
 		got[0].referrer == nil ||
 		*got[0].referrer != "https://elitea.example/app/chat" ||
 		got[0].description != "admin feedback" ||
@@ -350,7 +351,7 @@ ORDER BY id`)
 		*got[0].userAgent != "EliteaUI/current" {
 		t.Fatalf("admin feedback=%#v", got[0])
 	}
-	if got[1].userID != 42 ||
+	if got[1].userID != objectids.UserIDFromTestNumber(42) ||
 		got[1].referrer != nil ||
 		got[1].description != "editor feedback" ||
 		got[1].rating != 4 ||
@@ -358,7 +359,7 @@ ORDER BY id`)
 		*got[1].userAgent != "" {
 		t.Fatalf("editor feedback=%#v", got[1])
 	}
-	if got[2].userID != 43 ||
+	if got[2].userID != objectids.UserIDFromTestNumber(43) ||
 		got[2].referrer != nil ||
 		got[2].description != "" ||
 		got[2].rating != 0 ||
@@ -392,39 +393,39 @@ func prepareCurrentFeedbackDatabase(t *testing.T, pool *pgxpool.Pool) {
 	seven, eight, nine := socialProject(7), socialProject(8), socialProject(9)
 	suspendProject(t, pool, nine)
 	for _, user := range []struct {
-		id          int64
+		id          objectids.UserID
 		email, name string
 		suspended   bool
 	}{
-		{41, "admin@elitea.example", "Admin", false},
-		{42, "editor@elitea.example", "Editor", false},
-		{43, "viewer@elitea.example", "Viewer", false},
-		{44, "wrong-permission@elitea.example", "Wrong Permission", false},
-		{45, "suspended@elitea.example", "Suspended", true},
-		{48, "tenant-eight@elitea.example", "Tenant Eight", false},
-		{49, "suspended-project@elitea.example", "Suspended Project", false},
+		{objectids.UserIDFromTestNumber(41), "admin@elitea.example", "Admin", false},
+		{objectids.UserIDFromTestNumber(42), "editor@elitea.example", "Editor", false},
+		{objectids.UserIDFromTestNumber(43), "viewer@elitea.example", "Viewer", false},
+		{objectids.UserIDFromTestNumber(44), "wrong-permission@elitea.example", "Wrong Permission", false},
+		{objectids.UserIDFromTestNumber(45), "suspended@elitea.example", "Suspended", true},
+		{objectids.UserIDFromTestNumber(48), "tenant-eight@elitea.example", "Tenant Eight", false},
+		{objectids.UserIDFromTestNumber(49), "suspended-project@elitea.example", "Suspended Project", false},
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name)
-VALUES (91, 'feedback-token-91', NULL, 41, 'feedback-integration')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000091', 'feedback-token-91', NULL, '00000000-0000-0000-0000-000000000041', 'feedback-integration')`); err != nil {
 		t.Fatalf("seed the token: %v", err)
 	}
-	seedProjectRole(t, pool, seven, 101, "admin", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, seven, 102, "editor", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, seven, 103, "viewer", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, seven, 104, "without-feedback-permission", "models.social.authors.get")
-	seedProjectRole(t, pool, seven, 105, "suspended-member", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, eight, 201, "admin", "models.social.feedbacks.create")
-	seedProjectRole(t, pool, nine, 301, "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(101), "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(102), "editor", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(103), "viewer", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(104), "without-feedback-permission", "models.social.authors.get")
+	seedProjectRole(t, pool, seven, objectids.RoleIDFromTestNumber(105), "suspended-member", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, eight, objectids.RoleIDFromTestNumber(201), "admin", "models.social.feedbacks.create")
+	seedProjectRole(t, pool, nine, objectids.RoleIDFromTestNumber(301), "admin", "models.social.feedbacks.create")
 	for _, grant := range []struct {
 		project objectids.ProjectID
-		user    int64
-		role    int
+		user    objectids.UserID
+		role    objectids.RoleID
 	}{
-		{seven, 41, 101}, {seven, 42, 102}, {seven, 43, 103}, {seven, 44, 104}, {seven, 45, 105},
-		{eight, 48, 201}, {nine, 49, 301},
+		{seven, objectids.UserIDFromTestNumber(41), objectids.RoleIDFromTestNumber(101)}, {seven, objectids.UserIDFromTestNumber(42), objectids.RoleIDFromTestNumber(102)}, {seven, objectids.UserIDFromTestNumber(43), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(44), objectids.RoleIDFromTestNumber(104)}, {seven, objectids.UserIDFromTestNumber(45), objectids.RoleIDFromTestNumber(105)},
+		{eight, objectids.UserIDFromTestNumber(48), objectids.RoleIDFromTestNumber(201)}, {nine, objectids.UserIDFromTestNumber(49), objectids.RoleIDFromTestNumber(301)},
 	} {
 		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
 	}

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -165,7 +164,7 @@ VALUES ('00000000-0000-0000-0000-000000000061', 'github', 'canary-gh', 'GitHub',
     "github_configuration":{"elitea_title":"resolved_canary_credential","private":false},
     "selected_tools":["read_file"]}'::jsonb, $1, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at)
-VALUES ('00000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000081', 'agent', '["read_file"]'::jsonb, now() AT TIME ZONE 'UTC');`, "$1", strconv.Itoa(credentialJourneyUserID))); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000081', 'agent', '["read_file"]'::jsonb, now() AT TIME ZONE 'UTC');`, "$1", "'"+credentialJourneyUserID.String()+"'")); err != nil {
 		t.Fatalf("seed the resolved version fixture: %v", err)
 	}
 	// The fixture check: every canary is in what the database holds.

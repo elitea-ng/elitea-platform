@@ -74,7 +74,7 @@ func credentialChangeRoute(
 	route, err := handler.NewCurrentConfigurationMutationRoute(
 		mutator, reader,
 		apimw.AuthConfig{PrincipalValidator: principal, FormSessions: authtest.FormSessions{}},
-		allowCurrentMutationPermission(permission, 42),
+		allowCurrentMutationPermission(permission, objectids.UserIDFromTestNumber(42)),
 		testTracingRule(t, true),
 	)
 	if err != nil {
@@ -170,7 +170,7 @@ func TestCurrentConfigurationMutationWithoutNotifier(t *testing.T) {
 	mutator := &currentConfigurationMutatorStub{delete: func(context.Context, configurationapp.CurrentConfigurationDeleteRequest) error {
 		return nil
 	}}
-	route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(handler.CurrentConfigurationDeletePermission, 42))
+	route := newCurrentConfigurationMutationRoute(t, mutator, allowCurrentMutationPermission(handler.CurrentConfigurationDeletePermission, objectids.UserIDFromTestNumber(42)))
 	route = route.WithCredentialChanges(nil)
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, currentMutationRequest(http.MethodDelete, "/api/v2/configurations/configuration/00000000-0000-0000-0000-000000000007/9", ""))

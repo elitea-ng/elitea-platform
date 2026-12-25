@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { avatarMotion } from '@elitea/client-core/conversation';
 
 import { isDataSaverOn, setDataSaverLoader, useDataSaver, type DataSaverNative } from '@/lib/dataSaver';
+import { gid } from '@/test/ids';
 
 function fakeNative(initial: boolean) {
   const handlers: ((change: { lowData?: unknown }) => void)[] = [];
@@ -40,8 +41,8 @@ describe('data saver', () => {
     const fake = fakeNative(true);
     setDataSaverLoader(() => fake.native);
     const { result } = await renderHook(() => useDataSaver());
-    const states = { 4: { state: 'thinking' as const, since: 1_000 } };
-    const ask = (dataSaver: boolean) => avatarMotion({ participantId: 4, newest: true }, states, 1_000, { reducedMotion: false, dataSaver });
+    const states = { [gid(4)]: { state: 'thinking' as const, since: 1_000 } };
+    const ask = (dataSaver: boolean) => avatarMotion({ participantId: gid(4), newest: true }, states, 1_000, { reducedMotion: false, dataSaver });
     expect(ask(result.current)).toBe('still');
     expect(ask(false)).toBe('thinking');
   });

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/indexing"
@@ -35,7 +36,7 @@ func TestCurrentIndexStartRouteBindsExactPathPermissionAndSecurityBeforeBody(t *
 	}
 	useCase := &startUseCaseStub{outcome: indexingapp.StartOutcome{TaskID: "task-secure"}}
 	principal := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
-		if user.ID != "11" || user.UserID != "11" || user.AuthType != "session" {
+		if user.ID != "00000000-0000-0000-0000-000000000011" || user.UserID != "00000000-0000-0000-0000-000000000011" || user.AuthType != "session" {
 			t.Fatalf("untrusted principal shape: %+v", user)
 		}
 		return user, nil
@@ -43,10 +44,10 @@ func TestCurrentIndexStartRouteBindsExactPathPermissionAndSecurityBeforeBody(t *
 	permissionCalls := 0
 	permissions := permissionResolverFunc(func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 		permissionCalls++
-		if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+		if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 			t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 		}
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.tool.patch"}}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{"models.applications.tool.patch"}}, nil
 	})
 	route, err := handler.NewCurrentIndexStartRoute(useCase, apimw.AuthConfig{
 		PrincipalValidator: principal,
@@ -60,7 +61,7 @@ func TestCurrentIndexStartRouteBindsExactPathPermissionAndSecurityBeforeBody(t *
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/test_toolkit_tool/prompt_lib/00000000-0000-0000-0000-000000000007?await_response=false", nil)
 	request.Body = body
 	request.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
@@ -74,7 +75,7 @@ func TestCurrentIndexStartRouteRejectsUntrustedOrUnauthorizedRequestsWithoutRead
 	useCase := &startUseCaseStub{outcome: indexingapp.StartOutcome{TaskID: "must-not-run"}}
 	principal := principalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) { return user, nil })
 	permissions := permissionResolverFunc(func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-		return auth.PermissionResolution{UserID: 11}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}, nil
 	})
 	route, err := handler.NewCurrentIndexStartRoute(useCase, apimw.AuthConfig{
 		PrincipalValidator: principal,
@@ -95,9 +96,9 @@ func TestCurrentIndexStartRouteRejectsUntrustedOrUnauthorizedRequestsWithoutRead
 			request.Header.Set("Content-Type", "application/json")
 			if forged {
 				// The retired edge projection, and no session (#1359).
-				authtest.ForgeXAuth(request, "11")
+				authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 			} else {
-				authtest.SignIn(request, "11")
+				authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 			}
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, request)

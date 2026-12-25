@@ -54,7 +54,7 @@ export const ApplicationReleaseDetail = ApplicationRelease.and(
       ),
     toolkit_pins: zod.array(ApplicationReleaseToolkitPin),
     previous_release_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The release before this one; null for the first."),
     changes: zod

@@ -3,13 +3,14 @@ package safety
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pathproject"
 
 	"github.com/go-chi/chi/v5"
 
@@ -67,7 +68,7 @@ func do(t *testing.T, h http.Handler, method, path, body string) (*httptest.Resp
 	t.Helper()
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	ctx, slot := audit.ContextWithAnnotationSlot(request.Context())
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "42", UserID: "42"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})
 	recorder := httptest.NewRecorder()
 	h.ServeHTTP(recorder, request.WithContext(ctx))
 	annotation, _ := slot.Read()
@@ -82,7 +83,7 @@ func TestAdminCreateAnnotatesTheAuditRecordAndPassesTheConfirmation(t *testing.T
 	if recorder.Code != http.StatusCreated {
 		t.Fatalf("status = %d %s", recorder.Code, recorder.Body)
 	}
-	if !service.actors[0].PlatformAdmin || service.actors[0].UserID != 42 ||
+	if !service.actors[0].PlatformAdmin || service.actors[0].UserID != objectids.UserIDFromTestNumber(42) ||
 		service.requests[0].Confirmation != "STOP" || service.requests[0].ResumeRequires != safetyapp.ResumeTwoPerson {
 		t.Fatalf("actor = %+v, request = %+v", service.actors[0], service.requests[0])
 	}
@@ -237,7 +238,7 @@ type approvingService struct {
 }
 
 func (a *approvingService) Resume(_ context.Context, _ safetyapp.Actor, request safetyapp.ResumeRequest) (safetyapp.Suspension, error) {
-	by, at := int64(42), time.Unix(20, 0)
+	by, at := objectids.UserIDFromTestNumber(42), time.Unix(20, 0)
 	return safetyapp.Suspension{
 		ID: request.ID, Target: safetyapp.Target{Scope: safetyapp.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(7), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 		Source: safetyapp.SourceBreaker, ResumeRequires: safetyapp.ResumeTwoPerson, CreatedAt: time.Unix(0, 0),
@@ -257,8 +258,11 @@ func TestResumeOfASystemTwoPersonStop(t *testing.T) {
 	var body Suspension
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || !body.Active || body.Breaker == nil ||
 		body.Breaker.Rule != "error_rate" || body.Breaker.Observed != 55 || body.Breaker.FailedRuns == nil ||
-		*body.Breaker.FailedRuns != 11 || body.ResumeApprovedBy == nil || *body.ResumeApprovedBy != 42 {
+		*body.Breaker.FailedRuns != 11 || body.ResumeApprovedBy == nil || *body.ResumeApprovedBy != objectids.UserIDFromTestNumber(42) {
 		t.Fatalf("body = %s", recorder.Body)
+	}
+	if !strings.Contains(recorder.Body.String(), `"actor_id":null`) {
+		t.Fatalf("a stop of the circuit breaker names a person: %s", recorder.Body)
 	}
 	recorder, annotation = do(t, router(t, &approvingService{err: safetyapp.ErrSecondPersonRequired}),
 		http.MethodPost, "/admin/execution_suspensions/9:resume", "")

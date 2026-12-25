@@ -54,8 +54,7 @@ export const SecuritySignalReidentifyRequest = zod.object({
     ),
   reason_code: AccessReasonCode,
   hold_id: zod
-    .int()
-    .min(1)
+    .uuid()
     .optional()
     .describe(
       "The legal hold the reason names. Required with `legal_hold`, refused with any other reason.\n",

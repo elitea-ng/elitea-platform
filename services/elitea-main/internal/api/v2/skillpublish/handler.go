@@ -59,10 +59,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
 	"net/http"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -197,17 +197,13 @@ func publicProjectTyped() (objectids.ProjectID, bool) {
 // user. The fallback is the SOURCE's author rather than a hardcoded 1: a
 // published snapshot attributed to user 1 misattributes authorship in the
 // catalog, which is the defect #161 records on the social surface.
-func actingUserID(ctx context.Context, fallback int) int {
+func actingUserID(ctx context.Context, fallback objectids.UserID) objectids.UserID {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return fallback
 	}
-	// The author columns these ids land in are INTEGER, so anything outside
-	// int32 is not a user id this schema can hold — and converting it to `int`
-	// unchecked would truncate it into one that belongs to somebody else on a
-	// 32-bit build. Out of range falls back rather than mis-attributing.
-	if id, ok := user.OwningUserID(); ok && id <= math.MaxInt32 {
-		return int(id)
+	if id, ok := user.OwningUserID(); ok {
+		return id
 	}
 	return fallback
 }
@@ -318,7 +314,7 @@ type skillVersionRow struct {
 	VersionName  string
 	Instructions string
 	Status       string
-	AuthorID     int
+	AuthorID     objectids.UserID
 	Meta         map[string]any
 	Tags         []string
 

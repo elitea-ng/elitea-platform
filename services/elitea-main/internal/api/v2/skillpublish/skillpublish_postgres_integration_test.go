@@ -17,7 +17,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +24,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -101,6 +103,8 @@ func do(t *testing.T, router chi.Router, method, target string, body any) *httpt
 	}
 	request := httptest.NewRequest(method, target, reader)
 	request.Header.Set("Content-Type", "application/json")
+	caller := objectids.UserIDFromTestNumber(7).String()
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: caller, UserID: caller}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -138,13 +142,13 @@ func seedSkill(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, na
 	var skillID objectids.SkillID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %q.skills (name, description, owner_id, author_id, meta, created_at)
-		VALUES ($1, $2, $3, 7, '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema), name, description, project).Scan(&skillID); err != nil {
+		VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000000007', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema), name, description, project).Scan(&skillID); err != nil {
 		t.Fatalf("seed skill: %v", err)
 	}
 	var versionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %q.skill_versions (skill_id, name, instructions, author_id, status, meta, created_at)
-		VALUES ($1, 'base', $2, 7, 'draft', '{"icon_meta": {"name": "icon.png", "url": "/icons/icon.png"}}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
+		VALUES ($1, 'base', $2, '00000000-0000-0000-0000-000000000007', 'draft', '{"icon_meta": {"name": "icon.png", "url": "/icons/icon.png"}}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
 		skillID, instructions).Scan(&versionID); err != nil {
 		t.Fatalf("seed skill version: %v", err)
 	}
@@ -179,7 +183,7 @@ func seedAgent(t *testing.T, pool *pgxpool.Pool, project objectids.ProjectID, na
 	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %q.application_versions (application_id, name, status, author_id, agent_type, created_at)
-		VALUES ($1, 'latest', 'draft', 7, 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
+		VALUES ($1, 'latest', 'draft', '00000000-0000-0000-0000-000000000007', 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
 	return versionID

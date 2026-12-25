@@ -10,7 +10,7 @@
 
 export const DISCOVER_CAPTURE = { publicProjectId: OTHER_PROJECT, projectId: PROJECT } as const;
 
-import { AGENT, OTHER_AGENT, OTHER_PROJECT, OTHER_VERSION, PROJECT, THIRD_PROJECT, VERSION } from '@/test/ids';
+import { gid, AGENT, OTHER_AGENT, OTHER_PROJECT, OTHER_VERSION, PROJECT, THIRD_PROJECT, VERSION } from '@/test/ids';
 
 const SOURCE_PROJECT_B = 'a5d409dc-e3ff-4e37-a40d-b39455c0483f';
 const SOURCE_VERSION_A = '817a37ed-30b3-4e33-b9d2-2b5c41c1bb42';
@@ -41,11 +41,11 @@ export const publicList = {
       "project_id": OTHER_PROJECT,
       "tags": [
         {
-          "id": 2,
+          "id": gid(2),
           "name": "planning"
         },
         {
-          "id": 1,
+          "id": gid(1),
           "name": "travel"
         }
       ],
@@ -100,11 +100,11 @@ export const publicPage2 = {
       "project_id": OTHER_PROJECT,
       "tags": [
         {
-          "id": 2,
+          "id": gid(2),
           "name": "planning"
         },
         {
-          "id": 1,
+          "id": gid(1),
           "name": "travel"
         }
       ],
@@ -136,7 +136,7 @@ export const publicDetail = {
   "version_details": {
     "agent_type": "openai",
     "application_id": AGENT,
-    "author_id": "10",
+    "author_id": gid(10),
     "conversation_starters": [
       "What can you do?",
       "Give me three ideas"
@@ -181,7 +181,7 @@ export const createdConversation = {
   "name": "Elitea Travel Planner",
   "created_at": "2026-10-07T03:57:25.376984Z",
   "updated_at": "2026-10-07T03:57:25.376984Z",
-  "created_by": "8",
+  "created_by": gid(8),
   "message_count": 0,
   "is_private": true,
   "meta": {
@@ -201,16 +201,16 @@ export const createdConversation = {
   "source": "elitea",
   "participants": [
     {
-      "id": 1,
+      "id": gid(1),
       "entity_name": "user",
       "entity_meta": {
-        "id": 8
+        "id": gid(8)
       },
       "entity_settings": {},
       "meta": {}
     },
     {
-      "id": 2,
+      "id": gid(2),
       "entity_name": "dummy",
       "entity_meta": {},
       "entity_settings": {},
@@ -224,7 +224,7 @@ export const createdConversation = {
 /** addConversationParticipants with the public agent (step 2): `project_id` 1, the published `version_id`. */
 export const addedPublicAgent = [
   {
-    "id": 4,
+    "id": gid(4),
     "entity_name": "application",
     "entity_meta": {
       "id": AGENT,

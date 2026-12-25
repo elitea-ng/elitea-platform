@@ -44,8 +44,8 @@ import * as zod from "zod";
 
 export const MessageTraceStep = zod
   .object({
-    id: zod.int(),
-    message_group_id: zod.int(),
+    id: zod.uuid(),
+    message_group_id: zod.uuid(),
     kind: zod.string().describe("`tool_call` or `thinking_step`."),
     tool_name: zod.string().nullish(),
     parent_agent_name: zod.string().nullish(),

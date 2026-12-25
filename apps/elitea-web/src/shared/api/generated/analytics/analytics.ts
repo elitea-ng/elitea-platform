@@ -637,7 +637,7 @@ export const getGetAnalyticsUserDetailUrl = (
  * their calls were made for, and their display name. A dimension this
  * deployment did not record for the window is stated with a false
  * `*_dimension_available` flag and no list key, never as an empty list.
- * A `user_id` that is not a positive integer answers 400 `bad_user_id`.
+ * A `user_id` that is not a GUID answers 400 `bad_user_id`.
  * @summary Detailed analytics for a specific user within a project
  */
 export const getAnalyticsUserDetail = async (

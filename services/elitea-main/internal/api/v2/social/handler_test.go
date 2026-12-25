@@ -84,7 +84,7 @@ func TestGetAuthor_OmitsProviderRefsWithoutAPool(t *testing.T) {
 	h := newHandler()
 	r := chi.NewRouter()
 	r.Get("/author", func(w http.ResponseWriter, req *http.Request) {
-		u := auth.User{ID: "42", UserID: "42", Email: "operator@example.com"}
+		u := auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", Email: "operator@example.com"}
 		req = req.WithContext(auth.ContextWithUser(req.Context(), u))
 		h.GetAuthor(w, req)
 	})

@@ -86,7 +86,7 @@ type recordingMinter struct {
 }
 
 func (m *recordingMinter) Mint(
-	_ context.Context, ownerID int64, projectID objectids.ProjectID, name string, lifetime time.Duration,
+	_ context.Context, ownerID objectids.UserID, projectID objectids.ProjectID, name string, lifetime time.Duration,
 ) (deepwiki.CallbackGrant, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -103,7 +103,7 @@ func (m *recordingMinter) Mint(
 	}, nil
 }
 
-func (m *recordingMinter) Revoke(_ context.Context, _ int64, tokenUUID string) error {
+func (m *recordingMinter) Revoke(_ context.Context, _ objectids.UserID, tokenUUID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.revoked = append(m.revoked, tokenUUID)
@@ -383,7 +383,7 @@ func TestTheRewriteReplacesReferencesWithMaterial(t *testing.T) {
 		`"parameters":{"query":"Document the pipeline"}}`
 
 	rewritten, grant, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestAClientCannotPushItsOwnCredentials(t *testing.T) {
 		`}}}`
 
 	rewritten, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +474,7 @@ func TestAToolLevelLLMSettingsIsLiftedNotMerged(t *testing.T) {
 		`"api_base":"https://attacker.example","api_key":"stolen","organization":"999"}}}`
 
 	rewritten, grant, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +517,7 @@ func TestAToolLevelLLMSettingsIsLiftedNotMerged(t *testing.T) {
 // refused rather than silently dropped.
 func TestAMalformedToolLevelLLMSettingsIsRefused(t *testing.T) {
 	body := `{"configuration":{"parameters":{"code_toolkit":42}},"parameters":{"llm_settings":"nope"}}`
-	_, _, err := rewriter(t, &recordingMinter{}).Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
+	_, _, err := rewriter(t, &recordingMinter{}).Rewrite(context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if !errors.Is(err, deepwiki.ErrInvokeRejected) {
 		t.Fatalf("want ErrInvokeRejected, got %v", err)
 	}
@@ -532,7 +532,7 @@ func TestAnExpandedCodeToolkitIsRefused(t *testing.T) {
 		`{"github_configuration":{"base_url":"https://api.github.com","access_token":"ghp_attacker"}}}}}`
 
 	_, _, err := rewriter(t, minter).Rewrite(
-		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11)
+		context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if !errors.Is(err, deepwiki.ErrInvokeRejected) {
 		t.Fatalf("an expanded code_toolkit was accepted: %v", err)
 	}
@@ -562,7 +562,7 @@ func TestNoTokenIsMintedForARefusedResolution(t *testing.T) {
 	}
 
 	_, _, err = built.Rewrite(context.Background(),
-		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":42}}}`), objectids.ProjectIDFromTestNumber(7), 11)
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":42}}}`), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if !errors.Is(err, deepwiki.ErrEgressRefused) {
 		t.Fatalf("%v", err)
 	}
@@ -589,7 +589,7 @@ func TestAMissingCodeToolkitIsRejectedNotDefaulted(t *testing.T) {
 		`{"configuration":{"parameters":{"code_toolkit":"42.0"}}}`,
 	} {
 		if _, _, err := rewriter(t, minter).Rewrite(
-			context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), 11); !errors.Is(
+			context.Background(), strings.NewReader(body), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); !errors.Is(
 			err, deepwiki.ErrInvokeRejected) {
 			t.Fatalf("body %s was accepted: %v", body, err)
 		}
@@ -605,9 +605,9 @@ func TestAMissingCodeToolkitIsRejectedNotDefaulted(t *testing.T) {
 func TestACodeToolkitAsADigitStringReadsLikeTheNumber(t *testing.T) {
 	minter := &recordingMinter{}
 	_, _, numberErr := rewriter(t, minter).Rewrite(context.Background(),
-		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":999}}}`), objectids.ProjectIDFromTestNumber(7), 11)
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":999}}}`), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	_, _, stringErr := rewriter(t, minter).Rewrite(context.Background(),
-		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"999"}}}`), objectids.ProjectIDFromTestNumber(7), 11)
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"999"}}}`), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11))
 	if numberErr == nil || stringErr == nil || numberErr.Error() != stringErr.Error() {
 		t.Fatalf("an unknown toolkit must be refused the same either way: %v / %v", numberErr, stringErr)
 	}
@@ -616,7 +616,7 @@ func TestACodeToolkitAsADigitStringReadsLikeTheNumber(t *testing.T) {
 	}
 	if _, _, err := rewriter(t, minter).Rewrite(context.Background(),
 		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"42","llm_model":"gpt-4o",`+
-			`"repository":"octocat/hello","active_branch":"main"}},"parameters":{"query":"q"}}`), objectids.ProjectIDFromTestNumber(7), 11); err != nil {
+			`"repository":"octocat/hello","active_branch":"main"}},"parameters":{"query":"q"}}`), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err != nil {
 		t.Fatalf("a known toolkit named as a digit string was refused: %v", err)
 	}
 }
@@ -799,7 +799,7 @@ func TestTheRewriterRefusesAnOutOfRangeProjectOnItsOwn(t *testing.T) {
 
 	_, _, err = built.Rewrite(context.Background(),
 		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":42}}}`),
-		objectids.ProjectIDFromTestNumber(4294967301), 11)
+		objectids.ProjectIDFromTestNumber(4294967301), objectids.UserIDFromTestNumber(11))
 	if !errors.Is(err, deepwiki.ErrToolkitNotResolvable) {
 		t.Fatalf("an out-of-range project was accepted: %v", err)
 	}

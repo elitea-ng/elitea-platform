@@ -65,7 +65,7 @@ SELECT '00000000-0000-0000-0000-000000000009', id FROM public.auth_core__role WH
 	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(50), VersionID: version(50), Name: "Catalogue agent", Type: "agent", Status: "published"})
 	db.SeedAgent(t, two, dbtest.AgentSeed{ID: app(51), VersionID: version(51), Name: "Catalogue draft", Type: "agent"})
 	if _, err := pool.Exec(ctx, `INSERT INTO `+schemaOf(two)+`.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
-VALUES ($1, $2, 'draft', 'draft', 1, 'agent', '', now() AT TIME ZONE 'utc')`, version(52), app(50)); err != nil {
+VALUES ($1, $2, 'draft', 'draft', '00000000-0000-0000-0000-000000000001', 'agent', '', now() AT TIME ZONE 'utc')`, version(52), app(50)); err != nil {
 		t.Fatal(err)
 	}
 	three := objectids.ProjectIDFromTestNumber(3)
@@ -99,15 +99,15 @@ func TestParticipantProjectIsAuthorizedBeforeItsCompositionIsRead(t *testing.T) 
 	// p_3: another project, whose agent with the same ids closes a cycle named "Secret".
 	seedParticipantCatalogue(t, pool, true)
 	repo := repos.NewConversationsRepo(pool)
-	conv, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Participants"})
+	conv, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Participants"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberConv, err := repo.Create(chatActor("8"), testProject, conversations.Conversation{Name: "Member participants"})
+	memberConv, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000008"), testProject, conversations.Conversation{Name: "Member participants"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	adminConv, err := repo.Create(chatActor("9"), testProject, conversations.Conversation{Name: "Administrator participants"})
+	adminConv, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000009"), testProject, conversations.Conversation{Name: "Administrator participants"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,20 +147,20 @@ func TestParticipantProjectIsAuthorizedBeforeItsCompositionIsRead(t *testing.T) 
 	}{
 		// The route's own answers, before any participant is read.
 		{"unauthenticated", "", body("1", 1, 1), http.StatusForbidden, ""},
-		{"another user, not in the conversation's project", "10", body("1", 1, 1), http.StatusNotFound, ""},
-		{"a project member who cannot see the private conversation", "8", body("1", 1, 1), http.StatusNotFound, ""},
-		{"a foreign project's agent", "7", body("3", 1, 1), http.StatusNotFound, ""},
-		{"a project that does not exist", "7", body("99", 1, 1), http.StatusNotFound, ""},
-		{"a malformed project", "7", body(`"x"`, 1, 1), http.StatusBadRequest, ""},
-		{"an unpublished catalogue version", "7", body("2", 51, 51), http.StatusNotFound, ""},
-		{"the conversation's own project", "7", body("1", 1, 1), http.StatusOK, ""},
-		{"no project: the conversation's own", "7", body("", 1, 1), http.StatusOK, ""},
-		{"a published catalogue version", "7", body("2", 50, 50), http.StatusOK, ""},
+		{"another user, not in the conversation's project", "00000000-0000-0000-0000-000000000010", body("1", 1, 1), http.StatusNotFound, ""},
+		{"a project member who cannot see the private conversation", "00000000-0000-0000-0000-000000000008", body("1", 1, 1), http.StatusNotFound, ""},
+		{"a foreign project's agent", "00000000-0000-0000-0000-000000000007", body("3", 1, 1), http.StatusNotFound, ""},
+		{"a project that does not exist", "00000000-0000-0000-0000-000000000007", body("99", 1, 1), http.StatusNotFound, ""},
+		{"a malformed project", "00000000-0000-0000-0000-000000000007", body(`"x"`, 1, 1), http.StatusBadRequest, ""},
+		{"an unpublished catalogue version", "00000000-0000-0000-0000-000000000007", body("2", 51, 51), http.StatusNotFound, ""},
+		{"the conversation's own project", "00000000-0000-0000-0000-000000000007", body("1", 1, 1), http.StatusOK, ""},
+		{"no project: the conversation's own", "00000000-0000-0000-0000-000000000007", body("", 1, 1), http.StatusOK, ""},
+		{"a published catalogue version", "00000000-0000-0000-0000-000000000007", body("2", 50, 50), http.StatusOK, ""},
 		// A member of the participant's project may use its unpublished agents,
 		// as on every other surface of that project; not another project's.
-		{"a member of the catalogue project: an unpublished version", "8", body("2", 51, 51), http.StatusOK, memberPath},
-		{"a member of the catalogue project: a project it is not in", "8", body("3", 1, 1), http.StatusNotFound, memberPath},
-		{"a platform administrator: a project that does not exist", "9", body("99", 1, 1), http.StatusNotFound, adminPath},
+		{"a member of the catalogue project: an unpublished version", "00000000-0000-0000-0000-000000000008", body("2", 51, 51), http.StatusOK, memberPath},
+		{"a member of the catalogue project: a project it is not in", "00000000-0000-0000-0000-000000000008", body("3", 1, 1), http.StatusNotFound, memberPath},
+		{"a platform administrator: a project that does not exist", "00000000-0000-0000-0000-000000000009", body("99", 1, 1), http.StatusNotFound, adminPath},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			target := path
@@ -206,7 +206,7 @@ func TestParticipantVersionSwitchAndCreateAuthorizeTheParticipantsProject(t *tes
 	ctx := context.Background()
 	seedParticipantCatalogue(t, pool, false)
 	repo := repos.NewConversationsRepo(pool)
-	conv, err := repo.Create(chatActor("7"), testProject, conversations.Conversation{Name: "Switches"})
+	conv, err := repo.Create(chatActor("00000000-0000-0000-0000-000000000007"), testProject, conversations.Conversation{Name: "Switches"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +229,7 @@ RETURNING participant_id`, pguid(application), pguid(project), pguid(version), c
 	router := chatAuthorityRouter(pool)
 	put := func(participant string, version int, want int) {
 		t.Helper()
-		callChatAuthority(t, router, "7", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+conv.ID+"/participants/"+participant,
+		callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", "PUT", "/00000000-0000-0000-0000-000000000001/conversations/"+conv.ID+"/participants/"+participant,
 			fmt.Sprintf(`{"version_id": %q}`, pguid(version)), want)
 	}
 	put(foreign, 2, http.StatusNotFound)
@@ -247,7 +247,7 @@ RETURNING participant_id`, pguid(application), pguid(project), pguid(version), c
 
 	create := func(name, project string, application, version int, want int) {
 		t.Helper()
-		callChatAuthority(t, router, "7", "POST", "/00000000-0000-0000-0000-000000000001/conversations", fmt.Sprintf(
+		callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", "POST", "/00000000-0000-0000-0000-000000000001/conversations", fmt.Sprintf(
 			`{"name": %q, "participants": [{"entity_name": "application", "entity_meta": {"id": %q, "name": "agent", "project_id": %s}, "entity_settings": {"version_id": %q}}]}`,
 			name, pguid(application), projectField(project), pguid(version)), want)
 	}

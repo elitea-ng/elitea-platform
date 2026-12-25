@@ -56,7 +56,7 @@ func newSteppingSessions(t *testing.T) (*browsersession.Manager, *steppingSessio
 	return manager, store
 }
 
-func signedInCookie(t *testing.T, manager *browsersession.Manager, userID int64) (*http.Cookie, browsersession.Session) {
+func signedInCookie(t *testing.T, manager *browsersession.Manager, userID objectids.UserID) (*http.Cookie, browsersession.Session) {
 	t.Helper()
 	value, err := manager.Create(t.Context(), browsersession.NewSession{
 		UserID: userID, Email: "person@example.test", Provider: browsersession.ProviderOIDC,
@@ -76,7 +76,7 @@ func TestALimitedOIDCSignInBindsTheSessionThatStartedIt(t *testing.T) {
 	provider := newFakeIdentityProvider(t)
 	manager, _ := newSteppingSessions(t)
 	handler := provider.handler(t, nil).WithSessionManager(manager)
-	cookie, session := signedInCookie(t, manager, 7)
+	cookie, session := signedInCookie(t, manager, objectids.UserIDFromTestNumber(7))
 
 	state := func(query string, cookies ...*http.Cookie) oidcLoginState {
 		t.Helper()
@@ -122,7 +122,7 @@ func TestALimitedOIDCSignInBindsTheSessionThatStartedIt(t *testing.T) {
 }
 
 func TestTheCallbackRenewsOnlyTheBoundSession(t *testing.T) {
-	fresh := func(userID int64) browsersession.NewSession {
+	fresh := func(userID objectids.UserID) browsersession.NewSession {
 		return browsersession.NewSession{UserID: userID, Email: "person@example.test",
 			Provider: browsersession.ProviderOIDC, AuthenticatedAt: time.Now().Add(-time.Second), AuthenticationProven: true}
 	}
@@ -142,8 +142,8 @@ func TestTheCallbackRenewsOnlyTheBoundSession(t *testing.T) {
 
 	t.Run("the bound session, presented again, is renewed in place", func(t *testing.T) {
 		manager, store := newSteppingSessions(t)
-		cookie, session := signedInCookie(t, manager, 7)
-		w := complete(t, manager, session.Ref, fresh(7), cookie)
+		cookie, session := signedInCookie(t, manager, objectids.UserIDFromTestNumber(7))
+		w := complete(t, manager, session.Ref, fresh(objectids.UserIDFromTestNumber(7)), cookie)
 		renewed := store.only(t)
 		issued := sessionCookieOf(t, w)
 		if renewed.Ref != session.Ref || issued.Value == cookie.Value ||
@@ -159,14 +159,14 @@ func TestTheCallbackRenewsOnlyTheBoundSession(t *testing.T) {
 		request browsersession.NewSession
 		cookie  bool
 	}{
-		"no session presented":         {func(s browsersession.Session) int64 { return s.Ref }, fresh(7), false},
-		"another session bound":        {func(s browsersession.Session) int64 { return s.Ref + 9 }, fresh(7), true},
-		"another person signed in":     {func(s browsersession.Session) int64 { return s.Ref }, fresh(8), true},
-		"an ordinary sign-in (no ref)": {func(browsersession.Session) int64 { return 0 }, fresh(7), true},
+		"no session presented":         {func(s browsersession.Session) int64 { return s.Ref }, fresh(objectids.UserIDFromTestNumber(7)), false},
+		"another session bound":        {func(s browsersession.Session) int64 { return s.Ref + 9 }, fresh(objectids.UserIDFromTestNumber(7)), true},
+		"another person signed in":     {func(s browsersession.Session) int64 { return s.Ref }, fresh(objectids.UserIDFromTestNumber(8)), true},
+		"an ordinary sign-in (no ref)": {func(browsersession.Session) int64 { return 0 }, fresh(objectids.UserIDFromTestNumber(7)), true},
 	} {
 		t.Run(name+" writes a new session", func(t *testing.T) {
 			manager, store := newSteppingSessions(t)
-			cookie, session := signedInCookie(t, manager, 7)
+			cookie, session := signedInCookie(t, manager, objectids.UserIDFromTestNumber(7))
 			presented := cookie
 			if !c.cookie {
 				presented = nil
@@ -186,7 +186,7 @@ func TestALimitedSAMLSignInBindsTheSessionThatStartedIt(t *testing.T) {
 	manager, _ := newSteppingSessions(t)
 	handler := samlCookieHandler(t, true)
 	handler.sessions = manager
-	cookie, session := signedInCookie(t, manager, 7)
+	cookie, session := signedInCookie(t, manager, objectids.UserIDFromTestNumber(7))
 	request := httptest.NewRequest(http.MethodGet, "/auth/saml/login?max_age=900&target_to=%2Fadmin", nil)
 	request.AddCookie(cookie)
 	recorder := httptest.NewRecorder()
@@ -233,7 +233,7 @@ func TestTheStepUpIsGivenTheStatedAuthenticationTime(t *testing.T) {
 // could never revoke what the old one holds. The callback releases it.
 func TestAStepUpReleasesTheDelegationsOfTheRetiredCookie(t *testing.T) {
 	manager, _ := newSteppingSessions(t)
-	cookie, session := signedInCookie(t, manager, 7)
+	cookie, session := signedInCookie(t, manager, objectids.UserIDFromTestNumber(7))
 	r := httptest.NewRequest(http.MethodGet, "/auth/oidc/callback", nil)
 	r.AddCookie(cookie)
 	w := httptest.NewRecorder()

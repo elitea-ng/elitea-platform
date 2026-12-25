@@ -316,7 +316,7 @@ func TestCurrentRoutesPreservePathsPermissionsAndResponseShapes(t *testing.T) {
 			t.Fatalf("mode=%q project=%q", mode, projectID)
 		}
 		return auth.PermissionResolution{
-			UserID: 11,
+			UserID: objectids.UserIDFromTestNumber(11),
 			Permissions: []string{
 				CurrentChatConfigPermission,
 				CurrentProjectContextPermission,
@@ -378,7 +378,7 @@ func TestCurrentRoutesAuthenticateAndAuthorizeBeforeReads(t *testing.T) {
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: test.permissions}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: test.permissions}, nil
 			})
 			routes, err := NewCurrentRoutes(
 				chat,
@@ -495,7 +495,7 @@ func TestCurrentRoutesComposeWithSessionOnlyAuthAndStillRejectUnauthenticated(t 
 				string,
 				string,
 			) (auth.PermissionResolution, error) {
-				return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentChatConfigPermission}}, nil
+				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentChatConfigPermission}}, nil
 			})
 			routes, err := NewCurrentRoutes(
 				chat,
@@ -550,11 +550,11 @@ func currentRequest(method, path string, authenticated bool, remoteAddr string) 
 	request := httptest.NewRequest(method, path, nil)
 	request.RemoteAddr = remoteAddr
 	if authenticated {
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	} else {
 		// No credential, but the forged X-Auth-* identity the retired edge
 		// projection used: it must authenticate nobody (#1359).
-		authtest.ForgeXAuth(request, "11")
+		authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 	}
 	return request
 }

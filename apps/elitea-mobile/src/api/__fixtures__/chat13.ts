@@ -7,13 +7,13 @@
  * (507a13b0c) tags these routes `client` without changing their bodies.
  */
 
-import { AGENT, OTHER_AGENT, PROJECT, THIRD_AGENT, TOOLKIT, VERSION } from '@/test/ids';
+import { gid, AGENT, OTHER_AGENT, PROJECT, THIRD_AGENT, TOOLKIT, VERSION } from '@/test/ids';
 
 export const CAPTURE = {
   "projectId": PROJECT,
   "conversationId": "9bb96505-d0fb-4473-be67-4884de5047d3",
   "conversationUuid": "9bb96505-d0fb-4473-be67-4884de5047d3",
-  "agentParticipantId": 3,
+  "agentParticipantId": gid(3),
   "questionUuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b",
   "answerUuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
 } as const;
@@ -21,10 +21,10 @@ export const CAPTURE = {
 /** The conversation's participants (getConversation). */
 export const participants13 = [
   {
-    "id": 1,
+    "id": gid(1),
     "entity_name": "user",
     "entity_meta": {
-      "id": 8
+      "id": gid(8)
     },
     "entity_settings": {},
     "meta": {
@@ -32,7 +32,7 @@ export const participants13 = [
     }
   },
   {
-    "id": 2,
+    "id": gid(2),
     "entity_name": "dummy",
     "entity_meta": {},
     "entity_settings": {},
@@ -41,7 +41,7 @@ export const participants13 = [
     }
   },
   {
-    "id": 3,
+    "id": gid(3),
     "entity_name": "application",
     "entity_meta": {
       "id": AGENT,
@@ -70,14 +70,14 @@ export const participants13 = [
 
 /** The question group, and the answer before and after a regeneration (getConversation, `sort_order=desc`). */
 export const questionGroup = {
-  "author_participant_id": 1,
+  "author_participant_id": gid(1),
   "content": "Show me code:\n```python\nprint('hi')\n```\nthanks",
   "created_at": "2026-10-06 20:58:51.243422",
-  "id": 5,
+  "id": gid(5),
   "is_streaming": false,
   "message_items": [
     {
-      "id": 5,
+      "id": gid(5),
       "item_details": {
         "content": "Show me code:\n```python\nprint('hi')\n```\nthanks"
       },
@@ -86,18 +86,18 @@ export const questionGroup = {
     }
   ],
   "meta": {},
-  "sent_to_id": 3,
+  "sent_to_id": gid(3),
   "uuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b"
 };
 export const answerGroupBefore = {
-  "author_participant_id": 3,
+  "author_participant_id": gid(3),
   "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
   "created_at": "2026-10-06 20:58:52.243555",
-  "id": 6,
+  "id": gid(6),
   "is_streaming": false,
   "message_items": [
     {
-      "id": 7,
+      "id": gid(7),
       "item_details": {
         "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks "
       },
@@ -114,21 +114,21 @@ export const answerGroupBefore = {
     "references": [],
     "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
   },
-  "reply_to_id": 5,
+  "reply_to_id": gid(5),
   "task_id": "c2b455b08f2dd4e9c7c6232c9b9c6a0c",
   "updated_at": "2026-10-06 20:58:53.608451",
   "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
 };
 /** After regenerateChatMessage: same uuid, a new task_id and item, `meta.execution_generation` = the regeneration_id. */
 export const answerGroupAfterRegenerate = {
-  "author_participant_id": 3,
+  "author_participant_id": gid(3),
   "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
   "created_at": "2026-10-06 20:58:52.243555",
-  "id": 6,
+  "id": gid(6),
   "is_streaming": false,
   "message_items": [
     {
-      "id": 13,
+      "id": gid(13),
       "item_details": {
         "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks "
       },
@@ -145,7 +145,7 @@ export const answerGroupAfterRegenerate = {
     "references": [],
     "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
   },
-  "reply_to_id": 5,
+  "reply_to_id": gid(5),
   "task_id": "dda3ca511b5c6509eec676daf7fd529d",
   "updated_at": "2026-10-06 21:00:26.740144",
   "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
@@ -246,7 +246,7 @@ export const cancelNotActive = {
 /** getConversation (`messages_limit=50&sort_order=desc`) after the first answer: the question and the answer with a code block. */
 export const conversationDetail13 = {
   "created_at": "2026-10-06T20:58:51.18841Z",
-  "created_by": "8",
+  "created_by": gid(8),
   "description": "",
   "folder_id": null,
   "id": "9bb96505-d0fb-4473-be67-4884de5047d3",
@@ -255,14 +255,14 @@ export const conversationDetail13 = {
   "message_count": 2,
   "message_groups": [
     {
-      "author_participant_id": 3,
+      "author_participant_id": gid(3),
       "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks ",
       "created_at": "2026-10-06 20:58:52.243555",
-      "id": 6,
+      "id": gid(6),
       "is_streaming": false,
       "message_items": [
         {
-          "id": 7,
+          "id": gid(7),
           "item_details": {
             "content": "MOCK: Show me code:\n```python\nprint('hi')\n```\nthanks "
           },
@@ -279,20 +279,20 @@ export const conversationDetail13 = {
         "references": [],
         "thread_id": "9bb96505-d0fb-4473-be67-4884de5047d3"
       },
-      "reply_to_id": 5,
+      "reply_to_id": gid(5),
       "task_id": "c2b455b08f2dd4e9c7c6232c9b9c6a0c",
       "updated_at": "2026-10-06 20:58:53.608451",
       "uuid": "0661c34b-1930-5cfe-9dca-c204d0ed0047"
     },
     {
-      "author_participant_id": 1,
+      "author_participant_id": gid(1),
       "content": "Show me code:\n```python\nprint('hi')\n```\nthanks",
       "created_at": "2026-10-06 20:58:51.243422",
-      "id": 5,
+      "id": gid(5),
       "is_streaming": false,
       "message_items": [
         {
-          "id": 5,
+          "id": gid(5),
           "item_details": {
             "content": "Show me code:\n```python\nprint('hi')\n```\nthanks"
           },
@@ -301,7 +301,7 @@ export const conversationDetail13 = {
         }
       ],
       "meta": {},
-      "sent_to_id": 3,
+      "sent_to_id": gid(3),
       "uuid": "36f70ef8-6009-411e-b4e3-ad99917eb63b"
     }
   ],
@@ -333,10 +333,10 @@ export const conversationDetail13 = {
   "name": "Quick wins capture",
   "participants": [
     {
-      "id": 1,
+      "id": gid(1),
       "entity_name": "user",
       "entity_meta": {
-        "id": 8
+        "id": gid(8)
       },
       "entity_settings": {},
       "meta": {
@@ -344,7 +344,7 @@ export const conversationDetail13 = {
       }
     },
     {
-      "id": 2,
+      "id": gid(2),
       "entity_name": "dummy",
       "entity_meta": {},
       "entity_settings": {},
@@ -353,7 +353,7 @@ export const conversationDetail13 = {
       }
     },
     {
-      "id": 3,
+      "id": gid(3),
       "entity_name": "application",
       "entity_meta": {
         "id": AGENT,

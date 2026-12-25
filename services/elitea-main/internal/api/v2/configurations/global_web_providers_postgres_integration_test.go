@@ -334,7 +334,7 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 		t.Helper()
 		settings, err := resolver.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{
 			ToolkitType: configurationapp.WebToolkitType, Settings: map[string]any{},
-			ProjectID: project, UserID: 1, Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
+			ProjectID: project, UserID: objectids.UserIDFromTestNumber(1), Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
 		})
 		if err != nil {
 			t.Fatalf("resolve the web toolkit of project %v: %v", project, err)

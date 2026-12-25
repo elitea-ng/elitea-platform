@@ -14,21 +14,22 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 )
 
 type grantRow struct {
-	user, actor        int
+	user, actor        objectids.UserID
 	role, mode, action string
 	source             string
 }
 
-func grantHistory(t *testing.T, pool *pgxpool.Pool, userID int) []grantRow {
+func grantHistory(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) []grantRow {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id, COALESCE(actor_user_id, 0), role_name, role_mode, action, source
+SELECT user_id, COALESCE(actor_user_id, '00000000-0000-0000-0000-000000000000'::uuid), role_name, role_mode, action, source
 FROM elitea_auth.admin_role_grants
 WHERE user_id = $1
 ORDER BY id`, userID)
@@ -52,7 +53,7 @@ ORDER BY id`, userID)
 
 // assignmentIdentity is the row's id and xmin: a row that was deleted and
 // re-inserted, or updated, has a new one.
-func assignmentIdentity(t *testing.T, pool *pgxpool.Pool, userID int, role string) string {
+func assignmentIdentity(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, role string) string {
 	t.Helper()
 	var identity string
 	if err := pool.QueryRow(context.Background(), `
@@ -61,7 +62,7 @@ FROM public.auth_core__user_role assignment
 JOIN public.auth_core__role role ON role.id = assignment.role_id
 WHERE assignment.user_id = $1 AND role.mode = 'administration' AND role.name = $2`,
 		userID, role).Scan(&identity); err != nil {
-		t.Fatalf("read the %s assignment of user %d: %v", role, userID, err)
+		t.Fatalf("read the %s assignment of user %s: %v", role, userID, err)
 	}
 	return identity
 }
@@ -151,10 +152,10 @@ func TestTheModesRouteRecordsAGrantAndARevocation(t *testing.T) {
 	expectStatus(t, adminDo(t, router, http.MethodPost, "/o/admin/modes/administration",
 		map[string]any{"user_id": plain, "mode": "administration", "role": "editor"}), http.StatusOK)
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusOK)
+		fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:editor", plain), nil), http.StatusOK)
 	// Removing what the user does not hold is a 404 and writes nothing.
 	expectStatus(t, adminDo(t, router, http.MethodDelete,
-		fmt.Sprintf("/o/admin/modes/administration?id=%d:administration:editor", plain), nil), http.StatusNotFound)
+		fmt.Sprintf("/o/admin/modes/administration?id=%s:administration:editor", plain), nil), http.StatusNotFound)
 
 	want := []grantRow{
 		{user: plain, actor: actor, role: "editor", mode: "administration", action: "granted", source: "console"},

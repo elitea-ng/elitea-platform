@@ -56,7 +56,7 @@ export const Application = zod
       .describe(
         "Tag NAMES, deduplicated and sorted, taken from every version of the application (repos/applications.go List, tagsExpr). ALWAYS present: an application with no tags carries an empty array, not null and not an absent key (issue 841). Only the LIST response fills it; Get and Create build their own maps.\n",
       ),
-    folder_id: zod.string().optional(),
+    folder_id: zod.uuid().optional(),
     status: zod.string().optional(),
     metadata: zod.record(zod.string(), zod.unknown()).optional(),
     created_at: zod.iso.datetime({ offset: true }),
@@ -65,7 +65,7 @@ export const Application = zod
       .describe(
         'When the agent last changed. ALWAYS present despite the omitempty tag — encoding/json never omits struct types. It used to be the zero sentinel "0001-01-01T00:00:00Z" on every row, because `applications` had no such column and nothing scanned one: migrations/tenant/0134 adds it and every write stamps it inside the statement that makes the change — a rename, a version save, a new version, a version delete and a default-version change (repos/applications.go). A request that changes nothing does not move it.\n',
       ),
-    created_by: zod.string().optional(),
+    created_by: zod.uuid().optional(),
     owner_id: zod.uuid(),
     authors: zod.array(Author).optional(),
     is_forked: zod.boolean(),

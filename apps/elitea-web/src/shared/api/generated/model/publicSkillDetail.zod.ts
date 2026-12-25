@@ -57,7 +57,7 @@ export const PublicSkillDetail = zod.object({
       name: zod.string().optional(),
       instructions: zod.string().optional(),
       status: zod.string().optional(),
-      author_id: zod.int().optional(),
+      author_id: zod.uuid().optional(),
       created_at: zod.iso.datetime({ offset: true }).optional(),
       tags: zod.array(zod.string()).optional(),
       meta: zod

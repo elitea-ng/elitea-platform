@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/elicitation"
@@ -98,7 +99,7 @@ func mountAdminMCP(
 	runner := steprunner.New(steprunner.Config{
 		Resolver: resolver,
 		Audit:    recorder,
-		Elevation: func(ctx context.Context, userID int64, at time.Time) (bool, error) {
+		Elevation: func(ctx context.Context, userID objectids.UserID, at time.Time) (bool, error) {
 			if cfg.Pool == nil {
 				// No database to ask: the answer is unknown, and unknown refuses.
 				return false, errors.New("admin mcp: no database to read the elevation from")
