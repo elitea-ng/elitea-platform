@@ -34,7 +34,7 @@ const chat = (id: string, name: string, hours: number, activity?: ChatActivity) 
 /** The Chats list (`&chats`): the grouped folders listing the sidebar reads. */
 const GROUPED_CHATS = {
   pinned: { conversations: [chat(guid(81), 'Release checklist', 30)] },
-  folders: [{ id: '5', name: 'Research', meta: { is_pinned: false }, total: 2, offset: 2, conversations: [chat(guid(91), 'Vector stores compared', 50), chat(guid(92), 'Embedding model picks', 70)] }],
+  folders: [{ id: '00000005-0000-4000-8001-000000000000', name: 'Research', meta: { is_pinned: false }, total: 2, offset: 2, conversations: [chat(guid(91), 'Vector stores compared', 50), chat(guid(92), 'Embedding model picks', 70)] }],
   date_groups: [
     {
       name: 'Today',

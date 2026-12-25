@@ -16,6 +16,7 @@
  * component or the app-wide boundary, both report) catches it, and one report
  * arrives that holds neither the conversation's text nor its id.
  */
+import { testGuid } from '../../scripts/lib/test-guids.mjs';
 import { test, expect, type Page, type Request } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
@@ -67,9 +68,9 @@ test.describe('a render error', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           items: [
-            { id: '9201', uid: '00000000-0000-4000-8000-000000002460', role: 'user', content: CONVERSATION_TEXT, conversation_id: conversationId, created_at: '2026-12-07T10:00:00Z' },
+            { id: testGuid(9201), uid: '00000000-0000-4000-8000-000000002460', role: 'user', content: CONVERSATION_TEXT, conversation_id: conversationId, created_at: '2026-12-07T10:00:00Z' },
             // Not a list: spreading it into the chat history throws while React renders.
-            { id: '9202', uid: '00000000-0000-4000-8000-000000002461', role: 'assistant', content: CONVERSATION_TEXT, message_items: { text: CONVERSATION_TEXT }, conversation_id: conversationId, created_at: '2026-12-07T10:00:01Z', metadata: {} },
+            { id: testGuid(9202), uid: '00000000-0000-4000-8000-000000002461', role: 'assistant', content: CONVERSATION_TEXT, message_items: { text: CONVERSATION_TEXT }, conversation_id: conversationId, created_at: '2026-12-07T10:00:01Z', metadata: {} },
           ],
           total: 2,
           page: 0,

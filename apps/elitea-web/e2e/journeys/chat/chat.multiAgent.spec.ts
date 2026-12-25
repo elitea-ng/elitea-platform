@@ -21,6 +21,7 @@
  * Keystrokes go through `pressSequentially`: `.fill()` never runs the
  * mention detection (`chat.mentions.spec.ts`).
  */
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 import { test, expect, type Page, type Route } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
@@ -87,20 +88,20 @@ async function cleanup(page: Page, fixture: Fixture | undefined): Promise<void> 
 function transcript(conversationId: string, [mira, doctor, scribe]: Fixture['agents']) {
   const created = (n: number) => new Date(Date.now() - 60 * 60_000 + n * 1000).toISOString();
   const row = (n: number, fields: Record<string, unknown>) => ({
-    id: String(9100 + n),
+    id: testGuid(9100 + n),
     uid: `00000000-0000-4000-8000-0000000091${String(n).padStart(2, '0')}`,
     conversation_id: conversationId,
     created_at: created(n),
     ...fields,
   });
   const agentRow = (n: number, author: Agent, content: string, extra: Record<string, unknown> = {}) =>
-    row(n, { role: 'assistant', content, author_participant_id: author.participantId, author_kind: 'agent', reply_to_id: '9101', question_id: '9101', ...extra });
+    row(n, { role: 'assistant', content, author_participant_id: author.participantId, author_kind: 'agent', reply_to_id: testGuid(9101), question_id: testGuid(9101), ...extra });
   const items = [
     row(1, { role: 'user', content: 'Is the release ready?', author_kind: 'human' }),
     agentRow(2, mira, 'Checking with the others.'),
     agentRow(3, mira, 'Is e2e green on main?', { addressed_to: [doctor.participantId], visibility: 'side', cause: 'agent_mention' }),
     agentRow(4, doctor, 'Green since this morning.', { addressed_to: [mira.participantId, scribe.participantId], visibility: 'side', cause: 'agent_mention' }),
-    row(5, { role: 'assistant', content: SYSTEM_LINE, author_kind: 'system', cause: 'system', reply_to_id: '9101', question_id: '9101' }),
+    row(5, { role: 'assistant', content: SYSTEM_LINE, author_kind: 'system', cause: 'system', reply_to_id: testGuid(9101), question_id: testGuid(9101) }),
     agentRow(6, scribe, 'Release notes are drafted.'),
   ];
   return { items, total: items.length, page: 0, page_size: 50, total_pages: 1 };
