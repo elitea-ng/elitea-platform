@@ -28,7 +28,7 @@
 //!
 //! A thread of one agent keeps the cloud child turns of #1239 unchanged.
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ParticipantId, ProjectId};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -85,7 +85,7 @@ pub struct LocalConsults {
     pub api: Arc<PlatformApi>,
     pub project_id: ProjectId,
     /// The calling agent.
-    pub caller: i64,
+    pub caller: ParticipantId,
     /// The person's message.
     pub question_id: String,
     /// The thread's agents.
@@ -134,7 +134,7 @@ impl LocalConsults {
     pub fn new(
         api: Arc<PlatformApi>,
         project_id: ProjectId,
-        caller: i64,
+        caller: ParticipantId,
         question_id: String,
         members: Vec<FloorAgent>,
         exchanges: Arc<Exchanges>,
@@ -478,7 +478,7 @@ fn error(code: &str, message: &str) -> Value {
 /// NUL and the other C0 controls but newline and tab removed; `None` when the
 /// question is left empty.
 #[must_use]
-pub fn commit_entry(participant_id: i64, question: &str, reply: &str) -> Option<Value> {
+pub fn commit_entry(participant_id: ParticipantId, question: &str, reply: &str) -> Option<Value> {
     let question = clean(clip_bytes(question, MAX_QUESTION_BYTES));
     if question.trim().is_empty() {
         return None;
@@ -680,11 +680,11 @@ mod tests {
 
     #[test]
     fn commit_entries_are_clean_and_never_empty() {
-        let entry = commit_entry(99, "Lint\u{0}\u{1b} it\n\tnow", "ok\u{7}").expect("kept");
+        let entry = commit_entry(guid(99), "Lint\u{0}\u{1b} it\n\tnow", "ok\u{7}").expect("kept");
         assert_eq!(entry["question"], "Lint it\n\tnow");
         assert_eq!(entry["reply"], "ok");
-        assert!(commit_entry(99, " \u{0}\n ", "ok").is_none());
-        assert!(commit_entry(99, "", "ok").is_none());
+        assert!(commit_entry(guid(99), " \u{0}\n ", "ok").is_none());
+        assert!(commit_entry(guid(99), "", "ok").is_none());
     }
 
     #[test]

@@ -47,8 +47,9 @@ package toolkits
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitcatalogue"
 )

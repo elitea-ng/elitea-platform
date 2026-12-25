@@ -23,10 +23,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -116,7 +117,7 @@ const completedMeta = `{"is_error": false, "error": "", "thread_id": "t-1"}`
 // permission gate's own behaviour — including that it refuses a member without
 // the permission — is asserted in execute_test.go against every resolver
 // answer. Seeding a full role graph here would test legacyrbac twice.
-type allowRuns struct{ userID int64 }
+type allowRuns struct{ userID objectids.UserID }
 
 func (a allowRuns) ResolvePermissions(
 	_ context.Context, _ auth.User, _ string, _ string,
@@ -202,7 +203,7 @@ func TestCallOfAnAgentToolRunsItAndReturnsTheAnswer(t *testing.T) {
 		t.Fatalf("UserInput = %q, want the caller's task", request.UserInput)
 	}
 	if request.ActorUserID != callerUserID {
-		t.Fatalf("ActorUserID = %s, want %d", request.ActorUserID, callerUserID)
+		t.Fatalf("ActorUserID = %s, want %s", request.ActorUserID, callerUserID)
 	}
 	if request.ProjectID != objectids.ProjectIDFromTestNumber(1) {
 		t.Fatalf("ProjectID = %s, want the default project", request.ProjectID)

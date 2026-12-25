@@ -34,8 +34,8 @@ type Row = { kind: 'message'; message: ChatMessage } | { kind: 'live'; live: Ret
 const SAMPLE_PAUSE_TARGET = { projectId: sampleId(42), conversationUuid: '00000000-0000-4000-8000-0000000000aa', messageId: 'm-pause', threadId: null };
 
 const AGENTS = [
-  { participantId: 1, name: SAMPLE_AGENT, agentId: sampleId(10), agentProjectId: sampleId(42), versionId: sampleId(1) },
-  { participantId: 2, name: 'Approver', agentId: sampleId(20), agentProjectId: sampleId(42), versionId: sampleId(1) },
+  { participantId: sampleId(1), name: SAMPLE_AGENT, agentId: sampleId(10), agentProjectId: sampleId(42), versionId: sampleId(1) },
+  { participantId: sampleId(2), name: 'Approver', agentId: sampleId(20), agentProjectId: sampleId(42), versionId: sampleId(1) },
 ];
 
 /**

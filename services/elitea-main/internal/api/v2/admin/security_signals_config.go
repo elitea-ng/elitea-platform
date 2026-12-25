@@ -26,7 +26,6 @@ package admin
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -258,10 +257,8 @@ func recordSecuritySignalsTx(ctx context.Context, tx pgx.Tx, section string, pri
 // when the principal has none.
 func auditPrincipalRef(ctx context.Context, author string) string {
 	if principal, ok := auth.UserFromContext(ctx); ok {
-		for _, id := range []string{principal.UserID, principal.ID} {
-			if n, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64); err == nil && n > 0 {
-				return strconv.FormatInt(n, 10)
-			}
+		if id, ok := principal.OwningUserID(); ok {
+			return id.String()
 		}
 	}
 	return strings.TrimSpace(author)

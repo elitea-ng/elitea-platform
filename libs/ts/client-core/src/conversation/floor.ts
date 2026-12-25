@@ -5,6 +5,7 @@
  * are the rules every client shares, so web, desktop and mobile agree.
  */
 
+import { idOrNone, sameId, type ParticipantId } from '../ids';
 import { MESSAGE_CLASS, type MessageClass } from './messageClass';
 
 /** The conversation meta `floor` policies (Main's `turntaking.Policy`). */
@@ -20,18 +21,14 @@ export type FloorPolicy = (typeof FLOOR_POLICY)[keyof typeof FLOOR_POLICY];
 /** A conversation's floor, read from `meta.floor`. */
 export interface Floor {
   readonly policy: FloorPolicy;
-  /** The lead's participant id; 0 when there is none. */
-  readonly leadParticipantId: number;
+  /** The lead's participant id; `undefined` when there is none. */
+  readonly leadParticipantId: ParticipantId | undefined;
 }
 
-export const DEFAULT_FLOOR: Floor = { policy: FLOOR_POLICY.Addressed, leadParticipantId: 0 };
+export const DEFAULT_FLOOR: Floor = { policy: FLOOR_POLICY.Addressed, leadParticipantId: undefined };
 
 /** The most agents one message may address (Main's `turntaking.MaxAddressed`). */
 export const MAX_ADDRESSED = 16;
-
-function positiveId(value: unknown): number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
-}
 
 /**
  * The floor of a conversation meta. An absent or malformed floor reads as the
@@ -43,19 +40,19 @@ export function floorOf(meta: unknown): Floor {
   if (raw === null || typeof raw !== 'object') return DEFAULT_FLOOR;
   const { policy, lead_participant_id: lead } = raw as { policy?: unknown; lead_participant_id?: unknown };
   if (policy !== FLOOR_POLICY.Lead) return DEFAULT_FLOOR;
-  const leadParticipantId = positiveId(lead);
-  return leadParticipantId > 0 ? { policy: FLOOR_POLICY.Lead, leadParticipantId } : DEFAULT_FLOOR;
+  const leadParticipantId = idOrNone(lead);
+  return leadParticipantId !== undefined ? { policy: FLOOR_POLICY.Lead, leadParticipantId } : DEFAULT_FLOOR;
 }
 
 /**
  * The conversation meta with its floor set. Updating a conversation replaces
- * its whole meta, so every other key is kept. `leadParticipantId` 0 clears the
+ * its whole meta, so every other key is kept. `leadParticipantId` `undefined` clears the
  * lead (the default floor, written as no `floor` key at all).
  */
-export function metaWithLead(meta: unknown, leadParticipantId: number): Record<string, unknown> {
+export function metaWithLead(meta: unknown, leadParticipantId: ParticipantId | undefined): Record<string, unknown> {
   const base: Record<string, unknown> = meta !== null && typeof meta === 'object' ? { ...(meta as Record<string, unknown>) } : {};
-  const lead = positiveId(leadParticipantId);
-  if (lead === 0) {
+  const lead = idOrNone(leadParticipantId);
+  if (lead === undefined) {
     delete base.floor;
     return base;
   }
@@ -65,7 +62,7 @@ export function metaWithLead(meta: unknown, leadParticipantId: number): Record<s
 
 /** An agent of the conversation a message can address. */
 export interface AddressableAgent {
-  readonly participantId: number;
+  readonly participantId: ParticipantId;
   /** The name the composer shows and a mention spells. */
   readonly name: string;
 }
@@ -79,13 +76,13 @@ export interface AddressableAgent {
  * omits the field. Of two agents whose names overlap, the longer name wins
  * where both match.
  */
-export function addressedTo(text: string, agents: readonly AddressableAgent[]): number[] {
-  const found: { at: number; id: number }[] = [];
+export function addressedTo(text: string, agents: readonly AddressableAgent[]): ParticipantId[] {
+  const found: { at: number; id: ParticipantId }[] = [];
   const longestFirst = [...agents].sort((a, b) => b.name.length - a.name.length);
   const taken: [number, number][] = [];
   for (const agent of longestFirst) {
-    const id = positiveId(agent.participantId);
-    if (id === 0 || agent.name === '' || found.some((entry) => entry.id === id)) continue;
+    const id = agent.participantId;
+    if (id === '' || agent.name === '' || found.some((entry) => sameId(entry.id, id))) continue;
     const at = firstMention(text, agent.name, taken);
     if (at < 0) continue;
     taken.push([at, at + 1 + agent.name.length]);
@@ -111,16 +108,21 @@ export function isPeopleOnly(message: { readonly mentionedUserIds?: readonly unk
 
 /**
  * Who answers a message first, as Main routes it (`turntaking.Route`): the first agent it addresses, else the lead
- * under policy `lead`, else `fallback` (the sticky or composer's target; 0 for none). Only the conversation's `agents`
- * count: a lead no longer among them is no lead. The one copy of the rule the clients share (#1932). 0 when nobody
+ * under policy `lead`, else `fallback` (the sticky or composer's target, if any). Only the conversation's `agents`
+ * count: a lead no longer among them is no lead. The one copy of the rule the clients share (#1932). `undefined` when nobody
  * answers yet (the person has to pick).
  */
-export function firstAnswerer(addressed: readonly number[], floor: Floor, agents: readonly AddressableAgent[], fallback = 0): number {
-  const known = (id: number): boolean => id > 0 && agents.some((agent) => agent.participantId === id);
-  const first = addressed[0] ?? 0;
+export function firstAnswerer(
+  addressed: readonly ParticipantId[],
+  floor: Floor,
+  agents: readonly AddressableAgent[],
+  fallback?: ParticipantId,
+): ParticipantId | undefined {
+  const known = (id: ParticipantId | undefined): boolean => agents.some((agent) => sameId(agent.participantId, id));
+  const first = addressed[0];
   if (known(first)) return first;
   if (floor.policy === FLOOR_POLICY.Lead && known(floor.leadParticipantId)) return floor.leadParticipantId;
-  return known(fallback) ? fallback : 0;
+  return known(fallback) ? fallback : undefined;
 }
 
 /** Where the text first mentions `name` outside the `taken` spans; -1 when it does not. */

@@ -17,7 +17,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,11 +35,11 @@ import (
 )
 
 // reidentifyResolver is the caller of every request.
-const reidentifyResolver = "5"
+const reidentifyResolver = "00000000-0000-0000-0000-000000000005"
 
-func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
+func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $2) RETURNING id`, email, name).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -48,12 +47,12 @@ func createPerson(t *testing.T, pool *pgxpool.Pool, email, name string) int64 {
 	return id
 }
 
-func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID int64) int64 {
+func placeUserHold(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `
-INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by)
-VALUES ('user', $1, 'matter 17', 1) RETURNING id`, userID).Scan(&id); err != nil {
+INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by)
+VALUES ('user', $1, 'matter 17', '00000000-0000-0000-0000-000000000001') RETURNING id`, userID).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id
@@ -61,7 +60,7 @@ VALUES ('user', $1, 'matter 17', 1) RETURNING id`, userID).Scan(&id); err != nil
 
 // ingestNaming stores one signal whose actor is actor (subject) and whose
 // target is target, and returns its event id.
-func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor, target int64) string {
+func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor objectids.UserID, target objectids.UserID) string {
 	t.Helper()
 	ctx := context.Background()
 	ing := securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: signaltest.Keys(), Now: time.Now})
@@ -82,13 +81,13 @@ func ingestNaming(t *testing.T, pool *pgxpool.Pool, actor, target int64) string 
 
 type reidentifyCase struct {
 	signal, role, reason string
-	hold                 int64
+	hold                 objectids.ObjectID
 }
 
 func (c reidentifyCase) body() string {
 	b := `{"signal_id":"` + c.signal + `","role":"` + c.role + `","reason_code":"` + c.reason + `"`
-	if c.hold != 0 {
-		b += `,"hold_id":` + strconv.FormatInt(c.hold, 10)
+	if c.hold.Valid() {
+		b += `,"hold_id":"` + c.hold.String() + `"`
 	}
 	return b + "}"
 }
@@ -194,7 +193,7 @@ func TestReidentifyResolvesWithAReasonAndAuditsEachAttempt(t *testing.T) {
 		strings.Join(first.Reasons, " ") != "reason:incident_investigation role:actor outcome:resolved" {
 		t.Fatalf("first event %+v", first)
 	}
-	if got := events[2].Data.Reasons; strings.Join(got, " ") != "reason:legal_hold hold:"+strconv.FormatInt(hold, 10)+" role:actor outcome:resolved" {
+	if got := events[2].Data.Reasons; strings.Join(got, " ") != "reason:legal_hold hold:"+hold.String()+" role:actor outcome:resolved" {
 		t.Fatalf("hold event reasons %v", got)
 	}
 	if events[3].Data.Effect != "deny" {
@@ -225,7 +224,7 @@ func TestReidentifyAnErasurePendingPersonOnlyForTheirActiveHold(t *testing.T) {
 	hold := placeUserHold(t, pool, held)
 	otherHold := placeUserHold(t, pool, other)
 	released := placeUserHold(t, pool, held)
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE id = $1`, released); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE id = $1`, released); err != nil {
 		t.Fatal(err)
 	}
 	// The person is deleted while the hold is active: the mapping is kept,
@@ -236,7 +235,7 @@ func TestReidentifyAnErasurePendingPersonOnlyForTheirActiveHold(t *testing.T) {
 	r := reidentifyRouter(t, pool, nil)
 
 	ok := reidentify(t, r, reidentifyCase{signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: hold})
-	if ok.Code != http.StatusOK || !strings.Contains(ok.Body.String(), `"user_id":`+strconv.FormatInt(held, 10)) {
+	if ok.Code != http.StatusOK || !strings.Contains(ok.Body.String(), `"user_id":"`+held.String()+`"`) {
 		t.Fatalf("the active hold: %d %s", ok.Code, ok.Body.String())
 	}
 	var refusals []string
@@ -246,7 +245,7 @@ func TestReidentifyAnErasurePendingPersonOnlyForTheirActiveHold(t *testing.T) {
 		"other":                  {signal: signal, role: security.RoleActor, reason: "other"},
 		"released hold":          {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: released},
 		"another person's hold":  {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: otherHold},
-		"unknown hold":           {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: 999999},
+		"unknown hold":           {signal: signal, role: security.RoleActor, reason: security.ReasonLegalHold, hold: objectids.ObjectIDFromTestNumber(999999)},
 	} {
 		rec := reidentify(t, r, c)
 		if rec.Code != http.StatusForbidden {

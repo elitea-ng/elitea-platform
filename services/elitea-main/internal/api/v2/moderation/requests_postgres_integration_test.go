@@ -53,7 +53,7 @@ import (
 
 type requestRow struct {
 	ID               int64                `json:"id"`
-	UserID           int64                `json:"user_id"`
+	UserID           objectids.UserID     `json:"user_id"`
 	UserEmail        string               `json:"user_email"`
 	ProjectID        objectids.ProjectID  `json:"project_id"`
 	IssueType        string               `json:"issue_type"`
@@ -176,8 +176,8 @@ func countRequests(t *testing.T, pool *pgxpool.Pool) int {
 // until a real address is expected.
 const usersFixture = `
 INSERT INTO auth_core__user (id, email, name) VALUES
-    (4001, 'ada@example.com',  'Ada Lovelace'),
-    (4002, 'grace@example.com','Grace Hopper')
+    ('00000000-0000-0000-0000-000000004001', 'ada@example.com',  'Ada Lovelace'),
+    ('00000000-0000-0000-0000-000000004002', 'grace@example.com','Grace Hopper')
 ON CONFLICT (id) DO NOTHING;
 SELECT setval(pg_get_serial_sequence('auth_core__user','id'), 5000, true);
 `
@@ -193,9 +193,9 @@ var (
 const requestsFixture = `
 INSERT INTO centry.moderation_state
     (user_id, project_id, issue_type, entity_id, description, status, rejection_comment, created_at, updated_at) VALUES
-    (4001, '00000000-0000-0000-0000-000000000001', 'Wikis',     'wikis_Wikis', 'We need the wiki toolkit for onboarding docs.', 'pending',  NULL, '2026-08-01 09:00:00', now() AT TIME ZONE 'UTC'),
-    (4001, '00000000-0000-0000-0000-000000000001', 'Inventory', 'inventory',   'Asset tracking for the hardware lab.',          'approved', NULL, '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC'),
-    (4002, '00000000-0000-0000-0000-000000000002', 'Wikis',     'wikis_Wikis', 'Second team wants the same toolkit.',           'rejected', 'Not licensed for this tenant.', '2026-08-03 09:00:00', now() AT TIME ZONE 'UTC');
+    ('00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001', 'Wikis',     'wikis_Wikis', 'We need the wiki toolkit for onboarding docs.', 'pending',  NULL, '2026-08-01 09:00:00', now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001', 'Inventory', 'inventory',   'Asset tracking for the hardware lab.',          'approved', NULL, '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC'),
+    ('00000000-0000-0000-0000-000000004002', '00000000-0000-0000-0000-000000000002', 'Wikis',     'wikis_Wikis', 'Second team wants the same toolkit.',           'rejected', 'Not licensed for this tenant.', '2026-08-03 09:00:00', now() AT TIME ZONE 'UTC');
 `
 
 func prepareFixture(t *testing.T, pool *pgxpool.Pool) {
@@ -266,8 +266,8 @@ func TestARequestFiledByTheProductAppearsInTheAdminQueue(t *testing.T) {
 		t.Errorf("project_id = %s, want 1", row.ProjectID)
 	}
 	// Authorship comes from the principal, never from the body.
-	if row.UserID != 4001 {
-		t.Errorf("user_id = %d, want 4001 (the authenticated caller)", row.UserID)
+	if row.UserID != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("user_id = %s, want 4001 (the authenticated caller)", row.UserID)
 	}
 	// The column the queue's "Requesting User" cell renders. Resolved by join,
 	// not carried on the row.
@@ -370,7 +370,7 @@ func TestQueuePagesWithoutRepeatingOrDroppingRows(t *testing.T) {
 	prepareUsers(t, pool)
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.moderation_state (user_id, project_id, issue_type, entity_id, description, status, created_at, updated_at)
-SELECT 4001, '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'wikis_Wikis', 'burst ' || n, 'pending', '2026-08-04 12:00:00', now() AT TIME ZONE 'UTC'
+SELECT '00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'wikis_Wikis', 'burst ' || n, 'pending', '2026-08-04 12:00:00', now() AT TIME ZONE 'UTC'
 FROM generate_series(1, 10) AS n;`); err != nil {
 		t.Fatalf("seed burst: %v", err)
 	}
@@ -474,7 +474,7 @@ func TestApprovalIsRecordedAndTellsTheRequester(t *testing.T) {
 	}
 
 	var eventType, meta string
-	var notifiedUser int64
+	var notifiedUser objectids.UserID
 	if err := pool.QueryRow(context.Background(), `
 SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY id DESC LIMIT 1`).
 		Scan(&eventType, &notifiedUser, &meta); err != nil {
@@ -483,8 +483,8 @@ SELECT event_type, user_id, meta::text FROM centry.notifications ORDER BY id DES
 	if eventType != "moderation_approved" {
 		t.Errorf("event_type = %q, want moderation_approved", eventType)
 	}
-	if notifiedUser != 4001 {
-		t.Errorf("notification went to user %d, want the REQUESTER 4001", notifiedUser)
+	if notifiedUser != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("notification went to user %s, want the REQUESTER 4001", notifiedUser)
 	}
 	// The renderers in both frontends have no branch for this event type, so the
 	// sentence has to travel with the row.
@@ -701,7 +701,7 @@ func TestDecisionRefusesToRewriteWhatWasRequested(t *testing.T) {
 		t.Fatalf("a refused decision wrote meta = %q", *meta)
 	}
 	row := rowByDescription(t, readQueue(t, router, ""), "onboarding docs")
-	if row.EntityID != "wikis_Wikis" || row.IssueType != "Wikis" || row.UserID != 4001 {
+	if row.EntityID != "wikis_Wikis" || row.IssueType != "Wikis" || row.UserID != objectids.UserIDFromTestNumber(4001) {
 		t.Fatalf("a refused decision rewrote the request: %+v", row)
 	}
 }
@@ -1078,7 +1078,7 @@ func TestApprovingAModelConnectionRequestNotifiesTheRequester(t *testing.T) {
 	}
 
 	var eventType, meta string
-	var notifiedUser int64
+	var notifiedUser objectids.UserID
 	var notifiedProject objectids.ProjectID
 	var isSeen bool
 	if err := pool.QueryRow(context.Background(), `
@@ -1092,8 +1092,8 @@ FROM centry.notifications ORDER BY id DESC LIMIT 1`).
 	}
 	// Ada filed it, Grace decided it. The notification is delivered to the
 	// AUTHOR, never to the person who answered.
-	if notifiedUser != 4001 {
-		t.Errorf("notification went to user %d, want the requester 4001", notifiedUser)
+	if notifiedUser != objectids.UserIDFromTestNumber(4001) {
+		t.Errorf("notification went to user %s, want the requester 4001", notifiedUser)
 	}
 	if notifiedProject != objectids.ProjectIDFromTestNumber(1) {
 		t.Errorf("notification project_id = %s, want 1", notifiedProject)

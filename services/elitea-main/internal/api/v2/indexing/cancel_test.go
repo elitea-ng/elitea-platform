@@ -38,11 +38,11 @@ func TestCurrentIndexCancelRouteBindsCurrentContractAndSecurityBeforeUseCase(t *
 		canceller,
 		func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 			permissionCalls++
-			if user.UserID != "11" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
+			if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault || projectID != "00000000-0000-0000-0000-000000000007" {
 				t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 			}
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{"models.applications.task.delete"},
 			}, nil
 		},
@@ -122,7 +122,7 @@ func TestCurrentIndexCancelRouteRejectsUntrustedUnauthorizedAndInvalidRequests(t
 				t,
 				canceller,
 				func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-					return auth.PermissionResolution{UserID: 11, Permissions: test.permissions}, nil
+					return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: test.permissions}, nil
 				},
 			)
 			response := serveCurrentIndexCancel(route, http.MethodDelete, test.path, test.remoteAddress)
@@ -145,7 +145,7 @@ func TestCurrentIndexCancelRouteReturns204ForNoTransition(t *testing.T) {
 		canceller,
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{"models.applications.task.delete"},
 			}, nil
 		},
@@ -195,7 +195,7 @@ func TestCurrentIndexCancelRouteRejectsIncompleteCompositionAndOtherMethods(t *t
 		canceller,
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{"models.applications.task.delete"},
 			}, nil
 		},
@@ -246,9 +246,9 @@ func serveCurrentIndexCancel(
 	request := httptest.NewRequest(method, path, nil)
 	if remoteAddress == forgedIdentityAddress {
 		// The retired edge projection, and no session (#1359).
-		authtest.ForgeXAuth(request, "11")
+		authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 	} else {
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	}
 	request.RemoteAddr = remoteAddress
 	response := httptest.NewRecorder()

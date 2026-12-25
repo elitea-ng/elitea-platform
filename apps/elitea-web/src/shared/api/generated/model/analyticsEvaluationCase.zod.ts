@@ -47,7 +47,7 @@ import { AnalyticsUsageFigures } from "./analyticsUsageFigures.zod";
 
 export const AnalyticsEvaluationCase = zod
   .object({
-    case_id: zod.string(),
+    case_id: zod.uuid(),
     agent: AnalyticsUsageFigures,
     judge: AnalyticsUsageFigures,
     agent_settlement: AnalyticsEvaluationSettlement.optional(),

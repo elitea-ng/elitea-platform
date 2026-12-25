@@ -147,7 +147,7 @@ func TestBrowserPlanesSetTheirKindAndReference(t *testing.T) {
 		{"legacy signed cookie", AuthConfig{
 			SessionSecret:      secret,
 			PrincipalValidator: rebuildingPrincipals{},
-		}, &http.Cookie{Name: "elitea_session", Value: legacySessionCookie(secret, "7", time.Now().Add(time.Hour))},
+		}, &http.Cookie{Name: "elitea_session", Value: legacySessionCookie(secret, "00000000-0000-0000-0000-000000000007", time.Now().Add(time.Hour))},
 			auth.CredentialKindSession, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

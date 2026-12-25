@@ -22,15 +22,15 @@ import (
 
 type failingRouteEraser struct{}
 
-func (failingRouteEraser) EraseRouteRecipients(context.Context, pgx.Tx, []int64) error {
+func (failingRouteEraser) EraseRouteRecipients(context.Context, pgx.Tx, []objectids.UserID) error {
 	return errors.New("route erasure failed")
 }
 
-func seedNamedRoute(t *testing.T, pool *pgxpool.Pool, name string, users ...int) int64 {
+func seedNamedRoute(t *testing.T, pool *pgxpool.Pool, name string, users ...objectids.UserID) int64 {
 	t.Helper()
-	ids := make([]int64, len(users))
+	ids := make([]objectids.UserID, len(users))
 	for i, u := range users {
-		ids[i] = int64(u)
+		ids[i] = u
 	}
 	var id int64
 	if err := pool.QueryRow(context.Background(), `
@@ -42,9 +42,9 @@ VALUES ($1, 'high', 'medium', 'users', $2, '{bell}') RETURNING id`, name, ids).S
 	return id
 }
 
-func routeUsers(t *testing.T, pool *pgxpool.Pool, id int64) []int64 {
+func routeUsers(t *testing.T, pool *pgxpool.Pool, id int64) []objectids.UserID {
 	t.Helper()
-	var users []int64
+	var users []objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT recipient_user_ids FROM elitea_runtime.security_signal_notification_routes WHERE id = $1`, id).Scan(&users); err != nil {
 		t.Fatal(err)
@@ -66,7 +66,7 @@ func TestAuthUsersDeleteRemovesThePersonFromNotificationRoutes(t *testing.T) {
 	if recorder := adminDo(t, failing, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("failing delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
-	if got := routeUsers(t, pool, alone); len(got) != 1 || got[0] != int64(victim) {
+	if got := routeUsers(t, pool, alone); len(got) != 1 || got[0] != victim {
 		t.Fatalf("a rolled-back delete changed a route: %v", got)
 	}
 
@@ -76,7 +76,7 @@ func TestAuthUsersDeleteRemovesThePersonFromNotificationRoutes(t *testing.T) {
 	if recorder := adminDo(t, router, http.MethodPost, "/admin/auth_users/administration", body); recorder.Code != http.StatusOK {
 		t.Fatalf("delete: status %d (body %s)", recorder.Code, recorder.Body.String())
 	}
-	if got := routeUsers(t, pool, both); len(got) != 1 || got[0] != int64(other) {
+	if got := routeUsers(t, pool, both); len(got) != 1 || got[0] != other {
 		t.Fatalf("route both names %v, want only the other person", got)
 	}
 	if got := routeUsers(t, pool, alone); len(got) != 0 {

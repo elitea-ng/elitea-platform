@@ -511,7 +511,7 @@ The control is access to the workload: whoever can run `kubectl exec` in the `el
 # Who holds which administration role, and the built-in marker of each role
 kubectl -n <ns> exec deploy/elitea-main -- /elitea-main admin-role list
 
-# Give a role (USER is the numeric user id or the e-mail address)
+# Give a role (USER is the user id, a GUID, or the e-mail address)
 kubectl -n <ns> exec deploy/elitea-main -- \
   /elitea-main admin-role grant alice@example.com super_admin --reason "INC-1234: no administrator left"
 

@@ -47,13 +47,13 @@ export const listEvalRunsParamsLimitMax = 200;
 
 export const ListEvalRunsParams = zod.object({
   application_id: zod.uuid().optional(),
-  dataset_id: zod.string().optional(),
+  dataset_id: zod.uuid().optional(),
   limit: zod
     .int()
     .min(1)
     .max(listEvalRunsParamsLimitMax)
     .default(listEvalRunsParamsLimitDefault),
-  before_run_id: zod.string().optional(),
+  before_run_id: zod.uuid().optional(),
   scored_only: zod.boolean().optional(),
 });
 

@@ -28,7 +28,7 @@ func seedComposedApplication(t *testing.T, pool *pgxpool.Pool, name, agentType, 
 		t.Fatalf("seed application: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, agent_type, instructions, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', 'draft', 7, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, applicationID, agentType, instructions).Scan(&versionID); err != nil {
+		VALUES (gen_random_uuid(), $1, 'base', 'draft', '00000000-0000-0000-0000-000000000007', $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, applicationID, agentType, instructions).Scan(&versionID); err != nil {
 		t.Fatalf("seed version: %v", err)
 	}
 	return applicationID, versionID
@@ -40,7 +40,7 @@ func attachComposed(t *testing.T, pool *pgxpool.Pool, parentApp objectids.Applic
 	if _, err := pool.Exec(context.Background(), `
 WITH tool AS (
   INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-  VALUES (gen_random_uuid(), $1, 'application', '', jsonb_build_object('application_id', ($2::uuid)::text, 'application_version_id', ($3::uuid)::text), '{}'::jsonb, $6, 1, now() AT TIME ZONE 'UTC')
+  VALUES (gen_random_uuid(), $1, 'application', '', jsonb_build_object('application_id', ($2::uuid)::text, 'application_version_id', ($3::uuid)::text), '{}'::jsonb, $6, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
   RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
 SELECT $4, 'agent', tool.id, $5, now() AT TIME ZONE 'UTC' FROM tool`, alias, childApp, childVersion, parentVersion, parentApp, dbtest.DefaultProject); err != nil {
@@ -76,7 +76,7 @@ func TestInternalWritesRefuseABrokenComposition(t *testing.T) {
 	// pipeline tool a pipeline root cannot continue.
 	flowApp, flowVersion := seedComposedApplication(t, pool, "Flow", "pipeline", "First rule.")
 	attachComposed(t, pool, flowApp, flowVersion, reviewerApp, reviewerVersion, "Reviewer")
-	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalPatchInstructions, map[string]any{
+	result, err := executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalPatchInstructions, map[string]any{
 		"application_id": flowApp.String(), "version_id": flowVersion.String(),
 		"expected_instructions_sha256": instructionsSHA256("First rule."),
 		"replace_all":                  true, "replacement": reviewerNode,
@@ -92,7 +92,7 @@ func TestInternalWritesRefuseABrokenComposition(t *testing.T) {
 	// An agent whose stored instructions run Reviewer becomes a pipeline.
 	switchApp, switchVersion := seedComposedApplication(t, pool, "Switcher", "agent", reviewerNode)
 	attachComposed(t, pool, switchApp, switchVersion, reviewerApp, reviewerVersion, "Reviewer")
-	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), 73, internalUpdateVersion, map[string]any{
+	result, err = executor.Execute(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateVersion, map[string]any{
 		"application_id": switchApp.String(), "version_id": switchVersion.String(), "agent_type": "pipeline",
 	})
 	if err != nil {
@@ -115,7 +115,7 @@ func TestInternalAgentTypeSwitchBoundsTheStoredText(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	applicationID, versionID := seedComposedApplication(t, pool, "Big switcher", "agent", limitYAML(pipelinelimits.MaxNodes+1, 0))
 	executor := newPostgresInternalApplicationExecutor(pool)
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), 73, internalUpdateVersion, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(73), internalUpdateVersion, map[string]any{
 		"application_id": applicationID.String(), "version_id": versionID.String(), "agent_type": "pipeline",
 	})
 	if err != nil {

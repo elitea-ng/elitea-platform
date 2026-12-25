@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const VersionTag = zod
   .object({
     id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
         "NOTE(#345): the `tags` row this association points at. The applications handler emits it on every version-detail read (versionTags, internal/api/v2/applications/handler.go). The export and fork echoes project name and data only, so it is optional. A write ignores it: the handler matches a tag by name, the same way the legacy runtime does (legacy/plugins/elitea_core/utils/application_utils.py:219-226).\n",

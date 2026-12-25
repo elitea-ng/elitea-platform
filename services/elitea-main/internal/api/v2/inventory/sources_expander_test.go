@@ -41,7 +41,7 @@ func TestTheFacadeExpanderIsFailClosedBeforeTheVault(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = cfg.Expander(nil, settings).Admit(context.Background(), objectids.ProjectIDFromTestNumber(1), 2, objectids.ToolkitIDFromTestNumber(3), row)
+			err = cfg.Expander(nil, settings).Admit(context.Background(), objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(2), objectids.ToolkitIDFromTestNumber(3), row)
 			if tc.refused != (errors.Is(err, material.ErrEgressRefused) || errors.Is(err, material.ErrSourceRefused)) {
 				t.Fatalf("Admit = %v, refused want %v", err, tc.refused)
 			}

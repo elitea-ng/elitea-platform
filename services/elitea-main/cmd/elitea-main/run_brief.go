@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log/slog"
-	"strconv"
 	"sync/atomic"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -52,7 +51,7 @@ func (d *deferredRunBriefCompleter) Complete(ctx context.Context, request runbri
 	maxTokens := request.MaxTokens
 	return (*next).Complete(ctx, predictapi.CompletionRequest{
 		ProjectID: request.ProjectID.String(),
-		UserID:    strconv.FormatInt(request.UserID, 10),
+		UserID:    request.UserID.String(),
 		Model:     request.Model,
 		Messages: []predictapi.Message{
 			{Role: "system", Content: request.System},

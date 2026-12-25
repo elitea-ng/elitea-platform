@@ -23,6 +23,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2secrets "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/centrysecrets"
@@ -91,7 +92,7 @@ func TestTheProjectOwnedTwinLeavesOnlyGlobalSecretsUnredeemed(t *testing.T) {
 			"github_configuration": map[string]any{"elitea_title": "gh", "private": false},
 		},
 		ProjectID: toolkitProject,
-		UserID:    1,
+		UserID:    objectids.UserIDFromTestNumber(1),
 		Mode:      configurationapp.CurrentToolkitSettingsClaimMode,
 	}
 	fullSettings, err := full.Resolve(ctx, request)

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	browserapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/browserauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -89,10 +89,10 @@ func (f *FormSessions) AuthenticateFormSession(request *http.Request) (auth.User
 }
 
 // coherentSessionPrincipal is the shape browserapp.Service.Authorize returns:
-// a session principal whose compatibility and owning ids are the same positive
-// user id, and no token id.
+// a session principal whose compatibility and owning ids are the same user
+// GUID, and no token id.
 func coherentSessionPrincipal(principal auth.User) bool {
-	id, err := strconv.ParseInt(principal.UserID, 10, 64)
-	return err == nil && id > 0 && principal.ID == principal.UserID &&
+	_, ok := objectids.Param[objectids.UserID](principal.UserID)
+	return ok && principal.ID == principal.UserID &&
 		principal.TokenID == "" && principal.AuthType == "session"
 }

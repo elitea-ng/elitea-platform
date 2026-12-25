@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -29,7 +30,7 @@ func (r roleResolver) ResolvePermissions(_ context.Context, user auth.User, _ st
 	if !ok {
 		return auth.PermissionResolution{}, auth.ErrPermissionDenied
 	}
-	return auth.PermissionResolution{UserID: 7, Permissions: perms}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: perms}, nil
 }
 
 var roles = roleResolver{
@@ -45,12 +46,12 @@ type fakeStore struct {
 	consents []string
 	notes    []string
 	sinces   []time.Time
-	viewers  []int64
+	viewers  []objectids.UserID
 	refusal  error
 	err      error
 }
 
-func (f *fakeStore) ListWatchedFor(_ context.Context, _ objectids.ProjectID, viewer int64) ([]agentmonitoring.Watched, error) {
+func (f *fakeStore) ListWatchedFor(_ context.Context, _ objectids.ProjectID, viewer objectids.UserID) ([]agentmonitoring.Watched, error) {
 	f.mu.Lock()
 	f.viewers = append(f.viewers, viewer)
 	f.mu.Unlock()
@@ -60,7 +61,7 @@ func (f *fakeStore) RecentRuns(context.Context, objectids.ProjectID, []objectids
 	score, at := 82.5, time.Now()
 	return map[objectids.ApplicationID][]agentmonitoring.RunSummary{objectids.ApplicationIDFromTestNumber(5): {{ID: 9, Mode: "history", Status: "finished", Outcome: "passed", Headline: &score, FinishedAt: &at, CreatedAt: at, Judged: 12}}}, nil
 }
-func (f *fakeStore) SaveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, mode string, _ int64, _ int) (agentmonitoring.Watched, bool, error) {
+func (f *fakeStore) SaveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, mode string, _ objectids.UserID, _ int) (agentmonitoring.Watched, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -69,13 +70,13 @@ func (f *fakeStore) SaveAgent(_ context.Context, _ objectids.ProjectID, applicat
 	f.saved = append(f.saved, applicationID)
 	return agentmonitoring.Watched{ApplicationID: applicationID, Name: "a", Mode: mode}, true, nil
 }
-func (f *fakeStore) RemoveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ int64) (bool, error) {
+func (f *fakeStore) RemoveAgent(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, _ objectids.UserID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removed = append(f.removed, applicationID)
 	return true, nil
 }
-func (f *fakeStore) AppendConsent(_ context.Context, _ objectids.ProjectID, state string, _ int64, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
+func (f *fakeStore) AppendConsent(_ context.Context, _ objectids.ProjectID, state string, _ objectids.UserID, note string, since time.Time) (agentmonitoring.ConsentRecord, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.consents = append(f.consents, state)
@@ -108,9 +109,9 @@ func serve(t *testing.T, store *fakeStore, gate fakeGate) chi.Router {
 
 func call(router http.Handler, method, path, role string, source auth.AuthenticationSource, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
-	user := auth.User{ID: "7", UserID: "7", Name: role, AuthType: "session"}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", Name: role, AuthType: "session"}
 	if source == auth.AuthenticationSourceToken {
-		user.AuthType, user.TokenID = "token", "99"
+		user.AuthType, user.TokenID = "token", "00000000-0000-0000-0000-000000000099"
 	}
 	req = req.WithContext(auth.ContextWithAuthenticatedUser(req.Context(), user, source))
 	rec := httptest.NewRecorder()
@@ -301,7 +302,7 @@ func TestOverviewAndRemoveNameTheCallerToTheStore(t *testing.T) {
 	if rec := call(router, http.MethodGet, "/projects/00000000-0000-0000-0000-000000000001/agent_monitoring", "editor", auth.AuthenticationSourceSession, ""); rec.Code != http.StatusOK {
 		t.Fatalf("overview: %d %s", rec.Code, rec.Body)
 	}
-	if len(store.viewers) != 1 || store.viewers[0] != 7 {
+	if len(store.viewers) != 1 || store.viewers[0] != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("the list was read for %v, want the caller 7", store.viewers)
 	}
 }

@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -20,12 +21,12 @@ import (
 type fakeResolver struct {
 	err           error
 	project       objectids.ProjectID
-	actor         int64
+	actor         objectids.UserID
 	application   objectids.ApplicationID
 	versionCalled objectids.ApplicationVersionID
 }
 
-func (f *fakeResolver) Resolve(_ context.Context, project objectids.ProjectID, actor int64, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
+func (f *fakeResolver) Resolve(_ context.Context, project objectids.ProjectID, actor objectids.UserID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
 	f.project, f.actor, f.application, f.versionCalled = project, actor, application, version
 	if f.err != nil {
 		return storage.ClientApplicationVersion{}, f.err
@@ -65,12 +66,12 @@ func TestResolvedVersionServesTheCallersDocument(t *testing.T) {
 	resolver := &fakeResolver{}
 	h := &resolvedVersionHandler{useCase: resolver}
 	// A browser session is served: the route is a safe read.
-	session := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	session := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	response := serveWith(t, http.MethodGet, ResolvedVersionPath, resolvedURL, "", session, h.serve)
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
-	if resolver.project != objectids.ProjectIDFromTestNumber(3) || resolver.actor != 7 || resolver.application != objectids.ApplicationIDFromTestNumber(11) || resolver.versionCalled != objectids.ApplicationVersionIDFromTestNumber(12) {
+	if resolver.project != objectids.ProjectIDFromTestNumber(3) || resolver.actor != objectids.UserIDFromTestNumber(7) || resolver.application != objectids.ApplicationIDFromTestNumber(11) || resolver.versionCalled != objectids.ApplicationVersionIDFromTestNumber(12) {
 		t.Fatalf("resolver called with %+v", resolver)
 	}
 	if response.Header().Get("ETag") != responseETag(response.Body.Bytes()) || response.Header().Get("Cache-Control") != "private, no-store" {
@@ -95,7 +96,7 @@ func TestResolvedVersionErrorsMapToTypedAnswers(t *testing.T) {
 	} {
 		h := &resolvedVersionHandler{useCase: &fakeResolver{err: tc.err}}
 		response := serveWith(t, http.MethodGet, ResolvedVersionPath, resolvedURL, "",
-			&auth.User{ID: "7", UserID: "7", AuthType: "token", TokenID: "1"}, h.serve)
+			&auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "token", TokenID: "00000000-0000-0000-0000-000000000001"}, h.serve)
 		if response.Code != tc.status || !strings.Contains(response.Body.String(), `"`+tc.code+`"`) {
 			t.Errorf("%v: status = %d, body %s", tc.err, response.Code, response.Body)
 		}
@@ -105,7 +106,7 @@ func TestResolvedVersionErrorsMapToTypedAnswers(t *testing.T) {
 func TestResolvedVersionWithoutAnAgentPlaneAnswers501(t *testing.T) {
 	h := &resolvedVersionHandler{}
 	response := serveWith(t, http.MethodGet, ResolvedVersionPath, resolvedURL, "",
-		&auth.User{ID: "7", UserID: "7", AuthType: "token", TokenID: "1"}, h.serve)
+		&auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "token", TokenID: "00000000-0000-0000-0000-000000000001"}, h.serve)
 	if response.Code != http.StatusNotImplemented || !strings.Contains(response.Body.String(), "resolved_version_unavailable") {
 		t.Fatalf("status = %d, body %s", response.Code, response.Body)
 	}
@@ -115,7 +116,7 @@ func TestResolvedVersionRefusesABadIdentity(t *testing.T) {
 	h := &resolvedVersionHandler{useCase: &fakeResolver{}}
 	response := serveWith(t, http.MethodGet, ResolvedVersionPath,
 		"/api/v2/elitea_core/resolved_version/prompt_lib/00000000-0000-0000-0000-000000000003/011/00000000-0000-0000-0000-000000000012", "",
-		&auth.User{ID: "7", UserID: "7", AuthType: "token", TokenID: "1"}, h.serve)
+		&auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "token", TokenID: "00000000-0000-0000-0000-000000000001"}, h.serve)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status = %d", response.Code)
 	}
@@ -131,7 +132,7 @@ func apimwZero() apimw.AuthConfig { return apimw.AuthConfig{} }
 
 type projectContextResolver struct{ details string }
 
-func (f projectContextResolver) Resolve(_ context.Context, project objectids.ProjectID, _ int64, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
+func (f projectContextResolver) Resolve(_ context.Context, project objectids.ProjectID, _ objectids.UserID, application objectids.ApplicationID, version objectids.ApplicationVersionID) (storage.ClientApplicationVersion, error) {
 	return storage.ClientApplicationVersion{
 		SchemaVersion: storage.ClientApplicationVersionSchemaVersion,
 		ProjectID:     project, ApplicationID: application, VersionID: version,
@@ -144,14 +145,14 @@ func (f projectContextResolver) Resolve(_ context.Context, project objectids.Pro
 type fixedPermissions struct{ permissions []string }
 
 func (f fixedPermissions) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 7, Permissions: f.permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: f.permissions}, nil
 }
 
 // The frozen project context is project content behind its own read
 // permission; the resolved version carries it only for a caller who holds it.
 func TestResolvedVersionCarriesProjectContextOnlyForItsReaders(t *testing.T) {
 	const details = `{"tools":[],"instructions":"x","project_context":{"content":"PROJECT-CONTEXT-CANARY"}}`
-	token := &auth.User{ID: "7", UserID: "7", AuthType: "token", TokenID: "1"}
+	token := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "token", TokenID: "00000000-0000-0000-0000-000000000001"}
 	decode := func(t *testing.T, body []byte) storage.ClientApplicationVersion {
 		t.Helper()
 		var document storage.ClientApplicationVersion
@@ -193,13 +194,13 @@ type countingPermissions struct {
 
 func (c *countingPermissions) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 	c.calls++
-	return auth.PermissionResolution{UserID: 7, Permissions: c.permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(7), Permissions: c.permissions}, nil
 }
 
 type tokenOnly struct{}
 
 func (tokenOnly) ValidateToken(context.Context, string) (auth.User, error) {
-	return auth.User{ID: "7", UserID: "7", AuthType: "token", TokenID: "1"}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "token", TokenID: "00000000-0000-0000-0000-000000000001"}, nil
 }
 
 type passPrincipal struct{}

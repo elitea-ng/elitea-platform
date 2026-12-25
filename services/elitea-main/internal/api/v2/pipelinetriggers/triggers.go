@@ -29,7 +29,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -71,14 +70,14 @@ type triggerView struct {
 	// None is a secret. `events` is omitted when the trigger admits every
 	// event, and `allow_variable_overrides` when it is off, so the answer
 	// for a version with no trigger stays `{"configured": false}` alone.
-	TargetKind             string     `json:"target_kind,omitempty"`
-	Events                 []string   `json:"events,omitempty"`
-	AllowVariableOverrides bool       `json:"allow_variable_overrides,omitempty"`
-	CreatedBy              int64      `json:"created_by,omitempty"`
-	CreatedAt              *time.Time `json:"created_at,omitempty"`
-	RotatedAt              *time.Time `json:"rotated_at,omitempty"`
-	RevokedAt              *time.Time `json:"revoked_at,omitempty"`
-	LastUsedAt             *time.Time `json:"last_used_at,omitempty"`
+	TargetKind             string           `json:"target_kind,omitempty"`
+	Events                 []string         `json:"events,omitempty"`
+	AllowVariableOverrides bool             `json:"allow_variable_overrides,omitempty"`
+	CreatedBy              objectids.UserID `json:"created_by,omitzero"`
+	CreatedAt              *time.Time       `json:"created_at,omitempty"`
+	RotatedAt              *time.Time       `json:"rotated_at,omitempty"`
+	RevokedAt              *time.Time       `json:"revoked_at,omitempty"`
+	LastUsedAt             *time.Time       `json:"last_used_at,omitempty"`
 	// OnApprovalRequired is what a run of this trigger does at a step that
 	// needs an approval (#1491): the trigger's own value, else the platform
 	// default.
@@ -486,20 +485,16 @@ func (h *Handler) routeTarget(w http.ResponseWriter, r *http.Request) (string, o
 // It is taken from the CONTEXT the Auth middleware wrote and never from the
 // body. `created_by` and `author_id` decide what an unattended run may do, so a
 // caller-supplied value there would be self-service impersonation.
-func (h *Handler) actorID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) actorID(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "authentication is required")
-		return 0, false
+		return objectids.UserID{}, false
 	}
-	raw := user.UserID
-	if raw == "" {
-		raw = user.ID
-	}
-	actorID, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || actorID <= 0 {
+	actorID, ok := user.OwningUserID()
+	if !ok {
 		writeError(w, http.StatusUnauthorized, "this caller has no user identity")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return actorID, true
 }

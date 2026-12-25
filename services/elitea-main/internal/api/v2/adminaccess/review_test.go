@@ -25,7 +25,7 @@ import (
 
 type fakeReviews struct {
 	elevation registry.ElevationRecord
-	reviewers []int64
+	reviewers []objectids.UserID
 	reviews   []registry.ElevationReview
 	marked    []uuid.UUID
 	reverts   []registry.RevertEntry
@@ -39,7 +39,9 @@ func (f *fakeReviews) Elevation(_ context.Context, id uuid.UUID) (registry.Eleva
 	return f.elevation, nil
 }
 
-func (f *fakeReviews) Reviewers(context.Context, uuid.UUID) ([]int64, error) { return f.reviewers, nil }
+func (f *fakeReviews) Reviewers(context.Context, uuid.UUID) ([]objectids.UserID, error) {
+	return f.reviewers, nil
+}
 
 func (f *fakeReviews) Items(context.Context, uuid.UUID) ([]registry.ReviewItem, error) {
 	return nil, nil
@@ -74,13 +76,13 @@ func (f *fakeReviews) Reverts(context.Context, bool, int, int) ([]registry.Rever
 	return f.reverts, len(f.reverts), nil
 }
 
-func (f *fakeReviews) MarkHandled(_ context.Context, id uuid.UUID, _ int64, _ time.Time) (bool, error) {
+func (f *fakeReviews) MarkHandled(_ context.Context, id uuid.UUID, _ objectids.UserID, _ time.Time) (bool, error) {
 	f.marked = append(f.marked, id)
 	return true, nil
 }
 
-func (f *fakeReviews) People(_ context.Context, ids []int64) (map[int64]console.Person, error) {
-	people := map[int64]console.Person{}
+func (f *fakeReviews) People(_ context.Context, ids []objectids.UserID) (map[objectids.UserID]console.Person, error) {
+	people := map[objectids.UserID]console.Person{}
 	for _, id := range ids {
 		people[id] = console.Person{ID: id, Name: "Person " + itoa(id)}
 	}
@@ -110,7 +112,7 @@ func pendingReview() *fakeReviews {
 			EndedAt: requestClock.Add(-90 * time.Minute), EndReason: registry.ElevationEndHolder,
 			ReviewState: registry.ElevationReviewPending,
 		},
-		reviewers: []int64{auditor},
+		reviewers: []objectids.UserID{auditor},
 	}
 }
 
@@ -127,11 +129,11 @@ func TestTheHolderAndTheApproverCannotReview(t *testing.T) {
 	h := reviewRouter(store, d)
 	path := "/access/elevations/" + store.elevation.ID.String() + "/review"
 
-	for _, person := range []int64{requester, approver} {
+	for _, person := range []objectids.UserID{requester, approver} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			rec := call(t, h, browser(person), method, path, `{"outcome":"justified"}`)
 			if rec.Code != http.StatusForbidden || refusalCode(t, rec) != console.CodeElevationReviewerInvolved {
-				t.Errorf("%d %s: %d %s, want 403 %s", person, method, rec.Code, rec.Body, console.CodeElevationReviewerInvolved)
+				t.Errorf("%s %s: %d %s, want 403 %s", person, method, rec.Code, rec.Body, console.CodeElevationReviewerInvolved)
 			}
 		}
 	}
@@ -231,10 +233,10 @@ func TestAConfirmationNeedsAJustifiedReviewByAnUninvolvedReviewer(t *testing.T) 
 	if len(store.reviews) != 0 {
 		t.Fatalf("a refused confirmation reached the ledger: %+v", store.reviews)
 	}
-	for _, person := range []int64{requester, approver} {
+	for _, person := range []objectids.UserID{requester, approver} {
 		rec := call(t, h, browser(person), http.MethodPost, path, `{"outcome":"justified"`+confirm)
 		if rec.Code != http.StatusForbidden || refusalCode(t, rec) != console.CodeElevationReviewerInvolved {
-			t.Errorf("a confirmation by %d: %d %s, want 403 %s", person, rec.Code, rec.Body, console.CodeElevationReviewerInvolved)
+			t.Errorf("a confirmation by %s: %d %s, want 403 %s", person, rec.Code, rec.Body, console.CodeElevationReviewerInvolved)
 		}
 	}
 	rec = call(t, h, browser(auditor), http.MethodPost, path, `{"outcome":"justified","confirm_grant_ids":["nope"]}`)

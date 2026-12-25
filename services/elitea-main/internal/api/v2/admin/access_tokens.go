@@ -23,20 +23,21 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // accessToken is one token with administration access.
 type accessToken struct {
-	ID             int64      `json:"id"`
-	Name           *string    `json:"name"`
-	Expires        *time.Time `json:"expires"`
-	AdminAccess    string     `json:"admin_access"`
-	AdminScopes    []string   `json:"admin_scopes"`
-	OwnerID        int        `json:"owner_id"`
-	OwnerName      string     `json:"owner_name"`
-	OwnerEmail     string     `json:"owner_email"`
-	OwnerSuspended bool       `json:"owner_suspended"`
+	ID             objectids.TokenID `json:"id"`
+	Name           *string           `json:"name"`
+	Expires        *time.Time        `json:"expires"`
+	AdminAccess    string            `json:"admin_access"`
+	AdminScopes    []string          `json:"admin_scopes"`
+	OwnerID        objectids.UserID  `json:"owner_id"`
+	OwnerName      string            `json:"owner_name"`
+	OwnerEmail     string            `json:"owner_email"`
+	OwnerSuspended bool              `json:"owner_suspended"`
 	// LastUsedAt is when the token was last seen authenticating, from the
 	// credential inventory's last-use record (shared 0208; accurate to the
 	// recorder's flush, about an hour). Null when it was never seen.

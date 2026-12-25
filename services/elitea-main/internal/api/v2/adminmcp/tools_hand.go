@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agenticadmin/steprunner"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -63,7 +64,7 @@ type RefusalRow struct {
 // reader may not see are the same answer, so the tool never says that a
 // request of somebody else exists.
 type RefusalSource interface {
-	Refusal(ctx context.Context, requestID string, person int64, ownerOnly bool) (RefusalRow, bool, error)
+	Refusal(ctx context.Context, requestID string, person objectids.UserID, ownerOnly bool) (RefusalRow, bool, error)
 }
 
 // HandDeps are what the three tools read.

@@ -56,11 +56,11 @@ export const AgentWorkforcePolicy = zod.object({
   auto_dismiss_enabled: zod.boolean(),
   auto_dismiss_rules: zod.array(AgentWorkforceRule),
   grace_days: zod.int(),
-  updated_by: zod.int().nullable(),
+  updated_by: zod.uuid().nullable(),
   updated_at: zod.iso.datetime({ offset: true }).nullable(),
   auto_feedback_enabled: zod.boolean(),
   auto_feedback_by: zod
-    .int()
+    .uuid()
     .nullable()
     .describe(
       "The person who turned auto_feedback on; an automatic report is recorded under them.",

@@ -117,7 +117,7 @@ export async function sendConversationAction(
 }
 
 /**
- * Sets (or, with 0, clears) the conversation's lead agent (ADR-0050 decision 7d): an
+ * Sets (or, with `undefined`, clears) the conversation's lead agent (ADR-0050 decision 7d): an
  * `updateConversation` with the whole meta, its `floor` replaced (`metaWithLead`), since the
  * route replaces the settings document. Throws when the workspace did not take it.
  */
@@ -125,7 +125,7 @@ export async function setConversationLead(
   projectId: ObjectId,
   conversationId: ObjectId,
   currentMeta: unknown,
-  leadParticipantId: number,
+  leadParticipantId: ObjectId | undefined,
   client: ApiClient = sessionApiClient(),
 ): Promise<void> {
   const { response } = await client.PUT('/elitea_core/conversation/prompt_lib/{project_id}/{conversation_id}', {

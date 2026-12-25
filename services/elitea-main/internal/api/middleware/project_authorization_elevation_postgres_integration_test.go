@@ -139,7 +139,7 @@ SELECT EXISTS (SELECT 1 FROM elitea_auth.admin_elevations
 // sessionRef is that session's reference (0: none).
 func expectProjectAccess(t *testing.T, pool *pgxpool.Pool, email string, sessionRef int64, want int) {
 	t.Helper()
-	var id int
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(),
 		`SELECT id FROM public.auth_core__user WHERE email = $1`, email).Scan(&id); err != nil {
 		t.Fatalf("read %s: %v", email, err)

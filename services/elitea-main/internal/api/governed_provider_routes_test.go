@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2artifacts "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/artifacts"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/runtoken"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
@@ -24,7 +25,7 @@ func TestTheProviderToolsAudienceIsAcceptedOnlyOnTheBridgesToolkitReads(t *testi
 	}
 	token, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: testProject1, UserID: 1, TokenID: 11,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: testProject1, UserID: objectids.UserIDFromTestNumber(1), TokenID: objectids.TokenIDFromTestNumber(11),
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -28,7 +28,7 @@ const started = (execution: string, created = true): Answer => ({
 });
 
 const turn = (questionId: string, text = 'hello') =>
-  prepareTurn({ projectId: gid(7), conversationUuid: UUID, participantId: 2, questionId, userInput: text });
+  prepareTurn({ projectId: gid(7), conversationUuid: UUID, participantId: gid(2), questionId, userInput: text });
 
 async function setup(now = { t: 1_000_000 }) {
   const db = new Db(openNodeSqlite());
@@ -71,21 +71,21 @@ describe('restorePreparedTurn', () => {
   it('restores a row queued by an earlier build (the overlay ApplicationTurnRequest body) byte for byte', () => {
     // Exactly what the pre-1.1 build stored: participant_id always present.
     const legacy =
-      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":3,` +
+      `{"payload":{"user_input":"hello"},"project_id":"${gid(7)}","participant_id":"${gid(3)}",` +
       `"conversation_uuid":"${UUID}","question_id":"${Q1}"}`;
     const restored = restorePreparedTurn(legacy);
     expect(restored.bodyJson).toBe(legacy);
-    expect(restored.request).toMatchObject({ projectId: gid(7), participantId: 3, userInput: 'hello', model: null });
+    expect(restored.request).toMatchObject({ projectId: gid(7), participantId: gid(3), userInput: 'hello', model: null });
   });
 
-  it('restores a ChatSendRequest body without participant_id as a model turn (participant 0)', () => {
+  it('restores a ChatSendRequest body without participant_id as a model turn (no participant)', () => {
     const body =
       `{"payload":{"user_input":"hi"},"project_id":"${gid(7)}",` +
       `"conversation_uuid":"${UUID}","question_id":"${Q1}",` +
       '"llm_settings":{"model_name":"gpt-5","stream":true}}';
     const restored = restorePreparedTurn(body);
     expect(restored.bodyJson).toBe(body);
-    expect(restored.request).toMatchObject({ participantId: 0, model: { name: 'gpt-5', projectId: null } });
+    expect(restored.request).toMatchObject({ participantId: null, model: { name: 'gpt-5', projectId: null } });
   });
 
   it('refuses a stored body whose project is an old number: it is never sent', () => {

@@ -20,9 +20,9 @@ func TestTheTokensOfTheOtherResourcesOpenNoRoute(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		})
 	})
-	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000007', 'project_7', 1, '{}', true)`)
-	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (700, '00000000-0000-0000-0000-000000000007', 'admin')`)
-	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000007', $1, 700)`, f.person)
+	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000007', 'project_7', '00000000-0000-0000-0000-000000000001', '{}', true)`)
+	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000700', '00000000-0000-0000-0000-000000000007', 'admin')`)
+	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000007', $1, '00000000-0000-0000-0000-000000000700')`, f.person)
 
 	for name, resource := range map[string]string{
 		"project MCP of the project": adminMCPOrigin + "/app/00000000-0000-0000-0000-000000000007/mcp",

@@ -40,7 +40,7 @@ func TestTheGetterRefusesARouteThatIsNotInTheCatalogue(t *testing.T) {
 		"/api/v2/admin/gateway/logs", "/api/v2/admin/security_signals/stream", "/api/v2/admin/access/sealed_credentials",
 		"/api/v2/admin/users/administration/1", "/api/v2/admin/access/roles/../tokens", "", "/mcp/admin",
 	} {
-		if _, err := getter.Get(context.Background(), auth.User{ID: "1"}, route, nil, nil); !errors.Is(err, errRouteNotInCatalogue) {
+		if _, err := getter.Get(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"}, route, nil, nil); !errors.Is(err, errRouteNotInCatalogue) {
 			t.Errorf("%q: err = %v", route, err)
 		}
 	}
@@ -53,19 +53,19 @@ func TestTheGetterMakesAGetAsTheInProcessPerson(t *testing.T) {
 	catalogue, _ := reads.Load()
 	root := &recordingRoot{}
 	getter := routerGetter{root: root, catalogue: catalogue}
-	user := auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindMCP}
+	user := auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", CredentialKind: auth.CredentialKindMCP}
 	reply, err := getter.Get(context.Background(), user, "/api/v2/admin/access/roles/{user_id}/suggestion",
-		map[string]string{"user_id": "12"}, url.Values{"x": {"a b&c=d"}})
+		map[string]string{"user_id": "00000000-0000-0000-0000-000000000012"}, url.Values{"x": {"a b&c=d"}})
 	if err != nil || reply.Status != http.StatusOK || string(reply.Body) != `{}` {
 		t.Fatalf("reply = %+v, err = %v", reply, err)
 	}
 	request := root.requests[0]
-	if request.Method != http.MethodGet || request.URL.Path != "/api/v2/admin/access/roles/12/suggestion" ||
+	if request.Method != http.MethodGet || request.URL.Path != "/api/v2/admin/access/roles/00000000-0000-0000-0000-000000000012/suggestion" ||
 		request.URL.Query().Get("x") != "a b&c=d" || request.Header.Get("Authorization") != "" || request.Header.Get("Cookie") != "" {
 		t.Fatalf("request = %+v", request)
 	}
 	person, ok := auth.InProcessPrincipal(request.Context())
-	if !ok || person.ID != "7" || person.CredentialKind != auth.CredentialKindMCP {
+	if !ok || person.ID != "00000000-0000-0000-0000-000000000007" || person.CredentialKind != auth.CredentialKindMCP {
 		t.Fatalf("principal = %+v, %v", person, ok)
 	}
 	// A value that would climb out of its segment stays one segment.
@@ -92,7 +92,7 @@ func TestTheGetterBoundsTheAnswer(t *testing.T) {
 			}
 		}
 	}}
-	_, err := routerGetter{root: root, catalogue: catalogue}.Get(context.Background(), auth.User{ID: "1"},
+	_, err := routerGetter{root: root, catalogue: catalogue}.Get(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000001"},
 		"/api/v2/admin/access/posture", nil, nil)
 	if !errors.Is(err, errReadTooLarge) {
 		t.Fatalf("err = %v", err)

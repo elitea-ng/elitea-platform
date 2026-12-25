@@ -39,7 +39,7 @@ func (c *recordingToolkitChecker) CheckToolkit(_ context.Context, configType str
 // sealedToolkitCredentialRow is a SAVED github credential as the sealing change
 // stores one: the token column holds a reference, not the token.
 func sealedToolkitCredentialRow() storedConfigurationRow {
-	author := 4964
+	author := objectids.UserIDFromTestNumber(4964)
 	return storedConfigurationRow{
 		id:         12,
 		uuid:       "22222222-2222-4222-8222-222222222222",

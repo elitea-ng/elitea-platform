@@ -7,9 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/localturn"
 )
@@ -32,7 +33,7 @@ func (f *fakeComputer) UploadScreenshots(context.Context, objectids.ProjectID) (
 	return f.upload, f.readErr
 }
 
-func (f *fakeComputer) ScreenshotTurn(_ context.Context, _ objectids.ProjectID, _ int64, _ string, credential localturn.Credential) (string, error) {
+func (f *fakeComputer) ScreenshotTurn(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ string, credential localturn.Credential) (string, error) {
 	f.turnCred = credential
 	return "6f1c2d3e-4a5b-4c6d-8e7f-901234567890", f.turnErr
 }
@@ -92,7 +93,7 @@ func TestComputerScreenshotUploadStoresWithTheOptIn(t *testing.T) {
 	}
 	response := serve(t, h.uploadScreenshot, tokenUser(), screenshotURL, ScreenshotPath, screenshotJSON(t, []byte("png"), ""))
 	if response.Code != http.StatusCreated || string(computer.stored) != "png" ||
-		computer.turnCred != (localturn.Credential{TokenID: "70", NativeClientID: "ai.elitea.desktop"}) {
+		computer.turnCred != (localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000070", NativeClientID: "ai.elitea.desktop"}) {
 		t.Fatalf("upload = %d %s, stored %q, credential %+v", response.Code, response.Body, computer.stored, computer.turnCred)
 	}
 	var body map[string]any

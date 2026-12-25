@@ -34,7 +34,7 @@ func TestPostgresTokenRepositoryLifecycle(t *testing.T) {
 	pool := dbtest.New(t).Pool
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, suspended)
-VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false), ('00000000-0000-0000-0000-000000000042', 'collision@example.test', false);`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -48,7 +48,7 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if created.UserID != objectids.UserIDFromTestNumber(7) || created.ID <= objectids.TokenIDFromTestNumber(0) || created.UUID == nil || !validTokenUUID(*created.UUID) || created.Name == nil || *created.Name != "ci-token" {
+	if created.UserID != objectids.UserIDFromTestNumber(7) || !created.ID.Valid() || created.UUID == nil || !validTokenUUID(*created.UUID) || created.Name == nil || *created.Name != "ci-token" {
 		t.Fatalf("created = %+v", created)
 	}
 	if created.ProjectID != nil {
@@ -93,26 +93,26 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	forwarded, err := principalValidator.ValidatePrincipal(ctx, identity.User{
 		ID:       created.ID.String(),
 		TokenID:  created.ID.String(),
-		UserID:   "7",
+		UserID:   "00000000-0000-0000-0000-000000000007",
 		Email:    "-",
 		AuthType: "token",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if forwarded.ID != "7" || forwarded.UserID != objectids.UserIDFromTestNumber(7).String() || forwarded.TokenID != created.ID.String() || forwarded.Email != "owner@example.test" {
+	if forwarded.ID != "00000000-0000-0000-0000-000000000007" || forwarded.UserID != objectids.UserIDFromTestNumber(7).String() || forwarded.TokenID != created.ID.String() || forwarded.Email != "owner@example.test" {
 		t.Fatalf("forwarded principal = %+v", forwarded)
 	}
 	session, err := principalValidator.ValidatePrincipal(ctx, identity.User{
-		ID:       "42",
-		UserID:   "7",
+		ID:       "00000000-0000-0000-0000-000000000042",
+		UserID:   "00000000-0000-0000-0000-000000000007",
 		Email:    "untrusted@example.test",
 		AuthType: "session",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if session.ID != "7" || session.UserID != objectids.UserIDFromTestNumber(7).String() || session.Email != "owner@example.test" {
+	if session.ID != "00000000-0000-0000-0000-000000000007" || session.UserID != objectids.UserIDFromTestNumber(7).String() || session.Email != "owner@example.test" {
 		t.Fatalf("session principal = %+v", session)
 	}
 
@@ -125,10 +125,10 @@ VALUES (7, 'owner@example.test', false), (42, 'collision@example.test', false);`
 	}
 	// A PAT whose name is NULL is listed, with the NULL kept rather than
 	// coerced to "".
-	var nullableMetadataID int64
+	var nullableMetadataID objectids.TokenID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__token (uuid, user_id, name)
-VALUES (gen_random_uuid()::text, 7, NULL)
+VALUES (gen_random_uuid()::text, '00000000-0000-0000-0000-000000000007', NULL)
 RETURNING id`).Scan(&nullableMetadataID); err != nil {
 		t.Fatal(err)
 	}
@@ -136,10 +136,10 @@ RETURNING id`).Scan(&nullableMetadataID); err != nil {
 	// name it, and native device sessions (ADR-0025, shared 0141) anchor on
 	// exactly such rows. ListOwnedPATs filters it, so a signed-in phone never
 	// appears in Settings > Tokens; the device registry lists it instead.
-	var deviceAnchorID int64
+	var deviceAnchorID objectids.TokenID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__token (uuid, user_id, name)
-VALUES (NULL, 7, 'native:test-client')
+VALUES (NULL, '00000000-0000-0000-0000-000000000007', 'native:test-client')
 RETURNING id`).Scan(&deviceAnchorID); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ RETURNING id`).Scan(&deviceAnchorID); err != nil {
 	var nullableMetadataFound bool
 	for _, record := range listed {
 		if record.ID == deviceAnchorID {
-			t.Fatalf("uuid-NULL device anchor %d was listed as a PAT: %+v", deviceAnchorID, listed)
+			t.Fatalf("uuid-NULL device anchor %s was listed as a PAT: %+v", deviceAnchorID, listed)
 		}
 		if record.ID == nullableMetadataID {
 			nullableMetadataFound = true
@@ -160,29 +160,29 @@ RETURNING id`).Scan(&deviceAnchorID); err != nil {
 		}
 	}
 	if !nullableMetadataFound {
-		t.Fatalf("nullable PAT %d is missing from list: %+v", nullableMetadataID, listed)
+		t.Fatalf("nullable PAT %s is missing from list: %+v", nullableMetadataID, listed)
 	}
-	got, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(7), *created.UUID)
+	got, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(7), created.ID)
 	if err != nil || got.ID != created.ID {
 		t.Fatalf("get = %+v, err=%v", got, err)
 	}
-	if _, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(42), *created.UUID); !errors.Is(err, errTokenNotFound) {
+	if _, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(42), created.ID); !errors.Is(err, errTokenNotFound) {
 		t.Fatalf("cross-owner get error = %v, want errTokenNotFound", err)
 	}
-	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(42), *created.UUID); !errors.Is(err, errTokenForbidden) {
+	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(42), created.ID); !errors.Is(err, errTokenForbidden) {
 		t.Fatalf("cross-owner delete error = %v, want errTokenForbidden", err)
 	}
-	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), *created.UUID); err != nil {
+	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), created.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := legacyAcceptingValidator(pool, signingKey).ValidateToken(ctx, encoded); err == nil {
 		t.Fatal("deleted PAT remained valid")
 	}
-	if _, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(7), *created.UUID); !errors.Is(err, errTokenNotFound) {
+	if _, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(7), created.ID); !errors.Is(err, errTokenNotFound) {
 		t.Fatalf("deleted token get error = %v, want errTokenNotFound", err)
 	}
 
-	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET suspended = true WHERE id = 7`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__user SET suspended = true WHERE id = '00000000-0000-0000-0000-000000000007'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repository.Create(ctx, tokenCreateInput{OwnerID: objectids.UserIDFromTestNumber(7), Name: stringAddress("blocked-token")}); !errors.Is(err, errTokenForbidden) {
@@ -210,15 +210,15 @@ func TestPostgresTokenProjectBindingLifecycle(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`, nil},
+		{`INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false)`, nil},
 		{`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success, suspended) VALUES
-    ($1, 'member-project', 7, '{}'::json, true, false),
-    ($2, 'other-project', 7, '{}'::json, true, false),
-    ($3, 'suspended-project', 7, '{}'::json, true, true)`, []any{member, other, suspendedProject}},
+    ($1, 'member-project', '00000000-0000-0000-0000-000000000007', '{}'::json, true, false),
+    ($2, 'other-project', '00000000-0000-0000-0000-000000000007', '{}'::json, true, false),
+    ($3, 'suspended-project', '00000000-0000-0000-0000-000000000007', '{}'::json, true, true)`, []any{member, other, suspendedProject}},
 		{`INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'admin'), ($2, 'admin')`,
 			[]any{member, suspendedProject}},
 		{`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
-SELECT role.project_id, 7, role.id FROM public.auth_core__project_role AS role
+SELECT role.project_id, '00000000-0000-0000-0000-000000000007', role.id FROM public.auth_core__project_role AS role
 WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspendedProject}},
 	} {
 		if _, err := pool.Exec(ctx, statement.sql, statement.args...); err != nil {
@@ -241,7 +241,7 @@ WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspen
 
 	// The binding must be readable through the list and get paths, which is the
 	// only way a user can see what a key bills.
-	got, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(7), *bound.UUID)
+	got, err := repository.GetOwned(ctx, objectids.UserIDFromTestNumber(7), bound.ID)
 	if err != nil || got.ProjectID == nil || *got.ProjectID != objectids.ProjectIDFromTestNumber(5) {
 		t.Fatalf("get binding = %v, err = %v", got.ProjectID, err)
 	}
@@ -336,7 +336,7 @@ WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspen
 	if unboundPrincipal.BoundProjectRefused() {
 		t.Fatal("an unbound token was refused")
 	}
-	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), *unbound.UUID); err != nil {
+	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), unbound.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -363,7 +363,7 @@ WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspen
 	// Deleting a token removes its binding. Two independent mechanisms do this:
 	// DeleteOwned deletes the binding in the same transaction, and the foreign
 	// key cascades. This first case runs with both in place.
-	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), *bound.UUID); err != nil {
+	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), bound.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := countBindings(ctx, t, pool, bound.ID); got != 0 {
@@ -394,7 +394,7 @@ WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspen
 	if got := countBindings(ctx, t, pool, uncascaded.ID); got != 1 {
 		t.Fatalf("the second binding was not written: got %d rows, want 1", got)
 	}
-	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), *uncascaded.UUID); err != nil {
+	if err := repository.DeleteOwned(ctx, objectids.UserIDFromTestNumber(7), uncascaded.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := countBindings(ctx, t, pool, uncascaded.ID); got != 0 {
@@ -404,7 +404,7 @@ WHERE role.project_id IN ($1, $2) AND role.name = 'admin'`, []any{member, suspen
 	}
 }
 
-func countBindings(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenID int64) int {
+func countBindings(ctx context.Context, t *testing.T, pool *pgxpool.Pool, tokenID objectids.TokenID) int {
 	t.Helper()
 	var bindings int
 	if err := pool.QueryRow(ctx,
@@ -504,7 +504,7 @@ func newTokenScopesDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t).Pool
 	if _, err := pool.Exec(t.Context(),
-		`INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -539,7 +539,7 @@ WHERE event_type = 'ai.elitea.security.v1.admin.access.changed' ORDER BY seq`)
 	return events
 }
 
-func storedTokenAccess(t *testing.T, pool *pgxpool.Pool, id int64) (string, []string) {
+func storedTokenAccess(t *testing.T, pool *pgxpool.Pool, id objectids.TokenID) (string, []string) {
 	t.Helper()
 	var access string
 	var scopes []string
@@ -586,7 +586,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 	tokenSubject := fmt.Sprintf("token/%s", created.ID)
 	events := tokenScopeEvents(t, pool)
 	if len(events) != 1 || events[0].subject != tokenSubject || events[0].action != "admin.access.token_scopes" ||
-		events[0].principal != "user:7" || len(events[0].before) != 0 ||
+		events[0].principal != "user:00000000-0000-0000-0000-000000000007" || len(events[0].before) != 0 ||
 		strings.Join(events[0].after, ",") != "access.roles.view,admin.auth.users" ||
 		strings.Join(events[0].fields, ",") != "created" {
 		t.Fatalf("events after the create = %+v", events)
@@ -643,7 +643,7 @@ func TestPostgresScopedTokenStoresItsScopesAndAppendsOneEventPerChange(t *testin
 	// Another user's token is not found, and nothing changes.
 	other := freshSession
 	other.user.ID, other.user.UserID = objectids.UserIDFromTestNumber(8).String(), "8"
-	if _, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (8, 'other@example.test', false)`); err != nil {
+	if _, err := pool.Exec(t.Context(), `INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000008', 'other@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
 	if status, _ := do(other, http.MethodPut, target, `{"admin_access":"scoped","admin_scopes":["admin.auth.users"]}`); status != http.StatusBadRequest {
@@ -763,14 +763,14 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	formats := map[int64]bool{}
+	formats := map[objectids.TokenID]bool{}
 	for _, record := range listed {
 		formats[record.ID] = record.Hashed
 	}
 	if len(listed) != 2 || formats[legacy.ID] || !formats[created.ID] {
 		t.Fatalf("listed = %+v, want the legacy and the v2 token and no callback token", listed)
 	}
-	if _, err := newPostgresTokenRepository(pool).GetOwned(ctx, objectids.UserIDFromTestNumber(7), *callback.UUID); !errors.Is(err, errTokenNotFound) {
+	if _, err := newPostgresTokenRepository(pool).GetOwned(ctx, objectids.UserIDFromTestNumber(7), callback.ID); !errors.Is(err, errTokenNotFound) {
 		t.Fatalf("a callback token is readable through the token route: %v", err)
 	}
 	// Revocation of a callback token still deletes its row.
@@ -791,7 +791,7 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := validator.ValidateToken(ctx, other.Bearer(created.ID)); !errors.Is(err, authsvc.ErrTokenRejected) {
+	if _, err := validator.ValidateToken(ctx, other.Bearer(created.LookupNo)); !errors.Is(err, authsvc.ErrTokenRejected) {
 		t.Fatalf("wrong secret = %v, want ErrTokenRejected", err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE public.auth_core__token
@@ -809,7 +809,7 @@ func TestPostgresV2TokenIsStoredAsAHash(t *testing.T) {
 	}
 }
 
-func mustDeleteToken(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id int64) {
+func mustDeleteToken(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id objectids.TokenID) {
 	t.Helper()
 	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__token WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
@@ -819,7 +819,7 @@ func mustDeleteToken(ctx context.Context, t *testing.T, pool *pgxpool.Pool, id i
 func newV2TokenDatabase(ctx context.Context, t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := dbtest.New(t).Pool
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, suspended) VALUES (7, 'owner@example.test', false)`); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, suspended) VALUES ('00000000-0000-0000-0000-000000000007', 'owner@example.test', false)`); err != nil {
 		t.Fatal(err)
 	}
 	return pool

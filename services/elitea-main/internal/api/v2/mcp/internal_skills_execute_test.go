@@ -144,7 +144,7 @@ func TestInternalSkillListUsesBoundedMainFiltersAndCurrentEnvelope(t *testing.T)
 		Total: 1,
 	}}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListSkills, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalListSkills, map[string]any{
 		"query":      "  durable  ",
 		"page":       json.Number("3"),
 		"page_size":  json.Number("25"),
@@ -176,7 +176,7 @@ func TestInternalSkillCreateMapsCurrentNestedVersionShape(t *testing.T) {
 		ID: guidText(17), Name: "durable-worker", Description: "Worker guidance.", VersionDetails: &version,
 	}}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalCreateSkill, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalCreateSkill, map[string]any{
 		"name":        "durable-worker",
 		"description": "Worker guidance.",
 		"versions": []any{map[string]any{
@@ -195,7 +195,7 @@ func TestInternalSkillCreateMapsCurrentNestedVersionShape(t *testing.T) {
 		t.Fatalf("result status=%d calls=%d project=%q body=%s",
 			result.status, repo.createCalls, repo.projectID, result.body)
 	}
-	if repo.created.AuthorID != 41 || repo.created.Name != "durable-worker" || repo.created.Instructions != "Use the source." ||
+	if repo.created.AuthorID != objectids.UserIDFromTestNumber(41) || repo.created.Name != "durable-worker" || repo.created.Instructions != "Use the source." ||
 		!reflect.DeepEqual(repo.created.Tags, []string{"rust"}) {
 		t.Fatalf("created skill = %#v", repo.created)
 	}
@@ -211,7 +211,7 @@ func TestInternalSkillCreateRejectsReservedOrMalformedNamesBeforeMutation(t *tes
 		t.Run(name, func(t *testing.T) {
 			repo := &fakeInternalSkillsRepo{}
 			executor := &repositoryInternalSkillExecutor{repo: repo}
-			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalCreateSkill, map[string]any{
+			result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalCreateSkill, map[string]any{
 				"name":        name,
 				"description": "description",
 				"versions": []any{map[string]any{
@@ -278,7 +278,7 @@ func TestInternalSkillUpdateMergesPartialBodyAndChecksVersionOwnership(t *testin
 		},
 	}
 	executor := &repositoryInternalSkillExecutor{repo: repo}
-	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkill, map[string]any{
+	result, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalUpdateSkill, map[string]any{
 		"skill_id": guidText(17),
 		"name":     "new-name",
 		"version": map[string]any{
@@ -299,7 +299,7 @@ func TestInternalSkillUpdateMergesPartialBodyAndChecksVersionOwnership(t *testin
 	}
 
 	repo.updateCalls = 0
-	foreign, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkill, map[string]any{
+	foreign, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalUpdateSkill, map[string]any{
 		"skill_id": guidText(17),
 		"version": map[string]any{
 			"id": guidText(99), "instructions": "Wrong version.",
@@ -324,7 +324,7 @@ func TestInternalSkillRelationAndAttachedListUseAgentVersionKeys(t *testing.T) {
 		}}},
 	}
 	executor := &repositoryInternalSkillExecutor{repo: repo, attached: repo}
-	attached, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkillRelation, map[string]any{
+	attached, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalUpdateSkillRelation, map[string]any{
 		"skill_id": guidText(17), "entity_version_id": guidText(33),
 		"has_relation": true, "skill_version_id": guidText(51),
 	})
@@ -337,7 +337,7 @@ func TestInternalSkillRelationAndAttachedListUseAgentVersionKeys(t *testing.T) {
 		t.Fatalf("attach result=%s relation=%#v calls=%d", attached.body, repo.relation, repo.attachCalls)
 	}
 
-	listed, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalListAttachedSkills, map[string]any{
+	listed, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalListAttachedSkills, map[string]any{
 		"app_version_id": guidText(33),
 	})
 	if err != nil {
@@ -350,7 +350,7 @@ func TestInternalSkillRelationAndAttachedListUseAgentVersionKeys(t *testing.T) {
 		t.Fatalf("attached list project=%q version=%q body=%v", repo.projectID, repo.applicationVersion, body)
 	}
 
-	detached, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), 41, internalUpdateSkillRelation, map[string]any{
+	detached, err := executor.Execute(context.Background(), objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(41), internalUpdateSkillRelation, map[string]any{
 		"skill_id": guidText(17), "entity_version_id": guidText(33), "has_relation": false,
 	})
 	if err != nil {

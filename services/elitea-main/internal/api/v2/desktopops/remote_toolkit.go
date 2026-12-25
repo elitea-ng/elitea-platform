@@ -92,7 +92,7 @@ var _ RemoteToolAuthorizer = (*storage.ClientApplicationVersionService)(nil)
 // LiveTurnReader is *localturn.LiveTurns: the start/commit checks for a turn
 // that is still running.
 type LiveTurnReader interface {
-	Live(ctx context.Context, projectID objectids.ProjectID, actorUserID int64, credential localturn.Credential, executionID string) (localturn.LiveTurn, error)
+	Live(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, credential localturn.Credential, executionID string) (localturn.LiveTurn, error)
 }
 
 var _ LiveTurnReader = (*localturn.LiveTurns)(nil)
@@ -252,7 +252,7 @@ type remoteToolkitBody struct {
 
 // remoteCall is what one call's audit event records.
 type remoteCall struct {
-	actor                 int64
+	actor                 objectids.UserID
 	project               objectids.ProjectID
 	toolkit               objectids.ToolkitID
 	executionID, toolName string
@@ -495,7 +495,7 @@ func (h *remoteToolkitHandler) serve(writer http.ResponseWriter, request *http.R
 	// of an admitted key included, without being counted; the saved-toolkit
 	// and the platform path check it at the same point, before anything is
 	// claimed or run.
-	limitKey := "actor:" + strconv.FormatInt(actor, 10)
+	limitKey := "actor:" + actor.String()
 	if blocked, retry := h.limiter.Blocked(limitKey); blocked {
 		call.outcome = "rate_limited"
 		writer.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
@@ -682,7 +682,7 @@ func (h *remoteToolkitHandler) record(ctx context.Context, call *remoteCall, sta
 	project := call.project
 	h.audit.Record(context.WithoutCancel(ctx), audit.Event{
 		Timestamp:  h.now().UTC(),
-		UserID:     audit.ID(call.actor),
+		UserGUID:   audit.UserGUID(call.actor),
 		ProjectID:  &project,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,

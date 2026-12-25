@@ -100,14 +100,14 @@ func TestNATSStoreHoldsARosterAcrossCallers(t *testing.T) {
 	ctx := context.Background()
 	key := uniqueRoster(t)
 
-	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "1", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
+	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
-	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "2", UserName: "grace"}, v2canvaspresence.TTL); err != nil {
+	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000002", UserName: "grace"}, v2canvaspresence.TTL); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
 	// A second beat from the same editor replaces, it does not duplicate.
-	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "2", UserName: "grace", State: v2canvaspresence.StateViewing}, v2canvaspresence.TTL); err != nil {
+	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000002", UserName: "grace", State: v2canvaspresence.StateViewing}, v2canvaspresence.TTL); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
 
@@ -115,7 +115,7 @@ func TestNATSStoreHoldsARosterAcrossCallers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(roster) != 2 || roster[0].UserID != "1" || roster[1].UserID != "2" {
+	if len(roster) != 2 || roster[0].UserID != "00000000-0000-0000-0000-000000000001" || roster[1].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("roster = %#v, want both editors once each, in user-id order", roster)
 	}
 	if roster[1].State != v2canvaspresence.StateViewing {
@@ -131,15 +131,15 @@ func TestNATSStoreIsSharedAcrossReplicas(t *testing.T) {
 	ctx := context.Background()
 	key := uniqueRoster(t)
 
-	if err := replicaA.Touch(ctx, key, v2canvaspresence.Editor{UserID: "1", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
+	if err := replicaA.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
 	eventuallyRoster(t, replicaB, key, func(r []v2canvaspresence.Editor) bool {
-		return len(r) == 1 && r[0].UserID == "1"
+		return len(r) == 1 && r[0].UserID == "00000000-0000-0000-0000-000000000001"
 	})
 
 	// A leave on B reaches A's mirror too.
-	if err := replicaB.Remove(ctx, key, "1"); err != nil {
+	if err := replicaB.Remove(ctx, key, "00000000-0000-0000-0000-000000000001"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	eventuallyRoster(t, replicaA, key, func(r []v2canvaspresence.Editor) bool { return len(r) == 0 })
@@ -153,13 +153,13 @@ func TestNATSStoreReadsItsOwnWrites(t *testing.T) {
 	ctx := context.Background()
 	for i := 0; i < 20; i++ {
 		key := uniqueRoster(t)
-		if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "1", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
+		if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
 			t.Fatalf("touch: %v", err)
 		}
 		if roster, _ := store.List(ctx, key); len(roster) != 1 {
 			t.Fatalf("iteration %d: roster right after Touch = %#v, want the writer's own entry", i, roster)
 		}
-		if err := store.Remove(ctx, key, "1"); err != nil {
+		if err := store.Remove(ctx, key, "00000000-0000-0000-0000-000000000001"); err != nil {
 			t.Fatalf("remove: %v", err)
 		}
 		if roster, _ := store.List(ctx, key); len(roster) != 0 {
@@ -174,7 +174,7 @@ func TestNATSStoreReadsItsOwnWrites(t *testing.T) {
 func TestNATSStoreInitialSyncSeesExistingEntries(t *testing.T) {
 	writer, _, _ := newNATSStore(t)
 	key := uniqueRoster(t)
-	if err := writer.Touch(context.Background(), key, v2canvaspresence.Editor{UserID: "7", UserName: "lin"}, v2canvaspresence.TTL); err != nil {
+	if err := writer.Touch(context.Background(), key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000007", UserName: "lin"}, v2canvaspresence.TTL); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
 	late, _, _ := newNATSStore(t)
@@ -182,7 +182,7 @@ func TestNATSStoreInitialSyncSeesExistingEntries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(roster) != 1 || roster[0].UserID != "7" {
+	if len(roster) != 1 || roster[0].UserID != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("a replica started later read %#v, want the existing entry", roster)
 	}
 }
@@ -196,7 +196,7 @@ func TestNATSStoreResyncKeepsTheMirrorConsistent(t *testing.T) {
 	ctx := context.Background()
 	key := uniqueRoster(t)
 
-	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "1", UserName: "ada"}, v2canvaspresence.TTL)
+	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, v2canvaspresence.TTL)
 	for i := 0; i < 5; i++ {
 		store.Resync()
 		_ = other.Touch(ctx, key, v2canvaspresence.Editor{UserID: fmt.Sprintf("o%d", i), UserName: "o"}, v2canvaspresence.TTL)
@@ -260,9 +260,9 @@ func TestNATSStoreRemovesOneEditorOfSeveral(t *testing.T) {
 	ctx := context.Background()
 	key := uniqueRoster(t)
 
-	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "1", UserName: "ada"}, v2canvaspresence.TTL)
-	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "2", UserName: "grace"}, v2canvaspresence.TTL)
-	if err := store.Remove(ctx, key, "1"); err != nil {
+	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, v2canvaspresence.TTL)
+	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000002", UserName: "grace"}, v2canvaspresence.TTL)
+	if err := store.Remove(ctx, key, "00000000-0000-0000-0000-000000000001"); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 
@@ -270,7 +270,7 @@ func TestNATSStoreRemovesOneEditorOfSeveral(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(roster) != 1 || roster[0].UserID != "2" {
+	if len(roster) != 1 || roster[0].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("roster = %#v, want only the editor who stayed", roster)
 	}
 	if err := store.Remove(ctx, key, "does-not-exist"); err != nil {
@@ -289,15 +289,15 @@ func TestNATSStoreExpiresEachEntryOnItsOwnDeadline(t *testing.T) {
 	now := time.Now()
 	store.SetClock(func() time.Time { return now })
 
-	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "1", UserName: "ada"}, 2*time.Second)
-	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "2", UserName: "grace"}, v2canvaspresence.TTL)
+	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, 2*time.Second)
+	_ = store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000002", UserName: "grace"}, v2canvaspresence.TTL)
 	now = now.Add(3 * time.Second)
 
 	roster, err := store.List(ctx, key)
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
-	if len(roster) != 1 || roster[0].UserID != "2" {
+	if len(roster) != 1 || roster[0].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("roster = %#v, want the stale entry dropped and the fresh one kept", roster)
 	}
 }
@@ -405,8 +405,8 @@ func TestNATSBackendSharesTheRosterAndPublishes(t *testing.T) {
 	replicaB := route(v2canvaspresence.NewHandler(resolver, v2canvaspresence.WithBackend(backend)))
 
 	path := "/canvas/prompt_lib/" + projectID + "/1/presence"
-	post(t, replicaA, path, `{"state":"editing"}`, "1", "ada@example.com")
-	second := post(t, replicaB, path, `{"state":"editing"}`, "2", "grace@example.com")
+	post(t, replicaA, path, `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
+	second := post(t, replicaB, path, `{"state":"editing"}`, "00000000-0000-0000-0000-000000000002", "grace@example.com")
 	if roster := decodeResponse(t, second).Editors; len(roster) != 2 {
 		t.Fatalf("roster = %#v, want both editors out of the shared NATS roster", roster)
 	}
@@ -565,7 +565,7 @@ func TestNATSStoreFollowsABucketTheBootstrapRecreated(t *testing.T) {
 		_ = js.DeleteKeyValue(context.Background(), bucket)
 	})
 	key := uniqueRoster(t)
-	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "1", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
+	if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000001", UserName: "ada"}, v2canvaspresence.TTL); err != nil {
 		t.Fatalf("touch before delete: %v", err)
 	}
 
@@ -576,7 +576,7 @@ func TestNATSStoreFollowsABucketTheBootstrapRecreated(t *testing.T) {
 	// While it is gone, beats fail and nothing recreates it.
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "2", UserName: "grace"}, v2canvaspresence.TTL); err == nil {
+		if err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000002", UserName: "grace"}, v2canvaspresence.TTL); err == nil {
 			t.Fatal("a beat landed in a bucket that was deleted; something recreated it")
 		}
 		time.Sleep(200 * time.Millisecond)
@@ -591,7 +591,7 @@ func TestNATSStoreFollowsABucketTheBootstrapRecreated(t *testing.T) {
 	}
 	deadline = time.Now().Add(20 * time.Second)
 	for {
-		err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "2", UserName: "grace"}, v2canvaspresence.TTL)
+		err := store.Touch(ctx, key, v2canvaspresence.Editor{UserID: "00000000-0000-0000-0000-000000000002", UserName: "grace"}, v2canvaspresence.TTL)
 		if err == nil {
 			break
 		}
@@ -600,5 +600,5 @@ func TestNATSStoreFollowsABucketTheBootstrapRecreated(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	eventuallyRoster(t, store, key, func(r []v2canvaspresence.Editor) bool { return containsUser(r, "2") })
+	eventuallyRoster(t, store, key, func(r []v2canvaspresence.Editor) bool { return containsUser(r, "00000000-0000-0000-0000-000000000002") })
 }

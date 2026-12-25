@@ -49,9 +49,9 @@ const (
 type RouteService interface {
 	List(ctx context.Context) ([]notify.Route, error)
 	Get(ctx context.Context, id int64) (notify.Route, error)
-	Create(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
-	Update(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
-	Delete(ctx context.Context, id, authorID int64) error
+	Create(ctx context.Context, r notify.Route, authorID objectids.UserID) (notify.Route, error)
+	Update(ctx context.Context, r notify.Route, authorID objectids.UserID) (notify.Route, error)
+	Delete(ctx context.Context, id int64, authorID objectids.UserID) error
 }
 
 // RoutesHandler serves the routes API.
@@ -93,7 +93,7 @@ func readView(route notify.Route, showIDs bool) RouteView {
 	n := len(v.Recipients.UserIDs)
 	v.Recipients.UserCount = &n
 	if !showIDs {
-		v.Recipients.UserIDs = []int64{}
+		v.Recipients.UserIDs = []objectids.UserID{}
 	}
 	return v
 }
@@ -113,10 +113,10 @@ func (h *RoutesHandler) MountAdmin(r chi.Router, view, manage func(http.Handler)
 // users are user ids; the editor shows their names through the user lookup
 // and never stores them.
 type RouteRecipients struct {
-	Kind       string   `json:"kind"`
-	Permission *string  `json:"permission"`
-	Roles      []string `json:"roles"`
-	UserIDs    []int64  `json:"user_ids"`
+	Kind       string             `json:"kind"`
+	Permission *string            `json:"permission"`
+	Roles      []string           `json:"roles"`
+	UserIDs    []objectids.UserID `json:"user_ids"`
 	// UserCount is how many named users the route reaches. A read sets it;
 	// a write ignores it. A caller without security.signals.manage gets the
 	// count and an empty user_ids: who receives security alerts is not shown

@@ -159,14 +159,11 @@ func newGroupsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	defer cancel()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('%s', 'alpha-team', 1, '{}', true), ('%s', 'beta-team', 1, '{}', true)`,
+			VALUES ('%s', 'alpha-team', '00000000-0000-0000-0000-000000000001', '{}', true), ('%s', 'beta-team', '00000000-0000-0000-0000-000000000001', '{}', true)`,
 			groupProjectID, groupOtherProjectID),
-		`INSERT INTO centry.project_group (id, name) VALUES (1, 'existing')`,
-		// The seed sets ids explicitly, so the sequence has to be moved past
-		// them or the first generated id collides with 'existing'.
-		`SELECT setval('centry.project_group_id_seq', 100, false)`,
+		`INSERT INTO centry.project_group (id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'existing')`,
 		fmt.Sprintf(`INSERT INTO centry.project_group_association (project_id, group_id)
-			VALUES ('%s', 1)`, groupProjectID),
+			VALUES ('%s', '00000000-0000-0000-0000-000000000001')`, groupProjectID),
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -314,7 +311,7 @@ func TestGroupDeleteDetachesWithoutDestroyingTheGroup(t *testing.T) {
 	// Attach group 1 to the second project too: the delete must detach ONE
 	// project, not the group everywhere.
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO centry.project_group_association (project_id, group_id) VALUES ($1, 1)`,
+		`INSERT INTO centry.project_group_association (project_id, group_id) VALUES ($1, '00000000-0000-0000-0000-000000000001')`,
 		groupOtherProjectID); err != nil {
 		t.Fatal(err)
 	}

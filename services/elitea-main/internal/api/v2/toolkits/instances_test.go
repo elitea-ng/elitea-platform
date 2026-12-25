@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/toolkits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -146,15 +147,15 @@ func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
 	// The deployment names its public project; it is not a default any more.
 	t.Setenv("ELITEA_AI_PROJECT_ID", "00000000-0000-0000-0000-000000000001")
 
-	signedIn := &auth.User{ID: "7", UserID: "7", AuthType: "user"}
+	signedIn := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "user"}
 	for name, testCase := range map[string]struct {
 		project   string
 		user      *auth.User
-		wantActor int64
+		wantActor objectids.UserID
 	}{
-		"a signed-in user":            {project: "00000000-0000-0000-0000-000000000002", user: signedIn, wantActor: 7},
+		"a signed-in user":            {project: "00000000-0000-0000-0000-000000000002", user: signedIn, wantActor: objectids.UserIDFromTestNumber(7)},
 		"the public project":          {project: "00000000-0000-0000-0000-000000000001", user: signedIn},
-		"an API token with no owner":  {project: "00000000-0000-0000-0000-000000000002", user: &auth.User{ID: "3", TokenID: "9", AuthType: "token"}},
+		"an API token with no owner":  {project: "00000000-0000-0000-0000-000000000002", user: &auth.User{ID: "00000000-0000-0000-0000-000000000003", TokenID: "00000000-0000-0000-0000-000000000009", AuthType: "token"}},
 		"no user in the context":      {project: "2"},
 		"a user id that is not an id": {project: "00000000-0000-0000-0000-000000000002", user: &auth.User{ID: "x", UserID: "x", AuthType: "user"}},
 	} {
@@ -171,7 +172,7 @@ func TestListToolkitsPassesTheCallerForPinnedFirst(t *testing.T) {
 				t.Fatalf("status=%d: %s", response.Code, response.Body.String())
 			}
 			if repo.filter.ActorID != testCase.wantActor {
-				t.Errorf("actor=%s, want %d", repo.filter.ActorID, testCase.wantActor)
+				t.Errorf("actor=%s, want %s", repo.filter.ActorID, testCase.wantActor)
 			}
 		})
 	}

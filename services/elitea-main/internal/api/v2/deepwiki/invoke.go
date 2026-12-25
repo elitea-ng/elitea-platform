@@ -144,7 +144,7 @@ func NewInvokeRewriter(
 // Rewrite is the `Wikis` family's rewrite, and the fallback For returns for
 // a toolkit name this facade does not know.
 func (rw *InvokeRewriter) Rewrite(
-	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64,
+	ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID,
 ) ([]byte, CallbackGrant, error) {
 	return rw.main.Rewrite(ctx, body, projectID, userID)
 }

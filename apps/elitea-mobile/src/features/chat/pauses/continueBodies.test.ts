@@ -250,7 +250,7 @@ describe('the bodies that Main accepts', () => {
 });
 
 describe('pauseFromGroup (after a reload)', () => {
-  const group = (meta: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ id: 12, uuid: 'resp-1', meta, ...extra });
+  const group = (meta: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ id: gid(12), uuid: 'resp-1', meta, ...extra });
 
   it('rebuilds an ask_user pause from hitl_interrupts', () => {
     const pause = hitl(

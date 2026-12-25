@@ -21,7 +21,7 @@
 //! most [`EXCHANGE_WALL_CLOCK`] from its first turn; past it no later turn
 //! starts ([`Exchanges::expired`]).
 
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{ParticipantId, ProjectId};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -61,19 +61,19 @@ pub enum Queued {
     /// The agent at `position` of the message's routed order.
     Routed {
         position: usize,
-        participant_id: i64,
+        participant_id: ParticipantId,
     },
     /// A turn Main queued for a local `hand_floor` call (#3064), after the
     /// routed ones.
     Handed {
         hand_id: String,
-        participant_id: i64,
+        participant_id: ParticipantId,
     },
 }
 
 impl Queued {
     #[must_use]
-    pub const fn participant_id(&self) -> i64 {
+    pub const fn participant_id(&self) -> ParticipantId {
         match self {
             Self::Routed { participant_id, .. } | Self::Handed { participant_id, .. } => {
                 *participant_id
@@ -86,17 +86,17 @@ impl Queued {
 #[derive(Clone, Debug)]
 struct Hand {
     hand_id: String,
-    participant_id: i64,
+    participant_id: ParticipantId,
     name: String,
-    from: i64,
+    from: ParticipantId,
 }
 
 struct Exchange {
-    targets: Vec<i64>,
+    targets: Vec<ParticipantId>,
     agents: Vec<FloorAgent>,
     /// The position of the turn that runs, or ran last.
     position: usize,
-    skipped: HashSet<i64>,
+    skipped: HashSet<ParticipantId>,
     /// The hand-offs still queued, in Main's order.
     hands: Vec<Hand>,
     stopped: bool,
@@ -107,7 +107,7 @@ struct Exchange {
     events: Option<Arc<TurnEvents>>,
     /// The consults the message ran so far, as (caller, callee) pairs
     /// (ADR-0061 decision 3f: they count toward the message's hops).
-    consults: Vec<(i64, i64)>,
+    consults: Vec<(ParticipantId, ParticipantId)>,
     /// Every consult of the message (thread members or not), for the
     /// per-message limit.
     consult_count: usize,
@@ -155,7 +155,7 @@ impl Exchange {
             .collect()
     }
 
-    fn remaining(&self) -> Vec<i64> {
+    fn remaining(&self) -> Vec<ParticipantId> {
         self.queue().iter().map(Queued::participant_id).collect()
     }
 
@@ -175,7 +175,7 @@ impl Exchange {
             .collect()
     }
 
-    fn agent(&self, participant_id: i64) -> Option<&FloorAgent> {
+    fn agent(&self, participant_id: ParticipantId) -> Option<&FloorAgent> {
         self.agents
             .iter()
             .find(|agent| agent.participant_id == participant_id)
@@ -222,7 +222,7 @@ pub struct Stopped {
 /// What a Skip did.
 pub struct Skipped {
     /// The agents still queued.
-    pub remaining: Vec<i64>,
+    pub remaining: Vec<ParticipantId>,
     /// The exchange's current turn's events (the `exchange` event goes there).
     pub events: Option<Arc<TurnEvents>>,
     /// The hand-off skipped, when the agent was a queued hand-off: Main
@@ -247,7 +247,12 @@ impl Exchanges {
 
     /// The turn `turn_id` of a routed message runs at `floor.position`: it
     /// becomes the exchange's current turn. The ids still queued after it.
-    pub fn begin(&self, turn_id: &str, floor: &FloorStarted, events: Arc<TurnEvents>) -> Vec<i64> {
+    pub fn begin(
+        &self,
+        turn_id: &str,
+        floor: &FloorStarted,
+        events: Arc<TurnEvents>,
+    ) -> Vec<ParticipantId> {
         let mut inner = self.inner();
         let question = floor.question_id.clone();
         inner.by_turn.insert(turn_id.to_owned(), question.clone());
@@ -268,7 +273,7 @@ impl Exchanges {
         question: &str,
         agents: &[FloorAgent],
         events: Arc<TurnEvents>,
-    ) -> Vec<i64> {
+    ) -> Vec<ParticipantId> {
         let mut inner = self.inner();
         inner
             .by_turn
@@ -289,10 +294,10 @@ impl Exchanges {
     pub fn push_hands(
         &self,
         question: &str,
-        from: i64,
+        from: ParticipantId,
         project_id: ProjectId,
         handed: &[HandedTo],
-    ) -> Option<Vec<i64>> {
+    ) -> Option<Vec<ParticipantId>> {
         let mut inner = self.inner();
         let exchange = inner.exchange(question);
         if exchange.stopped {
@@ -384,7 +389,7 @@ impl Exchanges {
 
     /// The participant ids still queued in the exchange `turn_id` belongs to.
     #[must_use]
-    pub fn remaining_of(&self, turn_id: &str) -> Vec<i64> {
+    pub fn remaining_of(&self, turn_id: &str) -> Vec<ParticipantId> {
         let inner = self.inner();
         inner
             .by_turn
@@ -431,8 +436,8 @@ impl Exchanges {
     pub fn record_consult(
         &self,
         question: &str,
-        caller: i64,
-        callee: Option<i64>,
+        caller: ParticipantId,
+        callee: Option<ParticipantId>,
         per_message: usize,
     ) -> bool {
         let mut inner = self.inner();
@@ -449,7 +454,7 @@ impl Exchanges {
 
     /// The consult pairs the message `question` ran so far.
     #[must_use]
-    pub fn consults(&self, question: &str) -> Vec<(i64, i64)> {
+    pub fn consults(&self, question: &str) -> Vec<(ParticipantId, ParticipantId)> {
         self.inner()
             .by_question
             .get(question)
@@ -577,7 +582,7 @@ impl Exchanges {
     pub fn skip(
         &self,
         turn_id: &str,
-        participant_id: i64,
+        participant_id: ParticipantId,
         hand_id: Option<&str>,
     ) -> Result<Skipped, super::turn::TurnError> {
         let mut inner = self.inner();
@@ -636,7 +641,7 @@ mod tests {
         FloorStarted {
             question_id: "q1".into(),
             position,
-            targets: vec![77, 88, 99],
+            targets: vec![guid(77), guid(88), guid(99)],
             agents: [
                 (77, "Coder", "local"),
                 (88, "Reviewer", "cloud"),
@@ -644,7 +649,7 @@ mod tests {
             ]
             .into_iter()
             .map(|(participant_id, name, executor)| FloorAgent {
-                participant_id,
+                participant_id: guid(participant_id),
                 name: name.into(),
                 executor: executor.into(),
                 application_id: None,
@@ -653,11 +658,11 @@ mod tests {
         }
     }
 
-    fn next(position: usize, participant_id: i64) -> FloorNext {
+    fn next(position: usize, participant: u128) -> FloorNext {
         FloorNext {
             question_id: "q1".into(),
             position,
-            participant_id,
+            participant_id: guid(participant),
             name: String::new(),
             cloud: false,
             workspace_id: "w1".into(),
@@ -684,24 +689,30 @@ mod tests {
     #[test]
     fn a_skip_drops_one_agent_and_the_next_one_answers() {
         let exchanges = Exchanges::default();
-        assert_eq!(exchanges.begin("t1", &floor(0), events()), vec![88, 99]);
-        let remaining = exchanges.skip("t1", 88, None).expect("queued").remaining;
-        assert_eq!(remaining, vec![99]);
+        assert_eq!(
+            exchanges.begin("t1", &floor(0), events()),
+            vec![guid(88), guid(99)]
+        );
+        let remaining = exchanges
+            .skip("t1", guid(88), None)
+            .expect("queued")
+            .remaining;
+        assert_eq!(remaining, vec![guid(99)]);
         let advanced = exchanges.advance(next(1, 88)).expect("the third");
-        assert_eq!((advanced.position, advanced.participant_id), (2, 99));
+        assert_eq!((advanced.position, advanced.participant_id), (2, guid(99)));
         assert_eq!(advanced.name, "Writer");
         assert!(advanced.cloud);
         // Skipping one not queued (the running agent, or twice) is refused.
         assert_eq!(
-            exchanges.skip("t1", 77, None).err().map(|e| e.code),
+            exchanges.skip("t1", guid(77), None).err().map(|e| e.code),
             Some("exchange_not_queued".into())
         );
         assert_eq!(
-            exchanges.skip("t1", 88, None).err().map(|e| e.code),
+            exchanges.skip("t1", guid(88), None).err().map(|e| e.code),
             Some("exchange_not_queued".into())
         );
         assert_eq!(
-            exchanges.skip("nope", 99, None).err().map(|e| e.code),
+            exchanges.skip("nope", guid(99), None).err().map(|e| e.code),
             Some("exchange_unknown".into())
         );
     }
@@ -711,8 +722,8 @@ mod tests {
     fn skipping_everyone_left_ends_the_exchange() {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(0), events());
-        exchanges.skip("t1", 88, None).expect("queued");
-        exchanges.skip("t1", 99, None).expect("queued");
+        exchanges.skip("t1", guid(88), None).expect("queued");
+        exchanges.skip("t1", guid(99), None).expect("queued");
         assert!(exchanges.advance(next(1, 88)).is_none());
     }
 
@@ -723,13 +734,16 @@ mod tests {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(0), events());
         let advanced = exchanges.advance(next(1, 88)).expect("the second");
-        assert_eq!(advanced.participant_id, 88);
+        assert_eq!(advanced.participant_id, guid(88));
         assert_eq!(
-            exchanges.skip("t1", 88, None).err().map(|e| e.code),
+            exchanges.skip("t1", guid(88), None).err().map(|e| e.code),
             Some("exchange_not_queued".into())
         );
         // The one after it is still queued.
-        let remaining = exchanges.skip("t1", 99, None).expect("queued").remaining;
+        let remaining = exchanges
+            .skip("t1", guid(99), None)
+            .expect("queued")
+            .remaining;
         assert!(remaining.is_empty());
     }
 
@@ -751,9 +765,9 @@ mod tests {
         assert!(exchanges.stop("unknown").is_none());
     }
 
-    fn handed(id: &str, participant_id: i64) -> HandedTo {
+    fn handed(id: &str, participant: u128) -> HandedTo {
         HandedTo {
-            participant_id,
+            participant_id: guid(participant),
             name: String::new(),
             hand_id: id.into(),
         }
@@ -766,20 +780,25 @@ mod tests {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(1), events());
         let remaining = exchanges
-            .push_hands("q1", 77, guid(1), &[handed("h1", 88), handed("h2", 99)])
+            .push_hands(
+                "q1",
+                guid(77),
+                guid(1),
+                &[handed("h1", 88), handed("h2", 99)],
+            )
             .expect("open");
-        assert_eq!(remaining, vec![99, 88, 99]);
+        assert_eq!(remaining, vec![guid(99), guid(88), guid(99)]);
         // Skipping 99 skips the routed agent first, then its hand-off.
         assert!(
             exchanges
-                .skip("t1", 99, None)
+                .skip("t1", guid(99), None)
                 .expect("routed")
                 .hand
                 .is_none()
         );
-        let skipped = exchanges.skip("t1", 99, None).expect("handed");
+        let skipped = exchanges.skip("t1", guid(99), None).expect("handed");
         assert_eq!(skipped.hand, Some(("h2".to_owned(), "q1".to_owned())));
-        assert_eq!(skipped.remaining, vec![88]);
+        assert_eq!(skipped.remaining, vec![guid(88)]);
         let next = exchanges.next_hand(next(0, 0)).expect("the hand-off");
         assert_eq!(
             (
@@ -788,7 +807,7 @@ mod tests {
                 next.from,
                 next.cloud
             ),
-            (88, Some("h1"), Some(77), true)
+            (guid(88), Some("h1"), Some(guid(77)), true)
         );
         assert_eq!(next.name, "Reviewer");
         // Reserved: it is gone from the queue, and a Stop does not name it.
@@ -802,13 +821,13 @@ mod tests {
     fn a_stop_names_the_queued_hand_offs_and_starts_none() {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(2), events());
-        exchanges.push_hands("q1", 99, guid(1), &[handed("h1", 77)]);
+        exchanges.push_hands("q1", guid(99), guid(1), &[handed("h1", 77)]);
         let stopped = exchanges.stop("t1").expect("known");
         assert_eq!(stopped.hands, vec!["h1".to_owned()]);
         assert_eq!(stopped.question_id, "q1");
         assert!(
             exchanges
-                .push_hands("q1", 99, guid(1), &[handed("h2", 88)])
+                .push_hands("q1", guid(99), guid(1), &[handed("h2", 88)])
                 .is_none()
         );
         assert!(exchanges.next_hand(next(0, 0)).is_none());
@@ -821,10 +840,10 @@ mod tests {
     fn consults_count_per_message_and_the_wall_clock_runs_out() {
         let exchanges = Exchanges::default();
         exchanges.begin("t1", &floor(0), events());
-        assert!(exchanges.record_consult("q1", 77, Some(88), 2));
-        assert!(exchanges.record_consult("q1", 77, None, 2));
-        assert!(!exchanges.record_consult("q1", 77, Some(99), 2));
-        assert_eq!(exchanges.consults("q1"), vec![(77, 88)]);
+        assert!(exchanges.record_consult("q1", guid(77), Some(guid(88)), 2));
+        assert!(exchanges.record_consult("q1", guid(77), None, 2));
+        assert!(!exchanges.record_consult("q1", guid(77), Some(guid(99)), 2));
+        assert_eq!(exchanges.consults("q1"), vec![(guid(77), guid(88))]);
         assert!(!exchanges.expired("q1"));
         exchanges.age("q1", EXCHANGE_WALL_CLOCK);
         assert!(exchanges.expired("q1"));
@@ -834,6 +853,6 @@ mod tests {
     fn an_unknown_exchange_leaves_the_next_turn_alone() {
         let exchanges = Exchanges::default();
         let unchanged = exchanges.advance(next(1, 88)).expect("unchanged");
-        assert_eq!(unchanged.participant_id, 88);
+        assert_eq!(unchanged.participant_id, guid(88));
     }
 }

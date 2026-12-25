@@ -294,7 +294,7 @@ test("ask: an agent that is not in the created conversation is an error before a
   await withElitea(undefined, async (elitea) => {
     elitea.intercept = (req, res) => {
       if (req.method !== "POST" || !req.url.includes("/conversations/")) return false;
-      json(res, 201, { id: "1", uuid: CONVERSATION, participants: [{ id: 1, entity_name: "user", entity_meta: { id: AGENT } }] });
+      json(res, 201, { id: "1", uuid: CONVERSATION, participants: [{ id: "00000000-0000-4000-8000-004000000001", entity_name: "user", entity_meta: { id: AGENT } }] });
       return true;
     };
     await assert.rejects(() => ask(elitea), new RegExp(`Agent #${AGENT} is not in the new conversation`));

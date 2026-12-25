@@ -6,7 +6,7 @@ import { sessionApiClient, type ApiClient } from '@/api/client';
 import type { components } from '@/api/generated/elitea.gen';
 import { queryKeys } from '@/api/queries/keys';
 import { capText, displayValue, providerFields, toolkitFields, waitOf, type ToolStep } from '@/features/chat/toolActivity';
-import { type ObjectId, requireId } from '@/api/ids';
+import { parseObjectId, isObjectId, type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Tool history of a reloaded conversation (client contract 1.1):
@@ -36,12 +36,14 @@ const time = (v: unknown): number | null => {
 /** A persisted step as the chip and the detail sheet read it. */
 export interface PersistedToolStep extends ToolStep {
   /** The trace step id, for getMessageTrace. */
-  traceId: number;
-  messageGroupId: number;
+  traceId: ObjectId;
+  messageGroupId: ObjectId;
 }
 
 export function traceToStep(row: TraceStep): PersistedToolStep | null {
-  if (!Number.isSafeInteger(row?.id) || !Number.isSafeInteger(row?.message_group_id)) return null;
+  const traceId = parseObjectId(row?.id);
+  const messageGroupId = parseObjectId(row?.message_group_id);
+  if (traceId === null || messageGroupId === null) return null;
   const attrs = asRecord(row.attrs) ?? {};
   const meta = asRecord(attrs.metadata) ?? {};
   const toolMeta = asRecord(attrs.tool_meta) ?? {};
@@ -52,9 +54,9 @@ export function traceToStep(row: TraceStep): PersistedToolStep | null {
   const pause = asRecord(attrs.pause);
   const paused = !row.is_error && ((typeof row.finish_reason === 'string' && PAUSE_FINISH_REASONS.has(row.finish_reason)) || pause !== null);
   return {
-    id: `trace-${row.id}`,
-    traceId: row.id,
-    messageGroupId: row.message_group_id,
+    id: `trace-${traceId}`,
+    traceId,
+    messageGroupId,
     name: asName(row.tool_name) ?? asName(toolMeta.name) ?? 'tool',
     displayName: asName(meta.display_name) ?? asName(toolMeta.display_name),
     toolkit: asName(meta.toolkit_name),
@@ -93,12 +95,12 @@ function unavailable(status: number): boolean {
 export async function fetchMessageTraces(
   projectId: ObjectId,
   conversationId: ObjectId,
-  groupIds: readonly number[],
+  groupIds: readonly ObjectId[],
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
-): Promise<Map<number, PersistedToolStep[]> | null> {
-  const ids = [...new Set(groupIds.filter((id) => Number.isSafeInteger(id) && id > 0))].slice(-MAX_TRACE_GROUPS);
-  const out = new Map<number, PersistedToolStep[]>();
+): Promise<Map<ObjectId, PersistedToolStep[]> | null> {
+  const ids = [...new Set(groupIds.filter(isObjectId))].slice(-MAX_TRACE_GROUPS);
+  const out = new Map<ObjectId, PersistedToolStep[]>();
   if (ids.length === 0) return out;
   // Rows come oldest first, so a single page would drop the NEWEST answers'
   // calls: read pages until a short one.
@@ -125,7 +127,8 @@ export async function fetchMessageTraces(
     }
     if (rows.length < TRACE_PAGE) break;
   }
-  for (const list of out.values()) list.sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || a.traceId - b.traceId);
+  // The sort is stable: steps that started together keep the order the server sent.
+  for (const list of out.values()) list.sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0));
   return out;
 }
 
@@ -139,8 +142,8 @@ export interface TraceDetail {
 /** One step's inputs and output, capped like a live step's. */
 export async function fetchMessageTraceDetail(
   projectId: ObjectId,
-  stepId: number,
-  messageGroupId: number,
+  stepId: ObjectId,
+  messageGroupId: ObjectId,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
 ): Promise<TraceDetail | null> {
@@ -167,7 +170,7 @@ export async function fetchMessageTraceDetail(
 export function useMessageTraces(
   projectId: ObjectId | null,
   conversationId: ObjectId | null,
-  groupIds: readonly number[],
+  groupIds: readonly ObjectId[],
   enabled: boolean,
 ) {
   const key = groupIds.join(',');

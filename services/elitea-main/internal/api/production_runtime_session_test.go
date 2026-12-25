@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -53,7 +54,7 @@ func TestProductionRuntimeRoutesAcceptBrowserSession(t *testing.T) {
 		router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
 		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
-		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(secret, "7")})
+		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(secret, "00000000-0000-0000-0000-000000000007")})
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 
@@ -75,7 +76,7 @@ func TestProductionRuntimeRoutesAcceptBrowserSession(t *testing.T) {
 		router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
 		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
-		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(secret, "7")})
+		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken(secret, "00000000-0000-0000-0000-000000000007")})
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 
@@ -92,7 +93,7 @@ func TestProductionRuntimeRoutesAcceptBrowserSession(t *testing.T) {
 		router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
 		request := httptest.NewRequest(http.MethodGet, "/api/v2/executions/00000000-0000-0000-0000-000000000042/execution-1/events", nil)
-		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken("a-different-secret", "7")})
+		request.AddCookie(&http.Cookie{Name: "elitea_session", Value: sessionToken("a-different-secret", "00000000-0000-0000-0000-000000000007")})
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, request)
 
@@ -175,7 +176,7 @@ func TestProductionRuntimeRoutesAcceptAServerSideSession(t *testing.T) {
 	router := NewRouter(RouterConfig{ProductionRuntime: routes})
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "member@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "member@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)

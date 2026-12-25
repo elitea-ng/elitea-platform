@@ -53,17 +53,20 @@ import (
 )
 
 const (
-	// The hidden support project (supportTenant, below) is not the default
-	// project of the test catalogue: a project id that is also the default hides
-	// a handler that forgot to read the configured one.
-	// supportCallerID and supportOtherCallerID are two ordinary platform users.
-	// The second one exists to prove the author predicate, which is the only
-	// thing keeping one user's support transcript out of another's history.
-	supportCallerID      = 11
-	supportOtherCallerID = 12
-	// supportAgentID names the application the operator points the assistant
-	// at, and supportAgentVersionID its published version.
+// The hidden support project (supportTenant, below) is not the default
+// project of the test catalogue: a project id that is also the default hides
+// a handler that forgot to read the configured one.
+// supportCallerID and supportOtherCallerID are two ordinary platform users.
+// The second one exists to prove the author predicate, which is the only
+// thing keeping one user's support transcript out of another's history.
+
+// supportAgentID names the application the operator points the assistant
+// at, and supportAgentVersionID its published version.
 )
+
+var supportCallerID = objectids.UserIDFromTestNumber(11)
+
+var supportOtherCallerID = objectids.UserIDFromTestNumber(12)
 
 var (
 	supportTenant         = objectids.ProjectIDFromTestNumber(7)
@@ -78,20 +81,20 @@ var (
 // dbtest helpers; nothing here builds a table.
 const supportSeedSQL = `
 CREATE TABLE IF NOT EXISTS public.auth_core__project_role (
-    id SERIAL PRIMARY KEY,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id UUID NOT NULL,
     name VARCHAR(64) NOT NULL,
     CONSTRAINT _project_role_uc UNIQUE (project_id, name)
 );
 CREATE TABLE IF NOT EXISTS public.auth_core__project_user_role (
     project_id UUID NOT NULL,
-    user_id INTEGER NOT NULL,
-    role_id INTEGER NOT NULL,
+    user_id UUID NOT NULL,
+    role_id UUID NOT NULL,
     PRIMARY KEY (project_id, user_id, role_id)
 );
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (11, 'caller@example.com', 'Caller'),
-    (12, 'other@example.com', 'Other')
+    ('00000000-0000-0000-0000-000000000011', 'caller@example.com', 'Caller'),
+    ('00000000-0000-0000-0000-000000000012', 'other@example.com', 'Other')
 ON CONFLICT (id) DO NOTHING;
 SELECT setval(pg_get_serial_sequence('public.auth_core__user', 'id'), 100);
 INSERT INTO public.auth_core__project_role (project_id, name)
@@ -151,7 +154,7 @@ func enableConfiguredAssistant(t *testing.T, pool *pgxpool.Pool) {
 // grantingResolver admits the caller. The permission model is not what these
 // tests are about — reusing `models.chat.*` is settled and covered by the unit
 // tests — so the gate is satisfied rather than re-proved here.
-type grantingResolver struct{ userID int64 }
+type grantingResolver struct{ userID objectids.UserID }
 
 func (g grantingResolver) ResolvePermissions(
 	_ context.Context, _ auth.User, _ string, _ string,
@@ -499,7 +502,7 @@ var _ storage.ObjectStore = (*fakeObjectStore)(nil)
 
 // call drives one request through the whole route chain, as the browser does.
 func (h *supportHarness) call(
-	t *testing.T, userID int64, method, path, body string,
+	t *testing.T, userID objectids.UserID, method, path, body string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *bytes.Reader
@@ -509,7 +512,7 @@ func (h *supportHarness) call(
 		reader = bytes.NewReader([]byte(body))
 	}
 	request := httptest.NewRequest(method, path, reader)
-	identity := strconv.FormatInt(userID, 10)
+	identity := userID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Caller"})
 	recorder := httptest.NewRecorder()
 	h.routes.ServeHTTP(recorder, request)
@@ -518,7 +521,7 @@ func (h *supportHarness) call(
 
 // createConversation opens one support conversation through the route and
 // returns its UUID.
-func (h *supportHarness) createConversation(t *testing.T, userID int64) string {
+func (h *supportHarness) createConversation(t *testing.T, userID objectids.UserID) string {
 	t.Helper()
 	recorder := h.call(t, userID, http.MethodPost, "/conversations/", `{}`)
 	if recorder.Code != http.StatusCreated {
@@ -538,7 +541,7 @@ func (h *supportHarness) createConversation(t *testing.T, userID int64) string {
 // non-chunked branch: no file_id/chunk_index/total_chunks fields), returning
 // the filepath the SAME way the composer's own upload response does.
 func (h *supportHarness) uploadAttachment(
-	t *testing.T, userID int64, conversationUUID, filename, content string,
+	t *testing.T, userID objectids.UserID, conversationUUID, filename, content string,
 ) (filepath string, fileSize int64) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -555,7 +558,7 @@ func (h *supportHarness) uploadAttachment(
 	}
 	request := httptest.NewRequest(http.MethodPost, "/attachments/"+conversationUUID, &buf)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
-	identity := strconv.FormatInt(userID, 10)
+	identity := userID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Caller"})
 	recorder := httptest.NewRecorder()
 	h.routes.ServeHTTP(recorder, request)
@@ -581,7 +584,7 @@ func (h *supportHarness) uploadAttachment(
 // attachmentDownload.helpers.ts's parseAttachmentFilepath does, and the
 // route pattern (`/attachments/{bucket}/*`) makes that split unnecessary
 // here: the trimmed filepath IS the URL tail.
-func (h *supportHarness) downloadAttachment(t *testing.T, userID int64, filepath string) *httptest.ResponseRecorder {
+func (h *supportHarness) downloadAttachment(t *testing.T, userID objectids.UserID, filepath string) *httptest.ResponseRecorder {
 	t.Helper()
 	return h.downloadAttachmentVia(t, h.routes, userID, filepath)
 }
@@ -591,11 +594,11 @@ func (h *supportHarness) downloadAttachment(t *testing.T, userID int64, filepath
 // rewrites identity from the resolution, so a stranger needs its own
 // Handler; see routesAs's own doc comment).
 func (h *supportHarness) downloadAttachmentVia(
-	t *testing.T, routes http.Handler, userID int64, filepath string,
+	t *testing.T, routes http.Handler, userID objectids.UserID, filepath string,
 ) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/attachments/"+strings.TrimPrefix(filepath, "/"), nil)
-	identity := strconv.FormatInt(userID, 10)
+	identity := userID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Caller"})
 	recorder := httptest.NewRecorder()
 	routes.ServeHTTP(recorder, request)
@@ -877,7 +880,7 @@ func TestTheDefaultVersionAnswersWhenTheOperatorPinsOne(t *testing.T) {
 	// A second, newer version, and the agent pinned to the OLD one.
 	if _, err := harness.pool.Exec(context.Background(), `
 INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, author_id, created_at)
-VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', 1, (now() AT TIME ZONE 'UTC') + interval '1 hour');
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'UTC') + interval '1 hour');
 UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000041"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("seed the second version: %v", err)
 	}
@@ -932,7 +935,7 @@ func TestANewDefaultVersionTakesEffectOnTheNextTurn(t *testing.T) {
 
 	if _, err := harness.pool.Exec(context.Background(), `
 INSERT INTO p_00000000000000000000000000000007.application_versions (id, application_id, name, agent_type, author_id, created_at)
-VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', 1, now() AT TIME ZONE 'UTC');
+VALUES ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000031', 'v2', 'openai', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC');
 UPDATE p_00000000000000000000000000000007.applications SET meta = '{"default_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb WHERE id = '00000000-0000-0000-0000-000000000031';`); err != nil {
 		t.Fatalf("publish a new version: %v", err)
 	}
@@ -1201,13 +1204,13 @@ func TestTheProvisionerMintsTheProjectOnceAndTheIDIsRecorded(t *testing.T) {
 		t.Fatalf("the project was provisioned %d times, want 1", provisioner.calls)
 	}
 	// The system user is created by the bootstrap, and is the project's owner.
-	var owner int64
+	var owner objectids.UserID
 	if err := harness.pool.QueryRow(context.Background(),
 		`SELECT id FROM auth_core__user WHERE email = $1`, SystemUserEmail).Scan(&owner); err != nil {
 		t.Fatalf("the system user was not created: %v", err)
 	}
 	if provisioner.ownerID != owner {
-		t.Fatalf("the project was provisioned for owner %d, want the system user %d",
+		t.Fatalf("the project was provisioned for owner %s, want the system user %s",
 			provisioner.ownerID, owner)
 	}
 }
@@ -1252,7 +1255,7 @@ func mustConversationsRepo(t *testing.T, pool *pgxpool.Pool) *repos.Conversation
 // rewrites the request's identity from the resolution (see
 // TestSupportHistoryIsScopedToItsAuthor's own comment): one harness can only
 // ever "be" the one user its resolver names.
-func (h *supportHarness) routesAs(t *testing.T, userID int64) http.Handler {
+func (h *supportHarness) routesAs(t *testing.T, userID objectids.UserID) http.Handler {
 	t.Helper()
 	return NewHandler(h.pool,
 		WithChatStore(mustConversationsRepo(t, h.pool)),
@@ -1277,13 +1280,13 @@ func (h *supportHarness) participants(t *testing.T, conversationUUID string) []c
 // seedBrokenConversation writes the exact rows the shipped code left behind:
 // a support conversation, an application participant, an EMPTY entity_settings
 // mapping, and no author participant.
-func (h *supportHarness) seedBrokenConversation(t *testing.T, userID int64) string {
+func (h *supportHarness) seedBrokenConversation(t *testing.T, userID objectids.UserID) string {
 	t.Helper()
 	return h.seedBrokenConversationWithSettings(t, userID, `{}`)
 }
 
 func (h *supportHarness) seedBrokenConversationWithSettings(
-	t *testing.T, userID int64, entitySettings string,
+	t *testing.T, userID objectids.UserID, entitySettings string,
 ) string {
 	t.Helper()
 	var conversationUUID string
@@ -1311,9 +1314,9 @@ SELECT conversation.id::text FROM conversation, mapping LIMIT 1`,
 	return conversationUUID
 }
 
-func hasUserParticipant(participants []conversations.Participant, userID int64) bool {
+func hasUserParticipant(participants []conversations.Participant, userID objectids.UserID) bool {
 	for _, participant := range participants {
-		if participant.EntityName == userEntityName && metaInt(participant.EntityMeta, "id") == userID {
+		if participant.EntityName == userEntityName && metaText(participant.EntityMeta, "id") == userID.String() {
 			return true
 		}
 	}
@@ -1341,7 +1344,7 @@ type countingProvisioner struct {
 	pool      *pgxpool.Pool
 	projectID objectids.ProjectID
 	calls     int
-	ownerID   int64
+	ownerID   objectids.UserID
 }
 
 func (p *countingProvisioner) Provision(
@@ -1419,7 +1422,7 @@ func TestAttachmentUploadRefusesACallerWhoDoesNotOwnTheConversation(t *testing.T
 	}
 	request := httptest.NewRequest(http.MethodPost, "/attachments/"+conversationUUID, &buf)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
-	identity := strconv.FormatInt(supportOtherCallerID, 10)
+	identity := supportOtherCallerID.String()
 	request = withUser(request, auth.User{ID: identity, UserID: identity, Name: "Other"})
 	recorder := httptest.NewRecorder()
 	harness.routesAs(t, supportOtherCallerID).ServeHTTP(recorder, request)

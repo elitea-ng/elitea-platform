@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 
 import { DEFAULT_A11Y, resolveDesign } from '@/design/resolve';
 import { NotificationRow, type InboxRow } from '@/features/notifications/NotificationsView';
+import { gid } from '@/test/ids';
 
 // The RN jest window reports font scale 2; this file pins the default text size instead.
 const mockDesign = resolveDesign({ scheme: 'light', platform: 'ios', a11y: { ...DEFAULT_A11Y, fontScale: 1 } });
@@ -12,7 +13,7 @@ jest.mock('@/design/DesignProvider', () => ({
 }));
 
 const row: InboxRow = {
-  id: 7,
+  id: gid(7),
   event_type: 'agent_finished',
   meta: {},
   is_seen: false,
@@ -23,5 +24,5 @@ const row: InboxRow = {
 it('at the default text size a row stays one line: symbol, title column, age (S2)', async () => {
   await render(<NotificationRow row={row} onOpen={jest.fn()} />);
   expect(mockDesign.accessibilityLayout).toBe(false);
-  expect(StyleSheet.flatten(screen.getByTestId('notification-7-body').props.style)).toMatchObject({ flexDirection: 'row' });
+  expect(StyleSheet.flatten(screen.getByTestId(`notification-${gid(7)}-body`).props.style)).toMatchObject({ flexDirection: 'row' });
 });

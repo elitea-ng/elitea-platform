@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/formsignin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
@@ -43,7 +44,7 @@ func formAdminLogin(t *testing.T, db sealedDB, initialGlobalAdmins []string) (*H
 }
 
 // localSignIns counts the local_admin_signin events about userID.
-func localSignIns(t *testing.T, db sealedDB, userID int64) int {
+func localSignIns(t *testing.T, db sealedDB, userID objectids.UserID) int {
 	t.Helper()
 	return db.count(t, `
 SELECT count(*) FROM elitea_runtime.security_audit_outbox

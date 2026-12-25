@@ -53,9 +53,9 @@ func newRelationFixture(t *testing.T) *relationFixture {
 	// A decoy application, so the real one below is not the only row. `entity_id`
 	// and `entity_version_id` are different things and a test that cannot tell
 	// them apart cannot catch a writer that confuses them.
-	database.SeedAgent(t, project, dbtest.AgentSeed{Name: "selected-tools-decoy", AuthorID: 7})
-	agent := database.SeedAgent(t, project, dbtest.AgentSeed{Name: "selected-tools-fixture", AuthorID: 7})
-	toolkitID := database.SeedToolkit(t, project, dbtest.ToolkitSeed{Name: "selected-tools-fixture", AuthorID: 7})
+	database.SeedAgent(t, project, dbtest.AgentSeed{Name: "selected-tools-decoy", AuthorID: objectids.UserIDFromTestNumber(7)})
+	agent := database.SeedAgent(t, project, dbtest.AgentSeed{Name: "selected-tools-fixture", AuthorID: objectids.UserIDFromTestNumber(7)})
+	toolkitID := database.SeedToolkit(t, project, dbtest.ToolkitSeed{Name: "selected-tools-fixture", AuthorID: objectids.UserIDFromTestNumber(7)})
 
 	router := chi.NewRouter()
 	router.Patch("/tool/prompt_lib/{projectID}/{toolkitID}", NewHandler(pool).Update)

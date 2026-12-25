@@ -366,17 +366,13 @@ func pathID(w http.ResponseWriter, r *http.Request, name, message string) (int64
 
 // callerID is the signed-in user, recorded as the suite's updated_by. The
 // scheduled re-evaluation makes its model calls for this user.
-func callerID(r *http.Request) *int64 {
+func callerID(r *http.Request) *objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
 		return nil
 	}
-	raw := user.UserID
-	if raw == "" {
-		raw = user.ID
-	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := user.OwningUserID()
+	if !ok {
 		return nil
 	}
 	return &id

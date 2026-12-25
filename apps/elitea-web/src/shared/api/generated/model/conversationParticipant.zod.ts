@@ -45,7 +45,7 @@ import { ConversationParticipantPersona } from "./conversationParticipantPersona
 
 export const ConversationParticipant = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     entity_name: zod
       .string()
       .describe(
@@ -54,10 +54,10 @@ export const ConversationParticipant = zod
     entity_meta: zod
       .object({
         id: zod
-          .union([zod.int(), zod.uuid()])
+          .uuid()
           .optional()
           .describe(
-            "The entity id. A `user` participant carries the user id (a number); an application, pipeline or toolkit carries a GUID. Absent for `llm` and `dummy`.",
+            "The GUID of a user, an application, a pipeline or a toolkit; `entity_name` says which. Absent for `llm` and `dummy`.",
           ),
         project_id: zod
           .uuid()

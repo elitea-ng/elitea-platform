@@ -54,7 +54,7 @@
 //! Schema (`PRAGMA user_version` = [`SCHEMA_VERSION`], WAL journal):
 //!
 //! ```sql
-//! sessions (session_key TEXT PRIMARY KEY, deployment TEXT, user_id INTEGER,
+//! sessions (session_key TEXT PRIMARY KEY, deployment TEXT, user_id TEXT,
 //!           project_id TEXT /* GUID */, conversation_uuid TEXT, thread_nonce BLOB,
 //!           seeded_from_server INTEGER /* 0|1 */, server_cursor TEXT NULL,
 //!           created_at INTEGER, updated_at INTEGER, bytes INTEGER,
@@ -77,7 +77,7 @@
 //! already reads carries it): a later turn that reads a different count
 //! (another device or the cloud wrote, or a message was deleted) re-seeds.
 
-use elitea_object_ids::ProjectId;
+use elitea_object_ids::{MessageId, ParticipantId, ProjectId, UserId};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -130,7 +130,7 @@ const SCHEMA: &str = "
 CREATE TABLE sessions (
     session_key TEXT PRIMARY KEY NOT NULL,
     deployment TEXT NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
     project_id TEXT NOT NULL,
     conversation_uuid TEXT NOT NULL,
     thread_nonce BLOB NOT NULL,
@@ -171,7 +171,7 @@ DROP TABLE IF EXISTS events;
 DROP TABLE IF EXISTS sessions;
 ";
 
-fn read_skips(conn: &Connection, key: &str) -> rusqlite::Result<Vec<i64>> {
+fn read_skips(conn: &Connection, key: &str) -> rusqlite::Result<Vec<MessageId>> {
     let text: Option<String> = conn
         .query_row(
             "SELECT group_ids FROM seed_skips WHERE session_key = ?1",
@@ -198,7 +198,7 @@ fn now_ms() -> i64 {
 pub struct SessionIdentity {
     /// The deployment origin, no trailing slash.
     pub deployment: String,
-    pub user_id: i64,
+    pub user_id: UserId,
     pub project_id: ProjectId,
     /// The conversation's UUID, lowercase.
     pub conversation_uuid: String,
@@ -206,7 +206,7 @@ pub struct SessionIdentity {
     /// several agents (ADR-0050 decision 7f): each agent has a session of
     /// its own, seeded with itself as the reader. `None`: the thread's one
     /// session.
-    pub reader: Option<i64>,
+    pub reader: Option<ParticipantId>,
 }
 
 impl SessionIdentity {
@@ -230,9 +230,9 @@ impl SessionIdentity {
 #[must_use]
 pub fn reader_session_key(
     deployment: &str,
-    user_id: i64,
+    user_id: UserId,
     conversation_uuid: &str,
-    reader: i64,
+    reader: ParticipantId,
 ) -> String {
     let mut hash = Sha256::new();
     hash.update(deployment.trim_end_matches('/').as_bytes());
@@ -248,7 +248,7 @@ pub fn reader_session_key(
 /// `sha256(deployment ‖ user id ‖ conversation UUID)` in hex. The parts are
 /// separated by a byte none of them holds, so no two triples share a key.
 #[must_use]
-pub fn session_key(deployment: &str, user_id: i64, conversation_uuid: &str) -> String {
+pub fn session_key(deployment: &str, user_id: UserId, conversation_uuid: &str) -> String {
     let mut hash = Sha256::new();
     hash.update(deployment.trim_end_matches('/').as_bytes());
     hash.update([0]);
@@ -963,7 +963,7 @@ impl SessionStore {
                     params![
                         key,
                         identity.deployment,
-                        identity.user_id,
+                        identity.user_id.to_string(),
                         identity.project_id.to_string(),
                         identity.conversation_uuid,
                         nonce.0.to_vec(),
@@ -1046,7 +1046,7 @@ impl SessionStore {
     pub async fn mark_reseed(
         &self,
         deployment: &str,
-        user_id: i64,
+        user_id: UserId,
         conversation_uuid: &str,
     ) -> Result<bool, HostError> {
         let key = session_key(deployment, user_id, conversation_uuid);
@@ -1061,7 +1061,7 @@ impl SessionStore {
                 "UPDATE sessions SET seeded_from_server = 0, server_cursor = NULL
                  WHERE session_key = ?1
                     OR (rtrim(deployment, '/') = ?2 AND user_id = ?3 AND lower(conversation_uuid) = ?4)",
-                params![key, deployment, user_id, conversation],
+                params![key, deployment, user_id.to_string(), conversation],
             )?;
             Ok(changed > 0)
         })
@@ -1079,9 +1079,9 @@ impl SessionStore {
     pub async fn skip_on_seed(
         &self,
         deployment: &str,
-        user_id: i64,
+        user_id: UserId,
         conversation_uuid: &str,
-        group_ids: Vec<i64>,
+        group_ids: Vec<MessageId>,
     ) -> Result<(), HostError> {
         let key = session_key(deployment, user_id, conversation_uuid);
         self.call("could not keep the seed boundary", move |conn| {
@@ -1111,9 +1111,9 @@ impl SessionStore {
     pub async fn unskip_on_seed(
         &self,
         deployment: &str,
-        user_id: i64,
+        user_id: UserId,
         conversation_uuid: &str,
-        group_ids: Vec<i64>,
+        group_ids: Vec<MessageId>,
     ) -> Result<(), HostError> {
         let key = session_key(deployment, user_id, conversation_uuid);
         self.call("could not keep the seed boundary", move |conn| {
@@ -1143,7 +1143,7 @@ impl SessionStore {
     /// # Errors
     ///
     /// The store could not be read.
-    pub async fn seed_skips(&self, key: &str) -> Result<Vec<i64>, HostError> {
+    pub async fn seed_skips(&self, key: &str) -> Result<Vec<MessageId>, HostError> {
         let key = key.to_owned();
         self.call("could not read the seed boundary", move |conn| {
             read_skips(conn, &key)
@@ -1298,7 +1298,7 @@ impl SessionStore {
     pub async fn delete_conversation(
         &self,
         deployment: &str,
-        user_id: i64,
+        user_id: UserId,
         conversation_uuid: &str,
     ) -> Result<bool, HostError> {
         let key = session_key(deployment, user_id, conversation_uuid);
@@ -1316,7 +1316,7 @@ impl SessionStore {
             Ok(conn.execute(
                 "DELETE FROM sessions WHERE session_key = ?1
                     OR (rtrim(deployment, '/') = ?2 AND user_id = ?3 AND lower(conversation_uuid) = ?4)",
-                params![key, deployment, user_id, conversation],
+                params![key, deployment, user_id.to_string(), conversation],
             )? > 0)
         })
         .await
@@ -1342,7 +1342,7 @@ impl SessionStore {
     pub async fn info(
         &self,
         deployment: &str,
-        user_id: i64,
+        user_id: UserId,
         conversation_uuid: &str,
     ) -> Result<Option<SessionInfo>, HostError> {
         let key = session_key(deployment, user_id, conversation_uuid);
@@ -1364,7 +1364,7 @@ impl SessionStore {
                         (SELECT COUNT(DISTINCT e.turn_execution_id) FROM events e
                          WHERE e.session_key IN (SELECT session_key FROM matched))
                  FROM matched",
-                params![key, deployment, user_id, conversation],
+                params![key, deployment, user_id.to_string(), conversation],
                 |row| {
                     if row.get::<_, i64>(0)? == 0 {
                         return Ok(None);
@@ -2026,7 +2026,7 @@ impl SessionService for SqliteSessionService {
                 conn.execute(
                     "INSERT OR IGNORE INTO sessions (session_key, deployment, user_id,
                          project_id, conversation_uuid, thread_nonce, created_at, updated_at)
-                     VALUES (?1, '', 0, 0, '', zeroblob(16), ?2, ?2)",
+                     VALUES (?1, '', '', '', '', zeroblob(16), ?2, ?2)",
                     params![key, now_ms()],
                 )
             })

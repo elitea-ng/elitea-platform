@@ -9,19 +9,21 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 )
 
 type fakeResponses struct {
 	views      []response.View
 	activeOnly []bool
-	ended      []int64
+	ended      []string
 	endErr     error
 }
 
@@ -30,13 +32,13 @@ func (f *fakeResponses) List(_ context.Context, activeOnly bool) ([]response.Vie
 	return f.views, nil
 }
 
-func (f *fakeResponses) End(_ context.Context, id, operatorID int64) (response.Response, error) {
+func (f *fakeResponses) End(_ context.Context, id int64, operatorID objectids.UserID) (response.Response, error) {
 	if f.endErr != nil {
 		return response.Response{}, f.endErr
 	}
-	f.ended = append(f.ended, id, operatorID)
+	f.ended = append(f.ended, strconv.FormatInt(id, 10), operatorID.String())
 	at := time.Date(2026, 12, 10, 9, 45, 0, 0, time.UTC)
-	return response.Response{ID: id, Kind: response.KindThrottleUser, Cause: response.CauseManual, TargetUserID: 9,
+	return response.Response{ID: id, Kind: response.KindThrottleUser, Cause: response.CauseManual, TargetUserID: objectids.UserIDFromTestNumber(9),
 		RequestsPerMin: 5, EndedAt: &at, EndedBy: response.EndedByOperator, TargetSubject: "3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e"}, nil
 }
 
@@ -92,7 +94,7 @@ func TestEndAResponseOnceAndAnnotateIt(t *testing.T) {
 	path := "/security_signal_responses/41:end"
 	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: path, user: reviewerUser,
 		permissions: []string{PermissionReview}})
-	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != 41 || store.ended[1] != 42 {
+	if rec.Code != http.StatusOK || len(store.ended) != 2 || store.ended[0] != "00000000-0000-0000-0000-000000000041" || store.ended[1] != objectids.UserIDFromTestNumber(42).String() {
 		t.Fatalf("status %d (%s), ended %v", rec.Code, rec.Body, store.ended)
 	}
 	var view ResponseView

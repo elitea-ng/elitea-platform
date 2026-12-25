@@ -53,11 +53,11 @@ var (
 	budgetOtherID   = objectids.ProjectIDFromTestNumber(22)
 )
 
-const (
-	budgetAdminUser  = 501
-	budgetMemberUser = 502
-	budgetOutsider   = 503
-)
+var budgetOutsider = objectids.UserIDFromTestNumber(503)
+
+var budgetMemberUser = objectids.UserIDFromTestNumber(502)
+
+var budgetAdminUser = objectids.UserIDFromTestNumber(501)
 
 // fixedNow pins the reporting period. Without it a run that straddles midnight
 // on the last of the month writes into one period and reads from the next — the
@@ -82,12 +82,12 @@ func budgetsRouter(h *handler.Handler) chi.Router {
 
 // asUser attaches an authenticated identity, which the project-scoped reads
 // need in order to answer "is this you, and are you an admin here?".
-func asUser(request *http.Request, userID int) *http.Request {
+func asUser(request *http.Request, userID objectids.UserID) *http.Request {
 	user := auth.User{UserID: fmt.Sprint(userID)}
 	return request.WithContext(auth.ContextWithUser(request.Context(), user))
 }
 
-func budgetsDo(t *testing.T, router chi.Router, method, target string, userID int, body any) *httptest.ResponseRecorder {
+func budgetsDo(t *testing.T, router chi.Router, method, target string, userID objectids.UserID, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader *bytes.Reader
 	if body == nil {
@@ -101,7 +101,7 @@ func budgetsDo(t *testing.T, router chi.Router, method, target string, userID in
 	}
 	request := httptest.NewRequest(method, target, reader)
 	request.Header.Set("Content-Type", "application/json")
-	if userID > 0 {
+	if userID.Valid() {
 		request = asUser(request, userID)
 	}
 	recorder := httptest.NewRecorder()
@@ -214,24 +214,24 @@ func newBudgetsEnvironment(t *testing.T) (*pgxpool.Pool, chi.Router) {
 	defer cancel()
 	for _, statement := range []string{
 		fmt.Sprintf(`INSERT INTO public.auth_core__user (id, email, name) VALUES
-			(%d, 'ada@example.com', 'Ada'),
-			(%d, 'bo@example.com', 'Bo'),
-			(%d, 'cy@example.com', 'Cy'),
-			(9001, 'system_user_1@centry.user', 'service account')`,
+			('%s', 'ada@example.com', 'Ada'),
+			('%s', 'bo@example.com', 'Bo'),
+			('%s', 'cy@example.com', 'Cy'),
+			('00000000-0000-0000-0000-000000009001', 'system_user_1@centry.user', 'service account')`,
 			budgetAdminUser, budgetMemberUser, budgetOutsider),
-		fmt.Sprintf(`UPDATE centry.project SET name = 'alpha-team', owner_id = %d WHERE id = '%s'`,
+		fmt.Sprintf(`UPDATE centry.project SET name = 'alpha-team', owner_id = '%s' WHERE id = '%s'`,
 			budgetAdminUser, budgetProjectID),
 		fmt.Sprintf(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('%s', 'project_user_%d', %d, '{}', true)`,
+			VALUES ('%s', 'project_user_%s', '%s', '{}', true)`,
 			budgetOtherID, budgetMemberUser, budgetMemberUser),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-			(9103, '%s', 'admin') ON CONFLICT DO NOTHING`, budgetOtherID),
+			('00000000-0000-0000-0000-000000009103', '%s', 'admin') ON CONFLICT DO NOTHING`, budgetOtherID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-			(9102, '%s', 'editor') ON CONFLICT DO NOTHING`, budgetProjectID),
+			('00000000-0000-0000-0000-000000009102', '%s', 'editor') ON CONFLICT DO NOTHING`, budgetProjectID),
 		fmt.Sprintf(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 			SELECT r.project_id, v.user_id, r.id
-			  FROM (VALUES ('%[1]s'::uuid, %[3]d, 'admin'), ('%[1]s'::uuid, %[4]d, 'editor'),
-			               ('%[1]s'::uuid, 9001, 'editor'), ('%[2]s'::uuid, %[4]d, 'admin')) AS v(project_id, user_id, role_name)
+			  FROM (VALUES ('%[1]s'::uuid, %[3]s, 'admin'), ('%[1]s'::uuid, %[4]s, 'editor'),
+			               ('%[1]s'::uuid, 9001, 'editor'), ('%[2]s'::uuid, %[4]s, 'admin')) AS v(project_id, user_id, role_name)
 			  JOIN public.auth_core__project_role r ON r.project_id = v.project_id AND r.name = v.role_name`,
 			budgetProjectID, budgetOtherID, budgetAdminUser, budgetMemberUser),
 	} {
@@ -560,7 +560,7 @@ func TestProjectBudgetPolicyRejectionsPersistNothing(t *testing.T) {
 // 200 over a payload it discarded. gateway.user_budget has neither column.
 func TestMemberBudgetWriteRefusesTheProjectPolicyFields(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser)
+	url := fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser)
 
 	for _, body := range []map[string]any{
 		{"monthly_limit": 10, "budget_period": "monthly"},
@@ -648,7 +648,7 @@ func TestClearingAnUnconfiguredProjectBudgetSucceeds(t *testing.T) {
 // possible. `enabled: false` stores the different fact "deliberately exempt".
 func TestClearingAMemberBudgetRemovesTheCap(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
-	url := fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser)
+	url := fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser)
 
 	budgetsDo(t, router, http.MethodPut, url, budgetAdminUser, map[string]any{"monthly_limit": 25})
 
@@ -755,7 +755,7 @@ func TestUserBudgetReportsThatItIsEnforced(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 25, "enabled": true})
 	requireStatus(t, recorder, http.StatusOK)
 	wantBool(t, decodeMap(t, recorder), "enforced", true)
@@ -765,13 +765,13 @@ func TestUserBudgetRoundTripsThroughStorage(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 25, "enabled": true})
 	requireStatus(t, recorder, http.StatusOK)
 
 	// Through the product's own read...
 	read := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, nil)
 	requireStatus(t, read, http.StatusOK)
 	body := decodeMap(t, read)
@@ -792,7 +792,7 @@ func TestUserBudgetRoundTripsThroughStorage(t *testing.T) {
 	// A second write REPLACES rather than duplicating: the unique constraint is
 	// what the upsert depends on.
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 30, "enabled": true})
 	var rows int
 	if err := pool.QueryRow(context.Background(),
@@ -810,20 +810,20 @@ func TestMemberMayReadOnlyTheirOwnBudgetInProjectScope(t *testing.T) {
 
 	// Their own: allowed.
 	own := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budget/prompt_lib/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/prompt_lib/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetMemberUser, nil)
 	requireStatus(t, own, http.StatusOK)
 
 	// A colleague's: refused. Without this an editor reads the whole team's
 	// spend by editing the URL, since the route gate only proves membership.
 	other := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budget/prompt_lib/%s/user_budget/%d", budgetProjectID, budgetAdminUser),
+		fmt.Sprintf("/user_budget/prompt_lib/%s/user_budget/%s", budgetProjectID, budgetAdminUser),
 		budgetMemberUser, nil)
 	requireStatus(t, other, http.StatusForbidden)
 
 	// A project admin may read anyone's.
 	asAdmin := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budget/prompt_lib/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/prompt_lib/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, nil)
 	requireStatus(t, asAdmin, http.StatusOK)
 
@@ -831,7 +831,7 @@ func TestMemberMayReadOnlyTheirOwnBudgetInProjectScope(t *testing.T) {
 	// is a SEPARATE handler, so a caller cannot reach it by asking for a
 	// different mode on the project-scoped one.
 	admin := budgetsDo(t, router, http.MethodGet,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetAdminUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetAdminUser),
 		budgetMemberUser, nil)
 	requireStatus(t, admin, http.StatusOK)
 }
@@ -844,9 +844,9 @@ func TestListUserBudgetsIsProjectAdminOnlyAndListsRealMembers(t *testing.T) {
 	requireStatus(t, refused, http.StatusForbidden)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 15, "enabled": true})
-	plantAccumulator(t, pool, "user", fmt.Sprintf("%s:%d", budgetProjectID, budgetMemberUser),
+	plantAccumulator(t, pool, "user", fmt.Sprintf("%s:%s", budgetProjectID, budgetMemberUser),
 		budgetProjectID, periodStart(), periodEnd(), "3.00")
 
 	recorder := budgetsDo(t, router, http.MethodGet,
@@ -1029,7 +1029,7 @@ func TestUsageUserScopeReportsTheMembersOwnBudget(t *testing.T) {
 	_, router := newBudgetsEnvironment(t)
 
 	budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetAdminUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetAdminUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 12, "enabled": true})
 
 	recorder := budgetsDo(t, router, http.MethodGet,
@@ -1039,7 +1039,7 @@ func TestUsageUserScopeReportsTheMembersOwnBudget(t *testing.T) {
 	wantString(t, body, "scope", "user")
 	wantNumber(t, body, "monthly_limit", "12.00")
 	if fmt.Sprint(body["user_id"]) != fmt.Sprint(budgetAdminUser) {
-		t.Fatalf("user_id = %v, want the caller's own %d", body["user_id"], budgetAdminUser)
+		t.Fatalf("user_id = %v, want the caller's own %s", body["user_id"], budgetAdminUser)
 	}
 	// This member has no accumulator row of their own in this period, so the
 	// per-member scope reports spend_available=false. Since #321 the gateway
@@ -1164,11 +1164,11 @@ func TestMemberBudgetListingReportsTheThresholdCrossing(t *testing.T) {
 	pool, router := newBudgetsEnvironment(t)
 
 	recorder := budgetsDo(t, router, http.MethodPut,
-		fmt.Sprintf("/user_budget/administration/%s/user_budget/%d", budgetProjectID, budgetMemberUser),
+		fmt.Sprintf("/user_budget/administration/%s/user_budget/%s", budgetProjectID, budgetMemberUser),
 		budgetAdminUser, map[string]any{"monthly_limit": 10, "soft_alert_pct": 50})
 	requireStatus(t, recorder, http.StatusOK)
 	plantAccumulator(t, pool, "user",
-		fmt.Sprintf("%s:%d", budgetProjectID, budgetMemberUser), budgetProjectID,
+		fmt.Sprintf("%s:%s", budgetProjectID, budgetMemberUser), budgetProjectID,
 		periodStart(), periodEnd(), "7.00")
 
 	recorder = budgetsDo(t, router, http.MethodGet,
@@ -1177,8 +1177,8 @@ func TestMemberBudgetListingReportsTheThresholdCrossing(t *testing.T) {
 
 	var listing struct {
 		Rows []struct {
-			UserID        int64 `json:"user_id"`
-			WarningActive bool  `json:"warning_active"`
+			UserID        objectids.UserID `json:"user_id"`
+			WarningActive bool             `json:"warning_active"`
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal(recorder.Body.Bytes(), &listing); err != nil {
@@ -1186,7 +1186,7 @@ func TestMemberBudgetListingReportsTheThresholdCrossing(t *testing.T) {
 	}
 	found := false
 	for _, row := range listing.Rows {
-		if row.UserID != int64(budgetMemberUser) {
+		if row.UserID != budgetMemberUser {
 			continue
 		}
 		found = true
@@ -1195,6 +1195,6 @@ func TestMemberBudgetListingReportsTheThresholdCrossing(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatalf("the listing carries no row for user %d", budgetMemberUser)
+		t.Fatalf("the listing carries no row for user %s", budgetMemberUser)
 	}
 }

@@ -30,7 +30,7 @@ const CONV = '0b6c1f8e-1d2a-4f3b-8c4d-5e6f7a8b9c0d';
 const QID = '3f1c2a9e-7b4d-4c8e-9a10-5d6e7f809a1b';
 const EVENTS = '/api/v2/executions/7/exec-1/events';
 
-const request = { projectId: gid(7), conversationUuid: CONV, participantId: 12, userInput: 'Hi there', questionId: QID };
+const request = { projectId: gid(7), conversationUuid: CONV, participantId: gid(12), userInput: 'Hi there', questionId: QID };
 
 interface Sent {
   url: string;
@@ -119,19 +119,18 @@ describe('question_id and body', () => {
     expect(JSON.parse(prepareTurn(request).bodyJson)).toEqual({
       payload: { user_input: 'Hi there' },
       project_id: gid(7),
-      participant_id: 12,
+      participant_id: gid(12),
       conversation_uuid: CONV,
       question_id: QID,
     });
   });
 
   // DEF-3: a plain model turn (no agent) is the adhoc contract with the model in llm_settings.
-  it('builds a model turn body with llm_settings and participant 0 allowed', () => {
-    const model = { ...request, participantId: 0, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) } };
+  it('builds a model turn body with llm_settings and no participant needed', () => {
+    const model = { ...request, participantId: null, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) } };
     expect(JSON.parse(prepareTurn(model).bodyJson)).toEqual({
       payload: { user_input: 'Hi there' },
       project_id: gid(7),
-      participant_id: 0,
       conversation_uuid: CONV,
       question_id: QID,
       llm_settings: { model_name: 'vllm/E2E-MOCK-MODEL', model_project_id: gid(90107), stream: true },
@@ -141,7 +140,7 @@ describe('question_id and body', () => {
       stream: true,
     });
     // An agent turn still needs a real participant; a model turn needs a model name.
-    expect(() => prepareTurn({ ...request, participantId: 0 })).toThrow(TurnInputError);
+    expect(() => prepareTurn({ ...request, participantId: null })).toThrow(TurnInputError);
     expect(() => prepareTurn({ ...model, model: { name: ' ', projectId: null } })).toThrow(TurnInputError);
     // The outbox restores the exact bytes and the model.
     const prepared = prepareTurn(model);
@@ -186,12 +185,12 @@ describe('TurnController', () => {
     await flush();
     const connection = h.stream.connections[0];
     connection.push(
-      'id: 1\nevent: execution.node_event\ndata: {"type":"agent_llm_chunk","content":"Hi","participant_id":12,"addressed_to":[]}\n\n' +
-        'event: execution.node_event\ndata: {"type":"agent_state","participant_id":12,"addressed_to":[],"state":"speaking","response_metadata":{}}\n\n',
+      `id: 1\nevent: execution.node_event\ndata: {"type":"agent_llm_chunk","content":"Hi","participant_id":"${gid(12)}","addressed_to":[]}\n\n` +
+        `event: execution.node_event\ndata: {"type":"agent_state","participant_id":"${gid(12)}","addressed_to":[],"state":"speaking","response_metadata":{}}\n\n`,
     );
     await flush();
     const live = h.controller.getSnapshot();
-    expect(live.avatars?.[12]?.state).toBe('speaking');
+    expect(live.avatars?.[gid(12)]?.state).toBe('speaking');
     expect(live.turn.content).toBe('Hi');
     expect(live.turn.unknownFrames).toBe(0);
     connection.push(loadFixtureText('simple-answer'));
@@ -207,7 +206,7 @@ describe('TurnController', () => {
     const client = createApiClient({ origin: ORIGIN, auth: { kind: 'session' }, fetch });
     const stream = fakeStreamTransport();
     const controller = new TurnController(
-      prepareTurn({ ...request, participantId: 0, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: null } }),
+      prepareTurn({ ...request, participantId: null, model: { name: 'vllm/E2E-MOCK-MODEL', projectId: null } }),
       { client, transport: stream.transport, appState: null, sleep: async () => {}, random: () => 0.5 },
     );
     void controller.start();

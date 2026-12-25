@@ -176,7 +176,7 @@ func TestMembershipGateRefusalIsOneAuthzDenied(t *testing.T) {
 
 func TestPersonalProjectGateRefusalIsInTheProjectsPartition(t *testing.T) {
 	sink := &recordingSink{}
-	notPersonal := func(context.Context, string, int64) (bool, error) { return false, nil }
+	notPersonal := func(context.Context, string, objectids.UserID) (bool, error) { return false, nil }
 	rec := serveSignals(t, sink, "/api/v2/projects/{projectID}/settings", "/api/v2/projects/"+pid(9).String()+"/settings",
 		middleware.RequireResolvedPermissionOrPersonalProject(holding("projects.settings.view"), "default",
 			notPersonal, "projects.settings.view", "projects.settings.edit"))

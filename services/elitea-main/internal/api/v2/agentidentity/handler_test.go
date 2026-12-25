@@ -20,7 +20,7 @@ import (
 )
 
 type grants struct {
-	userID      int64
+	userID      objectids.UserID
 	permissions []string
 }
 
@@ -94,7 +94,7 @@ func newRouter(t *testing.T, service Service, permissions ...string) http.Handle
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := grants{userID: 42, permissions: permissions}
+	resolver := grants{userID: objectids.UserIDFromTestNumber(42), permissions: permissions}
 	gate := func(required ...string) func(http.Handler) http.Handler {
 		return apimw.RequireCentralPermissions(resolver, auth.PermissionModeAdministration, required...)
 	}
@@ -175,7 +175,7 @@ func TestColonVerbRoutesReachTheirOwnAction(t *testing.T) {
 			if response.Code != http.StatusOK {
 				t.Fatalf("%s %s = %d: %s", family, verb, response.Code, response.Body.String())
 			}
-			if service.lastID != bindingID || service.lastAction != verb || service.lastActor != "42" {
+			if service.lastID != bindingID || service.lastAction != verb || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 				t.Errorf("%s %s reached id=%q action=%q actor=%q", family, verb, service.lastID, service.lastAction, service.lastActor)
 			}
 		}
@@ -232,7 +232,7 @@ func TestCreateBindingDecodesStrictly(t *testing.T) {
 	digest := strings.Repeat("ab", 32)
 	ok := serve(router, http.MethodPost, "/api/v2/admin/agent_identities",
 		`{"tenant_project_id":"00000000-0000-0000-0000-000000000007","application_id":"00000000-0000-0000-0000-000000000001","application_version_id":"00000000-0000-0000-0000-000000000002","definition_digest":"`+digest+`","mode":"dedicated_agent"}`)
-	if ok.Code != http.StatusCreated || service.lastActor != "42" {
+	if ok.Code != http.StatusCreated || service.lastActor != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("create = %d actor %q: %s", ok.Code, service.lastActor, ok.Body.String())
 	}
 	var view map[string]any
@@ -287,7 +287,7 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 		}{
 			{"no user", nil, http.StatusUnauthorized},
 			{"compatibility id only", &auth.User{ID: "token-7"}, http.StatusForbidden},
-			{"blank user id", &auth.User{ID: "42", UserID: "  "}, http.StatusForbidden},
+			{"blank user id", &auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "  "}, http.StatusForbidden},
 		} {
 			service := &fakeService{}
 			h.service = service
@@ -310,7 +310,7 @@ func TestActorIsOnlyTheResolvedUserID(t *testing.T) {
 func TestDelegationNotUsableIsAConflict(t *testing.T) {
 	router := newRouter(t, &fakeService{err: mandate.ErrDelegationNotUsable}, PermissionMandatesManage)
 	body := `{"tenant_project_id":"00000000-0000-0000-0000-000000000007","kind":"delegated_background","agent_binding_id":"` + bindingID +
-		`","subject_user_id":5,"delegation_id":"` + bindingID + `","operation_scopes":["a"]}`
+		`","subject_user_id":"00000000-0000-0000-0000-000000000005","delegation_id":"` + bindingID + `","operation_scopes":["a"]}`
 	if got := serve(router, http.MethodPost, "/api/v2/admin/mandates", body).Code; got != http.StatusConflict {
 		t.Fatalf("ErrDelegationNotUsable = %d, want 409", got)
 	}

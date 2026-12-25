@@ -334,7 +334,7 @@ func signalUnauthenticated(r *http.Request, reason string) {
 func (h *Handler) recordRefusal(r *http.Request, user auth.User, reason, tool string) {
 	userID, _ := user.OwningUserID()
 	accesssignal.Emit(r.Context(), accesssignal.Request(r, accesssignal.Refusal{
-		Kind: accesssignal.KindAgentAdminRefused, Reason: reason, UserID: userID,
+		Kind: accesssignal.KindAgentAdminRefused, Reason: reason, UserGUID: userID,
 		EntityKind: accesssignal.EntityMCPClient, EntityID: user.NativeClientID,
 	}))
 	if h.cfg.Audit == nil {
@@ -345,7 +345,7 @@ func (h *Handler) recordRefusal(r *http.Request, user auth.User, reason, tool st
 	}
 	status := int32(http.StatusForbidden)
 	h.cfg.Audit.Record(r.Context(), audit.Event{
-		Timestamp: time.Now().UTC(), UserID: &userID, EventType: audit.EventTypeAPI,
+		Timestamp: time.Now().UTC(), UserGUID: audit.UserGUID(userID), EventType: audit.EventTypeAPI,
 		Action:     "Administration MCP call refused: " + reason,
 		HTTPMethod: r.Method, HTTPRoute: nativeauth.AdminMCPPath, StatusCode: &status, IsError: true,
 		CredentialKind: audit.CredentialKindMCP, Via: audit.ViaMCP, MCPClient: user.NativeClientID, Tool: tool,

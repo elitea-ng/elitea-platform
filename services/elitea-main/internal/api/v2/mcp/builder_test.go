@@ -38,7 +38,7 @@ type stubBuilderAppExecutor struct {
 	appState    map[string]any
 }
 
-func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubBuilderAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	s.calls = append(s.calls, op)
 	app := map[string]any{
@@ -88,17 +88,17 @@ type rolePermissionResolver struct {
 }
 
 func (r *rolePermissionResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
-	if projectID != guidText(7) && user.ID != "77" {
-		return auth.PermissionResolution{UserID: 99, Permissions: nil}, nil
+	if projectID != guidText(7) && user.ID != "00000000-0000-0000-0000-000000000077" {
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(99), Permissions: nil}, nil
 	}
-	var uid int64 = 41
+	var uid objectids.UserID = objectids.UserIDFromTestNumber(41)
 	switch user.ID {
 	case "42":
-		uid = 42
+		uid = objectids.UserIDFromTestNumber(42)
 	case "43":
-		uid = 43
+		uid = objectids.UserIDFromTestNumber(43)
 	case "77":
-		uid = 77
+		uid = objectids.UserIDFromTestNumber(77)
 	}
 	return auth.PermissionResolution{
 		UserID:      uid,
@@ -174,7 +174,7 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 	auditRec := &recordingBuilderAudit{}
 	apps := &stubBuilderAppExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -191,7 +191,7 @@ func TestBuilderProposeRefusesRawSecretsAndCyclesAndPreservesVaultRefs(t *testin
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -283,7 +283,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 	apps := &stubBuilderAppExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		// 41: owner (all builder rights)
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -291,12 +291,12 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 			"models.applications.applications.delete",
 		},
 		// 42: read-only member / viewer
-		"42": {
+		"00000000-0000-0000-0000-000000000042": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 		},
 		// 43: other user in same project with build perms (cannot apply 41's changeset!)
-		"43": {
+		"00000000-0000-0000-0000-000000000043": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -324,7 +324,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 		return r
 	}
 
-	ownerRouter := makeRouter("41")
+	ownerRouter := makeRouter("00000000-0000-0000-0000-000000000041")
 
 	// Authz matrix on builder_find & builder_propose:
 	// - unauthenticated refused
@@ -334,18 +334,18 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 		t.Fatalf("expected unauthenticated builder_find refusal, got %+v", unauthRes)
 	}
 	// - viewer (42) allowed builder_find, refused builder_propose
-	viewerFind := resultOf(t, post(t, makeRouter("42"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	viewerFind := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000042"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"agent"}}}`))
 	if viewerFind["isError"] == true {
 		t.Fatalf("expected viewer builder_find allowed, got %+v", viewerFind)
 	}
-	viewerPropose := resultOf(t, post(t, makeRouter("42"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	viewerPropose := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000042"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"create","changes":{"name":"X","description":"Y"}}}}`))
 	if viewerPropose["isError"] != true {
 		t.Fatalf("expected viewer builder_propose refused, got %+v", viewerPropose)
 	}
 	// - foreign-project actor (77) refused builder_find on project 7
-	foreignFind := resultOf(t, post(t, makeRouter("77"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	foreignFind := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000077"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"agent"}}}`))
 	if foreignFind["isError"] != true {
 		t.Fatalf("expected foreign actor refusal, got %+v", foreignFind)
@@ -361,7 +361,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 	csID := propMap["changeset_id"].(string)
 
 	// Other user (43) CANNOT apply owner's (41) changeset.
-	otherApply := resultOf(t, post(t, makeRouter("43"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	otherApply := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000043"), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+csID+`"}}}`))
 	if otherApply["isError"] != true || apps.createCount.Load() != 0 {
 		t.Fatalf("other user must not apply owner changeset: %+v", otherApply)
@@ -422,15 +422,15 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 
 	// Verify memory store ClaimApply acquires lease once ConfirmedBy matches actor,
 	// CompleteApply marks applied=true, and respects TTL.
-	ok, err := store.Confirm(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, time.Now().UTC())
+	ok, err := store.Confirm(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), delID, time.Now().UTC())
 	if err != nil || !ok {
 		t.Fatalf("confirm failed: ok=%v err=%v", ok, err)
 	}
-	claimed, err := store.ClaimApply(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, time.Now().UTC())
+	claimed, err := store.ClaimApply(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), delID, time.Now().UTC())
 	if err != nil || claimed == nil || claimed.ApplyingLeaseID == "" || claimed.Applied {
 		t.Fatalf("expected ClaimApply after confirmation to acquire lease, got err=%v cs=%+v", err, claimed)
 	}
-	if err := store.CompleteApply(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, delID, claimed.ApplyingLeaseID, time.Now().UTC()); err != nil {
+	if err := store.CompleteApply(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), delID, claimed.ApplyingLeaseID, time.Now().UTC()); err != nil {
 		t.Fatalf("CompleteApply failed: %v", err)
 	}
 	doneCS, err := store.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), delID)
@@ -445,7 +445,7 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 	auditRec := &recordingBuilderAudit{}
 	apps := &stubBuilderAppExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.version.update",
@@ -460,12 +460,12 @@ func TestBuilderUpdateOptimisticLockPlaybookAndOBO(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx := auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})
+			ctx := auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})
 			if r.Header.Get("X-Test-OBO-ReadOnly") == "1" {
 				ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
 					Version:           1,
 					Ctx:               "ctx-ro",
-					ActorUserID:       41,
+					ActorUserID:       objectids.UserIDFromTestNumber(41),
 					ProjectID:         objectids.ProjectIDFromTestNumber(7),
 					AllowedOperations: []string{OBOOpRead},
 					Epoch:             1,
@@ -545,7 +545,7 @@ type failingThenSucceedingSkillExecutor struct {
 	instructions string
 }
 
-func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalSkillOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *failingThenSucceedingSkillExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalSkillOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch op {
@@ -606,7 +606,7 @@ type mutableProjectContextExecutor struct {
 	content string
 }
 
-func (p *mutableProjectContextExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalProjectContextOperation, args map[string]any) (internalApplicationExecution, error) {
+func (p *mutableProjectContextExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalProjectContextOperation, args map[string]any) (internalApplicationExecution, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch op {
@@ -638,7 +638,7 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
 		// 41: full owner
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.application.update",
@@ -650,13 +650,13 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 			"models.project_context.edit",
 		},
 		// 42: skill-only author (NO models.applications.* permissions!)
-		"42": {
+		"00000000-0000-0000-0000-000000000042": {
 			"models.applications.skills.list",
 			"models.applications.skills.details",
 			"models.applications.skills.update",
 		},
 		// 43: version editor WITHOUT application.update
-		"43": {
+		"00000000-0000-0000-0000-000000000043": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.version.update",
@@ -680,7 +680,7 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 					u := auth.User{ID: userID, UserID: userID}
 					if withOBO {
 						u.CredentialKind = auth.CredentialKindRun
-						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{ActorUserID: 41, ProjectID: objectids.ProjectIDFromTestNumber(7)})
+						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{ActorUserID: objectids.UserIDFromTestNumber(41), ProjectID: objectids.ProjectIDFromTestNumber(7)})
 					}
 					r = r.WithContext(auth.ContextWithUser(ctx, u))
 				}
@@ -693,14 +693,14 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 	}
 
 	// 1. Unknown schema field rejected at MCP boundary (jsonschema additionalProperties: false).
-	schemaErrRes := resultOf(t, post(t, makeRouter("42", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	schemaErrRes := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000042", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"skill","unexpected_extra":true}}}`))
 	if schemaErrRes["isError"] != true {
 		t.Fatalf("expected schema validation refusal for unknown field, got %+v", schemaErrRes)
 	}
 
 	// 2. Unsupported (entity_type, op) rejected upfront in builder_propose instead of failing in builder_apply.
-	badOpRes := resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	badOpRes := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000041", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"toolkit","op":"update","entity_id":"00000000-0000-0000-0000-000000000001","changes":{"name":"x"}}}}`))
 	if badOpRes["isError"] != true {
 		t.Fatalf("expected unsupported (toolkit, update) rejected upfront in propose, got %+v", badOpRes)
@@ -708,7 +708,7 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 
 	// 3. Skill-only author (42) succeeds on skill find/read/propose/apply, updating BOTH description and instructions;
 	// pre-mutation 503 releases lease so retry succeeds cleanly (no permanent 409 bricking!).
-	skillRouter := makeRouter("42", false)
+	skillRouter := makeRouter("00000000-0000-0000-0000-000000000042", false)
 	if res := resultOf(t, post(t, skillRouter, "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_find","arguments":{"entity_type":"skill"}}}`)); res["isError"] == true {
 		t.Fatalf("skill-only author must be allowed builder_find(skill): %+v", res)
@@ -735,27 +735,27 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 	}
 
 	// 4. Changing agent name/description requires models.applications.application.update.
-	appRenameDenied := resultOf(t, post(t, makeRouter("43", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	appRenameDenied := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000043", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"agent","op":"update","entity_id":"00000000-0000-0000-0000-000000000101","changes":{"name":"Renamed"}}}}`))
 	if appRenameDenied["isError"] != true {
 		t.Fatalf("expected rename without application.update permission to be refused, got %+v", appRenameDenied)
 	}
 
 	// 5. project_context optimistic lock inside builder_apply catches concurrent external changes.
-	_, pcProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	_, pcProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000041", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"project_context","op":"update","changes":{"content":"my new context"}}}}`)))
 	pcCSID := pcProp["changeset_id"].(string)
 	pc.mu.Lock()
 	pc.content = "externally modified context"
 	pc.mu.Unlock()
-	isErrPC, pcApply := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	isErrPC, pcApply := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000041", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+pcCSID+`"}}}`)))
 	if !isErrPC || pcApply["status"] != "conflict" {
 		t.Fatalf("expected 409 conflict on modified project_context before apply, got %+v", pcApply)
 	}
 
 	// 6. ConfirmChangeset REST route isolation & authorization matrix.
-	_, delProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	_, delProp := decodeBuilderResultText(t, resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000041", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_propose","arguments":{"entity_type":"project_context","op":"delete"}}}`)))
 	delID := delProp["changeset_id"].(string)
 
@@ -763,16 +763,16 @@ func TestBuilderTwoPhaseLeaseConfirmSkillUpdateAndProjectContextLock(t *testing.
 	if rec := post(t, makeRouter("", false), confirmPath, `{}`); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated confirm must be 401, got %d", rec.Code)
 	}
-	if rec := post(t, makeRouter("41", true), confirmPath, `{}`); rec.Code != http.StatusForbidden {
+	if rec := post(t, makeRouter("00000000-0000-0000-0000-000000000041", true), confirmPath, `{}`); rec.Code != http.StatusForbidden {
 		t.Fatalf("OBO/run token must not confirm destructive changeset (want 403), got %d", rec.Code)
 	}
-	if rec := post(t, makeRouter("42", false), confirmPath, `{}`); rec.Code != http.StatusNotFound {
+	if rec := post(t, makeRouter("00000000-0000-0000-0000-000000000042", false), confirmPath, `{}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("foreign user confirm must return uniform 404, got %d", rec.Code)
 	}
-	if rec := post(t, makeRouter("41", false), confirmPath, `{}`); rec.Code != http.StatusOK {
+	if rec := post(t, makeRouter("00000000-0000-0000-0000-000000000041", false), confirmPath, `{}`); rec.Code != http.StatusOK {
 		t.Fatalf("owning user confirm expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	delApply := resultOf(t, post(t, makeRouter("41", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
+	delApply := resultOf(t, post(t, makeRouter("00000000-0000-0000-0000-000000000041", false), "/app/00000000-0000-0000-0000-000000000007/mcp/elitea_core/builder",
 		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"builder_apply","arguments":{"changeset_id":"`+delID+`"}}}`))
 	if delApply["isError"] == true {
 		t.Fatalf("confirmed destructive delete apply failed: %+v", delApply)

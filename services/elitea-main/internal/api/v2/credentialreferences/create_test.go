@@ -58,7 +58,7 @@ func createRequest(fields map[string]any) string {
 func TestCreateStagesWithTheCallerAsStager(t *testing.T) {
 	store := &fakeStore{}
 	locators := &fakeLocators{versions: map[string][]int64{"vault:" + vaultLocator: {1, 2, 3}}}
-	rec := serve(t, routerWith(t, store, "100", locators), http.MethodPost, "/credential_references", createRequest(nil))
+	rec := serve(t, routerWith(t, store, "00000000-0000-0000-0000-000000000100", locators), http.MethodPost, "/credential_references", createRequest(nil))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
 	}
@@ -66,7 +66,7 @@ func TestCreateStagesWithTheCallerAsStager(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.State != "staged" || got.StagedBy == nil || *got.StagedBy != "100" || got.Generation != 3 ||
+	if got.State != "staged" || got.StagedBy == nil || *got.StagedBy != "00000000-0000-0000-0000-000000000100" || got.Generation != 3 ||
 		got.TargetIdentity != "https://acme.atlassian.net" || got.MigratedFrom != nil {
 		t.Fatalf("view = %+v", got)
 	}
@@ -86,7 +86,7 @@ func TestCreateStagesWithTheCallerAsStager(t *testing.T) {
 func TestCreatePinsANamedGenerationOnlyWhenReadable(t *testing.T) {
 	locators := &fakeLocators{versions: map[string][]int64{"vault:" + vaultLocator: {2, 3}}}
 	store := &fakeStore{}
-	h := routerWith(t, store, "100", locators)
+	h := routerWith(t, store, "00000000-0000-0000-0000-000000000100", locators)
 	if rec := serve(t, h, http.MethodPost, "/credential_references", createRequest(map[string]any{"generation": 2})); rec.Code != http.StatusCreated {
 		t.Fatalf("readable generation = %d %s", rec.Code, rec.Body)
 	}
@@ -109,7 +109,7 @@ func TestCreateRefusesALocatorTheStoreDoesNotHold(t *testing.T) {
 		"other failures": {&fakeLocators{err: errors.New("boom")}, http.StatusServiceUnavailable},
 	} {
 		store := &fakeStore{}
-		rec := serve(t, routerWith(t, store, "100", tc.locators), http.MethodPost, "/credential_references", createRequest(nil))
+		rec := serve(t, routerWith(t, store, "00000000-0000-0000-0000-000000000100", tc.locators), http.MethodPost, "/credential_references", createRequest(nil))
 		if rec.Code != tc.want || len(store.staged) != 0 {
 			t.Fatalf("%s: = %d (staged %d), want %d", name, rec.Code, len(store.staged), tc.want)
 		}
@@ -137,17 +137,17 @@ func TestCreateValidatesTheBody(t *testing.T) {
 		"negative generation":     {"generation": -1},
 		"oauth with a locator":    {"class": "oauth_delegated", "locator": "x", "backend": nil},
 		"oauth with a generation": {"class": "oauth_delegated", "locator": nil, "backend": nil, "generation": 2},
-		"unknown field":           {"staged_by": "200"},
+		"unknown field":           {"staged_by": "00000000-0000-0000-0000-000000000200"},
 	} {
 		store := &fakeStore{}
-		rec := serve(t, routerWith(t, store, "100", locators), http.MethodPost, "/credential_references", createRequest(fields))
+		rec := serve(t, routerWith(t, store, "00000000-0000-0000-0000-000000000100", locators), http.MethodPost, "/credential_references", createRequest(fields))
 		if rec.Code != http.StatusBadRequest || len(store.staged) != 0 {
 			t.Fatalf("%s: = %d %s, want 400", name, rec.Code, rec.Body)
 		}
 	}
 	// pgvault: the locator is a secret name in the project's vault.
 	store := &fakeStore{}
-	rec := serve(t, routerWith(t, store, "100", locators), http.MethodPost, "/credential_references",
+	rec := serve(t, routerWith(t, store, "00000000-0000-0000-0000-000000000100", locators), http.MethodPost, "/credential_references",
 		createRequest(map[string]any{"backend": "pgvault", "locator": "jira_token"}))
 	if rec.Code != http.StatusCreated || store.staged[0].Generation != 1 {
 		t.Fatalf("pgvault = %d %s", rec.Code, rec.Body)
@@ -159,7 +159,7 @@ func TestCreateValidatesTheBody(t *testing.T) {
 func TestCreateOAuthDelegatedChecksNoStore(t *testing.T) {
 	store := &fakeStore{}
 	locators := &fakeLocators{}
-	rec := serve(t, routerWith(t, store, "100", locators), http.MethodPost, "/credential_references",
+	rec := serve(t, routerWith(t, store, "00000000-0000-0000-0000-000000000100", locators), http.MethodPost, "/credential_references",
 		createRequest(map[string]any{"class": "oauth_delegated", "backend": nil, "locator": nil}))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("oauth = %d %s", rec.Code, rec.Body)
@@ -175,7 +175,7 @@ func TestCreateNeedsAResolvedCallerAndTheDependencies(t *testing.T) {
 	if got := serve(t, routerWith(t, store, "", &fakeLocators{}), http.MethodPost, "/credential_references", createRequest(nil)).Code; got != http.StatusForbidden {
 		t.Fatalf("no resolved user = %d, want 403", got)
 	}
-	if got := serve(t, router(t, store, "100"), http.MethodPost, "/credential_references", createRequest(nil)).Code; got != http.StatusServiceUnavailable {
+	if got := serve(t, router(t, store, "00000000-0000-0000-0000-000000000100"), http.MethodPost, "/credential_references", createRequest(nil)).Code; got != http.StatusServiceUnavailable {
 		t.Fatalf("without WithCreate = %d, want 503", got)
 	}
 }

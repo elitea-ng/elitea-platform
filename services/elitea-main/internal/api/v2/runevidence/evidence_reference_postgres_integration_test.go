@@ -12,13 +12,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -45,8 +45,8 @@ type referenceWorld struct {
 	signalP5  int64
 	stepA     uuid.UUID
 	stepB     uuid.UUID
-	auditor   int64
-	member    int64
+	auditor   objectids.UserID
+	member    objectids.UserID
 	stepABody string
 }
 
@@ -116,9 +116,9 @@ func appendStepSignal(t *testing.T, pool *pgxpool.Pool, project int64, run strin
 	return id
 }
 
-func seedReferencePerson(t *testing.T, pool *pgxpool.Pool, role string) int64 {
+func seedReferencePerson(t *testing.T, pool *pgxpool.Pool, role string) objectids.UserID {
 	t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'Reference test') RETURNING id`,
 		"reference-"+uuid.NewString()+"@autotest.local").Scan(&id); err != nil {
 		t.Fatalf("seed a person: %v", err)
@@ -167,12 +167,12 @@ func (w *referenceWorld) mint(t *testing.T, signal int64, run string, step uuid.
 }
 
 // resolveAs serves one central resolve as userID with a browser session.
-func resolveAs(t *testing.T, h *ReferenceHandler, userID int64, body string) *httptest.ResponseRecorder {
+func resolveAs(t *testing.T, h *ReferenceHandler, userID objectids.UserID, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Post(CentralReferencePath, h.ResolveCentral)
 	request := httptest.NewRequest(http.MethodPost, centralTarget, strings.NewReader(body))
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -246,7 +246,7 @@ func TestCentralRouteRefusesWhatNoSignalCarries(t *testing.T) {
 	changed[len(changed)/2] ^= 1
 	cases := []struct {
 		name  string
-		user  int64
+		user  objectids.UserID
 		token string
 	}{
 		{"step B of the same run", w.auditor, w.mint(t, w.signalA, "exec-ref", w.stepB, securitysignal.SideInputs, time.Now())},

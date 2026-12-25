@@ -24,7 +24,7 @@ type stubPipelineToolkitExecutor struct {
 	status   int
 }
 
-func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, _ internalToolkitOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubPipelineToolkitExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ internalToolkitOperation, args map[string]any) (internalApplicationExecution, error) {
 	if s.err != nil {
 		return internalApplicationExecution{}, s.err
 	}
@@ -60,7 +60,7 @@ type stubPipelineAppExecutor struct {
 	agentTypes   map[string]string
 }
 
-func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ int64, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stubPipelineAppExecutor) Execute(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, op internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch op {
@@ -160,7 +160,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 		},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -182,7 +182,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -334,7 +334,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 	if isErr || saveRes["status"] != "saved" || saveRes["application_id"] != guidText(701) || saveRes["version_id"] != guidText(801) {
 		t.Fatalf("save_pipeline create failed: isErr=%v res=%+v", isErr, saveRes)
 	}
-	savedSess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, draftID, time.Now().UTC())
+	savedSess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), draftID, time.Now().UTC())
 	if err != nil || savedSess.ApplicationID == nil || *savedSess.ApplicationID != objectids.ApplicationIDFromTestNumber(701) || savedSess.VersionID == nil || *savedSess.VersionID != objectids.ApplicationVersionIDFromTestNumber(801) {
 		t.Fatalf("expected saved application_id=701 & version_id=801 persisted on draft session, got sess=%+v err=%v", savedSess, err)
 	}
@@ -349,7 +349,7 @@ func TestMultiStepPipelineAuthoringWorkflowAndAuditTrail(t *testing.T) {
 
 	// 6b. run_pipeline(draft_id=...) without explicit application_id resolves persisted target IDs!
 	var observedTool Tool
-	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ int64, tool Tool, _ string) map[string]any {
+	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ objectids.UserID, tool Tool, _ string) map[string]any {
 		observedTool = tool
 		return map[string]any{
 			"isError": false,
@@ -408,7 +408,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 		toolkits: []map[string]any{{"id": guidText(11), "name": "real_jira"}},
 	}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -416,11 +416,11 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 			"models.applications.version.update",
 			"models.chat.messages.create",
 		},
-		"42": { // Viewer (read-only)
+		"00000000-0000-0000-0000-000000000042": { // Viewer (read-only)
 			"models.applications.applications.list",
 			"models.applications.application.details",
 		},
-		"43": { // Other project member with write rights (cannot touch 41's drafts!)
+		"00000000-0000-0000-0000-000000000043": { // Other project member with write rights (cannot touch 41's drafts!)
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -442,9 +442,9 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 				if userID != "" {
 					ctx := auth.ContextWithUser(r.Context(), auth.User{ID: userID, UserID: userID})
 					if len(oboOps) > 0 {
-						uid := int64(41)
-						if userID == "42" {
-							uid = 42
+						uid := objectids.UserIDFromTestNumber(41)
+						if userID == "00000000-0000-0000-0000-000000000042" {
+							uid = objectids.UserIDFromTestNumber(42)
 						}
 						ctx = ContextWithInternalOBOClaims(ctx, InternalOBOClaims{
 							Version:           1,
@@ -522,7 +522,7 @@ func TestPipelineDraftBoundsAtomicityAmplificationSecretsAndAuthzMatrix(t *testi
 				t.Fatalf("%s: error feedback exceeded 1500 chars (%d)", tc.name, len(encoded))
 			}
 			// Verify revision is still 1!
-			sess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), 41, draftID, time.Now().UTC())
+			sess, err := draftStore.Get(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(41), draftID, time.Now().UTC())
 			if err != nil || sess.Revision != 1 {
 				t.Fatalf("%s: expected atomic rollback to rev 1, got sess=%+v err=%v", tc.name, sess, err)
 			}
@@ -701,7 +701,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	}
 	toolkits := &stubPipelineToolkitExecutor{toolkits: manyToolkits}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -719,7 +719,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	)
 	h.internalApplications = apps
 	h.internalToolkits = toolkits
-	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ int64, _ Tool, _ string) map[string]any {
+	h.pipelineRunHook = func(_ context.Context, _ string, _ objectids.ProjectID, _ objectids.UserID, _ Tool, _ string) map[string]any {
 		return map[string]any{
 			"isError": false,
 			"content": []map[string]any{{"type": "text", "text": oversizedOutput}},
@@ -729,7 +729,7 @@ func TestSavePipelineConcurrentRaceAndW4C04BoundsAndPagination(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -824,7 +824,7 @@ type failingTargetCASStore struct {
 
 func (f *failingTargetCASStore) CompareAndSwapWithTarget(
 	ctx context.Context,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
@@ -843,7 +843,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	apps := &stubPipelineAppExecutor{}
 	toolkits := &stubPipelineToolkitExecutor{}
 	perms := &rolePermissionResolver{permsByUser: map[string][]string{
-		"41": {
+		"00000000-0000-0000-0000-000000000041": {
 			"models.applications.applications.list",
 			"models.applications.application.details",
 			"models.applications.applications.create",
@@ -863,7 +863,7 @@ func TestSavePipelineParsesStringApplicationAndVersionIDs(t *testing.T) {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -1054,7 +1054,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		if withRelPerm {
 			actorPerms = append(actorPerms, "models.applications.application_relation.patch")
 		}
-		perms := &rolePermissionResolver{permsByUser: map[string][]string{"41": actorPerms}}
+		perms := &rolePermissionResolver{permsByUser: map[string][]string{"00000000-0000-0000-0000-000000000041": actorPerms}}
 		h := NewHandler(nil, nil, &stubPipelineStartUseCase{}, perms,
 			WithPipelineDraftStore(draftStore),
 			WithBuilderChangesetStore(csStore),
@@ -1070,7 +1070,7 @@ func TestSavePipelineAutoLinksReferencedAgentTools(t *testing.T) {
 		r := chi.NewRouter()
 		r.Use(func(next http.Handler) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"})))
+				next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 			})
 		})
 		r.Post("/app/{projectID}/mcp/*", h.Endpoint)
@@ -1143,7 +1143,7 @@ type stringIDPipelineAppExecutor struct {
 	*stubPipelineAppExecutor
 }
 
-func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, userID int64, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
+func (s *stringIDPipelineAppExecutor) Execute(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, operation internalApplicationOperation, args map[string]any) (internalApplicationExecution, error) {
 	if operation == internalCreateApplication {
 		s.created = append(s.created, args)
 		return jsonExecution(http.StatusCreated, map[string]any{

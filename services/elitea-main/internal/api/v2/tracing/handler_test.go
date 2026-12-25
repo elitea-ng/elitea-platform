@@ -74,7 +74,7 @@ func TestCollect_CreatesRealSpans(t *testing.T) {
 
 	body := `{"traces":[{"trace_id":"t1","name":"page_load","metadata":{"route":"/home"},"spans":[{"name":"render","duration_ms":12.5,"metadata":{}}]}]}`
 	req := httptest.NewRequest(http.MethodPost, "/collect/prompt_lib", strings.NewReader(body))
-	req = withUser(req, "42")
+	req = withUser(req, "00000000-0000-0000-0000-000000000042")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -137,7 +137,7 @@ func TestCollect_NoProjectRoute_IgnoresClientSuppliedProjectID(t *testing.T) {
 
 	body := `{"traces":[{"trace_id":"t1","name":"spoofed","metadata":{"project_id":"999-not-my-project"}}]}`
 	req := httptest.NewRequest(http.MethodPost, "/collect/prompt_lib", strings.NewReader(body))
-	req = withUser(req, "1")
+	req = withUser(req, "00000000-0000-0000-0000-000000000001")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -173,7 +173,7 @@ func TestCollect_TooManyTracesRejected(t *testing.T) {
 	b.WriteString(`]}`)
 
 	req := httptest.NewRequest(http.MethodPost, "/collect/prompt_lib", strings.NewReader(b.String()))
-	req = withUser(req, "1")
+	req = withUser(req, "00000000-0000-0000-0000-000000000001")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -198,7 +198,7 @@ func TestCollect_OversizedBodyRejected(t *testing.T) {
 	body := `{"traces":[{"name":"x","metadata":{"pad":"` + oversized + `"}}]}`
 
 	req := httptest.NewRequest(http.MethodPost, "/collect/prompt_lib", strings.NewReader(body))
-	req = withUser(req, "1")
+	req = withUser(req, "00000000-0000-0000-0000-000000000001")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -215,7 +215,7 @@ func TestCollect_DisabledReturns503AndCreatesNoSpans(t *testing.T) {
 	r := h.Routes(allowAll)
 
 	req := httptest.NewRequest(http.MethodPost, "/collect/prompt_lib", strings.NewReader(`{"traces":[{"name":"x"}]}`))
-	req = withUser(req, "1")
+	req = withUser(req, "00000000-0000-0000-0000-000000000001")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -291,7 +291,7 @@ func TestOTLP_ForwardsToCollector(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/otlp/prompt_lib", strings.NewReader(`{"resourceSpans":[]}`))
 	req.Header.Set("Content-Type", "application/json")
-	req = withUser(req, "1")
+	req = withUser(req, "00000000-0000-0000-0000-000000000001")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 
@@ -322,7 +322,7 @@ func TestOTLP_CollectorUnreachableReturns503(t *testing.T) {
 	r := h.Routes(allowAll)
 
 	req := httptest.NewRequest(http.MethodPost, "/otlp/prompt_lib", strings.NewReader(`{}`))
-	req = withUser(req, "1")
+	req = withUser(req, "00000000-0000-0000-0000-000000000001")
 	rr := httptest.NewRecorder()
 	r.ServeHTTP(rr, req)
 

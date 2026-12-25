@@ -100,7 +100,7 @@ func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, records, 3)
 	require.Equal(t, "Smith, \"J\"\nJr", records[1][2]) // a reader folds CRLF in a field
-	require.Equal(t, []string{"7", "a@x.io", "Smith", "true", "platform", "administration",
+	require.Equal(t, []string{"00000000-0000-0000-0000-000000000007", "a@x.io", "Smith", "true", "platform", "administration",
 		"Platform (administration)", "", "true", "viewer", "", "", "role"}, records[2])
 
 	require.Equal(t, []repos.EntitlementExportAudit{{UserID: objectids.UserIDFromTestNumber(1), Actor: "ops@x.io", Format: "csv", Rows: 2, Route: AdminPath}},
@@ -109,7 +109,7 @@ func TestCSVExportStreamsQuotedRowsAndIsAudited(t *testing.T) {
 
 func TestJSONExportPagesAndIsAudited(t *testing.T) {
 	store := fixtureStore()
-	recorder := serve(store, "/entitlements?limit=2&offset=4&user_id=7", operator)
+	recorder := serve(store, "/entitlements?limit=2&offset=4&user_id=00000000-0000-0000-0000-000000000007", operator)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	var body struct {
 		Total int     `json:"total"`
@@ -123,7 +123,7 @@ func TestJSONExportPagesAndIsAudited(t *testing.T) {
 	require.Equal(t, []string{}, body.Rows[1].Permissions)
 	require.Equal(t, 2, store.limit)
 	require.Equal(t, 4, store.offset)
-	require.Equal(t, int64(7), store.filter.UserID)
+	require.Equal(t, objectids.UserIDFromTestNumber(7), store.filter.UserID)
 	require.Equal(t, "json", store.audits[0].Format)
 	require.Equal(t, 2, store.audits[0].Rows)
 }
@@ -185,7 +185,7 @@ func (f *fakeReviewStore) RecordAccessReview(_ context.Context, record repos.Acc
 
 func reviewFixture() *fakeReviewStore {
 	since := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
-	granter, email, source := int64(3), "granter@x.io", "console"
+	granter, email, source := objectids.UserIDFromTestNumber(3), "granter@x.io", "console"
 	name, outcome := "audit-reader", "justified"
 	return (&fakeReviewStore{rows: map[string][]domain.AccessReviewRow{
 		domain.SetRoleHolders: {domain.RoleHolder{UserID: objectids.UserIDFromTestNumber(7), UserName: "=Holder", UserEmail: "h@x.io", UserActive: true,
@@ -202,7 +202,7 @@ func reviewFixture() *fakeReviewStore {
 
 // withOutcome adds one reviewed elevation.
 func (f *fakeReviewStore) withOutcome(outcome string) *fakeReviewStore {
-	reviewer := int64(9)
+	reviewer := objectids.UserIDFromTestNumber(9)
 	f.rows[domain.SetElevations] = []domain.AccessReviewRow{domain.Elevation{ID: "e1", UserID: objectids.UserIDFromTestNumber(7), RequesterUserID: objectids.UserIDFromTestNumber(7),
 		Path: "self", ReasonCode: "incident", RequestedAt: time.Date(2026, 1, 15, 10, 0, 0, 0, time.UTC),
 		ReviewOutcome: &outcome, ReviewedByUserID: &reviewer}}
@@ -251,7 +251,7 @@ func TestAccessReviewJSONCarriesEverySetAndIsAudited(t *testing.T) {
 	require.Len(t, body.Tokens, 1)
 	require.Len(t, body.Elevations, 1)
 	require.Equal(t, "justified", *body.Elevations[0].ReviewOutcome)
-	require.Contains(t, recorder.Body.String(), `"role_holders":[{"user_id":7`)
+	require.Contains(t, recorder.Body.String(), `"role_holders":[{"user_id":"00000000-0000-0000-0000-000000000007"`)
 
 	require.Len(t, store.audits, 1)
 	audit := store.audits[0]

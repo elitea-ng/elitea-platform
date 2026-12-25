@@ -3,9 +3,10 @@ package localturns
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 
@@ -26,7 +27,7 @@ func (f *fakeHands) Hand(_ context.Context, request localturn.HandRequest) (loca
 	return f.result, f.err
 }
 
-func (f *fakeHands) Skip(_ context.Context, _ objectids.ProjectID, _ int64, _ string, _ []string, code string) ([]string, error) {
+func (f *fakeHands) Skip(_ context.Context, _ objectids.ProjectID, _ objectids.UserID, _ string, _ []string, code string) ([]string, error) {
 	f.skipCode = code
 	return f.skipped, f.err
 }
@@ -47,8 +48,8 @@ func TestHandFloorPassesTheTurnAndAnswersTheWorkersShape(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d %s", response.Code, response.Body)
 	}
-	if hands.request.ExecutionID != "0123456789abcdef0123456789abcdef" || hands.request.Credential.TokenID != "70" ||
-		hands.request.ActorUserID != 7 || len(hands.request.Consults) != 1 ||
+	if hands.request.ExecutionID != "0123456789abcdef0123456789abcdef" || hands.request.Credential.TokenID != "00000000-0000-0000-0000-000000000070" ||
+		hands.request.ActorUserID != objectids.UserIDFromTestNumber(7) || len(hands.request.Consults) != 1 ||
 		hands.request.Consults[0] != (turntaking.Turn{From: 77, To: 99}) {
 		t.Fatalf("request = %+v", hands.request)
 	}
@@ -69,7 +70,7 @@ func TestHandFloorErrors(t *testing.T) {
 		code   string
 	}{
 		{"unconfigured", &handler{}, tokenUser(), `{}`, http.StatusServiceUnavailable, "local_turn_unavailable"},
-		{"a session", &handler{hands: &fakeHands{}}, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, `{}`,
+		{"a session", &handler{hands: &fakeHands{}}, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, `{}`,
 			http.StatusForbidden, "local_turn_requires_token"},
 		{"not live", &handler{hands: &fakeHands{err: localturn.ErrNotLive}}, tokenUser(), `{}`, http.StatusConflict, "local_turn_not_live"},
 		{"a cloud member", &handler{hands: &fakeHands{err: localturn.ErrFloorTurn}}, tokenUser(), `{}`, http.StatusConflict, "floor_turn_refused"},

@@ -26,10 +26,10 @@ jest.mock('@/theme/brandFonts', () => ({ useBrandFontFamily: () => undefined }))
 
 // ADR-0061 Parity (#3069): a Local work thread's team, viewed read-only on mobile.
 const P = gid(7);
-const me = { id: 1, entity_name: 'user', entity_meta: { id: 5 }, entity_settings: {}, meta: {} };
-const mira = { id: 77, entity_name: 'application', entity_meta: { id: 50, name: 'Mira' }, entity_settings: { version_id: gid(9) }, meta: {} };
-const doctor = { id: 88, entity_name: 'application', entity_meta: { id: 60, name: 'CI Doctor' }, entity_settings: { version_id: gid(10), executor: 'cloud' }, meta: {} };
-const LEAD_META = { floor: { policy: 'lead', lead_participant_id: 88 } };
+const me = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(5) }, entity_settings: {}, meta: {} };
+const mira = { id: gid(77), entity_name: 'application', entity_meta: { id: gid(50), name: 'Mira' }, entity_settings: { version_id: gid(9) }, meta: {} };
+const doctor = { id: gid(88), entity_name: 'application', entity_meta: { id: gid(60), name: 'CI Doctor' }, entity_settings: { version_id: gid(10), executor: 'cloud' }, meta: {} };
+const LEAD_META = { floor: { policy: 'lead', lead_participant_id: gid(88) } };
 
 let queries: QueryClient;
 let server: FakeServer;
@@ -58,7 +58,7 @@ describe('the thread info sheet of a Local work thread', () => {
           projectId={P}
           conversationId={gid(3)}
           participants={[me, mira, doctor] as never[]}
-          selfUserId={5}
+          selfUserId={gid(5)}
           offline={false}
           onChanged={() => {}}
           conversationMeta={LEAD_META}
@@ -66,8 +66,8 @@ describe('the thread info sheet of a Local work thread', () => {
         />,
       ),
     );
-    expect(within(screen.getByTestId('executor-badge-77')).getByText(TEAM_COPY.executorLocal)).toBeTruthy();
-    expect(within(screen.getByTestId('executor-badge-88')).getByText(TEAM_COPY.executorCloud)).toBeTruthy();
+    expect(within(screen.getByTestId(`executor-badge-${gid(77)}`)).getByText(TEAM_COPY.executorLocal)).toBeTruthy();
+    expect(within(screen.getByTestId(`executor-badge-${gid(88)}`)).getByText(TEAM_COPY.executorCloud)).toBeTruthy();
     expect(screen.getByText('Agent · Cloud · Lead')).toBeTruthy();
     expect(screen.getByText('Agent · Local')).toBeTruthy();
     expect(screen.queryByText('Make lead')).toBeNull();
@@ -85,9 +85,9 @@ describe('the thread info sheet of a Local work thread', () => {
 
 describe('the "Ran outside the sandbox" marker', () => {
   const detail = (meta: unknown) => ({
-    id: 3,
+    id: gid(3),
     participants: [me, mira],
-    message_groups: [{ id: 10, uuid: 'g-10', author_participant_id: 77, created_at: '2026-11-25T10:00:00Z', meta, message_items: [{ item_type: 'text_message', item_details: { content: 'Done.' } }] }],
+    message_groups: [{ id: gid(10), uuid: 'g-10', author_participant_id: gid(77), created_at: '2026-11-25T10:00:00Z', meta, message_items: [{ item_type: 'text_message', item_details: { content: 'Done.' } }] }],
   });
 
   it('marks the flagged answer only, and nothing while the field is absent', async () => {
@@ -151,28 +151,28 @@ describe('the live reply of a cloud thread', () => {
     if (parsed.kind !== 'node') throw new Error('not a node frame');
     return applyAgentStateFrame(states, parsed.node, 1_000);
   };
-  const names = (id: number) => ({ 77: 'Mira', 88: 'CI Doctor' })[id];
+  const names = (id: string) => ({ [gid(77)]: 'Mira', [gid(88)]: 'CI Doctor' })[id];
   const replyProps = { author: 'Mira', onRetry: null, onReconnect: () => {}, onDismiss: () => {}, onOpenTool: () => {}, usageAvailable: true } as const;
 
   it('an agent_state frame with activity.tool says "Running <tool>"', async () => {
-    const states = stateOf({ type: 'agent_state', participant_id: 77, addressed_to: [], state: 'working', activity: { tool: 'jira_get_issue', tool_kind: 'read' }, response_metadata: {} });
-    const label = liveActivityLabel(states, 77, 1_000, names);
+    const states = stateOf({ type: 'agent_state', participant_id: gid(77), addressed_to: [], state: 'working', activity: { tool: 'jira_get_issue', tool_kind: 'read' }, response_metadata: {} });
+    const label = liveActivityLabel(states, gid(77), 1_000, names);
     expect(label).toBe('Running jira_get_issue');
     await render(<LiveReply live={sampleLive('thinking')} {...replyProps} activity={label} />);
     expect(screen.getByText('Mira · Running jira_get_issue')).toBeTruthy();
   });
 
   it('names the agent waited on, and shows no label before any frame', () => {
-    const states = stateOf({ type: 'agent_state', participant_id: 77, state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: 88 } });
-    expect(liveActivityLabel(states, 77, 1_000, names)).toBe('Waiting for CI Doctor');
-    expect(liveActivityLabel({}, 77, 1_000, names)).toBeNull();
+    const states = stateOf({ type: 'agent_state', participant_id: gid(77), state: 'waiting', activity: { waiting_on: 'agent', peer_participant_id: gid(88) } });
+    expect(liveActivityLabel(states, gid(77), 1_000, names)).toBe('Waiting for CI Doctor');
+    expect(liveActivityLabel({}, gid(77), 1_000, names)).toBeNull();
     expect(liveActivityLabel(states, null, 1_000, names)).toBeNull();
   });
 
   it('under Reduce Motion shows the still and still says what the agent does', async () => {
     jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(true);
-    const states = stateOf({ type: 'agent_state', participant_id: 77, state: 'working', activity: { tool: 'grep' } });
-    const motion = avatarMotion({ participantId: 77, newest: true }, states, 1_000, { reducedMotion: true });
+    const states = stateOf({ type: 'agent_state', participant_id: gid(77), state: 'working', activity: { tool: 'grep' } });
+    const motion = avatarMotion({ participantId: gid(77), newest: true }, states, 1_000, { reducedMotion: true });
     expect(motion).toBe('still');
     await render(
       <DesignProvider>
@@ -184,7 +184,7 @@ describe('the live reply of a cloud thread', () => {
               <Text>M</Text>
             </AgentMotion>
           }
-          activity={liveActivityLabel(states, 77, 1_000, names)}
+          activity={liveActivityLabel(states, gid(77), 1_000, names)}
         />
       </DesignProvider>,
     );

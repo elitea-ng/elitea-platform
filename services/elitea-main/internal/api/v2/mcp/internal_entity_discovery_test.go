@@ -2,11 +2,12 @@ package mcp
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 func TestInternalDiscoveryCatalogHasOnlyCurrentReadOperations(t *testing.T) {
@@ -36,10 +37,10 @@ func TestInternalDiscoveryAuthorityPrecedesDataAccess(t *testing.T) {
 		{"authorized unavailable", guidText(1), []string{tool.permission}, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: 41, Permissions: test.permissions}}
+			resolver := &recordingInternalPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(41), Permissions: test.permissions}}
 			h := NewHandler(nil, nil, nil, resolver)
 			req, _ := http.NewRequest(http.MethodPost, "/app/00000000-0000-0000-0000-000000000001/mcp/elitea_core/discovery", nil)
-			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "41", UserID: "41"}))
+			req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"}))
 			result := h.callInternalDiscoveryTool(req, objectids.ProjectIDFromTestNumber(1), tool, map[string]any{"project_id": test.project})
 			if result["isError"] != true || resolver.calls != test.wantCalls {
 				t.Fatalf("result=%v resolver=%+v", result, resolver)

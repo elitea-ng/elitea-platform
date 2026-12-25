@@ -31,7 +31,7 @@
 //! ([`with_branch_note`]): the server holds it, so a session rebuilt from
 //! the server has it without the abandoned turns.
 
-use elitea_object_ids::ApplicationId;
+use elitea_object_ids::{ApplicationId, MessageId, ParticipantId, UserId};
 use std::collections::HashMap;
 
 use adk_core::{Content, Event, FunctionResponseData, Part};
@@ -53,8 +53,8 @@ pub const SEED_TOOL_STEPS: usize = 128;
 /// One tool step of an answer, as the server stores it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ToolStep {
-    pub id: i64,
-    pub message_group_id: i64,
+    pub id: uuid::Uuid,
+    pub message_group_id: MessageId,
     pub name: String,
     pub inputs: Value,
     pub output: Option<String>,
@@ -66,8 +66,8 @@ impl ToolStep {
     #[must_use]
     pub fn from_trace(trace: &Value) -> Option<Self> {
         Some(Self {
-            id: trace.get("id")?.as_i64()?,
-            message_group_id: trace.get("message_group_id")?.as_i64()?,
+            id: step_id(trace)?,
+            message_group_id: MessageId::from_field(trace, "message_group_id")?,
             name: trace.get("tool_name")?.as_str()?.to_owned(),
             inputs: match trace.get("tool_inputs") {
                 Some(Value::String(text)) => {
@@ -86,6 +86,11 @@ impl ToolStep {
                 .unwrap_or(false),
         })
     }
+}
+
+/// The id of a tool step, as the traces routes write it.
+pub(crate) fn step_id(trace: &Value) -> Option<uuid::Uuid> {
+    uuid::Uuid::try_parse(trace.get("id")?.as_str()?).ok()
 }
 
 /// The text items of a message group, joined.
@@ -242,13 +247,13 @@ fn hitl_note(exchange: &Value) -> Option<String> {
 pub struct Reader<'a> {
     /// The reader's participant id; `None` treats every message as the
     /// reader's or the asker's (a client without the id).
-    pub participant_id: Option<i64>,
+    pub participant_id: Option<ParticipantId>,
     /// The reader's application: an answer from another participant row of
     /// the same application (another pinned version) is still its own.
     pub application_id: Option<ApplicationId>,
     /// The person asking (a `user` participant's `entity_meta.id`): their
     /// questions are unlabelled, other people's carry their name.
-    pub asker_user_id: Option<i64>,
+    pub asker_user_id: Option<UserId>,
     /// The conversation detail's `participants`.
     pub participants: &'a [Value],
 }
@@ -260,18 +265,18 @@ impl Reader<'_> {
     /// (`agent_chat.sql`), so an agent sees the same labels on either path.
     fn other_author(&self, group: &Value) -> Option<(MessageAuthorKind, String)> {
         let reader = self.participant_id?;
-        let author = group.get("author_participant_id").and_then(Value::as_i64)?;
+        let author = ParticipantId::from_field(group, "author_participant_id")?;
         if author == reader {
             return None;
         }
         let participant = self
             .participants
             .iter()
-            .find(|participant| participant.get("id").and_then(Value::as_i64) == Some(author));
+            .find(|participant| ParticipantId::from_field(participant, "id") == Some(author));
         let field = |name: &str| participant.and_then(|participant| participant.get(name));
-        // A user's entity id is a number (a user id); an agent's is a GUID.
+        // The entity's kind says what its id names: a user, or an agent.
         let entity = field("entity_meta").and_then(|meta| meta.get("id"));
-        let user_id = entity.and_then(Value::as_i64);
+        let user_id = entity.and_then(UserId::from_value);
         let application_id = entity.and_then(ApplicationId::from_value);
         let (kind, key) = match field("entity_name").and_then(Value::as_str) {
             Some("user") if user_id.is_some() && user_id == self.asker_user_id => return None,
@@ -346,7 +351,7 @@ pub(crate) fn history_envelope(kind: MessageAuthorKind, name: &str, text: &str) 
 #[must_use]
 pub fn fold(
     groups: &[Value],
-    steps: &HashMap<i64, Vec<ToolStep>>,
+    steps: &HashMap<MessageId, Vec<ToolStep>>,
     agent: &str,
     reader: Reader<'_>,
     strip_bodies: bool,
@@ -359,16 +364,16 @@ pub fn fold(
             .to_owned()
     };
     // question group id -> the answer that replies to it.
-    let mut answer_of: HashMap<i64, &Value> = HashMap::new();
+    let mut answer_of: HashMap<MessageId, &Value> = HashMap::new();
     for group in groups {
-        if let Some(question) = group.get("reply_to_id").and_then(Value::as_i64) {
+        if let Some(question) = MessageId::from_field(group, "reply_to_id") {
             answer_of.insert(question, group);
         }
     }
     let mut out = Vec::new();
     for group in groups {
         let at = group_time(group);
-        if group.get("reply_to_id").and_then(Value::as_i64).is_some() {
+        if MessageId::from_field(group, "reply_to_id").is_some() {
             let uuid = uuid_of(group);
             let meta = group.get("meta").cloned().unwrap_or(Value::Null);
             let executed_by =
@@ -397,8 +402,8 @@ pub fn fold(
                 }
                 continue;
             }
-            let id = group.get("id").and_then(Value::as_i64).unwrap_or(-1);
-            for step in steps.get(&id).map(Vec::as_slice).unwrap_or_default() {
+            let own_steps = MessageId::from_field(group, "id").and_then(|id| steps.get(&id));
+            for step in own_steps.map(Vec::as_slice).unwrap_or_default() {
                 let call_id = format!("seed-{}", step.id);
                 push(event(
                     &invocation,
@@ -454,8 +459,8 @@ pub fn fold(
             }
         } else {
             let uuid = uuid_of(group);
-            let id = group.get("id").and_then(Value::as_i64).unwrap_or(-1);
-            let answer = answer_of.get(&id).copied();
+            let answer =
+                MessageId::from_field(group, "id").and_then(|id| answer_of.get(&id).copied());
             let answer_uuid = answer.map_or_else(|| uuid.clone(), uuid_of);
             let executed_by = answer
                 .and_then(|a| a.get("meta"))
@@ -546,26 +551,26 @@ mod tests {
 
     fn groups() -> Vec<Value> {
         vec![
-            json!({"id": 1, "uuid": "q1", "created_at": "2026-10-15 10:00:00.000000",
+            json!({"id": guid_text(1), "uuid": "q1", "created_at": "2026-10-15 10:00:00.000000",
                    "meta": {}, "message_items": text("create hello.txt")}),
-            json!({"id": 2, "uuid": "a1", "reply_to_id": 1, "created_at": "2026-10-15 10:00:01.000000",
+            json!({"id": guid_text(2), "uuid": "a1", "reply_to_id": guid_text(1), "created_at": "2026-10-15 10:00:01.000000",
                    "meta": {"executed_by": "desktop", "local_execution_id": "exec-1",
                             "hitl_exchanges": [{"prompt": "Run it?", "decision": "approve"}]},
                    "message_items": text("Done.")}),
-            json!({"id": 3, "uuid": "q2", "created_at": "2026-10-15 10:01:00.000000",
+            json!({"id": guid_text(3), "uuid": "q2", "created_at": "2026-10-15 10:01:00.000000",
                    "meta": {}, "message_items": text("now in the cloud")}),
-            json!({"id": 4, "uuid": "a2", "reply_to_id": 3, "created_at": "2026-10-15 10:01:01.000000",
+            json!({"id": guid_text(4), "uuid": "a2", "reply_to_id": guid_text(3), "created_at": "2026-10-15 10:01:01.000000",
                    "meta": {"executed_by": "cloud_executor", "workspace_epoch": 2},
                    "message_items": text("Cloud done.")}),
         ]
     }
 
-    fn steps() -> HashMap<i64, Vec<ToolStep>> {
+    fn steps() -> HashMap<MessageId, Vec<ToolStep>> {
         HashMap::from([(
-            2,
+            guid(2),
             vec![ToolStep {
-                id: 9,
-                message_group_id: 2,
+                id: guid_text(9).parse().unwrap(),
+                message_group_id: guid(2),
                 name: "write_file".into(),
                 inputs: json!({"path": "hello.txt"}),
                 output: Some("{\"written\": true}".into()),
@@ -655,11 +660,11 @@ mod tests {
     #[test]
     fn a_failed_answer_without_text_says_so_and_an_orphan_question_stays() {
         let groups = vec![
-            json!({"id": 1, "uuid": "q", "created_at": "2026-10-15 10:00:00", "meta": {},
+            json!({"id": guid_text(1), "uuid": "q", "created_at": "2026-10-15 10:00:00", "meta": {},
                    "message_items": text("hi")}),
-            json!({"id": 2, "uuid": "a", "reply_to_id": 1, "created_at": "2026-10-15 10:00:01",
+            json!({"id": guid_text(2), "uuid": "a", "reply_to_id": guid_text(1), "created_at": "2026-10-15 10:00:01",
                    "meta": {"is_error": true, "error": "model down"}, "message_items": []}),
-            json!({"id": 3, "uuid": "q3", "created_at": "2026-10-15 10:02:00", "meta": {},
+            json!({"id": guid_text(3), "uuid": "q3", "created_at": "2026-10-15 10:02:00", "meta": {},
                    "message_items": text("unanswered")}),
         ];
         let events = fold(
@@ -708,7 +713,7 @@ mod tests {
 
         // A later turn of the rewound thread comes after the note.
         let mut later = groups()[..2].to_vec();
-        later.push(json!({"id": 9, "uuid": "q3", "created_at": "2026-10-15 11:00:00.000000", "meta": {}, "message_items": text("next")}));
+        later.push(json!({"id": guid_text(9), "uuid": "q3", "created_at": "2026-10-15 11:00:00.000000", "meta": {}, "message_items": text("next")}));
         let events = with_branch_note(
             fold(&later, &HashMap::new(), "agent", Reader::default(), false),
             Some(&rewind),
@@ -749,20 +754,27 @@ mod tests {
     #[test]
     fn a_trace_becomes_a_step() {
         let step = ToolStep::from_trace(&json!({
-            "id": 5, "message_group_id": 2, "tool_name": "read_file",
+            "id": guid_text(5), "message_group_id": guid_text(2), "tool_name": "read_file",
             "tool_inputs": {"path": "a"}, "tool_output": "text", "is_error": false
         }))
         .unwrap();
         assert_eq!(step.inputs, json!({"path": "a"}));
         assert_eq!(step.output.as_deref(), Some("text"));
-        assert!(ToolStep::from_trace(&json!({"id": 5})).is_none());
+        assert!(ToolStep::from_trace(&json!({"id": guid_text(5)})).is_none());
+        // A number is no id.
+        assert!(
+            ToolStep::from_trace(&json!({
+                "id": 5, "message_group_id": 2, "tool_name": "read_file"
+            }))
+            .is_none()
+        );
     }
 
     #[test]
     fn a_json_string_tool_input_is_parsed_to_an_object() {
         // The server may hold the input as a serialized JSON string.
         let step = ToolStep::from_trace(&json!({
-            "id": 6, "message_group_id": 2, "tool_name": "write_file",
+            "id": guid_text(6), "message_group_id": guid_text(2), "tool_name": "write_file",
             "tool_inputs": "{\"path\":\"a\",\"content\":\"x\"}",
             "tool_output": "text", "is_error": false
         }))
@@ -770,7 +782,7 @@ mod tests {
         assert_eq!(step.inputs, json!({"path": "a", "content": "x"}));
         // An unparseable string falls back to an empty object.
         let broken = ToolStep::from_trace(&json!({
-            "id": 7, "message_group_id": 2, "tool_name": "write_file",
+            "id": guid_text(7), "message_group_id": guid_text(2), "tool_name": "write_file",
             "tool_inputs": "not json", "tool_output": "text", "is_error": false
         }))
         .unwrap();
@@ -782,22 +794,22 @@ mod tests {
     #[test]
     fn another_agents_answer_is_labelled_and_its_tool_steps_are_not_replayed() {
         let participants = vec![
-            json!({"id": 10, "entity_name": "user", "entity_meta": {"id": 7}, "meta": {"user_name": "Alex"}}),
-            json!({"id": 11, "entity_name": "user", "entity_meta": {"id": 8}, "meta": {"user_name": "Sam"}}),
-            json!({"id": 20, "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "meta": {"name": "Reader"}}),
-            json!({"id": 21, "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "meta": {"name": "Reader"}}),
-            json!({"id": 30, "entity_name": "application", "entity_meta": {"id": guid_text(6)}, "meta": {"name": "CI Doctor"}}),
+            json!({"id": guid_text(10), "entity_name": "user", "entity_meta": {"id": guid_text(7)}, "meta": {"user_name": "Alex"}}),
+            json!({"id": guid_text(11), "entity_name": "user", "entity_meta": {"id": guid_text(8)}, "meta": {"user_name": "Sam"}}),
+            json!({"id": guid_text(20), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "meta": {"name": "Reader"}}),
+            json!({"id": guid_text(21), "entity_name": "application", "entity_meta": {"id": guid_text(5)}, "meta": {"name": "Reader"}}),
+            json!({"id": guid_text(30), "entity_name": "application", "entity_meta": {"id": guid_text(6)}, "meta": {"name": "CI Doctor"}}),
         ];
         let mut transcript = groups();
-        transcript[0]["author_participant_id"] = json!(10);
-        transcript[1]["author_participant_id"] = json!(30);
-        transcript[2]["author_participant_id"] = json!(11);
+        transcript[0]["author_participant_id"] = json!(guid_text(10));
+        transcript[1]["author_participant_id"] = json!(guid_text(30));
+        transcript[2]["author_participant_id"] = json!(guid_text(11));
         // The reader's answer from its other (earlier pinned) participant row.
-        transcript[3]["author_participant_id"] = json!(21);
+        transcript[3]["author_participant_id"] = json!(guid_text(21));
         let reader = Reader {
-            participant_id: Some(20),
+            participant_id: Some(guid(20)),
             application_id: Some(guid(5)),
-            asker_user_id: Some(7),
+            asker_user_id: Some(guid(7)),
             participants: &participants,
         };
         let events = fold(&transcript, &steps(), "elitea_agent", reader, false);
@@ -835,7 +847,7 @@ mod tests {
             ]
         );
         // The reader's own answer keeps its tool steps.
-        transcript[1]["author_participant_id"] = json!(20);
+        transcript[1]["author_participant_id"] = json!(guid_text(20));
         let own = fold(&transcript, &steps(), "elitea_agent", reader, false);
         assert!(own.iter().any(|e| matches!(
             &e.event.llm_response.content.as_ref().unwrap().parts[0],

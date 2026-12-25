@@ -28,7 +28,7 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 	created, err := store.Create(ctx, mcp.PipelineDraftSession{
 		ID:          draftID,
 		ProjectID:   objectids.ProjectIDFromTestNumber(1),
-		UserID:      41,
+		UserID:      objectids.UserIDFromTestNumber(41),
 		Revision:    1,
 		DocJSON:     json.RawMessage(`{"name":"PGPipe","trigger":"chat","state":{},"nodes":[]}`),
 		TriggerType: "chat",
@@ -44,10 +44,10 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 	}
 
 	// Foreign user and wrong project get uniform ErrDraftNotFound.
-	if _, err := store.Get(ctx, objectids.ProjectIDFromTestNumber(1), 99, draftID, now); !errors.Is(err, mcp.ErrDraftNotFound) {
+	if _, err := store.Get(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(99), draftID, now); !errors.Is(err, mcp.ErrDraftNotFound) {
 		t.Fatalf("expected foreign user ErrDraftNotFound, got %v", err)
 	}
-	if _, err := store.Get(ctx, objectids.ProjectIDFromTestNumber(2), 41, draftID, now); !errors.Is(err, mcp.ErrDraftNotFound) {
+	if _, err := store.Get(ctx, objectids.ProjectIDFromTestNumber(2), objectids.UserIDFromTestNumber(41), draftID, now); !errors.Is(err, mcp.ErrDraftNotFound) {
 		t.Fatalf("expected wrong project ErrDraftNotFound, got %v", err)
 	}
 
@@ -60,7 +60,7 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			nextDoc := json.RawMessage(`{"name":"PGPipe","trigger":"chat","state":{},"nodes":[{"id":"n1","type":"state_modifier"}]}`)
-			if _, err := store.CompareAndSwap(ctx, objectids.ProjectIDFromTestNumber(1), 41, draftID, 1, nextDoc, now.Add(time.Second)); err == nil {
+			if _, err := store.CompareAndSwap(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(41), draftID, 1, nextDoc, now.Add(time.Second)); err == nil {
 				wins.Add(1)
 			} else if errors.Is(err, mcp.ErrDraftRevisionConflict) {
 				conflicts.Add(1)
@@ -75,7 +75,7 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 	appID := objectids.ApplicationIDFromTestNumber(701)
 	verID := objectids.ApplicationVersionIDFromTestNumber(801)
 	swappedTarget, err := store.CompareAndSwapWithTarget(
-		ctx, objectids.ProjectIDFromTestNumber(1), 41, draftID, 2,
+		ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(41), draftID, 2,
 		json.RawMessage(`{"name":"PGPipe","trigger":"chat","state":{},"nodes":[{"id":"n1","type":"state_modifier"}]}`),
 		&appID, &verID, now.Add(2*time.Second),
 	)
@@ -88,7 +88,7 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 	_, err = store.Create(ctx, mcp.PipelineDraftSession{
 		ID:          expiredID,
 		ProjectID:   objectids.ProjectIDFromTestNumber(1),
-		UserID:      41,
+		UserID:      objectids.UserIDFromTestNumber(41),
 		Revision:    1,
 		DocJSON:     json.RawMessage(`{"name":"ExpiredPipe","trigger":"chat","state":{},"nodes":[]}`),
 		TriggerType: "chat",
@@ -103,7 +103,7 @@ func TestPostgresPipelineDraftSessionsCASAndTTLSweep(t *testing.T) {
 	if err != nil || swept < 1 {
 		t.Fatalf("SweepExpired: swept=%d err=%v", swept, err)
 	}
-	if _, err := store.Get(ctx, objectids.ProjectIDFromTestNumber(1), 41, draftID, now); err != nil {
+	if _, err := store.Get(ctx, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(41), draftID, now); err != nil {
 		t.Fatalf("active draft should survive sweep, got %v", err)
 	}
 }

@@ -44,11 +44,11 @@ import * as zod from "zod";
 
 export const ReleaseGateRun = zod
   .object({
-    dataset_id: zod.int(),
+    dataset_id: zod.uuid(),
     role: zod.enum(["candidate", "baseline"]),
     application_version_id: zod.uuid().nullable(),
     eval_run_id: zod
-      .int()
+      .uuid()
       .describe("The evaluation run; its scorecard is the eval_results route."),
     reused: zod
       .boolean()

@@ -309,9 +309,9 @@ func TestPublishRefusesASkillAttachmentPinnedToAnotherSkillsVersion(t *testing.T
 	if err := pool.QueryRow(ctx, `
 WITH other AS (
   INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at)
-  VALUES ('other-skill', 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id)
+  VALUES ('other-skill', 'seeded', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id)
 INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, created_at)
-SELECT id, 'base', 'other text', 1, now() AT TIME ZONE 'UTC' FROM other RETURNING id`).Scan(&otherVersionID); err != nil {
+SELECT id, 'base', 'other text', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC' FROM other RETURNING id`).Scan(&otherVersionID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE p_00000000000000000000000000000001.entity_skill_mapping SET skill_version_id = $1 WHERE entity_version_id = $2`,

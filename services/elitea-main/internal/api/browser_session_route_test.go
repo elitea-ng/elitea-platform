@@ -29,6 +29,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -82,7 +83,7 @@ func (s *routeTestSessions) Revoke(_ context.Context, id string, revokedAt time.
 }
 
 func (s *routeTestSessions) RevokeAllForUser(
-	_ context.Context, userID int64, revokedAt time.Time,
+	_ context.Context, userID objectids.UserID, revokedAt time.Time,
 ) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -129,7 +130,7 @@ func TestTheRouterAdmitsAndThenRefusesAServerSideSession(t *testing.T) {
 	const path = "/api/v2/auth/token/"
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -174,7 +175,7 @@ func TestEveryAuthenticatedGroupCarriesTheSessionStore(t *testing.T) {
 	}
 
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 7, Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(7), Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -227,7 +228,7 @@ func TestEveryServerSideSessionPlaneReachesTheResolverWithItsReference(t *testin
 				PermissionResolver: credentialKindResolver{owner: credentialKindAdminSet, seen: &seen},
 			})
 			value, err := manager.Create(context.Background(), browsersession.NewSession{
-				UserID: 7, Email: "owner@example.test", Provider: provider,
+				UserID: objectids.UserIDFromTestNumber(7), Email: "owner@example.test", Provider: provider,
 			})
 			if err != nil {
 				t.Fatalf("Create: %v", err)

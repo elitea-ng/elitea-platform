@@ -99,12 +99,12 @@ func TestServeSPA_FormSessionGetsTheOperatorsAccess(t *testing.T) {
 		}),
 	}
 
-	injected := serveFormSession(t, cfg, "42")
+	injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000042")
 
 	if injected.Access != accessGranted {
 		t.Fatalf("access = %q, want granted for a holder of %v", injected.Access, granted)
 	}
-	if injected.UserID != float64(42) {
+	if injected.UserID != objectids.UserIDFromTestNumber(42).String() {
 		t.Errorf("user_id = %v, want 42", injected.UserID)
 	}
 	// The footer fallback "Admin" appears only when both are empty.
@@ -143,8 +143,8 @@ func TestServeSPA_ForgedXAuthHeadersGetNothing(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
 	req.Header.Set("X-Auth-Type", "user")
-	req.Header.Set("X-Auth-ID", "1")
-	req.Header.Set("X-Auth-User-ID", "1")
+	req.Header.Set("X-Auth-ID", "00000000-0000-0000-0000-000000000001")
+	req.Header.Set("X-Auth-User-ID", "00000000-0000-0000-0000-000000000001")
 	rec := httptest.NewRecorder()
 	NewHandler(cfg).ServeSPA(rec, req)
 
@@ -172,7 +172,7 @@ func TestServeSPA_UnprovenFormSessionGetsNothing(t *testing.T) {
 				return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"admin.auth.users"}}, nil
 			})
 
-			injected := serveFormSession(t, cfg, "1")
+			injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000001")
 
 			if injected.Access == accessGranted {
 				t.Errorf("access = %q, want none", injected.Access)
@@ -202,7 +202,7 @@ func TestServeSPA_FormSessionRefusedByResolverInjectsNoIdentity(t *testing.T) {
 		}),
 	}
 
-	injected := serveFormSession(t, cfg, "42")
+	injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000042")
 
 	if injected.Access == accessGranted {
 		t.Errorf("access = %q, want none", injected.Access)
@@ -229,7 +229,7 @@ func TestServeSPA_FormSessionSurvivesAnEmailLookupFailure(t *testing.T) {
 		}),
 	}
 
-	injected := serveFormSession(t, cfg, "42")
+	injected := serveFormSession(t, cfg, "00000000-0000-0000-0000-000000000042")
 
 	if injected.Access != accessGranted {
 		t.Errorf("access = %q, want [admin.auth.users]", injected.Access)
@@ -294,7 +294,7 @@ func TestServeSPA_PersonalisedPageIsNotCacheable(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/app", nil)
-	authtest.SignIn(req, "42")
+	authtest.SignIn(req, "00000000-0000-0000-0000-000000000042")
 	rec := httptest.NewRecorder()
 	NewHandler(cfg).ServeSPA(rec, req)
 

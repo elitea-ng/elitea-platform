@@ -44,18 +44,16 @@ import * as zod from "zod";
 
 export const ConversationForkedFrom = zod
   .object({
-    conversation_id: zod
-      .uuid()
-      .describe("The source conversation's numeric id."),
+    conversation_id: zod.uuid().describe("The source conversation's id."),
     conversation_uuid: zod
       .uuid()
       .optional()
       .describe("The source conversation's UUID."),
     message_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe(
-        "The numeric id of the fork point message group. Absent when the whole conversation was forked.\n",
+        "The id of the fork point message group. Absent when the whole conversation was forked.\n",
       ),
     message_uuid: zod
       .uuid()

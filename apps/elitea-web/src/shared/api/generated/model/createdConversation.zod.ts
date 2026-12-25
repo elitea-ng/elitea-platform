@@ -52,9 +52,9 @@ export const CreatedConversation = zod
     description: zod.string().optional(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
-    created_by: zod.string(),
+    created_by: zod.uuid(),
     message_count: zod.int(),
-    folder_id: zod.string().nullish(),
+    folder_id: zod.uuid().nullish(),
     is_private: zod.boolean().optional(),
     meta: zod.record(zod.string(), zod.unknown()).optional(),
     source: zod.string().optional(),
@@ -62,7 +62,7 @@ export const CreatedConversation = zod
     participants: zod.array(ConversationParticipant).optional(),
   })
   .describe(
-    "A conversation as the create route answers it (201). `id` is the numeric id AS A STRING; `uuid` is the id the chat send path takes. NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201).\n",
+    "A conversation as the create route answers it (201). `id` and `uuid` are the same GUID. NOTE(W2): internal/api/v2/conversations/handler.go:32 (`Conversation`), written at :740 (201).\n",
   );
 
 export type CreatedConversation = zod.input<typeof CreatedConversation>;

@@ -95,13 +95,13 @@ func (d WriteDecl) entry(pattern string) EntryDecl {
 // stored row and the two writes the PUT routes make.
 type BudgetStore interface {
 	AuthoredProject(ctx context.Context, projectID objectids.ProjectID) (budgets.Authored, error)
-	AuthoredMember(ctx context.Context, projectID objectids.ProjectID, userID int64) (budgets.Authored, error)
+	AuthoredMember(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (budgets.Authored, error)
 	ProjectExists(ctx context.Context, projectID objectids.ProjectID) (bool, error)
-	UserExists(ctx context.Context, userID int64) (bool, error)
+	UserExists(ctx context.Context, userID objectids.UserID) (bool, error)
 	// SaveProjectIf and SaveMemberIf write only while the stored row is still the
 	// one the plan was built from; budgets.ErrChanged otherwise.
 	SaveProjectIf(ctx context.Context, projectID objectids.ProjectID, w budgets.Write, same func(budgets.Authored) bool) error
-	SaveMemberIf(ctx context.Context, projectID objectids.ProjectID, userID int64, w budgets.Write, same func(budgets.Authored) bool) error
+	SaveMemberIf(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, w budgets.Write, same func(budgets.Authored) bool) error
 }
 
 // AlertStore is the platform-wide soft-alert store the budget-alerts route uses.
@@ -168,7 +168,7 @@ func BudgetTools(deps BudgetDeps) []Tool {
 // that was left out from one that is null.
 type budgetInput struct {
 	ProjectID     *objectids.ProjectID `json:"project_id"`
-	UserID        *int64               `json:"user_id"`
+	UserID        *objectids.UserID    `json:"user_id"`
 	MonthlyLimit  json.RawMessage      `json:"monthly_limit"`
 	Enabled       *bool                `json:"enabled"`
 	SoftAlertPct  *int                 `json:"soft_alert_pct"`
@@ -213,7 +213,7 @@ func parseBudgetInput(arguments json.RawMessage) (budgetInput, error) {
 		return in, &ArgumentError{}
 	}
 	switch {
-	case in.UserID != nil && (*in.UserID < 1 || *in.UserID > maxID || in.ProjectID == nil):
+	case in.UserID != nil && (!in.UserID.Valid() || in.ProjectID == nil):
 		return in, &ArgumentError{Argument: "user_id"}
 	case in.SoftAlertPct != nil && (*in.SoftAlertPct < 1 || *in.SoftAlertPct > 100):
 		return in, &ArgumentError{Argument: "soft_alert_pct"}
@@ -351,7 +351,7 @@ func planEntries(in budgetInput) []adminaccess.Action {
 // body the PUT will be given, which names no secret.
 type budgetParams struct {
 	ProjectID objectids.ProjectID `json:"project_id,omitzero"`
-	UserID    int64               `json:"user_id,omitempty"`
+	UserID    objectids.UserID    `json:"user_id,omitzero"`
 	Body      json.RawMessage     `json:"body,omitempty"`
 	// Base is the state hash of the row the plan was built from (the row the
 	// body was merged over). It holds no secret. The plan's own hash is pinned
@@ -531,7 +531,7 @@ func (d BudgetDeps) budgetStep(ctx context.Context, in budgetInput) (*plans.Step
 	}
 	kind, entry, target := KindBudgetProject, SetBudgetDecl.entry(projectBudgetRoute), fmt.Sprintf("project %s", projectID)
 	if member {
-		kind, entry, target = KindBudgetMember, SetBudgetDecl.entry(memberBudgetRoute), fmt.Sprintf("member %d of project %s", *in.UserID, projectID)
+		kind, entry, target = KindBudgetMember, SetBudgetDecl.entry(memberBudgetRoute), fmt.Sprintf("member %s of project %s", *in.UserID, projectID)
 	}
 	sentence := fmt.Sprintf("Set %s of %s.", strings.Join(changed, ", "), target)
 	step, err := SetBudgetDecl.Spec(kind, entry, jsonOf(params), sentence)
@@ -626,8 +626,8 @@ func projectHash(projectID objectids.ProjectID, row budgets.Authored) string {
 	return stateHash(KindBudgetProject, append([]string{projectID.String()}, authoredParts(row)...)...)
 }
 
-func memberHash(projectID objectids.ProjectID, userID int64, row budgets.Authored) string {
-	return stateHash(KindBudgetMember, append([]string{projectID.String(), strconv.FormatInt(userID, 10)}, authoredParts(row)...)...)
+func memberHash(projectID objectids.ProjectID, userID objectids.UserID, row budgets.Authored) string {
+	return stateHash(KindBudgetMember, append([]string{projectID.String(), userID.String()}, authoredParts(row)...)...)
 }
 
 func alertHash(row gateway.BudgetAlertConfig) string {
@@ -742,7 +742,7 @@ func (d BudgetDeps) runMember(ctx context.Context, _ steprunner.Facts, raw json.
 	if err := d.Budgets.SaveMemberIf(ctx, params.ProjectID, params.UserID, write, same); err != nil {
 		return plans.StepResult{}, changedMeanwhile(err)
 	}
-	return plans.StepResult{ID: fmt.Sprintf("member:%s:%d", params.ProjectID, params.UserID)}, nil
+	return plans.StepResult{ID: fmt.Sprintf("member:%s:%s", params.ProjectID, params.UserID)}, nil
 }
 
 func (d BudgetDeps) runAlerts(ctx context.Context, _ steprunner.Facts, raw json.RawMessage) (plans.StepResult, error) {

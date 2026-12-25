@@ -14,12 +14,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -29,9 +29,9 @@ import (
 
 // seedViewOnlyPerson is a person whose one administration role holds
 // security.signals.view and nothing else.
-func seedViewOnlyPerson(t *testing.T, w *referenceWorld) int64 {
+func seedViewOnlyPerson(t *testing.T, w *referenceWorld) objectids.UserID {
 	t.Helper()
-	var role int64
+	var role objectids.RoleID
 	if err := w.pool.QueryRow(t.Context(), `
 INSERT INTO public.auth_core__role (name, mode) VALUES ('signals_view_only_it', 'administration') RETURNING id`).Scan(&role); err != nil {
 		t.Fatalf("seed a role: %v", err)
@@ -58,12 +58,12 @@ func signalEventID(t *testing.T, w *referenceWorld, id int64) string {
 
 // detailAs reads the central detail of eventID as userID and answers its
 // evidence reference.
-func detailAs(t *testing.T, h *security.Handler, userID int64, eventID string) string {
+func detailAs(t *testing.T, h *security.Handler, userID objectids.UserID, eventID string) string {
 	t.Helper()
 	router := chi.NewRouter()
 	router.Get("/admin"+security.AdminDetailPath, h.AdminDetail)
 	request := httptest.NewRequest(http.MethodGet, "/admin/security_signals/"+eventID, nil)
-	id := strconv.FormatInt(userID, 10)
+	id := userID.String()
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)

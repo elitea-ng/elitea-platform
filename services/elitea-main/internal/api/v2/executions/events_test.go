@@ -500,7 +500,7 @@ func TestEventHandlerAuthorizationGateReleasesOnDenyErrorAndCancellation(t *test
 				cancel()
 			}
 			defer cancel()
-			firstErr := handler.authorizeInitial(ctx, "7", "project-1", "execution-1")
+			firstErr := handler.authorizeInitial(ctx, "00000000-0000-0000-0000-000000000007", "project-1", "execution-1")
 			if test.want != nil && !errors.Is(firstErr, test.want) {
 				t.Fatalf("first authorization error=%v, want=%v", firstErr, test.want)
 			}
@@ -1017,8 +1017,8 @@ func TestNewEventHandlerWithStreamLimitsBoundsGlobalStreams(t *testing.T) {
 		project   string
 		execution string
 	}{
-		{"1", "project-1", "execution-1"},
-		{"2", "project-2", "execution-2"},
+		{"00000000-0000-0000-0000-000000000001", "project-1", "execution-1"},
+		{"00000000-0000-0000-0000-000000000002", "project-2", "execution-2"},
 	}
 	dones := make([]chan struct{}, 2)
 	for index := range streams {
@@ -1044,7 +1044,7 @@ func TestNewEventHandlerWithStreamLimitsBoundsGlobalStreams(t *testing.T) {
 	}
 
 	rejected := newStreamingRecorder()
-	handler.Stream(rejected, executionEventsRequestForPrincipalAndProject("3", "project-3", "execution-3"))
+	handler.Stream(rejected, executionEventsRequestForPrincipalAndProject("00000000-0000-0000-0000-000000000003", "project-3", "execution-3"))
 	if rejected.Code != http.StatusTooManyRequests {
 		t.Fatalf("global stream limit was bypassed: status=%d body=%s", rejected.Code, rejected.Body.String())
 	}
@@ -1066,7 +1066,7 @@ func TestNewEventHandlerWithStreamLimitsBoundsGlobalStreams(t *testing.T) {
 	doneThird := make(chan struct{})
 	go func() {
 		defer close(doneThird)
-		handler.Stream(reused, executionEventsRequestForPrincipalAndProject("3", "project-3", "execution-3"))
+		handler.Stream(reused, executionEventsRequestForPrincipalAndProject("00000000-0000-0000-0000-000000000003", "project-3", "execution-3"))
 	}()
 	select {
 	case <-waiter.parked:
@@ -1121,7 +1121,7 @@ func TestNewEventHandlerWithStreamLimitsBoundsPerPrincipalStreams(t *testing.T) 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handler.Stream(newStreamingRecorder(), executionEventsRequestForPrincipalAndProject("1", "project-1", "execution-1"))
+		handler.Stream(newStreamingRecorder(), executionEventsRequestForPrincipalAndProject("00000000-0000-0000-0000-000000000001", "project-1", "execution-1"))
 	}()
 	select {
 	case <-waiter.parked:
@@ -1130,7 +1130,7 @@ func TestNewEventHandlerWithStreamLimitsBoundsPerPrincipalStreams(t *testing.T) 
 	}
 
 	rejected := newStreamingRecorder()
-	handler.Stream(rejected, executionEventsRequestForPrincipalAndProject("1", "project-2", "execution-2"))
+	handler.Stream(rejected, executionEventsRequestForPrincipalAndProject("00000000-0000-0000-0000-000000000001", "project-2", "execution-2"))
 	if rejected.Code != http.StatusTooManyRequests {
 		t.Fatalf("per-principal limit was bypassed: status=%d body=%s", rejected.Code, rejected.Body.String())
 	}
@@ -1173,7 +1173,7 @@ func TestNewEventHandlerWithStreamLimitsBoundsPerProjectStreams(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		handler.Stream(newStreamingRecorder(), executionEventsRequestForPrincipalAndProject("1", "project-1", "execution-1"))
+		handler.Stream(newStreamingRecorder(), executionEventsRequestForPrincipalAndProject("00000000-0000-0000-0000-000000000001", "project-1", "execution-1"))
 	}()
 	select {
 	case <-waiter.parked:
@@ -1182,7 +1182,7 @@ func TestNewEventHandlerWithStreamLimitsBoundsPerProjectStreams(t *testing.T) {
 	}
 
 	rejected := newStreamingRecorder()
-	handler.Stream(rejected, executionEventsRequestForPrincipalAndProject("2", "project-1", "execution-2"))
+	handler.Stream(rejected, executionEventsRequestForPrincipalAndProject("00000000-0000-0000-0000-000000000002", "project-1", "execution-2"))
 	if rejected.Code != http.StatusTooManyRequests {
 		t.Fatalf("per-project limit was bypassed: status=%d body=%s", rejected.Code, rejected.Body.String())
 	}

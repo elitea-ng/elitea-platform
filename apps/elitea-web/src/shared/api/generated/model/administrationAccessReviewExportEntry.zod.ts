@@ -48,7 +48,7 @@ export const AdministrationAccessReviewExportEntry = zod
     kind: zod.enum(["access_review_export"]),
     id: zod.int().describe("The id of the admin audit row."),
     occurred_at: zod.iso.datetime({ offset: true }),
-    actor_user_id: zod.int().nullable(),
+    actor_user_id: zod.uuid().nullable(),
     actor_name: zod.string().nullable(),
     actor_email: zod.string().nullable(),
     source: zod

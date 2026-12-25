@@ -25,11 +25,11 @@ type fakeTokenRepository struct {
 	err     error
 }
 
-func (f *fakeTokenRepository) List(context.Context, int64) ([]tokenRecord, error) {
+func (f *fakeTokenRepository) List(context.Context, objectids.UserID) ([]tokenRecord, error) {
 	return nil, nil
 }
 
-func (f *fakeTokenRepository) GetOwned(context.Context, int64, string) (tokenRecord, error) {
+func (f *fakeTokenRepository) GetOwned(context.Context, objectids.UserID, objectids.TokenID) (tokenRecord, error) {
 	return tokenRecord{}, errTokenNotFound
 }
 
@@ -43,8 +43,8 @@ func (f *fakeTokenRepository) Create(_ context.Context, input tokenCreateInput) 
 	return record, nil
 }
 
-func (f *fakeTokenRepository) DeleteOwned(_ context.Context, _ int64, tokenUUID string) error {
-	f.deleted = append(f.deleted, tokenUUID)
+func (f *fakeTokenRepository) DeleteOwned(_ context.Context, _ objectids.UserID, tokenID objectids.TokenID) error {
+	f.deleted = append(f.deleted, tokenID.String())
 	return nil
 }
 
@@ -57,7 +57,7 @@ func minterOver(repository tokenRepository) *CallbackTokenMinter {
 }
 
 // v2Record is what the repository answers for a v2 create.
-func v2Record(id int64, uuid string) tokenRecord {
+func v2Record(id objectids.TokenID, uuid string) tokenRecord {
 	return tokenRecord{ID: id, UUID: uuidPointer(uuid), UserID: objectids.UserIDFromTestNumber(11), Hashed: true, Bearer: "elitea_pat_5_secret"}
 }
 
@@ -67,7 +67,7 @@ func uuidPointer(value string) *string { return &value }
 // that a caller could omit: an unbound token reaches every project its owner
 // can, and one without an expiry is the legacy system PAT this replaces.
 func TestEveryMintIsBoundAndExpiring(t *testing.T) {
-	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	repository := &fakeTokenRepository{record: v2Record(objectids.TokenIDFromTestNumber(5), "u-1")}
 	minter := minterOver(repository)
 
 	token, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "deepwiki callback", time.Hour)
@@ -101,7 +101,7 @@ func TestEveryMintIsBoundAndExpiring(t *testing.T) {
 // provider sees the same lifetimes. A sub-minute lifetime is a refusal
 // rather than an intermittently dead credential.
 func TestASubMinuteLifetimeIsRefused(t *testing.T) {
-	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	repository := &fakeTokenRepository{record: v2Record(objectids.TokenIDFromTestNumber(5), "u-1")}
 	minter := minterOver(repository)
 
 	for _, lifetime := range []time.Duration{0, -time.Hour, 30 * time.Second, 59 * time.Second} {
@@ -119,7 +119,7 @@ func TestASubMinuteLifetimeIsRefused(t *testing.T) {
 // asked for — up to a minute early — and the shortfall is invisible until a
 // generation runs past it.
 func TestTheExpiryIsRoundedUpNotDown(t *testing.T) {
-	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	repository := &fakeTokenRepository{record: v2Record(objectids.TokenIDFromTestNumber(5), "u-1")}
 	minter := minterOver(repository)
 
 	before := time.Now().UTC()
@@ -158,7 +158,7 @@ func TestARowWithNoUUIDOrNoV2BearerGivesNoToken(t *testing.T) {
 // transaction is what makes that true — the minter only has to not swallow it.
 func TestANonMemberGetsNoToken(t *testing.T) {
 	repository := &fakeTokenRepository{
-		record: v2Record(5, "u-1"),
+		record: v2Record(objectids.TokenIDFromTestNumber(5), "u-1"),
 		err:    errTokenProjectForbidden,
 	}
 	minter := minterOver(repository)
@@ -178,13 +178,14 @@ func TestAMinterWithNoStoreIsRefused(t *testing.T) {
 }
 
 func TestRevokeDeletesTheRow(t *testing.T) {
-	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	repository := &fakeTokenRepository{record: v2Record(objectids.TokenIDFromTestNumber(5), "u-1")}
 	minter := minterOver(repository)
 
-	if err := minter.Revoke(context.Background(), objectids.UserIDFromTestNumber(11), "u-1"); err != nil {
+	tokenID := objectids.TokenIDFromTestNumber(5).String()
+	if err := minter.Revoke(context.Background(), objectids.UserIDFromTestNumber(11), tokenID); err != nil {
 		t.Fatal(err)
 	}
-	if len(repository.deleted) != 1 || repository.deleted[0] != "u-1" {
+	if len(repository.deleted) != 1 || repository.deleted[0] != tokenID {
 		t.Fatalf("deleted %v", repository.deleted)
 	}
 	// A revoke with nothing to revoke must not reach the database.
@@ -200,7 +201,7 @@ func TestRevokeDeletesTheRow(t *testing.T) {
 // The minted name reaches the token list an operator reads. It must say what
 // asked for the token, since nothing else in the row will.
 func TestTheNameSaysWhatAskedForIt(t *testing.T) {
-	repository := &fakeTokenRepository{record: v2Record(5, "u-1")}
+	repository := &fakeTokenRepository{record: v2Record(objectids.TokenIDFromTestNumber(5), "u-1")}
 	minter := minterOver(repository)
 
 	if _, err := minter.Mint(context.Background(), objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(7), "deepwiki callback (project 7)", time.Hour); err != nil {

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -27,7 +28,7 @@ import (
 )
 
 // resolveOnce runs one login's resolution in its own committed transaction.
-func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (int, error) {
+func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (objectids.UserID, error) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -36,7 +37,7 @@ func resolveOnce(t *testing.T, pool *pgxpool.Pool, providerRef, email string) (i
 
 	userID, err := resolveProvisionedUser(ctx, tx, testBinding, providerRef, email, "Alice", nil, false)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, tx.Commit(ctx)
 }
@@ -55,7 +56,7 @@ func TestASecondSAMLSubjectCannotAdoptTheFirstsAccount(t *testing.T) {
 
 	_, err = resolveOnce(t, pool, SAMLProviderRefPrefix+"alice-nameid-2", "alice@corp.com")
 	require.ErrorIs(t, err, errIdentityConflict,
-		"a second SAML subject adopted account %d by email alone", first)
+		"a second SAML subject adopted account %s by email alone", first)
 }
 
 // And the cross-protocol direction. A deployment may run one OIDC and one SAML
@@ -102,7 +103,7 @@ func TestABareProviderRefAccountIsStillAdoptable(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('alice@corp.com', 'Alice') RETURNING id`,
 	).Scan(&existing))
@@ -124,7 +125,7 @@ func TestAnInvitedAccountIsStillAdoptable(t *testing.T) {
 	pool := newProvisioningPool(t)
 	ctx := context.Background()
 
-	var existing int
+	var existing objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ('bob@corp.com', 'Bob') RETURNING id`,
 	).Scan(&existing))
@@ -217,14 +218,15 @@ func newProvisioningPool(t *testing.T) *pgxpool.Pool {
 	// resolution path touches.
 	_, err = pool.Exec(ctx, `
 		CREATE TABLE auth_core__user (
-			id SERIAL PRIMARY KEY,
+			id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			seq BIGSERIAL,
 			email TEXT UNIQUE,
 			name TEXT,
 			last_login TIMESTAMP,
 			suspended BOOLEAN NOT NULL DEFAULT false
 		);
 		CREATE TABLE auth_core__user_provider (
-			user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
+			user_id UUID REFERENCES auth_core__user(id) ON DELETE CASCADE,
 			provider_ref TEXT UNIQUE,
 			PRIMARY KEY (user_id, provider_ref)
 		)`)
@@ -251,10 +253,10 @@ func newProvisioningPool(t *testing.T) *pgxpool.Pool {
 
 // seedSCIMAccount is an account a SCIM client provisioned: an address, a SCIM
 // record, and no federated link.
-func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) int {
+func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx,
 		`INSERT INTO auth_core__user (email, name) VALUES ($1, 'Provisioned') RETURNING id`, email,
 	).Scan(&id))
@@ -264,7 +266,7 @@ func seedSCIMAccount(t *testing.T, pool *pgxpool.Pool, email string) int {
 	return id
 }
 
-func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string, adoptSCIMUsers bool) (int, error) {
+func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string, adoptSCIMUsers bool) (objectids.UserID, error) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -273,7 +275,7 @@ func resolveOnceFor(t *testing.T, pool *pgxpool.Pool, providerRef, email string,
 
 	userID, err := resolveProvisionedUserFor(ctx, tx, testBinding, providerRef, email, "Alice", nil, false, adoptSCIMUsers)
 	if err != nil {
-		return 0, err
+		return objectids.UserID{}, err
 	}
 	return userID, tx.Commit(ctx)
 }

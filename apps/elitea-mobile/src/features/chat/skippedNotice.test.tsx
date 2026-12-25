@@ -7,6 +7,7 @@ import { leftOutToolkitReasons, skippedForAnswer, skippedOfFrame } from '@/featu
 import { PersistedMessage } from '@/features/chat/ThreadRows';
 import type { ToolStep } from '@/features/chat/toolActivity';
 import { INITIAL_TURN, reduceTurn } from '@/features/chat/turnReducer';
+import { gid } from '@/test/ids';
 
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), dismissTo: jest.fn() } }));
 
@@ -45,14 +46,14 @@ function wrap(children: ReactNode) {
 
 const answerDetail = (meta: Record<string, unknown>) => ({
   participants: [
-    { id: 1, entity_name: 'user', entity_meta: { id: 9 } },
-    { id: 2, entity_name: 'dummy', meta: { name: 'Model' } },
+    { id: gid(1), entity_name: 'user', entity_meta: { id: gid(9) } },
+    { id: gid(2), entity_name: 'dummy', meta: { name: 'Model' } },
   ],
   message_groups: [
     {
-      id: 11,
+      id: gid(11),
       uuid: 'a1',
-      author_participant_id: 2,
+      author_participant_id: gid(2),
       created_at: '2026-12-17T10:00:00Z',
       meta,
       message_items: [{ item_type: 'text_message', order_index: 0, item_details: { content: 'Here is what I found.' } }],

@@ -3,12 +3,13 @@ package supportassistant
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -30,7 +31,7 @@ func TestConfigAnswersDisabledWithoutAPool(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	handler.Config(recorder, withUser(
 		httptest.NewRequest(http.MethodGet, "/config/", nil),
-		auth.User{ID: "5", UserID: "5"}))
+		auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
@@ -71,7 +72,7 @@ func TestDisabledConfigCarriesNothingButTheSwitch(t *testing.T) {
 	}
 	if body.Enabled || !body.SupportProjectID.IsZero() || body.Title != "" ||
 		body.WelcomeMessage != "" || body.Placeholder != "" ||
-		body.User.ID != 0 || body.User.Name != "" || body.User.Avatar != "" {
+		body.User.ID != (objectids.UserID{}) || body.User.Name != "" || body.User.Avatar != "" {
 		t.Fatalf("disabled config carries data: %+v", body)
 	}
 	// The strings have no `omitempty`, so the keys are present and empty rather
@@ -170,7 +171,7 @@ func TestGatedRoutesRefuseWhenNotConfigured(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			routes.ServeHTTP(recorder, withUser(
 				httptest.NewRequest(testCase.method, testCase.path, nil),
-				auth.User{ID: "5", UserID: "5"}))
+				auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 			if recorder.Code != http.StatusServiceUnavailable {
 				t.Fatalf("status = %d, want 503 (body %s)", recorder.Code, recorder.Body.String())
 			}
@@ -184,7 +185,7 @@ func TestConfigIsReachableWhileEverythingElseRefuses(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	NewHandler(nil, WithPermissionResolver(stubResolver{})).Routes().ServeHTTP(recorder,
 		withUser(httptest.NewRequest(http.MethodGet, "/config/", nil),
-			auth.User{ID: "5", UserID: "5"}))
+			auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"}))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}

@@ -297,7 +297,7 @@ func TestRecentAuthenticationIsNeverSatisfiedByTheLegacySignedCookie(t *testing.
 	const secret = "session-secret"
 	request := httptest.NewRequest(http.MethodPost, "/api/v2/anything", nil)
 	request.AddCookie(&http.Cookie{
-		Name: browsersession.CookieName, Value: legacySessionCookie(secret, "7", time.Now().Add(time.Hour)),
+		Name: browsersession.CookieName, Value: legacySessionCookie(secret, "00000000-0000-0000-0000-000000000007", time.Now().Add(time.Hour)),
 	})
 	recorder, reached := serveRecent(t, AuthConfig{
 		SessionSecret: secret, PrincipalValidator: &recordingPrincipals{},

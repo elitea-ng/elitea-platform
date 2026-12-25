@@ -11,11 +11,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 )
@@ -33,7 +34,7 @@ type publicVersionDetail struct {
 	Name         string                   `json:"name"`
 	Instructions string                   `json:"instructions"`
 	Status       string                   `json:"status"`
-	AuthorID     int                      `json:"author_id"`
+	AuthorID     objectids.UserID         `json:"author_id"`
 	Tags         []string                 `json:"tags"`
 	CreatedAt    time.Time                `json:"created_at"`
 	Meta         map[string]any           `json:"meta"`

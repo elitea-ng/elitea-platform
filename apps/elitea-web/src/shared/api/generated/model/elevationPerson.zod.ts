@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ElevationPerson = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string(),
     email: zod.string(),
   })

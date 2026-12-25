@@ -103,8 +103,8 @@ export const AuditExportSink = zod
       ])
       .describe("Whether the export delivers to the sink."),
     version: zod.int(),
-    created_by: zod.int().nullish(),
-    updated_by: zod.int().nullish(),
+    created_by: zod.uuid().nullish(),
+    updated_by: zod.uuid().nullish(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
     health: zod

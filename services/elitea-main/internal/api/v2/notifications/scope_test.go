@@ -9,12 +9,13 @@ package notifications
 import (
 	"encoding/json"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	notificationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
@@ -23,12 +24,12 @@ func scopeFixtures() []notificationapp.Notification {
 	createdAt := time.Date(2026, time.December, 6, 9, 0, 0, 0, time.UTC)
 	return []notificationapp.Notification{
 		{
-			ID: 21, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e21", UserID: 42,
+			ID: 21, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e21", UserID: objectids.UserIDFromTestNumber(42),
 			Meta: json.RawMessage(`{"message":"Your token expires"}`), EventType: "personal_access_token_expiring",
 			CreatedAt: createdAt,
 		},
 		{
-			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: 42, ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(9)),
+			ID: 22, UUID: "1b0c6f3e-6e3e-4c43-9b1e-6a3c2b8a0e22", UserID: objectids.UserIDFromTestNumber(42), ProjectID: testProjectRef(objectids.ProjectIDFromTestNumber(9)),
 			Meta: json.RawMessage(`{"message":"Run finished"}`), EventType: "run_finished",
 			CreatedAt: createdAt,
 		},
@@ -86,8 +87,8 @@ func TestAPlatformNotificationIsMarkedSeenThroughTheCallersProject(t *testing.T)
 		t.Run(name, func(t *testing.T) {
 			response := httptest.NewRecorder()
 			call(response, currentNotificationAPIRequest(http.MethodPut, "/", nil, "21"))
-			if response.Code != http.StatusOK || store.userID != 42 || store.notificationID != 21 {
-				t.Fatalf("status=%d user/id=%d/%d body=%s", response.Code, store.userID, store.notificationID, response.Body.String())
+			if response.Code != http.StatusOK || store.userID != objectids.UserIDFromTestNumber(42) || store.notificationID != 21 {
+				t.Fatalf("status=%d user/id=%s/%d body=%s", response.Code, store.userID, store.notificationID, response.Body.String())
 			}
 			var row scopedRow
 			if err := json.Unmarshal(response.Body.Bytes(), &row); err != nil {

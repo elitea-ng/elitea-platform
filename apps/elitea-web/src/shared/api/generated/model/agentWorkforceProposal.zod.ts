@@ -44,7 +44,7 @@ import * as zod from "zod";
 import { AgentWorkforceNarrowing } from "./agentWorkforceNarrowing.zod";
 
 export const AgentWorkforceProposal = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   project_id: zod.uuid(),
   application_id: zod
     .uuid()
@@ -68,7 +68,7 @@ export const AgentWorkforceProposal = zod.object({
     .describe(
       "person, workforce_manager or policy (the project's automatic dismissal policy).",
     ),
-  proposed_by_user_id: zod.int().nullable(),
+  proposed_by_user_id: zod.uuid().nullable(),
   proposer_application_id: zod
     .uuid()
     .nullable()
@@ -83,7 +83,7 @@ export const AgentWorkforceProposal = zod.object({
   evidence_digest: zod.string(),
   status: zod.string().describe("proposed, asked_owner, approved or rejected."),
   owner_comment: zod.string().nullable(),
-  decided_by_user_id: zod.int().nullable(),
+  decided_by_user_id: zod.uuid().nullable(),
   decided_at: zod.iso.datetime({ offset: true }).nullable(),
   decision_note: zod.string().nullable(),
   applied: zod
@@ -94,9 +94,9 @@ export const AgentWorkforceProposal = zod.object({
     ),
   appeal_state: zod.string().nullable().describe("open, granted or upheld."),
   appeal_reason: zod.string().nullable(),
-  appealed_by_user_id: zod.int().nullable(),
+  appealed_by_user_id: zod.uuid().nullable(),
   appealed_at: zod.iso.datetime({ offset: true }).nullable(),
-  appeal_decided_by_user_id: zod.int().nullable(),
+  appeal_decided_by_user_id: zod.uuid().nullable(),
   appeal_decided_at: zod.iso.datetime({ offset: true }).nullable(),
   appeal_note: zod.string().nullable(),
   created_at: zod.iso.datetime({ offset: true }),
@@ -107,7 +107,7 @@ export const AgentWorkforceProposal = zod.object({
       "The rule of a stage the workforce policy applied or noticed (source policy).",
     ),
   listing_id: zod
-    .int()
+    .uuid()
     .nullable()
     .describe("The Marketplace listing of a hire_listing or feedback_report."),
   listing_version_id: zod

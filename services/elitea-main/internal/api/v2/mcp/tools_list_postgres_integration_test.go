@@ -26,10 +26,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -279,7 +280,7 @@ func TestToolsListDoesNotServeAnotherProjectsServers(t *testing.T) {
 // seedPersonalProject creates `project_user_<id>` and makes the user a member,
 // which is what the resolver requires (it mirrors the legacy
 // `projects_get_personal_project_id`).
-func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID int64) objectids.ProjectID {
+func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) objectids.ProjectID {
 	t.Helper()
 	ctx := context.Background()
 	seedUser(t, pool, userID)
@@ -288,12 +289,12 @@ func seedPersonalProject(t *testing.T, pool *pgxpool.Pool, userID int64) objecti
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO centry.project (id, name, owner_id, create_success)
 		VALUES (gen_random_uuid(), $1, $2, true) RETURNING id`,
-		fmt.Sprintf("project_user_%d", userID), userID).Scan(&projectID); err != nil {
+		fmt.Sprintf("project_user_%s", userID), userID).Scan(&projectID); err != nil {
 		t.Fatalf("seed personal project: %v", err)
 	}
 	// The membership row needs a role of this project. The resolver only asks
 	// whether the user holds ANY role there, so one editor role is enough.
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, 'editor')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name
@@ -337,7 +338,7 @@ func TestToolsListUnionsThePersonalProjectAndPersonalWinsACollision(t *testing.T
 	}
 
 	// Another user must not receive those personal servers.
-	otherRouter := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), callerUserID+1)
+	otherRouter := newRouter(mcp.NewHandler(pool, apimw.NewDBPersonalProjectResolver(pool), nil, nil), objectids.UserIDFromTestNumber(990002))
 	otherServers := listServers(t, otherRouter, toolsListTarget+homeProject)
 	for _, server := range otherServers {
 		if server["name"] == "mcp_private" {

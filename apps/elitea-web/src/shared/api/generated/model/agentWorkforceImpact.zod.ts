@@ -59,7 +59,7 @@ export const AgentWorkforceImpact = zod.object({
   published_versions: zod.int(),
   suspension: zod
     .object({
-      id: zod.int(),
+      id: zod.uuid(),
       source: zod.string(),
     })
     .nullable(),

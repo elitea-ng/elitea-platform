@@ -23,7 +23,7 @@ async function conversation(db: Db, id: number, updatedDaysAgo: number, opts: { 
     await db.run('INSERT INTO messages (project_id, conversation_id, id, created_ms, row_json) VALUES (?, ?, ?, ?, ?)', [
       gid(7),
       gid(id),
-      id * 1000 + m,
+      gid(id * 1000 + m),
       NOW - updatedDaysAgo * DAY,
       JSON.stringify({ content: opts.text ?? 'x' }),
     ]);
@@ -32,7 +32,7 @@ async function conversation(db: Db, id: number, updatedDaysAgo: number, opts: { 
 }
 
 const ids = async (db: Db, table: string) =>
-  (await db.all<{ id: number | string }>(`SELECT id FROM ${table} ORDER BY rowid`)).map((r) => r.id);
+  (await db.all<{ id: string }>(`SELECT id FROM ${table} ORDER BY rowid`)).map((r) => r.id);
 
 describe('enforceRetention', () => {
   it('drops conversations (with transcript and cursor) and notifications older than the window', async () => {
@@ -40,13 +40,13 @@ describe('enforceRetention', () => {
     await conversation(db, 1, 40, { openedDaysAgo: 1 });
     await conversation(db, 2, 5);
     await db.run("INSERT INTO notifications (project_id, id, created_ms, row_json) VALUES (?, ?, ?, '{}'), (?, ?, ?, '{}')", [
-      gid(7), 1, NOW - 31 * DAY, gid(7), 2, NOW - DAY,
+      gid(7), gid(1), NOW - 31 * DAY, gid(7), gid(2), NOW - DAY,
     ]);
     const result = await enforceRetention(db, { offline_retention_days: 30, offline_max_mb: 0 }, NOW);
     expect(result).toEqual({ conversations: 1, notifications: 1 });
     expect(await ids(db, 'conversations')).toEqual([gid(2)]);
-    expect(await ids(db, 'messages')).toEqual([2001]);
-    expect(await ids(db, 'notifications')).toEqual([2]);
+    expect(await ids(db, 'messages')).toEqual([gid(2001)]);
+    expect(await ids(db, 'notifications')).toEqual([gid(2)]);
     expect(await db.all('SELECT scope FROM sync_state')).toEqual([{ scope: messagesScope(gid(7), gid(2)) }]);
   });
 
@@ -54,13 +54,13 @@ describe('enforceRetention', () => {
     const db = await seeded();
     // Created and last renamed 40 days ago (updated_at), messaged yesterday.
     await conversation(db, 1, 40);
-    await db.run("INSERT INTO messages (project_id, conversation_id, id, created_ms, row_json) VALUES (?, ?, 1999, ?, '{}')", [gid(7), gid(1), NOW - DAY]);
+    await db.run("INSERT INTO messages (project_id, conversation_id, id, created_ms, row_json) VALUES (?, ?, ?, ?, '{}')", [gid(7), gid(1), gid(1999), NOW - DAY]);
     await conversation(db, 2, 40);
     const result = await enforceRetention(db, { offline_retention_days: 30, offline_max_mb: 0 }, NOW);
     expect(result.conversations).toBe(1);
     expect(await ids(db, 'conversations')).toEqual([gid(1)]);
     // Kept as a unit: the transcript is never missing its middle.
-    expect(await ids(db, 'messages')).toEqual([1001, 1999]);
+    expect(await ids(db, 'messages')).toEqual([gid(1001), gid(1999)]);
   });
 
   it('keeps everything inside the window', async () => {

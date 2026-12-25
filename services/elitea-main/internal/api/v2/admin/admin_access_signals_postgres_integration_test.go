@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/provisionalgrants"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -86,7 +87,7 @@ SELECT id, $1 FROM public.auth_core__role WHERE mode = 'administration' AND name
 
 	// A bulk invite by a non-member: high (bulk).
 	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
+		map[string]any{"users": []objectids.UserID{target}, "projects": projectsOf(2), "role": "viewer"}), http.StatusOK)
 	s := requireSignal(t, env.pool, securitysignal.TypeAdminMembershipGranted, securitysignal.SeverityHigh)
 	if s.ProjectID != projectOf(2) {
 		t.Fatalf("the membership signal is owned by project %s, want %s", s.ProjectID, projectOf(2))
@@ -112,7 +113,7 @@ func TestAProvisionalGrantDerivesACriticalSignal(t *testing.T) {
 	}
 
 	expectStatus(t, adminDo(t, router, http.MethodPost, "/b/admin/invites_bulk/administration",
-		map[string]any{"users": []int{plain}, "projects": projectsOf(2), "role": "editor"}), http.StatusOK)
+		map[string]any{"users": []objectids.UserID{plain}, "projects": projectsOf(2), "role": "editor"}), http.StatusOK)
 	requireSignal(t, env.pool, securitysignal.TypeAdminMembershipGranted, securitysignal.SeverityCritical)
 }
 

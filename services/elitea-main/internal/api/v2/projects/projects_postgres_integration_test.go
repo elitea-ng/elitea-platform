@@ -71,40 +71,40 @@ CREATE SCHEMA centry;
 CREATE TABLE centry.project (
     id uuid PRIMARY KEY,
     name varchar(256) NOT NULL,
-    owner_id integer NOT NULL,
+    owner_id uuid NOT NULL,
     plugins text[],
     keycloak_groups json NOT NULL,
     create_success boolean NOT NULL,
     suspended boolean NOT NULL DEFAULT false
 );
-CREATE TABLE centry.project_group (id integer PRIMARY KEY, name varchar(256) NOT NULL UNIQUE);
-CREATE TABLE centry.project_group_association (project_id uuid, group_id integer);
+CREATE TABLE centry.project_group (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name varchar(256) NOT NULL UNIQUE);
+CREATE TABLE centry.project_group_association (project_id uuid, group_id uuid);
 CREATE TABLE public.auth_core__project_role (
-    id integer PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id uuid NOT NULL,
     name text NOT NULL
 );
 CREATE TABLE public.auth_core__project_user_role (
     id integer PRIMARY KEY,
     project_id uuid NOT NULL,
-    user_id integer,
-    role_id integer
+    user_id uuid,
+    role_id uuid
 );
 
 INSERT INTO centry.project (id, name, owner_id, plugins, keycloak_groups, create_success, suspended) VALUES
-    ('@p1@', 'promptlib_public', 1, ARRAY['configuration', 'models'], '{}', true, false),
-    ('@p2@', 'inaccessible_between_page_rows', 2, NULL, '{}', true, false),
-    ('@p3@', 'project_user_7', 7, ARRAY['configuration', 'models'], '{}', true, false);
-INSERT INTO centry.project_group (id, name) VALUES (8, 'delivery');
-INSERT INTO centry.project_group_association (project_id, group_id) VALUES ('@p3@', 8), ('@p3@', 8);
+    ('@p1@', 'promptlib_public', '00000000-0000-0000-0000-000000000001', ARRAY['configuration', 'models'], '{}', true, false),
+    ('@p2@', 'inaccessible_between_page_rows', '00000000-0000-0000-0000-000000000002', NULL, '{}', true, false),
+    ('@p3@', 'project_user_00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000007', ARRAY['configuration', 'models'], '{}', true, false);
+INSERT INTO centry.project_group (id, name) VALUES ('00000000-0000-0000-0000-000000000008', 'delivery');
+INSERT INTO centry.project_group_association (project_id, group_id) VALUES ('@p3@', '00000000-0000-0000-0000-000000000008'), ('@p3@', '00000000-0000-0000-0000-000000000008');
 INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES
-    (10, '@p1@', 'admin'),
-    (11, '@p3@', 'editor'),
-    (12, '@p1@', 'viewer');
+    ('00000000-0000-0000-0000-000000000010', '@p1@', 'admin'),
+    ('00000000-0000-0000-0000-000000000011', '@p3@', 'editor'),
+    ('00000000-0000-0000-0000-000000000012', '@p1@', 'viewer');
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (20, '@p1@', 7, 10),
-    (21, '@p3@', 7, 11),
-    (22, '@p1@', 8, 12);`)); err != nil {
+    (20, '@p1@', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000010'),
+    (21, '@p3@', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000011'),
+    (22, '@p1@', '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000012');`)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -119,30 +119,30 @@ INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_i
 	}{
 		{
 			name:   "admin sees public and private with exact DTO",
-			userID: "7",
+			userID: "00000000-0000-0000-0000-000000000007",
 			query:  "?check_public_role=true",
 			// The list sorts by name, then id: a project has no time column (ADR-0068).
-			want: `[{"id":"` + projectGUID(3) + `","name":"project_user_7","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]},{"id":"` + projectGUID(1) + `","name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]}]`,
+			want: `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]},{"id":"` + projectGUID(1) + `","name":"promptlib_public","owner_id":1,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[]}]`,
 		},
 		{
 			name:   "non-admin public membership is hidden",
-			userID: "8",
+			userID: "00000000-0000-0000-0000-000000000008",
 			query:  "?check_public_role=true",
 			want:   `[]`,
 		},
 		{
 			name:   "pagination precedes membership filtering",
-			userID: "7",
+			userID: "00000000-0000-0000-0000-000000000007",
 			// Sorted by name the first two rows are inaccessible_between_page_rows and
 			// project_user_7: the page is cut before the membership filter.
 			query: "?limit=2&offset=0",
-			want:  `[{"id":"` + projectGUID(3) + `","name":"project_user_7","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
+			want:  `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
 		},
 		{
 			name:   "search uses current case-insensitive wildcard behavior",
-			userID: "7",
+			userID: "00000000-0000-0000-0000-000000000007",
 			query:  "?search=PROJECT_USER",
-			want:   `[{"id":"` + projectGUID(3) + `","name":"project_user_7","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
+			want:   `[{"id":"` + projectGUID(3) + `","name":"project_user_00000000-0000-0000-0000-000000000007","owner_id":7,"plugins":["configuration","models"],"keycloak_groups":{},"create_success":true,"suspended":false,"groups":[{"id":8,"name":"delivery"}]}]`,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {

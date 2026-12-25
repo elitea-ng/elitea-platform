@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { Composer, peopleSuggestions, stoppedNote } from '@/features/chat/Composer';
+import { gid } from '@/test/ids';
 
 // F5: a send that resolves to an error keeps the text; an accepted one clears it.
 describe('Composer with an async onSend', () => {
@@ -50,8 +51,8 @@ describe('Composer with an async onSend', () => {
 // A4: "@" over the conversation's other people, mentions derived on send.
 describe('Composer mentions', () => {
   const people = [
-    { userId: 42, name: 'Anna' },
-    { userId: 7, name: 'Bob Stone' },
+    { userId: gid(42), name: 'Anna' },
+    { userId: gid(7), name: 'Bob Stone' },
   ];
 
   it('filters the strip as "@an" is typed, inserts "@Anna " on a tap, and sends user_ids [42]', async () => {
@@ -67,7 +68,7 @@ describe('Composer mentions', () => {
     await fireEvent.changeText(screen.getByLabelText('Message'), '@Anna can you look?');
     await fireEvent.press(screen.getByLabelText('Send'));
     await waitFor(() => expect(onSend).toHaveBeenCalled());
-    expect(onSend).toHaveBeenCalledWith({ text: '@Anna can you look?', mentions: { userIds: [42], everyone: false } });
+    expect(onSend).toHaveBeenCalledWith({ text: '@Anna can you look?', mentions: { userIds: [gid(42)], everyone: false } });
   });
 
   it('offers Everyone first and sends is_mentioning_everyone', async () => {
@@ -96,14 +97,14 @@ describe('peopleSuggestions', () => {
   it('ranks Everyone, then names starting with the query, then names containing it', () => {
     const rows = peopleSuggestions(
       [
-        { userId: 1, name: 'Joanna' },
-        { userId: 2, name: 'Anna' },
-        { userId: 3, name: 'Bob' },
+        { userId: gid(1), name: 'Joanna' },
+        { userId: gid(2), name: 'Anna' },
+        { userId: gid(3), name: 'Bob' },
       ],
       'an',
     );
     expect(rows.map((r) => r.title)).toEqual(['Anna', 'Joanna']);
-    expect(peopleSuggestions([{ userId: 2, name: 'Anna' }], '').map((r) => r.title)).toEqual(['Everyone', 'Anna']);
+    expect(peopleSuggestions([{ userId: gid(2), name: 'Anna' }], '').map((r) => r.title)).toEqual(['Everyone', 'Anna']);
     expect(peopleSuggestions([], '')).toEqual([]);
   });
 });

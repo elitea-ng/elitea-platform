@@ -54,7 +54,7 @@ export const SecuritySignalRuleOverride = zod
       .describe("One of low, medium, high."),
     multiple: zod.number().nullable(),
     notify_route_id: zod
-      .int()
+      .uuid()
       .nullable()
       .describe("The notification route a firing of the rule goes to."),
     responses: SecuritySignalResponseBindings,

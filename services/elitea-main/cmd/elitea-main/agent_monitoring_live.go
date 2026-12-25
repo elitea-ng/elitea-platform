@@ -155,9 +155,9 @@ func (e monitoringEvaluations) Start(ctx context.Context, start agentmonitoring.
 	if !ok || version.ID != start.VersionID {
 		return "", errors.New("agent monitoring: the default version changed before the run started")
 	}
-	actor, err := rowID("user", start.Actor)
-	if err != nil {
-		return "", err
+	actor := start.Actor
+	if !actor.Valid() {
+		return "", errors.New("agent monitoring: the run names no person")
 	}
 	ids := start.DimensionIDs
 	if len(ids) > v2evaluation.MaxDimensionsPerRun {

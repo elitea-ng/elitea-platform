@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -99,7 +100,7 @@ func TestABrowserSessionStaysValidAcrossTheWebAppsRequestsAfterSignIn(t *testing
 	})
 
 	value, err := manager.Create(ctx, browsersession.NewSession{
-		UserID: 3, Email: "admin@centry.user", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(3), Email: "admin@centry.user", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -164,7 +165,7 @@ func TestABrowserSessionStaysValidAcrossTheWebAppsRequestsAfterSignIn(t *testing
 		t.Fatalf("NewManager (other stack): %v", err)
 	}
 	foreign, err := otherStack.Create(ctx, browsersession.NewSession{
-		UserID: 3, Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(3), Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create (other stack): %v", err)
@@ -189,7 +190,7 @@ func newBrowserSessionJourneyPool(t *testing.T) *pgxpool.Pool {
 	defer cancel()
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name)
-VALUES (3, 'admin@centry.user', 'Admin')
+VALUES ('00000000-0000-0000-0000-000000000003', 'admin@centry.user', 'Admin')
 ON CONFLICT (id) DO NOTHING`); err != nil {
 		t.Fatalf("seed the session's account: %v", err)
 	}

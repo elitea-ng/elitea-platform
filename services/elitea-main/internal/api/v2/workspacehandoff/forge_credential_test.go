@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handoffapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workspacehandoff"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -33,7 +34,7 @@ const pullRequestCredentialURL = "/api/v2/elitea_core/workspace_handoff_pull_req
 func TestPullRequestCredentialIsSetAndClearedByTheOwnerFromAnyClient(t *testing.T) {
 	handoff := &fakeForgeHandoff{available: true}
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
-	browser := &auth.User{ID: "7", UserID: "7", AuthType: "session"}
+	browser := &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}
 	response := serve(t, h.setPullRequestCredential, browser, []string{SendPermission}, http.MethodPut,
 		PullRequestCredentialPath, pullRequestCredentialURL, `{"credential":{"type":"gitlab","elitea_title":"gh-team","private":true}}`)
 	answer := decode(t, response)
@@ -42,7 +43,7 @@ func TestPullRequestCredentialIsSetAndClearedByTheOwnerFromAnyClient(t *testing.
 		credential["type"] != "gitlab" {
 		t.Fatalf("set = %d %v", response.Code, answer)
 	}
-	if len(handoff.set) != 1 || handoff.set[0].ActorUserID != 7 || handoff.set[0].Credential == nil ||
+	if len(handoff.set) != 1 || handoff.set[0].ActorUserID != objectids.UserIDFromTestNumber(7) || handoff.set[0].Credential == nil ||
 		handoff.set[0].Thread.ConversationUUID != conversation || handoff.set[0].AuditRoute != PullRequestCredentialPath {
 		t.Fatalf("request = %+v", handoff.set)
 	}
@@ -86,7 +87,7 @@ func TestPolicyAndStateCarryThePullRequestFields(t *testing.T) {
 	handoff := &fakeForgeHandoff{available: true}
 	handoff.policy = handoffapp.Policy{Enabled: true, PullRequests: true, PullRequestApproval: true}
 	handoff.view = handoffapp.View{Present: true, Handoff: handoffapp.Handoff{
-		OwnerUserID: 7, ForgeCredential: &handoffapp.ForgeCredential{Type: "github", EliteaTitle: "gh-team"},
+		OwnerUserID: objectids.UserIDFromTestNumber(7), ForgeCredential: &handoffapp.ForgeCredential{Type: "github", EliteaTitle: "gh-team"},
 	}}
 	h := &handler{handoff: handoff, store: &fakeStore{}, conversations: fakeConversations{}}
 	response := serve(t, h.policy, nativeUser(), []string{SendPermission}, http.MethodGet, PolicyPath,

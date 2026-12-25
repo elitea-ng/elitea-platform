@@ -79,7 +79,7 @@ func TestServeSPA_ServerSideSessionFillsTheOperatorIn(t *testing.T) {
 
 	// `user_id` is `any` on the injected object, so it round-trips as a JSON
 	// number.
-	if injected.UserID != float64(42) {
+	if injected.UserID != objectids.UserIDFromTestNumber(42).String() {
 		t.Fatalf("user_id = %v, want 42 — an opaque cookie the shell cannot read "+
 			"is the empty-sidebar defect", injected.UserID)
 	}
@@ -128,7 +128,7 @@ func TestServeSPA_LegacyCookieStillFillsTheOperatorIn(t *testing.T) {
 		Sessions: stubSessions{err: browsersession.ErrNotFound},
 	}, validCookie(t))
 
-	if injected.UserID != float64(42) || injected.UserEmail != "member@example.com" {
+	if injected.UserID != objectids.UserIDFromTestNumber(42).String() || injected.UserEmail != "member@example.com" {
 		t.Fatalf("injected %+v, want the legacy cookie's operator", injected)
 	}
 }

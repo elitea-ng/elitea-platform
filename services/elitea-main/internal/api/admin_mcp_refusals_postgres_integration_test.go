@@ -108,7 +108,7 @@ type adminMCPFixture struct {
 	router  http.Handler
 	audit   *adminMCPAudit
 	signals *adminMCPSignals
-	person  int64
+	person  objectids.UserID
 }
 
 func (f *adminMCPFixture) exec(sql string, args ...any) {
@@ -118,9 +118,9 @@ func (f *adminMCPFixture) exec(sql string, args ...any) {
 	}
 }
 
-func (f *adminMCPFixture) user(email string) int64 {
+func (f *adminMCPFixture) user(email string) objectids.UserID {
 	f.t.Helper()
-	var id int64
+	var id objectids.UserID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email).Scan(&id); err != nil {
 		f.t.Fatalf("seed a person: %v", err)
@@ -154,7 +154,7 @@ type adminMCPSession struct {
 	client        string
 	resource      any // nil: no audience
 	scopes        []string
-	person        int64
+	person        objectids.UserID
 	accessExpires time.Duration
 	sessionEnds   time.Duration
 	// defaultProject is the project a model endpoint sign-in bills. Consent
@@ -167,7 +167,7 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	if s.client == "" {
 		s.client = adminMCPClientID
 	}
-	if s.person == 0 {
+	if s.person == (objectids.UserID{}) {
 		s.person = f.person
 	}
 	if s.accessExpires == 0 {
@@ -192,7 +192,7 @@ func (f *adminMCPFixture) session(s adminMCPSession) (token, sessionID string) {
 	if !s.defaultProject.IsZero() {
 		defaultProject = s.defaultProject.String()
 	}
-	var anchor int64
+	var anchor objectids.TokenID
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name) VALUES (NULL, NULL, $1, 'native:test') RETURNING id`,
 		s.person).Scan(&anchor); err != nil {
@@ -482,7 +482,7 @@ func TestAdminMCPRefusesAPersonUnderAnElevationAndTheReservedAccount(t *testing.
 	     requested_at, decision, decided_at, started_at, expires_at)
 	    VALUES ($1, 41, 'super_admin', 'approved', 'incident', 'a test', $1, $2, $3, 'approved', $3, $3, $4)`,
 		elevated, approver, at.Add(-time.Minute), at.Add(30*time.Minute))
-	var reserved int64
+	var reserved objectids.UserID
 	if err := f.pool.QueryRow(context.Background(), `
 		INSERT INTO public.auth_core__user (email, name) VALUES ($1, 'reserved')
 		ON CONFLICT (email) DO UPDATE SET suspended = false RETURNING id`, adminaccess.ReservedBreakGlassEmail).Scan(&reserved); err != nil {
@@ -490,7 +490,7 @@ func TestAdminMCPRefusesAPersonUnderAnElevationAndTheReservedAccount(t *testing.
 	}
 	for _, tc := range []struct {
 		name, code, reason string
-		person             int64
+		person             objectids.UserID
 	}{
 		{"an active elevation", "admin_mcp.elevation_active", "elevation_active", elevated},
 		{"the reserved break-glass account", "admin_mcp.reserved_account", "reserved_account", reserved},
@@ -506,11 +506,11 @@ func TestAdminMCPRefusesAPersonUnderAnElevationAndTheReservedAccount(t *testing.
 			}
 			refusals := f.signals.take()
 			if len(refusals) != 1 || refusals[0].Kind != accesssignal.KindAgentAdminRefused || refusals[0].Reason != tc.reason ||
-				refusals[0].UserID != tc.person || refusals[0].EntityID != adminMCPClientID {
+				refusals[0].UserGUID != tc.person || refusals[0].EntityID != adminMCPClientID {
 				t.Fatalf("signals = %+v", refusals)
 			}
 			rows := f.audit.take()
-			if len(rows) != 1 || rows[0].UserID == nil || *rows[0].UserID != tc.person || !rows[0].IsError ||
+			if len(rows) != 1 || rows[0].UserGUID == nil || *rows[0].UserGUID != tc.person || !rows[0].IsError ||
 				rows[0].Via != audit.ViaMCP || rows[0].MCPClient != adminMCPClientID ||
 				rows[0].CredentialKind != audit.CredentialKindMCP || rows[0].HTTPRoute != adminMCPPath {
 				t.Fatalf("audit rows = %+v", rows)

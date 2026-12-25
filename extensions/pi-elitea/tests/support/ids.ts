@@ -1,7 +1,7 @@
 /**
  * GUIDs for the tests, taken from the examples of the contract (`services/elitea-main/api/openapi/v2.yaml`).
- * Ids of users, messages and participants are numbers and stay literals.
  */
+export const USER = "00000000-0000-4000-8000-001000000042";
 export const PROJECT = "254d24d7-d582-43db-8eba-218657890e39";
 export const OTHER_PROJECT = "850fe5f8-922f-41ae-9a89-10ad6999b6ab";
 export const THIRD_PROJECT = "7b42fb5f-21da-4234-bd3d-504e69f663da";

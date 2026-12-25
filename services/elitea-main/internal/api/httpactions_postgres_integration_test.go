@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -25,17 +26,17 @@ import (
 
 type httpActionPrincipal struct {
 	name    string
-	userID  int
+	userID  objectids.UserID
 	project int // the project the user is a member of; 0 = none
 	role    string
 }
 
 var httpActionPrincipals = []httpActionPrincipal{
-	{"admin", 17101, 1, "admin"},
-	{"editor", 17102, 1, "editor"},
-	{"viewer", 17103, 1, "viewer"},
-	{"foreign admin", 17104, 2, "admin"},
-	{"no project", 17105, 0, ""},
+	{"admin", objectids.UserIDFromTestNumber(17101), 1, "admin"},
+	{"editor", objectids.UserIDFromTestNumber(17102), 1, "editor"},
+	{"viewer", objectids.UserIDFromTestNumber(17103), 1, "viewer"},
+	{"foreign admin", objectids.UserIDFromTestNumber(17104), 2, "admin"},
+	{"no project", objectids.UserIDFromTestNumber(17105), 0, ""},
 }
 
 type httpActionResolver map[string][]net.IPAddr
@@ -56,12 +57,12 @@ func TestHTTPActionRulesAuthorizationMatrixOnACleanDatabase(t *testing.T) {
 	for _, principal := range httpActionPrincipals {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $2) ON CONFLICT (id) DO NOTHING`,
-			principal.userID, fmt.Sprintf("http-action-%d@test.local", principal.userID)); err != nil {
+			principal.userID, fmt.Sprintf("http-action-%s@test.local", principal.userID)); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__token (id, uuid, user_id, name) VALUES ($1, $2, $1, 'matrix')`,
-			principal.userID, fmt.Sprintf("http-action-pat-%d", principal.userID)); err != nil {
+			principal.userID, principal.userID.String()); err != nil {
 			t.Fatal(err)
 		}
 		if principal.project != 0 {
@@ -201,7 +202,7 @@ SELECT $1, $2, id FROM public.auth_core__project_role WHERE project_id = $1 AND 
 			}
 			for _, shape := range []string{"token", "session"} {
 				before := ruleCount()
-				status, response := serve(fmt.Sprintf("%s-%d", shape, principal.userID), r.method, r.path, payload())
+				status, response := serve(fmt.Sprintf("%s-%s", shape, principal.userID), r.method, r.path, payload())
 				checked++
 				if status != want {
 					t.Errorf("%s by %s (%s) answered %d, want %d: %s", r.name, principal.name, shape, status, want, response)

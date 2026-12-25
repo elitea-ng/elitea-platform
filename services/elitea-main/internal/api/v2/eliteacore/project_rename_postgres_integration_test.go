@@ -105,7 +105,7 @@ func TestUpdateProjectInfoRefusesTheReservedPrefix(t *testing.T) {
 	seedRenameProjects(t, pool)
 	handler := eliteacore.NewHandler(pool)
 
-	for _, name := range []string{"project_user_1", "Project_User_7", "  project_user_x"} {
+	for _, name := range []string{"project_user_00000000-0000-0000-0000-000000000001", "Project_User_7", "  project_user_x"} {
 		recorder := putProjectInfo(t, handler, renameTeamProject, `{"name":"`+name+`"}`)
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "reserved_project_name") {
 			t.Fatalf("rename to %q = %d %s, want 400 reserved_project_name", name, recorder.Code, recorder.Body.String())

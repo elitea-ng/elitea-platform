@@ -45,7 +45,7 @@ import { SecuritySignalRouteRecipients } from "./securitySignalRouteRecipients.z
 
 export const SecuritySignalRoute = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     name: zod.string(),
     enabled: zod.boolean(),
     is_default: zod

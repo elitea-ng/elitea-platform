@@ -148,7 +148,7 @@ func TestRemoteToolkitCallPlatformMCP(t *testing.T) {
 				call := platform.calls[0]
 				if call.ProjectID != objectids.ProjectIDFromTestNumber(3) || call.ToolkitType != "mcp_elitea_internal_applications" ||
 					call.ToolName != "get_elitea_core_applications" || string(call.Arguments) != `{"limit":5}` ||
-					platform.users[0] != "7" {
+					platform.users[0] != "00000000-0000-0000-0000-000000000007" {
 					t.Fatalf("platform call = %+v as %v", call, platform.users)
 				}
 			}
@@ -220,7 +220,7 @@ func TestRemoteToolkitPlatformMCPKeepsEveryGate(t *testing.T) {
 		platform := &fakePlatform{result: PlatformToolResult{Text: `{}`}}
 		h, _, _, _ := platformHandler(platform)
 		for i := 0; i < RemoteToolkitCallsPerMinute; i++ {
-			h.limiter.Fail("actor:7")
+			h.limiter.Fail("actor:00000000-0000-0000-0000-000000000007")
 		}
 		response := serveWith(t, http.MethodPost, RemoteToolkitPath, platformURL, remoteBody(`"tool_name":"x"`), desktopToken(), h.serve)
 		if response.Code != http.StatusTooManyRequests || len(platform.calls) != 0 {
@@ -286,7 +286,7 @@ func TestRemoteToolkitPlatformMCPRateLimitsRetriesToo(t *testing.T) {
 			t.Fatalf("first = %d %s", first.Code, first.Body)
 		}
 		for i := 1; i < RemoteToolkitCallsPerMinute; i++ {
-			h.limiter.Fail("actor:7")
+			h.limiter.Fail("actor:00000000-0000-0000-0000-000000000007")
 		}
 		retry := serveWith(t, http.MethodPost, RemoteToolkitPath, platformURL, body, desktopToken(), h.serve)
 		if retry.Code != http.StatusTooManyRequests || retry.Header().Get("Retry-After") == "" || len(platform.calls) != 1 {
@@ -300,7 +300,7 @@ func TestRemoteToolkitPlatformMCPRateLimitsRetriesToo(t *testing.T) {
 		h.replays = held
 		h.replayWait = time.Minute
 		for i := 0; i < RemoteToolkitCallsPerMinute; i++ {
-			h.limiter.Fail("actor:7")
+			h.limiter.Fail("actor:00000000-0000-0000-0000-000000000007")
 		}
 		started := time.Now()
 		retry := serveWith(t, http.MethodPost, RemoteToolkitPath, platformURL, remoteBody(`"tool_name":"x"`), desktopToken(), h.serve)

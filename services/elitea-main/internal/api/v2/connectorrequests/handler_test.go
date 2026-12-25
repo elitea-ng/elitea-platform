@@ -21,12 +21,12 @@ type createStore struct {
 	created []connectorapproval.Draft
 }
 
-func (s *createStore) Create(_ context.Context, projectID objectids.ProjectID, _ int64, draft connectorapproval.Draft, _ bool) (connectorapproval.Request, error) {
+func (s *createStore) Create(_ context.Context, projectID objectids.ProjectID, _ objectids.UserID, draft connectorapproval.Draft, _ bool) (connectorapproval.Request, error) {
 	s.created = append(s.created, draft)
-	return connectorapproval.Request{ID: 1, ProjectID: projectID, RequestedBy: 5}, nil
+	return connectorapproval.Request{ID: 1, ProjectID: projectID, RequestedBy: objectids.UserIDFromTestNumber(5)}, nil
 }
 
-func (s *createStore) UserNames(context.Context, []int64) (map[int64]repos.ConnectorRequestUser, error) {
+func (s *createStore) UserNames(context.Context, []objectids.UserID) (map[objectids.UserID]repos.ConnectorRequestUser, error) {
 	return nil, nil
 }
 
@@ -36,7 +36,7 @@ func postCreate(t *testing.T, handler *Handler, body string) *httptest.ResponseR
 	routes := chi.NewRouteContext()
 	routes.URLParams.Add("projectID", "00000000-0000-0000-0000-000000000001")
 	ctx := context.WithValue(request.Context(), chi.RouteCtxKey, routes)
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "5", UserID: "5"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000005", UserID: "00000000-0000-0000-0000-000000000005"})
 	recorder := httptest.NewRecorder()
 	handler.Create(recorder, request.WithContext(ctx))
 	return recorder

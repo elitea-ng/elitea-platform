@@ -268,7 +268,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 						req.Header.Set("Authorization", "Bearer "+tc.bearer)
 					}
 					if tc.forgedHdr {
-						req.Header.Set("X-Auth-User-Id", "11")
+						req.Header.Set("X-Auth-User-Id", "00000000-0000-0000-0000-000000000011")
 						req.Header.Set("X-Auth-Email", "forged@example.com")
 					}
 					rec := httptest.NewRecorder()

@@ -54,8 +54,8 @@ describe('delta requests', () => {
     });
     const page = await fetchMessageChanges(server.client, gid(7), gid(42), '0');
     expect(server.requests[0].url.pathname).toBe(`/api/v2/elitea_core/messages/prompt_lib/${gid(7)}/${gid(42)}`);
-    expect(page.rows[0].id).toBe('5');
-    expect(page.tombstones).toEqual([{ id: 4, reason: 'deleted', deleted_at: tombstone(4).deleted_at }]);
+    expect(page.rows[0].id).toBe(gid(5));
+    expect(page.tombstones).toEqual([{ id: gid(4), reason: 'deleted', deleted_at: tombstone(4).deleted_at }]);
   });
 
   it('sends nothing but limit and the cursor for notifications (anything else is a 400)', async () => {

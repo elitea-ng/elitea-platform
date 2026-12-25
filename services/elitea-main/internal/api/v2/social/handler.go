@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -317,7 +317,7 @@ func principalDisplayName(user auth.User, accountName string) string {
 // exactly the fire-and-forget method and nothing more. Widening the shared
 // interface would force a wait it has no request to hold open for.
 type startedEnsurer interface {
-	EnsureStarted(userID int64) <-chan struct{}
+	EnsureStarted(userID objectids.UserID) <-chan struct{}
 }
 
 // defaultPersonalProjectWait bounds how long this read waits for a personal
@@ -430,7 +430,7 @@ func (h *Handler) resolveProviderRefs(ctx context.Context, user auth.User) []str
 	rows, err := h.pool.Query(ctx, `
 		SELECT provider_ref
 		FROM public.auth_core__user_provider
-		WHERE user_id = $1::bigint AND provider_ref IS NOT NULL
+		WHERE user_id = $1 AND provider_ref IS NOT NULL
 		ORDER BY provider_ref
 	`, id)
 	if err != nil {
@@ -507,8 +507,8 @@ func (h *Handler) resolveProviderRefs(ctx context.Context, user auth.User) []str
 // for data migrated from the previous platform, and every account on a fresh
 // deployment was answered "" for good.
 func (h *Handler) resolvePersonalProjectID(ctx context.Context, userID string) string {
-	uid, convErr := strconv.Atoi(userID)
-	if convErr != nil || uid <= 0 {
+	uid, ok := objectids.Param[objectids.UserID](userID)
+	if !ok {
 		return ""
 	}
 
@@ -534,21 +534,21 @@ func (h *Handler) resolvePersonalProjectID(ctx context.Context, userID string) s
 		          SELECT 1
 		          FROM public.auth_core__project_user_role AS assignment
 		          WHERE assignment.project_id = project.id
-		            AND assignment.user_id = $1::integer
+		            AND assignment.user_id = $1
 		      )
 
 		    UNION ALL
 
 		    SELECT 2, substring(user_account.email FROM $3)::uuid
 		    FROM public.auth_core__user AS user_account
-		    WHERE user_account.id = $1::integer
+		    WHERE user_account.id = $1
 		      AND user_account.email ~ $3
 
 		) AS candidate
 		WHERE candidate.id IS NOT NULL
 		ORDER BY candidate.priority, candidate.id
 		LIMIT 1
-	`, uid, personalproject.Name(int64(uid)), personalproject.SystemUserEmailPattern).Scan(&projectID)
+	`, uid, personalproject.Name(uid), personalproject.SystemUserEmailPattern).Scan(&projectID)
 	if err != nil || !projectID.Valid() {
 		return ""
 	}
@@ -777,7 +777,7 @@ func (h *Handler) ListAuthors(w http.ResponseWriter, r *http.Request) {
 		JOIN auth_core__user au ON au.id = member.user_id
 		LEFT JOIN centry.social_users su ON su.user_id = au.id
 		WHERE au.email IS DISTINCT FROM ('system_user_' || $1::text || '@centry.user')
-		ORDER BY au.id
+		ORDER BY au.seq
 		LIMIT $2
 	`, project, maxProjectAuthors)
 	if err != nil {
@@ -786,7 +786,7 @@ func (h *Handler) ListAuthors(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
-	caller := int64(-1)
+	var caller objectids.UserID
 	if user, ok := auth.UserFromContext(ctx); ok {
 		if owner, ok := user.OwningUserID(); ok {
 			caller = owner
@@ -796,16 +796,16 @@ func (h *Handler) ListAuthors(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id int
+		var id objectids.UserID
 		var name, email, avatar, desc string
 		if err := rows.Scan(&id, &name, &email, &avatar, &desc); err != nil {
 			continue
 		}
 		item := map[string]any{
-			"id": intToStr(id), "name": name, "email": email,
+			"id": id, "name": name, "email": email,
 			"avatar": avatar, "description": desc,
 		}
-		if publicListing && int64(id) != caller {
+		if publicListing && id != caller {
 			delete(item, "email")
 		}
 		items = append(items, item)
@@ -848,7 +848,7 @@ func (h *Handler) TrendingAuthors(w http.ResponseWriter, r *http.Request) {
 		              WHERE member.project_id = $1 AND member.user_id = su.user_id)
 		  AND au.email IS DISTINCT FROM ('system_user_' || $1::text || '@centry.user')
 		GROUP BY su.user_id, au.name, au.email, su.avatar
-		ORDER BY like_count DESC, su.user_id
+		ORDER BY like_count DESC, lower(COALESCE(au.name, au.email, '')), su.user_id
 		LIMIT 10`, schema), project)
 
 	if err != nil {
@@ -858,14 +858,14 @@ func (h *Handler) TrendingAuthors(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := make([]map[string]any, 0)
 	for rows.Next() {
-		var id int
+		var id objectids.UserID
 		var name, email, avatar string
 		var likes int
 		if err := rows.Scan(&id, &name, &email, &avatar, &likes); err != nil {
 			continue
 		}
 		items = append(items, map[string]any{
-			"id": intToStr(id), "name": name, "email": email,
+			"id": id, "name": name, "email": email,
 			"avatar": avatar, "likes": likes,
 		})
 	}
@@ -976,10 +976,6 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
-}
-
-func intToStr(i int) string {
-	return fmt.Sprintf("%d", i)
 }
 
 func strVal(m map[string]any, key string) string {

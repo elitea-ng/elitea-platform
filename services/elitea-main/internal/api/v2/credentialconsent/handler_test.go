@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -22,7 +23,7 @@ import (
 type fakeFlow struct {
 	startErr    error
 	callbackErr error
-	authorized  int64
+	authorized  objectids.UserID
 	authErr     error
 	refusals    []string
 	lastStart   provideroauth.StartRequest
@@ -47,7 +48,7 @@ func (f *fakeFlow) Callback(ctx context.Context, _ provideroauth.CallbackRequest
 	return provideroauth.CallbackResult{GrantID: "g", Provider: "jira", TenantProjectID: objectids.ProjectIDFromTestNumber(7)}, nil
 }
 
-func (f *fakeFlow) RecordRefusal(_ context.Context, _ int64, _, reason string) error {
+func (f *fakeFlow) RecordRefusal(_ context.Context, _ objectids.UserID, _, reason string) error {
 	f.refusals = append(f.refusals, reason)
 	return nil
 }
@@ -58,7 +59,7 @@ type fakeResolver struct {
 }
 
 func (r fakeResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 11, Permissions: r.perms}, r.err
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: r.perms}, r.err
 }
 
 func serve(t *testing.T, h *Handler, resolver auth.PermissionResolver, method, path, body string) *httptest.ResponseRecorder {
@@ -67,7 +68,7 @@ func serve(t *testing.T, h *Handler, resolver auth.PermissionResolver, method, p
 	r.With(DecodeStart).Post("/credential_consent/{provider}:start", h.Start)
 	r.Get("/credential_consent/{provider}:callback", h.Callback(resolver, "default"))
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "11", UserID: "11"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec
@@ -93,7 +94,7 @@ func TestStartDecodesTheBodyAndMapsErrors(t *testing.T) {
 		if rec.Code != tc.want {
 			t.Errorf("%v: status %d, want %d", tc.err, rec.Code, tc.want)
 		}
-		if flow.lastStart.Provider != "jira" || flow.lastStart.UserID != 11 || flow.lastStart.TenantProjectID != objectids.ProjectIDFromTestNumber(7) {
+		if flow.lastStart.Provider != "jira" || flow.lastStart.UserID != objectids.UserIDFromTestNumber(11) || flow.lastStart.TenantProjectID != objectids.ProjectIDFromTestNumber(7) {
 			t.Errorf("start request %+v", flow.lastStart)
 		}
 	}
@@ -107,11 +108,11 @@ func TestStartDecodesTheBodyAndMapsErrors(t *testing.T) {
 
 type fakeReferences struct {
 	requirement   provideroauth.AuthorizationRequirement
-	opened        []int64
+	opened        []objectids.UserID
 	openedProject objectids.ProjectID
 }
 
-func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, userID int64) (provideroauth.AuthorizationRequirement, error) {
+func (f *fakeReferences) Open(_ string, tenantProjectID objectids.ProjectID, userID objectids.UserID) (provideroauth.AuthorizationRequirement, error) {
 	f.openedProject = tenantProjectID
 	f.opened = append(f.opened, userID)
 	if tenantProjectID != f.requirement.Key.TenantProjectID || userID != f.requirement.Key.SubjectUserID {
@@ -127,22 +128,22 @@ func TestStartResolvesAnAuthorizationReference(t *testing.T) {
 	body := `{"project_id":"00000000-0000-0000-0000-000000000007","authorization_reference":"mar_x"}`
 	flow := &fakeFlow{}
 	h, _ := New(flow, nil)
-	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.lastStart.UserID != 0 {
+	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.lastStart.UserID != (objectids.UserID{}) {
 		t.Fatalf("no opener: status %d, started %+v", rec.Code, flow.lastStart)
 	}
 	refs := &fakeReferences{requirement: provideroauth.AuthorizationRequirement{Key: provideroauth.GrantKey{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), Provider: "mcp", SubjectUserID: 11, AgentBindingID: "a", TargetBindingID: "b",
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), Provider: "mcp", SubjectUserID: objectids.UserIDFromTestNumber(11), AgentBindingID: "a", TargetBindingID: "b",
 	}}}
 	h, _ = New(flow, nil, WithAuthorizationReferences(refs))
 	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	if got := flow.lastStart; got.AgentBindingID != "a" || got.TargetBindingID != "b" || got.UserID != 11 || refs.opened[0] != 11 {
+	if got := flow.lastStart; got.AgentBindingID != "a" || got.TargetBindingID != "b" || got.UserID != objectids.UserIDFromTestNumber(11) || refs.opened[0] != objectids.UserIDFromTestNumber(11) {
 		t.Fatalf("started %+v, opened %v", got, refs.opened)
 	}
-	refs.requirement.Key.SubjectUserID = 12
+	refs.requirement.Key.SubjectUserID = objectids.UserIDFromTestNumber(12)
 	flow.lastStart = provideroauth.StartRequest{}
-	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.lastStart.UserID != 0 {
+	if rec := serve(t, h, nil, http.MethodPost, "/credential_consent/mcp:start", body); rec.Code != http.StatusBadRequest || flow.lastStart.UserID != (objectids.UserID{}) {
 		t.Fatalf("another user's reference: status %d, started %+v", rec.Code, flow.lastStart)
 	}
 }
@@ -180,8 +181,8 @@ func TestCallbackChecksThePermissionAndAudits(t *testing.T) {
 			if tc.refusal != "" && (len(flow.refusals) != 1 || flow.refusals[0] != tc.refusal) {
 				t.Fatalf("refusals %v, want %s", flow.refusals, tc.refusal)
 			}
-			if tc.want == http.StatusOK && flow.authorized != 11 {
-				t.Fatalf("authorized user %d, want the resolved 11", flow.authorized)
+			if tc.want == http.StatusOK && flow.authorized != objectids.UserIDFromTestNumber(11) {
+				t.Fatalf("authorized user %s, want the resolved 11", flow.authorized)
 			}
 		})
 	}

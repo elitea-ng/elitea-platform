@@ -189,7 +189,7 @@ func TestApplicationRelationDetachKeepsThePublishedClone(t *testing.T) {
 	var publishedVersionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
-VALUES ($1, 'v-one', 'published', 1, 'delegate', 'agent', now() AT TIME ZONE 'UTC') RETURNING id`, fixture.parentAppID).
+VALUES ($1, 'v-one', 'published', '00000000-0000-0000-0000-000000000001', 'delegate', 'agent', now() AT TIME ZONE 'UTC') RETURNING id`, fixture.parentAppID).
 		Scan(&publishedVersionID); err != nil {
 		t.Fatalf("seed published version: %v", err)
 	}

@@ -18,7 +18,7 @@ func TestRecoverableToolRequestHeaderAndConflict(t *testing.T) {
 	for _, key := range []string{"browser-request", "../invalid"} {
 		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"tool_name":"echo","tool_params":{}}`))
 		r.Header.Set("Idempotency-Key", key)
-		request, err := DecodeRequest(r, objectids.ProjectIDFromTestNumber(1), 7, objectids.ToolkitIDFromTestNumber(19))
+		request, err := DecodeRequest(r, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(19))
 		if key == "browser-request" {
 			if err != nil || request.IdempotencyKey != key {
 				t.Fatalf("missing request key: %v", err)
@@ -221,7 +221,7 @@ func TestWriteUnavailableIsTheHistoricalRefusal(t *testing.T) {
 func TestDecodeRequestTakesTheToolkitFromTheRouteFirst(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(
 		`{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000019"},"tool_name":"list_issues","tool_params":{"repo":"a"}}`))
-	decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), 7, objectids.ToolkitIDFromTestNumber(42))
+	decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ToolkitIDFromTestNumber(42))
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestDecodeRequestFallsBackToTheBodyToolkitID(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(body))
-			decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), 7, objectids.ToolkitID{})
+			decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ToolkitID{})
 			if err != nil {
 				t.Fatalf("decode: %v", err)
 			}
@@ -267,7 +267,7 @@ func TestDecodeRequestFallsBackToTheBodyToolkitID(t *testing.T) {
 func TestDecodeRequestIgnoresCallerSuppliedSettings(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(
 		`{"toolkit_config":{"toolkit_id":"00000000-0000-0000-0000-000000000019","settings":{"token":"attacker-supplied"}},"tool_name":"t"}`))
-	decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), 7, objectids.ToolkitID{})
+	decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ToolkitID{})
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
@@ -289,7 +289,7 @@ func TestDecodeRequestRefusesABodyItCannotBind(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			request := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(body))
-			if _, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), 7, objectids.ToolkitID{}); err == nil {
+			if _, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(7), objectids.ToolkitID{}); err == nil {
 				t.Fatal("expected a refusal")
 			}
 		})
@@ -299,7 +299,7 @@ func TestDecodeRequestRefusesABodyItCannotBind(t *testing.T) {
 func TestDecodeRequestPreservesModelReferenceAndRefusesInlineCredentials(t *testing.T) {
 	for _, extra := range []string{`,"llm_model":"saved-model"`, `,"llm_configuration":{"api_key":"secret"}`, `,"mcp_tokens":{"token":"secret"}`} {
 		request := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"tool_name":"list_issues","tool_params":{"large":9007199254740993}`+extra+`}`))
-		decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(7), 42, objectids.ToolkitIDFromTestNumber(19))
+		decoded, err := DecodeRequest(request, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ToolkitIDFromTestNumber(19))
 		if strings.Contains(extra, "llm_model") {
 			if err != nil || decoded.LLMModel != "saved-model" || string(decoded.Arguments) != `{"large":9007199254740993}` {
 				t.Fatalf("model reference or arguments lost: %v", err)
@@ -325,13 +325,13 @@ func TestWriteAuthorizationRequiredReturnsTypedConflict(t *testing.T) {
 func TestDecodeAuthorizationReferenceAndBoundedModelSettings(t *testing.T) {
 	reference := strings.Repeat("a", 43)
 	body := `{"tool_name":"list","tool_params":{},"mcp_authorization_reference":"` + reference + `","llm_model":"selected","llm_settings":{"temperature":0.6,"max_tokens":-1,"reasoning_effort":"medium"}}`
-	request, err := DecodeRequest(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), objectids.ProjectIDFromTestNumber(7), 42, objectids.ToolkitIDFromTestNumber(19))
+	request, err := DecodeRequest(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body)), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ToolkitIDFromTestNumber(19))
 	if err != nil || request.MCPAuthorizationReference != reference || string(request.LLMSettings) != `{"temperature":0.6,"max_tokens":-1,"reasoning_effort":"medium"}` {
 		t.Fatalf("reference/model settings lost: %v", err)
 	}
 	for _, settings := range []string{`{"api_key":"secret"}`, `{"temperature":3}`, `{"max_tokens":-2}`, `{"reasoning_effort":"arbitrary"}`} {
 		invalid := strings.Replace(body, `{"temperature":0.6,"max_tokens":-1,"reasoning_effort":"medium"}`, settings, 1)
-		if _, err := DecodeRequest(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(invalid)), objectids.ProjectIDFromTestNumber(7), 42, objectids.ToolkitIDFromTestNumber(19)); err == nil {
+		if _, err := DecodeRequest(httptest.NewRequest(http.MethodPost, "/", strings.NewReader(invalid)), objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(42), objectids.ToolkitIDFromTestNumber(19)); err == nil {
 			t.Fatal("unbounded or credential model settings accepted")
 		}
 	}

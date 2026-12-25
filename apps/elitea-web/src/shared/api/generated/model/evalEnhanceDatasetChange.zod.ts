@@ -43,8 +43,8 @@
 import * as zod from "zod";
 
 export const EvalEnhanceDatasetChange = zod.object({
-  case_id: zod.string(),
-  dataset_id: zod.string(),
+  case_id: zod.uuid(),
+  dataset_id: zod.uuid(),
   input: zod.string().describe("The case input, cut to its display cap."),
   current_expected_output: zod.string().nullable(),
   expected_output: zod.string(),

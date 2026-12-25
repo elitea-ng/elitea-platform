@@ -59,13 +59,13 @@ export const AdminAuthUsersActionRequest = zod
     users: zod
       .array(
         zod.object({
-          id: zod.int(),
+          id: zod.uuid(),
         }),
       )
       .optional()
       .describe("`delete` only: the accounts to delete."),
     user_id: zod
-      .int()
+      .uuid()
       .optional()
       .describe("`set_admin_role` only: the account whose roles change."),
     role_name: zod

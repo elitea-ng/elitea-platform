@@ -27,6 +27,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
 
@@ -73,7 +74,7 @@ func setRoles(roleNames ...string) map[string]any {
 	return map[string]any{"action": "set_admin_role", "role_names": roleNames}
 }
 
-func forUser(body map[string]any, id int) map[string]any {
+func forUser(body map[string]any, id objectids.UserID) map[string]any {
 	body["user_id"] = id
 	return body
 }
@@ -318,14 +319,14 @@ func TestTheModesRouteAddsARoleBesideTheOthers(t *testing.T) {
 /* ── helpers ──────────────────────────────────────────────────────────── */
 
 type listedAdminUser struct {
-	ID int `json:"id"`
+	ID objectids.UserID `json:"id"`
 	// AdminRole catches the single field R0.8c removed: it must be absent.
 	AdminRole  json.RawMessage `json:"admin_role"`
 	AdminRoles []string        `json:"admin_roles"`
 	IsAdmin    bool            `json:"is_admin"`
 }
 
-func listedUser(t *testing.T, router chi.Router, id int) listedAdminUser {
+func listedUser(t *testing.T, router chi.Router, id objectids.UserID) listedAdminUser {
 	t.Helper()
 	recorder := adminDo(t, router, http.MethodGet, "/u/admin/auth_users/administration?limit=100&offset=0", nil)
 	expectStatus(t, recorder, http.StatusOK)
@@ -340,6 +341,6 @@ func listedUser(t *testing.T, router chi.Router, id int) listedAdminUser {
 			return row
 		}
 	}
-	t.Fatalf("user %d is not in the listing", id)
+	t.Fatalf("user %s is not in the listing", id)
 	return listedAdminUser{}
 }

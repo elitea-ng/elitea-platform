@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"strconv"
 	"testing"
 	"time"
 
@@ -39,7 +38,7 @@ func importMCPToolkit(t *testing.T, handler *eliteacore.Handler) map[string]any 
 	request := httptest.NewRequest(http.MethodPost,
 		fmt.Sprintf("/elitea_core/import_wizard/prompt_lib/%s", projectOf(importProjectID)), bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: strconv.Itoa(importCallerID)}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: importCallerID.String()}))
 	recorder := httptest.NewRecorder()
 	importRouter(handler).ServeHTTP(recorder, request)
 	var body map[string]any

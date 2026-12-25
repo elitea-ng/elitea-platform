@@ -47,7 +47,7 @@ func (h historyHarness) router(t *testing.T) http.Handler {
 	r := chi.NewRouter()
 	console.NewHistoryHandler(
 		console.NewPostgresHistorySources(h.pool, settings),
-		func(ctx context.Context, userID int64, permission string) (bool, error) {
+		func(ctx context.Context, userID objectids.UserID, permission string) (bool, error) {
 			return registry.HoldsStandingPermission(ctx, h.pool, userID, permission)
 		},
 	).Register(r, pass)
@@ -58,10 +58,10 @@ type historyEntryView struct {
 	Kind           string               `json:"kind"`
 	ID             json.RawMessage      `json:"id"`
 	OccurredAt     time.Time            `json:"occurred_at"`
-	UserID         *int64               `json:"user_id"`
+	UserID         *objectids.UserID    `json:"user_id"`
 	RoleName       string               `json:"role_name"`
 	Action         string               `json:"action"`
-	ActorUserID    *int64               `json:"actor_user_id"`
+	ActorUserID    *objectids.UserID    `json:"actor_user_id"`
 	ActorEmail     *string              `json:"actor_email"`
 	Source         *string              `json:"source"`
 	CredentialKind *string              `json:"credential_kind"`
@@ -96,7 +96,7 @@ func (h historyHarness) read(t *testing.T, router http.Handler, user auth.User, 
 }
 
 // grantAt writes one history row with its time, as the writer's columns do.
-func (h historyHarness) grantAt(t *testing.T, user int64, role string, at time.Time) int64 {
+func (h historyHarness) grantAt(t *testing.T, user objectids.UserID, role string, at time.Time) int64 {
 	t.Helper()
 	var id int64
 	if err := h.pool.QueryRow(t.Context(), `
@@ -108,12 +108,12 @@ VALUES ($1, $2, 'administration', 'granted', $3, $4, 'console') RETURNING id`,
 	return id
 }
 
-func (h historyHarness) overrideAt(t *testing.T, writer int64, override bool, at time.Time) int64 {
+func (h historyHarness) overrideAt(t *testing.T, writer objectids.UserID, override bool, at time.Time) int64 {
 	t.Helper()
 	var id int64
 	if err := h.pool.QueryRow(t.Context(), `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, project_guid, event_type, action, http_method, http_route, status_code,
+    (timestamp, user_guid, project_guid, event_type, action, http_method, http_route, status_code,
      credential_kind, central_override, reason_code, reason)
 VALUES ($1, $2, $4, 'api', 'member.add', 'POST', '/api/v2/admin/project_members/{mode}/{projectID}', 200,
         'token', $3, 'incident', 'OVERRIDE-REASON-TEXT') RETURNING id`, at, writer, override,
@@ -155,14 +155,14 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 	t.Cleanup(func() { _ = recorder.Close(t.Context()) })
 	actor, project := h.admin, objectids.ProjectIDFromTestNumber(77)
 	recorder.Record(t.Context(), audit.Event{
-		Timestamp: time.Now().UTC(), UserID: &actor, ProjectID: new(project), EventType: "api", Action: "member.add",
+		Timestamp: time.Now().UTC(), UserGUID: &actor, ProjectID: new(project), EventType: "api", Action: "member.add",
 		HTTPMethod: "POST", HTTPRoute: "/api/v2/admin/project_members/{mode}/{projectID}",
 		CredentialKind: audit.CredentialKindSession, CentralOverride: true,
 		ReasonCode: "recovery", Reason: "OVERRIDE-REASON-TEXT",
 	})
 	// An ordinary administration write is not a central override.
 	recorder.Record(t.Context(), audit.Event{
-		Timestamp: time.Now().UTC(), UserID: &actor, EventType: "api", Action: "ordinary.write",
+		Timestamp: time.Now().UTC(), UserGUID: &actor, EventType: "api", Action: "ordinary.write",
 		CredentialKind: audit.CredentialKindSession,
 	})
 	if err := recorder.Flush(t.Context()); err != nil {
@@ -182,7 +182,7 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 		t.Fatalf("history = %v total %d cursor %v, want %v", got, page.Total, page.NextCursor, want)
 	}
 	for i, expect := range []struct {
-		actor  int64
+		actor  objectids.UserID
 		source string
 	}{
 		{h.admin, rolegrants.SourceAPI}, {h.admin, rolegrants.SourceConsole}, {h.approver, rolegrants.SourceConsole},
@@ -190,7 +190,7 @@ func TestTheHistoryListsAnAssignmentARemovalAndACentralOverrideInTimeOrder(t *te
 		row := page.Rows[i]
 		if row.ActorUserID == nil || *row.ActorUserID != expect.actor || row.ActorEmail == nil ||
 			row.Source == nil || *row.Source != expect.source {
-			t.Fatalf("row %d = %+v, want actor %d and source %s", i, row, expect.actor, expect.source)
+			t.Fatalf("row %d = %+v, want actor %s and source %s", i, row, expect.actor, expect.source)
 		}
 		if i > 0 && row.OccurredAt.After(page.Rows[i-1].OccurredAt) {
 			t.Fatalf("row %d is newer than the row before it: %v", i, page.Rows)
@@ -224,7 +224,7 @@ INSERT INTO public.auth_core__role_permission (role_id, permission) SELECT id, '
 	query := url.Values{"kind": {console.HistoryKindElevation}}
 
 	token := sessionOf(h.auditor, h.auditorRef)
-	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "31"
+	token.CredentialKind, token.BrowserSessionRef, token.TokenID = auth.CredentialKindToken, 0, "00000000-0000-0000-0000-000000000031"
 	for name, test := range map[string]struct {
 		caller     auth.User
 		withReason bool
@@ -339,7 +339,7 @@ VALUES ($1, $2, 'approved', 'other', 'tie', $1, $3, 60) RETURNING id`, h.holder,
 			t.Fatalf("%s = %v total %d, want %v", extra.Encode(), got, page.Total, wantRows)
 		}
 	}
-	filtered(url.Values{"user_id": {strconv.FormatInt(h.holder, 10)}}, want[2], want[3], want[4], want[6])
+	filtered(url.Values{"user_id": {h.holder.String()}}, want[2], want[3], want[4], want[6])
 	filtered(url.Values{"kind": {console.HistoryKindCentralOverride}}, want[0], want[4], want[5])
 	filtered(url.Values{"role": {"tie_role"}}, want[1], want[2])
 	filtered(url.Values{"role": {"tie_role"}, "kind": {console.HistoryKindElevation}})

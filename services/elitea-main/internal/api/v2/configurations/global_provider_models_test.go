@@ -109,7 +109,7 @@ func TestAStoredSealedCredentialListsModelsWithTheRedeemedSecret(t *testing.T) {
 	if request.ProjectID != objectids.ProjectIDFromTestNumber(7) {
 		t.Fatalf("resolved against project %v, want 7", request.ProjectID)
 	}
-	if request.AuthorID == nil || *request.AuthorID != 4964 {
+	if request.AuthorID == nil || *request.AuthorID != objectids.UserIDFromTestNumber(4964) {
 		t.Fatalf("resolved with author %v, want the row's author", request.AuthorID)
 	}
 	if request.Data["api_key"] != "{{secret.7f3c9a2b4d5e6f708192a3b4c5d6e7f8}}" {

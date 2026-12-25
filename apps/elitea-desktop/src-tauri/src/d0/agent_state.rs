@@ -14,6 +14,7 @@
 //! its first word that is not a `NAME=value` assignment), each sanitised to
 //! `[A-Za-z0-9_.:-]` and cut to [`MAX_NAME`] characters.
 
+use elitea_object_ids::ParticipantId;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -54,11 +55,11 @@ pub struct Activity {
     /// The agent waited on, consulted or handed to. Set by the local
     /// consults and hand-offs of ADR-0061 decision 3 (#3064, #3065).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub peer_participant_id: Option<i64>,
+    pub peer_participant_id: Option<ParticipantId>,
     /// The receivers of a hand-off, on the frame that ends the handing turn.
     /// Set by the local `hand_floor` runner (#3064).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub handoff_to: Option<Vec<i64>>,
+    pub handoff_to: Option<Vec<ParticipantId>>,
 }
 
 impl Activity {
@@ -259,7 +260,7 @@ pub fn derive(kind: &str, payload: &Value) -> Option<Derived> {
             state: state::WAITING,
             activity: Activity {
                 waiting_on: Some("agent"),
-                peer_participant_id: payload.get("callee").and_then(Value::as_i64),
+                peer_participant_id: ParticipantId::from_field(payload, "callee"),
                 ..Activity::default()
             },
         }),
@@ -286,7 +287,7 @@ fn waits_on_person(derived: &Derived) -> bool {
 /// One turn's avatar: whose turn it is, and the state it last reported.
 #[derive(Debug, Default)]
 pub struct AvatarTracker {
-    participant_id: Option<i64>,
+    participant_id: Option<ParticipantId>,
     last: Option<Derived>,
     /// The state before the turn began waiting on the person (an approval):
     /// what the agent goes back to once the person allows it.
@@ -295,19 +296,19 @@ pub struct AvatarTracker {
     errored: bool,
     /// The agents this turn handed the floor to (`floor_handed`, #3064):
     /// its closing frame names them.
-    handoff_to: Vec<i64>,
+    handoff_to: Vec<ParticipantId>,
 }
 
 impl AvatarTracker {
     /// The participant whose turn this is, once known.
     #[must_use]
-    pub const fn participant(&self) -> Option<i64> {
+    pub const fn participant(&self) -> Option<ParticipantId> {
         self.participant_id
     }
 
     /// The participant whose turn this is, once Main named it.
-    pub fn set_participant(&mut self, participant_id: i64) {
-        if participant_id > 0 {
+    pub fn set_participant(&mut self, participant_id: ParticipantId) {
+        if participant_id.is_valid() {
             self.participant_id = Some(participant_id);
         }
     }
@@ -321,7 +322,7 @@ impl AvatarTracker {
             self.handoff_to.extend(
                 to.into_iter()
                     .flatten()
-                    .filter_map(|peer| peer.get("participant_id").and_then(Value::as_i64)),
+                    .filter_map(|peer| ParticipantId::from_field(peer, "participant_id")),
             );
             return None;
         }
@@ -384,28 +385,38 @@ impl AvatarTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testutil::{guid, guid_text};
 
     /// A hand-off's turn ends naming its receivers; a consult's caller waits
     /// on the callee, then thinks again (ADR-0061 decision 3, #3064 #3065).
     #[test]
     fn a_hand_off_and_a_consult_name_the_peer() {
         let mut tracker = AvatarTracker::default();
-        tracker.set_participant(77);
+        tracker.set_participant(guid(77));
         let waiting = tracker
-            .observe("consult_started", &json!({"caller": 77, "callee": 99}))
+            .observe(
+                "consult_started",
+                &json!({"caller": guid_text(77), "callee": guid_text(99)}),
+            )
             .expect("a frame");
         assert_eq!(
             waiting,
-            json!({"participant_id": 77, "state": "waiting",
-                   "activity": {"waiting_on": "agent", "peer_participant_id": 99}})
+            json!({"participant_id": guid_text(77), "state": "waiting",
+                   "activity": {"waiting_on": "agent", "peer_participant_id": guid_text(99)}})
         );
         let back = tracker
-            .observe("consult_finished", &json!({"callee": 99, "ok": true}))
+            .observe(
+                "consult_finished",
+                &json!({"callee": guid_text(99), "ok": true}),
+            )
             .expect("a frame");
         assert_eq!(back["state"], "thinking");
         assert!(
             tracker
-                .observe("floor_handed", &json!({"to": [{"participant_id": 88}]}))
+                .observe(
+                    "floor_handed",
+                    &json!({"to": [{"participant_id": guid_text(88)}]})
+                )
                 .is_none()
         );
         let done = tracker
@@ -413,8 +424,8 @@ mod tests {
             .expect("a frame");
         assert_eq!(
             done,
-            json!({"participant_id": 77, "state": "waiting", "activity": {
-                "waiting_on": "agent", "peer_participant_id": 88, "handoff_to": [88]}})
+            json!({"participant_id": guid_text(77), "state": "waiting", "activity": {
+                "waiting_on": "agent", "peer_participant_id": guid_text(88), "handoff_to": [guid_text(88)]}})
         );
         assert!(derive("turn_continued", &json!({"kind": "hand"})).is_none());
     }
@@ -458,7 +469,7 @@ mod tests {
         assert!(
             derive(
                 "turn_continued",
-                &json!({"kind": "floor", "participant_id": 88})
+                &json!({"kind": "floor", "participant_id": guid_text(88)})
             )
             .is_none()
         );
@@ -599,7 +610,7 @@ mod tests {
     #[test]
     fn no_command_text_is_ever_emitted() {
         let mut tracker = AvatarTracker::default();
-        tracker.set_participant(77);
+        tracker.set_participant(guid(77));
         let mut emitted = Vec::new();
         for (kind, payload) in [
             ("status", json!({"phase": "running"})),
@@ -640,7 +651,7 @@ mod tests {
     #[test]
     fn a_failed_turn_stays_an_error() {
         let mut tracker = AvatarTracker::default();
-        tracker.set_participant(77);
+        tracker.set_participant(guid(77));
         tracker.observe("status", &json!({"phase": "running"}));
         let error = tracker.observe("error", &json!({"code": "model", "message": "x"}));
         assert_eq!(error.expect("error")["state"], "error");
@@ -656,7 +667,7 @@ mod tests {
     fn an_answered_approval_ends_the_wait() {
         let run = json!({"tool": "run_command", "args_summary": "cargo test"});
         let mut tracker = AvatarTracker::default();
-        tracker.set_participant(77);
+        tracker.set_participant(guid(77));
         assert!(tracker.answered(true).is_none());
         tracker.observe("tool_call", &run);
         tracker.observe("approval_request", &json!({"request_id": "r1"}));
@@ -667,7 +678,10 @@ mod tests {
         assert!(tracker.answered(true).is_none());
         tracker.observe("approval_request", &json!({"request_id": "r2"}));
         let denied = tracker.answered(false).expect("thinking");
-        assert_eq!(denied, json!({"participant_id": 77, "state": "thinking"}));
+        assert_eq!(
+            denied,
+            json!({"participant_id": guid_text(77), "state": "thinking"})
+        );
     }
 
     #[test]
@@ -691,9 +705,12 @@ mod tests {
         let mut tracker = AvatarTracker::default();
         let running = json!({"phase": "running"});
         assert!(tracker.observe("status", &running).is_none());
-        tracker.set_participant(77);
+        tracker.set_participant(guid(77));
         let first = tracker.observe("status", &running).expect("thinking");
-        assert_eq!(first, json!({"participant_id": 77, "state": "thinking"}));
+        assert_eq!(
+            first,
+            json!({"participant_id": guid_text(77), "state": "thinking"})
+        );
         assert!(
             tracker
                 .observe("thinking_delta", &json!({"text": "x"}))

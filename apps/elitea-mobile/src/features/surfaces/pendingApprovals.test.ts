@@ -45,7 +45,7 @@ async function conversation(db: Db, id: number, updatedMs: number, uuid: string 
     await db.run('INSERT INTO messages (project_id, conversation_id, id, uid, row_json) VALUES (?, ?, ?, ?, ?)', [
       P,
       gid(id),
-      Number(row.id),
+      row.id as string,
       row.uid as string,
       JSON.stringify(row),
     ]);
@@ -77,6 +77,6 @@ it('counts the conversations whose newest answer waits for a decision, newest fi
 it('skips a row it cannot read', async () => {
   const db = await store();
   await conversation(db, 1, 100, null, [messageRow(11)]);
-  await db.run("UPDATE messages SET row_json = 'not json' WHERE id = 11");
+  await db.run("UPDATE messages SET row_json = 'not json' WHERE id = ?", [gid(11)]);
   expect(await readPendingApprovals(db, P)).toEqual([]);
 });

@@ -42,7 +42,7 @@ export const SAMPLE_STARTERS = ['Plan a weekend in Lisbon', 'Find flights to Ber
 export function sampleInbox(now: number): InboxRow[] {
   const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
   const row = (id: number, event_type: string, minutes: number, is_seen: boolean, meta: Record<string, unknown>): InboxRow => ({
-    id,
+    id: sampleId(id),
     event_type,
     meta: meta as InboxRow['meta'],
     is_seen,
@@ -50,11 +50,11 @@ export function sampleInbox(now: number): InboxRow[] {
     age: formatAge(at(minutes), now),
   });
   return [
-    row(1, 'chat_user_mentioned', 5, false, { sender: { id: 2, name: 'Bob Weller' }, conversation_id: '35a5538d-993d-4c66-bf5f-ad8509c581d4' }),
+    row(1, 'chat_user_mentioned', 5, false, { sender: { id: sampleId(102), name: 'Bob Weller' }, conversation_id: '35a5538d-993d-4c66-bf5f-ad8509c581d4' }),
     row(2, 'agent_finished', 50, false, { message: 'Research finished in “Q3 planning”' }),
     row(3, 'moderation_approved', 26 * 60, true, { message: 'Your project request was approved' }),
     row(4, 'user_was_added_to_some_project_as_teammate', 3 * 24 * 60, true, { message: 'You were added to Northwind Team' }),
-    row(5, 'chat_user_mentioned', 12 * 24 * 60, true, { sender: { id: 3, name: 'Carol Diaz' }, conversation_id: '11111111-1111-4111-8111-111111111111' }),
+    row(5, 'chat_user_mentioned', 12 * 24 * 60, true, { sender: { id: sampleId(103), name: 'Carol Diaz' }, conversation_id: '11111111-1111-4111-8111-111111111111' }),
   ];
 }
 

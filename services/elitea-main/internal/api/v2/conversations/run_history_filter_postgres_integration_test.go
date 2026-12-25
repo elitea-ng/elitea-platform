@@ -10,14 +10,15 @@ package conversations
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"net/http"
 	"net/url"
 	"reflect"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -40,7 +41,7 @@ func seedApplicationRun(t *testing.T, pool *pgxpool.Pool, conversation objectids
 // seedRunConversation is a run of pipeline `application`, the caller's own.
 func seedRunConversation(t *testing.T, pool *pgxpool.Pool, name, source string, meta map[string]any) objectids.ConversationID {
 	t.Helper()
-	id := seedChat(t, pool, name, true, 7, 7)
+	id := seedChat(t, pool, name, true, objectids.UserIDFromTestNumber(7), objectids.UserIDFromTestNumber(7))
 	encoded, err := json.Marshal(meta)
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +104,7 @@ func listRunHistory(t *testing.T, pool *pgxpool.Pool, query string) runHistoryAn
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, body := listRaw(t, pool, values, "7")
+	code, body := listRaw(t, pool, values, "00000000-0000-0000-0000-000000000007")
 	answer := runHistoryAnswer{status: code}
 	if code != http.StatusOK {
 		return answer
@@ -195,15 +196,15 @@ func TestRunHistoryFiltersRefuseValuesThatAreNoFilter(t *testing.T) {
 func TestRunHistoryFiltersAreOnTheDeltaListIdentity(t *testing.T) {
 	pool := newChangesPool(t)
 	seedRunHistory(t, pool)
-	page := listChanges(t, pool, "", "7", url.Values{"trigger": {"schedule"}})
+	page := listChanges(t, pool, "", "00000000-0000-0000-0000-000000000007", url.Values{"trigger": {"schedule"}})
 	if len(page.Rows) != 2 {
 		t.Fatalf("the full sync of trigger=schedule has %d rows, want 2", len(page.Rows))
 	}
-	code, _ := listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"webhook"}}, "7")
+	code, _ := listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"webhook"}}, "00000000-0000-0000-0000-000000000007")
 	if code != http.StatusBadRequest {
 		t.Errorf("a cursor of trigger=schedule used for trigger=webhook answered %d, want 400", code)
 	}
-	code, _ = listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"schedule"}}, "7")
+	code, _ = listRaw(t, pool, url.Values{"changes_since": {page.NextCursor}, "trigger": {"schedule"}}, "00000000-0000-0000-0000-000000000007")
 	if code != http.StatusOK {
 		t.Errorf("a cursor used for its own list answered %d, want 200", code)
 	}

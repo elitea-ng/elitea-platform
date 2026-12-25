@@ -41,7 +41,7 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 		"name":        "owner-id-fixture",
 		"type":        "github",
 		"description": "created by the D1 regression test",
-		"_author_id":  "7",
+		"_author_id":  "00000000-0000-0000-0000-000000000007",
 	})
 	if err != nil {
 		t.Fatalf("CreateToolkit: %v", err)
@@ -52,7 +52,7 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 	}
 
 	var ownerID objectids.ProjectID
-	var authorID int
+	var authorID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`SELECT owner_id, author_id FROM p_00000000000000000000000000000001.elitea_tools WHERE id = $1::uuid`, id,
 	).Scan(&ownerID, &authorID); err != nil {
@@ -61,8 +61,8 @@ func TestCreateToolkitStoresTheProjectAsOwnerAndThePrincipalAsAuthor(t *testing.
 	if ownerID != dbtest.DefaultProject {
 		t.Errorf("owner_id = %s, want %s — the project whose schema the row lives in", ownerID, dbtest.DefaultProject)
 	}
-	if authorID != 7 {
-		t.Errorf("author_id = %d, want 7 — the authenticated principal", authorID)
+	if authorID != objectids.UserIDFromTestNumber(7) {
+		t.Errorf("author_id = %s, want 7 — the authenticated principal", authorID)
 	}
 }
 

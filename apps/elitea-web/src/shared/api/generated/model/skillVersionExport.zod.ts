@@ -47,7 +47,7 @@ export const SkillVersionExport = zod
     id: zod
       .uuid()
       .describe(
-        "The source `skill_versions.id`. It is a NUMBER and not a string: the export writes the raw column value (internal/api/v2/eliteacore/export_import.go:580-583). The import ignores it and uses the id of the row it writes.\n",
+        "The source `skill_versions.id` (internal/api/v2/eliteacore/export_import.go:580-583). The import ignores it and uses the id of the row it writes.\n",
       ),
     name: zod
       .string()
@@ -56,9 +56,9 @@ export const SkillVersionExport = zod
       ),
     instructions: zod.string(),
     author_id: zod
-      .int()
+      .uuid()
       .describe(
-        "The source `skill_versions.author_id`. It is a NUMBER and not a string. The import ignores it and writes the caller (internal/api/v2/eliteacore/import_skills.go:251-257).\n",
+        "The source `skill_versions.author_id`. The import ignores it and writes the caller (internal/api/v2/eliteacore/import_skills.go:251-257).\n",
       ),
     meta: zod.record(zod.string(), zod.unknown()),
     tags: zod.array(

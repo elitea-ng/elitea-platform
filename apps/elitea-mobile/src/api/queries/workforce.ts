@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sessionApiClient, type ApiClient } from '@/api/client';
 import { isApiError, unwrap } from '@/api/errors';
 import { queryKeys } from '@/api/queries/keys';
-import { type ObjectId, requireId } from '@/api/ids';
+import { objectIdSchema, type ObjectId, requireId } from '@/api/ids';
 
 /**
  * Workforce managers on the Marketplace (ADR-0051 decision 6, client contract 1.56:
@@ -22,7 +22,7 @@ export const WORKFORCE_CONTRACT = { major: 1, minor: 56 } as const;
 const MAX_TEXT = 4200;
 
 const Proposal = z.looseObject({
-  id: z.number().int().positive(),
+  id: objectIdSchema,
   kind: z.string().max(40),
   status: z.string().max(20).catch(''),
   stage: z.string().max(20).catch(''),
@@ -33,7 +33,7 @@ const Proposal = z.looseObject({
 const Proposals = z.looseObject({ rows: z.array(z.unknown()).max(100) });
 
 export interface MarketplaceProposalView {
-  id: number;
+  id: ObjectId;
   kind: 'hire_listing' | 'feedback_report';
   /** The listing's name, as the proposal recorded it. */
   listingName: string;

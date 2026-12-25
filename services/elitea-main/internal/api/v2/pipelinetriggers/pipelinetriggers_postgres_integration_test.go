@@ -28,14 +28,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -54,9 +54,9 @@ const (
 	homeSchema   = "p_00000000000000000000000000000001"
 	otherProject = "00000000-0000-0000-0000-000000000002"
 	otherSchema  = "p_00000000000000000000000000000002"
-
-	ownerUserID = int64(41)
 )
+
+var ownerUserID = objectids.UserIDFromTestNumber(41)
 
 /* ── doubles ───────────────────────────────────────────────────────────── */
 
@@ -147,7 +147,7 @@ func (v *memoryVault) size() int {
 
 // fixedPermissions grants one permission to one user in one project.
 type fixedPermissions struct {
-	userID      int64
+	userID      objectids.UserID
 	projectID   string
 	permissions []string
 }
@@ -155,10 +155,10 @@ type fixedPermissions struct {
 func (p fixedPermissions) ResolvePermissions(
 	_ context.Context, principal auth.User, _ string, projectID string,
 ) (auth.PermissionResolution, error) {
-	if principal.UserID != strconv.FormatInt(p.userID, 10) || projectID != p.projectID {
+	if principal.UserID != p.userID.String() || projectID != p.projectID {
 		return auth.PermissionResolution{}, nil
 	}
-	id, _ := strconv.ParseInt(principal.UserID, 10, 64)
+	id, _ := objectids.Param[objectids.UserID](principal.UserID)
 	return auth.PermissionResolution{UserID: id, Permissions: p.permissions}, nil
 }
 
@@ -235,8 +235,8 @@ func mountRoutes(handler *pipelinetriggers.Handler) *chi.Mux {
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			user := auth.User{
-				ID:     strconv.FormatInt(ownerUserID, 10),
-				UserID: strconv.FormatInt(ownerUserID, 10),
+				ID:     ownerUserID.String(),
+				UserID: ownerUserID.String(),
 				Email:  "owner@example.com",
 			}
 			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), user)))
@@ -309,7 +309,7 @@ func decode(t *testing.T, recorder *httptest.ResponseRecorder) map[string]any {
 
 // mintTrigger creates a pipeline version and its trigger, and returns the
 // version id and the secret the caller was shown once.
-func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner int64) (objectids.ApplicationVersionID, string, string) {
+func (h *harness) mintTrigger(t *testing.T, project, schema, name string, owner objectids.UserID) (objectids.ApplicationVersionID, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)
 	response := h.do(t, http.MethodPost,
@@ -867,8 +867,8 @@ func TestScheduleWriteRefusesAnExpressionTheRunnerCannotParse(t *testing.T) {
 	if saved["next_run"] == nil {
 		t.Fatal("no next_run preview — a cron expression does not tell a person when it fires")
 	}
-	if saved["author_id"] != float64(ownerUserID) {
-		t.Fatalf("author_id = %v, want the authenticated caller %d", saved["author_id"], ownerUserID)
+	if saved["author_id"] != ownerUserID.String() {
+		t.Fatalf("author_id = %v, want the authenticated caller %s", saved["author_id"], ownerUserID)
 	}
 }
 
@@ -918,7 +918,7 @@ func TestScheduleTickDispatchesAndStampsOnlyOnDispatch(t *testing.T) {
 		t.Fatal("the tick dispatched nothing")
 	}
 	if request.ActorUserID != ownerUserID {
-		t.Fatalf("ActorUserID = %s, want the schedule's author %d", request.ActorUserID, ownerUserID)
+		t.Fatalf("ActorUserID = %s, want the schedule's author %s", request.ActorUserID, ownerUserID)
 	}
 	if request.UserInput != "scheduled" {
 		t.Fatalf("UserInput = %q, want the schedule's stored input", request.UserInput)
@@ -1164,7 +1164,7 @@ func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
 // seedPipeline writes one application and one PIPELINE version, and returns the
 // version id. The `agent_type` matters: both entry points refuse a version that
 // is not a pipeline.
-func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner int64) objectids.ApplicationVersionID {
+func seedPipeline(t *testing.T, pool *pgxpool.Pool, schema, name string, owner objectids.UserID) objectids.ApplicationVersionID {
 	t.Helper()
 	ctx := context.Background()
 	var applicationID objectids.ApplicationID
@@ -1218,7 +1218,7 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, value); err !=
 // returns the version id, the token id, the secret shown once, and the url the
 // settings route handed out — which is the ONE url a sender is given.
 func (h *harness) mintSignedTrigger(
-	t *testing.T, project, schema, name string, owner int64, body string,
+	t *testing.T, project, schema, name string, owner objectids.UserID, body string,
 ) (objectids.ApplicationVersionID, string, string, string) {
 	t.Helper()
 	versionID := seedPipeline(t, h.pool, schema, name, owner)

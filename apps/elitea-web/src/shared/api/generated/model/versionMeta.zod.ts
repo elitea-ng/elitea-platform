@@ -56,7 +56,7 @@ export const VersionMeta = zod.object({
   source_version_id: zod.uuid().optional(),
   parent_entity_id: zod.uuid().optional(),
   parent_project_id: zod.uuid().optional(),
-  parent_author_id: zod.string().optional(),
+  parent_author_id: zod.uuid().optional(),
   variables: zod
     .array(VersionVariable)
     .optional()

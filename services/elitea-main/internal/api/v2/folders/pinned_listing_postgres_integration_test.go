@@ -72,7 +72,7 @@ ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
 	db.Exec(t, `INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000007001'), ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000007001'), ($2, '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000007002')
 ON CONFLICT DO NOTHING`, pinnedProject, pinnedOtherProject)
 	db.Exec(t, `INSERT INTO `+pinnedSchema+`.chat_participants (id, entity_name, entity_meta)
-VALUES (7, 'user', '{"id":7}'), (8, 'user', '{"id":8}')`)
+VALUES (7, 'user', '{"id":"00000000-0000-0000-0000-000000000007"}'), (8, 'user', '{"id":"00000000-0000-0000-0000-000000000008"}')`)
 	db.Exec(t, `UPDATE `+pinnedSchema+`.chat_conversation_read_settings SET baseline = '-infinity'`)
 	return db.Pool
 }
@@ -140,7 +140,7 @@ func TestGroupedListingReadsThePinnedSetFromSocialPins(t *testing.T) {
 	seedPinnedListingConversation(t, pool, "autotest_plain", true)
 
 	// Before the pin: the row is in a date group, and nothing is pinned.
-	if got := readGroupedListing(t, pool, "7").Pinned.Conversations; len(got) != 0 {
+	if got := readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007").Pinned.Conversations; len(got) != 0 {
 		t.Fatalf("pinned=%d before any pin, want 0", len(got))
 	}
 
@@ -151,7 +151,7 @@ func TestGroupedListingReadsThePinnedSetFromSocialPins(t *testing.T) {
 		t.Fatalf("pin the conversation: %v", err)
 	}
 
-	listing := readGroupedListing(t, pool, "7")
+	listing := readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007")
 	if len(listing.Pinned.Conversations) != 1 || listing.Pinned.Conversations[0].ID != pinned {
 		t.Fatalf("pinned=%v, want exactly the pinned conversation %s", listing.Pinned.Conversations, pinned)
 	}
@@ -181,7 +181,7 @@ func TestGroupedListingLeavesOutArchivedConversations(t *testing.T) {
 		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, '00000000-0000-0000-0000-000000000007')`, archived); err != nil {
 		t.Fatalf("archive the conversation: %v", err)
 	}
-	for _, reader := range []string{"7", "8"} {
+	for _, reader := range []string{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008"} {
 		listing := readGroupedListing(t, pool, reader)
 		if len(listing.Pinned.Conversations) != 0 {
 			t.Fatalf("reader %s's pinned section = %v, want the archived pin left out", reader, listing.Pinned.Conversations)
@@ -208,21 +208,21 @@ func TestGroupedListingSelectionIsNullForAnArchivedConversation(t *testing.T) {
 		`INSERT INTO p_00000000000000000000000000000001.chat_selected_conversations (user_id, conversation_id) VALUES ('00000000-0000-0000-0000-000000000007', $1)`, selected); err != nil {
 		t.Fatalf("select the conversation: %v", err)
 	}
-	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got == nil || *got != selected {
+	if got := readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007").SelectedConversationID; got == nil || *got != selected {
 		t.Fatalf("selected_conversation_id = %v, want %s before the archive", got, selected)
 	}
 	if _, err := pool.Exec(context.Background(),
 		`INSERT INTO p_00000000000000000000000000000001.chat_conversation_archives (conversation_id, archived_by) VALUES ($1, '00000000-0000-0000-0000-000000000008')`, selected); err != nil {
 		t.Fatalf("archive the conversation: %v", err)
 	}
-	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got != nil {
+	if got := readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007").SelectedConversationID; got != nil {
 		t.Fatalf("selected_conversation_id = %s, want null for an archived conversation", *got)
 	}
 	if _, err := pool.Exec(context.Background(),
 		`DELETE FROM p_00000000000000000000000000000001.chat_conversation_archives WHERE conversation_id = $1`, selected); err != nil {
 		t.Fatal(err)
 	}
-	if got := readGroupedListing(t, pool, "7").SelectedConversationID; got == nil || *got != selected {
+	if got := readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007").SelectedConversationID; got == nil || *got != selected {
 		t.Fatalf("selected_conversation_id = %v, want %s after the unarchive", got, selected)
 	}
 }
@@ -236,7 +236,7 @@ func TestGroupedListingPinsAreSharedByVisibleReaders(t *testing.T) {
 		pinned); err != nil {
 		t.Fatalf("pin the conversation: %v", err)
 	}
-	for _, reader := range []string{"7", "8"} {
+	for _, reader := range []string{"00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000008"} {
 		got := readGroupedListing(t, pool, reader).Pinned.Conversations
 		if len(got) != 1 || got[0].ID != pinned {
 			t.Fatalf("reader %s sees %v, want shared pin %s", reader, got, pinned)
@@ -256,7 +256,7 @@ func TestGroupedListingIgnoresPinsOnOtherEntities(t *testing.T) {
 		t.Fatalf("pin a configuration: %v", err)
 	}
 
-	if got := readGroupedListing(t, pool, "7").Pinned.Conversations; len(got) != 0 {
+	if got := readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007").Pinned.Conversations; len(got) != 0 {
 		t.Errorf("pinned=%d, want 0 — the pin names a configuration, not this conversation", len(got))
 	}
 }
@@ -269,7 +269,7 @@ func TestGroupedListingCarriesEachConversationsVisibility(t *testing.T) {
 	seedPinnedListingConversation(t, pool, "autotest_public", false)
 
 	byName := map[string]bool{}
-	for _, group := range readGroupedListing(t, pool, "7").DateGroups {
+	for _, group := range readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007").DateGroups {
 		for _, conversation := range group.Conversations {
 			byName[conversation.Name] = conversation.IsPrivate
 		}
@@ -338,7 +338,7 @@ func TestGroupedListingOrdersNeverRevisedConversationsByCreationTime(t *testing.
 	// Read twice: the defect this covers was an UNSTABLE order, which one
 	// reading can pass by luck.
 	for attempt := 1; attempt <= 3; attempt++ {
-		got := namesInDateGroups(readGroupedListing(t, pool, "7"))
+		got := namesInDateGroups(readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007"))
 		if len(got) != len(want) {
 			t.Fatalf("reading %d carried %d conversations, want %d", attempt, len(got), len(want))
 		}
@@ -362,7 +362,7 @@ func TestGroupedListingSortsARevisedConversationAboveANeverRevisedOne(t *testing
 	seedPinnedListingConversationAt(t, pool, "autotest_order_revised", base, &revisedAt)
 	seedPinnedListingConversationAt(t, pool, "autotest_order_untouched", base.Add(10*time.Minute), nil)
 
-	got := namesInDateGroups(readGroupedListing(t, pool, "7"))
+	got := namesInDateGroups(readGroupedListing(t, pool, "00000000-0000-0000-0000-000000000007"))
 	want := []string{"autotest_order_revised", "autotest_order_untouched"}
 	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("the rail order is %v, want %v — the revised conversation is the more recent one", got, want)

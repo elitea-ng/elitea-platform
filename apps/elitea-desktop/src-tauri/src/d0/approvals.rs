@@ -827,6 +827,7 @@ fn capitalised(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::d0::events::VecEmitter;
+    use crate::testutil::guid;
     use elitea_local_tools::approvals::ToolKind;
 
     fn binding(emitter: &Arc<VecEmitter>) -> TurnBinding {
@@ -901,7 +902,7 @@ mod tests {
         let broker = Arc::new(ApprovalBroker::default());
         let prompt = Arc::new(UiPrompt::new(broker.clone()));
         let binding = binding(&emitter);
-        binding.events.set_participant(77);
+        binding.events.set_participant(guid(77));
         binding.events.send(
             "tool_call",
             json!({"call_id": "call-1", "tool": "run_command", "args_summary": "cargo test"}),

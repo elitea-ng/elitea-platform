@@ -19,12 +19,13 @@ import type { ObjectId } from '@/api/ids';
 export const PENDING_SCAN_LIMIT = 200;
 
 export async function readPendingApprovals(db: Db, projectId: ObjectId): Promise<PendingConversation[]> {
-  const rows = await db.all<{ id: number; uuid: string | null; name: string; row_json: string }>(
+  const rows = await db.all<{ id: ObjectId; uuid: string | null; name: string; row_json: string }>(
     `SELECT c.id AS id, c.uuid AS uuid, c.name AS name, m.row_json AS row_json
        FROM conversations c
        JOIN messages m ON m.project_id = c.project_id AND m.conversation_id = c.id
       WHERE c.project_id = ?
-        AND m.id = (SELECT MAX(m2.id) FROM messages m2 WHERE m2.project_id = c.project_id AND m2.conversation_id = c.id)
+        AND m.rowid = (SELECT m2.rowid FROM messages m2 WHERE m2.project_id = c.project_id AND m2.conversation_id = c.id
+                        ORDER BY COALESCE(m2.created_ms, 0) DESC, m2.rowid DESC LIMIT 1)
       ORDER BY COALESCE(c.updated_ms, 0) DESC, c.rowid DESC
       LIMIT ?`,
     [projectId, PENDING_SCAN_LIMIT],

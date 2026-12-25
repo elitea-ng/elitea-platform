@@ -121,12 +121,12 @@ func writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-func actorID(r *http.Request) int64 {
+func actorID(r *http.Request) objectids.UserID {
 	user, ok := auth.UserFromContext(r.Context())
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
-	id, _ := strconv.ParseInt(user.UserID, 10, 64)
+	id, _ := objectids.Param[objectids.UserID](user.UserID)
 	return id
 }
 

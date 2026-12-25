@@ -77,7 +77,7 @@ func TestServeSPA_SealedSessionResolvesItsElevationOnly(t *testing.T) {
 	injected := serveWithCookies(t, Config{Resolver: resolver, Sessions: sessions},
 		&http.Cookie{Name: browsersession.SealedCookieName, Value: serverSessionCookie(t)},
 		&http.Cookie{Name: "elitea_session", Value: serverSessionCookie(t)})
-	if injected.Access != accessGranted || injected.UserID != float64(9) {
+	if injected.Access != accessGranted || injected.UserID != objectids.UserIDFromTestNumber(9).String() {
 		t.Fatalf("injected %+v, want the sealed session's elevation only", injected)
 	}
 	if seen.BrowserSessionRef != 7 || seen.BrowserSessionProvider != browsersession.ProviderSealed {
@@ -94,7 +94,7 @@ func TestServeSPA_SealedCookieThatIsNotLiveFallsThrough(t *testing.T) {
 		injected := serveWithCookies(t, Config{Resolver: adminResolver("admin.auth.users"), Sessions: sessions},
 			&http.Cookie{Name: browsersession.SealedCookieName, Value: serverSessionCookie(t)},
 			&http.Cookie{Name: "elitea_session", Value: serverSessionCookie(t)})
-		if injected.Access != accessGranted || injected.UserID != float64(42) {
+		if injected.Access != accessGranted || injected.UserID != objectids.UserIDFromTestNumber(42).String() {
 			t.Fatalf("%s: injected %+v, want the ordinary session to decide", name, injected)
 		}
 	}

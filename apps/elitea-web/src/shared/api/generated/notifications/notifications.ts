@@ -1041,7 +1041,7 @@ export type markNotificationSeenResponse =
 
 export const getMarkNotificationSeenUrl = (
   projectId: string,
-  notificationId: number,
+  notificationId: string,
 ) => {
   return `/notifications/notification/prompt_lib/${projectId}/${notificationId}`;
 };
@@ -1053,7 +1053,7 @@ export const getMarkNotificationSeenUrl = (
  */
 export const markNotificationSeen = async (
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<markNotificationSeenResponse> => {
   return eliteaFetch<markNotificationSeenResponse>(
@@ -1067,7 +1067,7 @@ export const markNotificationSeen = async (
 
 export const getMarkNotificationSeenQueryKey = (
   projectId: string,
-  notificationId: number,
+  notificationId: string,
 ) => {
   return [
     "PUT",
@@ -1085,7 +1085,7 @@ export const getMarkNotificationSeenQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1147,7 +1147,7 @@ export function useMarkNotificationSeen<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1180,7 +1180,7 @@ export function useMarkNotificationSeen<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1213,7 +1213,7 @@ export function useMarkNotificationSeen<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1242,7 +1242,7 @@ export function useMarkNotificationSeen<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1320,7 +1320,7 @@ export type deleteNotificationResponse =
 
 export const getDeleteNotificationUrl = (
   projectId: string,
-  notificationId: number,
+  notificationId: string,
 ) => {
   return `/notifications/notification/prompt_lib/${projectId}/${notificationId}`;
 };
@@ -1331,7 +1331,7 @@ export const getDeleteNotificationUrl = (
  */
 export const deleteNotification = async (
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteNotificationResponse> => {
   return eliteaFetch<deleteNotificationResponse>(
@@ -1345,7 +1345,7 @@ export const deleteNotification = async (
 
 export const getDeleteNotificationQueryKey = (
   projectId: string,
-  notificationId: number,
+  notificationId: string,
 ) => {
   return [
     "DELETE",
@@ -1363,7 +1363,7 @@ export const getDeleteNotificationQueryOptions = <
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1425,7 +1425,7 @@ export function useDeleteNotification<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1458,7 +1458,7 @@ export function useDeleteNotification<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1491,7 +1491,7 @@ export function useDeleteNotification<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1520,7 +1520,7 @@ export function useDeleteNotification<
     | ClientUpgradeRequiredResponse,
 >(
   projectId: string,
-  notificationId: number,
+  notificationId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<

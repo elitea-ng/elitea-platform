@@ -34,12 +34,12 @@ var estimateNow = costNow
 // carries after a real call.
 func plantCall(
 	t *testing.T, pool *pgxpool.Pool,
-	projectID objectids.ProjectID, userID int, at time.Time, provider, model string,
+	projectID objectids.ProjectID, userID objectids.UserID, at time.Time, provider, model string,
 	promptTokens, completionTokens int64,
 ) {
 	t.Helper()
 	var user any
-	if userID != 0 {
+	if userID != (objectids.UserID{}) {
 		user = userID
 	}
 	_, err := pool.Exec(context.Background(), `
@@ -123,8 +123,8 @@ func TestEstimateReportsRecordedTokensWithoutAnyPrice(t *testing.T) {
 	from, to := estimateWindow()
 	at := estimateNow.Add(-time.Hour)
 
-	plantCall(t, pool, costProjectID, 7, at, "vllm", "qwen3", 2000, 40)
-	plantCall(t, pool, costProjectID, 7, at.Add(time.Minute), "vllm", "qwen3", 351, 2)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at, "vllm", "qwen3", 2000, 40)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at.Add(time.Minute), "vllm", "qwen3", 351, 2)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	wantBool(t, estimate, "token_dimension_available", true)
@@ -152,7 +152,7 @@ func TestEstimateReportsRecordedTokensWithoutAnyPrice(t *testing.T) {
 func TestEstimateDeclaresTheCacheDimensionUnavailable(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
 	from, to := estimateWindow()
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	wantBool(t, estimate, "cache_dimension_available", false)
@@ -177,7 +177,7 @@ func TestEstimatePricesTokensAtTheCataloguePerMillionRate(t *testing.T) {
 	from, to := estimateWindow()
 
 	plantPrice(t, pool, "vllm", "qwen3", "3.00000000", "15.00000000")
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 2000, 40)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 2000, 40)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	wantBool(t, estimate, "cost_dimension_available", true)
@@ -202,8 +202,8 @@ func TestEstimateSeparatesPricedFromUnpricedCalls(t *testing.T) {
 	at := estimateNow.Add(-time.Hour)
 
 	plantPrice(t, pool, "openai", "gpt-4o", "2.50000000", "10.00000000")
-	plantCall(t, pool, costProjectID, 7, at, "openai", "gpt-4o", 1000, 100)
-	plantCall(t, pool, costProjectID, 7, at.Add(time.Minute), "vllm", "qwen3", 4000, 400)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at, "openai", "gpt-4o", 1000, 100)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), at.Add(time.Minute), "vllm", "qwen3", 4000, 400)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	wantCostNumber(t, estimate, "priced_calls", "1")
@@ -245,9 +245,9 @@ func TestEstimateBreaksDownByUserAndByDay(t *testing.T) {
 	plantPrice(t, pool, "openai", "gpt-4o", "1.00000000", "1.00000000")
 	yesterday := estimateNow.Add(-30 * time.Hour)
 	today := estimateNow.Add(-2 * time.Hour)
-	plantCall(t, pool, costProjectID, 7, yesterday, "openai", "gpt-4o", 1000, 0)
-	plantCall(t, pool, costProjectID, 7, today, "openai", "gpt-4o", 2000, 0)
-	plantCall(t, pool, costProjectID, 8, today, "openai", "gpt-4o", 3000, 0)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), yesterday, "openai", "gpt-4o", 1000, 0)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), today, "openai", "gpt-4o", 2000, 0)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(8), today, "openai", "gpt-4o", 3000, 0)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 
@@ -256,13 +256,15 @@ func TestEstimateBreaksDownByUserAndByDay(t *testing.T) {
 		t.Fatalf("by_user = %v, want two callers", byUser)
 	}
 	// Ordered by calls, so user 7 (two calls) leads.
-	wantCostNumber(t, byUser[0], "user_id", "7")
+	if byUser[0]["user_id"] != "00000000-0000-0000-0000-000000000007" {
+		t.Errorf("by_user[0].user_id = %v, want user 7", byUser[0]["user_id"])
+	}
 	wantCostNumber(t, byUser[0], "total_tokens", "3000")
 	if byUser[0]["email"] != "user7@example.com" {
 		t.Errorf("by_user[0].email = %v, want the resolved address", byUser[0]["email"])
 	}
 	// A caller with no identity row keeps its figures and loses only its name.
-	wantCostNumber(t, byUser[1], "user_id", "8")
+	wantCostNumber(t, byUser[1], "user_id", "00000000-0000-0000-0000-000000000008")
 	if byUser[1]["email"] != "" {
 		t.Errorf("by_user[1].email = %v, want empty", byUser[1]["email"])
 	}
@@ -285,9 +287,9 @@ func TestEstimateHonoursTheWindow(t *testing.T) {
 	pool, router := newCostsEnvironment(t)
 	from, to := estimateWindow()
 
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 1)
-	plantCall(t, pool, costProjectID, 7, from.Add(-time.Hour), "vllm", "qwen3", 999, 999)
-	plantCall(t, pool, costOtherID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 777, 777)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 1)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), from.Add(-time.Hour), "vllm", "qwen3", 999, 999)
+	plantCall(t, pool, costOtherID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 777, 777)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	totals, _ := estimate["totals"].(map[string]any)
@@ -306,7 +308,7 @@ func TestEstimateDoesNotReplaceTheAccountedTotal(t *testing.T) {
 	from, to := estimateWindow()
 
 	plantPrice(t, pool, "vllm", "qwen3", "1.00000000", "1.00000000")
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 1000, 0)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 1000, 0)
 
 	body := decodeCosts(t, costsDo(t, router, costsTarget(from, to)))
 	kpis := costKPIs(t, body)
@@ -349,7 +351,7 @@ func TestEstimateMoneyIsNotAFloat(t *testing.T) {
 	// 0.1 has no exact float64, so 0.1 * 3 / 1e6 in float64 is
 	// 3.0000000000000004e-07. In NUMERIC it is 0.0000003 exactly.
 	plantPrice(t, pool, "vllm", "qwen3", "0.10000000", "0.10000000")
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 3, 0)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 3, 0)
 
 	body := decodeCosts(t, costsDo(t, router, costsTarget(from, to)))
 	totals, _ := estimateBlock(t, body)["totals"].(map[string]any)
@@ -380,7 +382,7 @@ func TestEstimateReportsAgentAndToolDimensionsUnavailableWithoutTheRuntimeSchema
 		t.Fatalf("drop the tool call table: %v", err)
 	}
 	from, to := estimateWindow()
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	wantBool(t, estimate, "agent_dimension_available", false)
@@ -414,7 +416,7 @@ func TestEstimateByAgentSurvivesTheColumnWithNoExecutionJobsTable(t *testing.T) 
 	pool, router := newCostsEnvironment(t)
 	from, to := estimateWindow()
 	addExecutionIDColumn(t, pool)
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	wantBool(t, estimate, "agent_dimension_available", false)
@@ -441,7 +443,7 @@ CREATE TABLE IF NOT EXISTS elitea_runtime.execution_jobs (
 )`); err != nil {
 		t.Fatalf("plant an empty execution_jobs table: %v", err)
 	}
-	plantCall(t, pool, costProjectID, 7, estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
+	plantCall(t, pool, costProjectID, objectids.UserIDFromTestNumber(7), estimateNow.Add(-time.Hour), "vllm", "qwen3", 10, 5)
 
 	estimate := estimateBlock(t, decodeCosts(t, costsDo(t, router, costsTarget(from, to))))
 	wantBool(t, estimate, "agent_dimension_available", false)

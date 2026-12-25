@@ -4,10 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -36,7 +37,7 @@ func connectorRouter(t *testing.T, repo toolkits.Repository, mode platformconfig
 	handler := toolkits.NewHandlerWithRepo(repo, toolkits.WithConnectorGate(gate))
 	router := chi.NewRouter()
 	router.Get("/toolkit_types/prompt_lib/{projectID}", handler.ListTypes)
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(toolkits.SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Put("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Update)
 	router.Post("/fork_toolkit/prompt_lib/{projectID}", handler.ForkToolkit)
 	return router

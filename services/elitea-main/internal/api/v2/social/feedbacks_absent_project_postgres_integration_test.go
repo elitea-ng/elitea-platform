@@ -33,6 +33,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -46,7 +47,7 @@ func TestFeedbacksAnswer404ForAProjectThatDoesNotExist(t *testing.T) {
 	do := func(path string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(http.MethodGet, path, nil)
 		request = request.WithContext(auth.ContextWithUser(request.Context(),
-			auth.User{ID: fmt.Sprintf("%d", adminID)}))
+			auth.User{ID: fmt.Sprintf("%s", adminID)}))
 		recorder := httptest.NewRecorder()
 		routes.ServeHTTP(recorder, request)
 		return recorder
@@ -93,11 +94,11 @@ func TestFeedbacksAnswer403ForANonMemberOfAnAbsentProject(t *testing.T) {
 
 // seedPlatformAdministrator creates one user holding the administration-mode
 // super_admin role — the principal that reaches every project.
-func seedPlatformAdministrator(t *testing.T, pool *pgxpool.Pool) int {
+func seedPlatformAdministrator(t *testing.T, pool *pgxpool.Pool) objectids.UserID {
 	t.Helper()
 	ctx := context.Background()
 
-	var userID int
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ('platform-admin@autotest.local', 'Admin') RETURNING id`,
 	).Scan(&userID); err != nil {
