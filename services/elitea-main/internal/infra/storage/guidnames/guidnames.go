@@ -387,7 +387,7 @@ type mark struct {
 }
 
 func (m mark) old() storage.ObjectRef {
-	project, _ := storage.NewProjectRef(fmt.Sprint(m.projectID))
+	project, _ := storage.NewPreSwitchProjectRef(fmt.Sprint(m.projectID))
 	return project.Named(m.name)
 }
 

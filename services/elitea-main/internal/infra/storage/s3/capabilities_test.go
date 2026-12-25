@@ -33,7 +33,7 @@ func TestArtifactCapabilitiesWithoutPresignSendClientsToTheFacade(t *testing.T) 
 
 func TestArtifactPresignRefusedWhenPresignIsOff(t *testing.T) {
 	b := &Backend{noPresign: true}
-	ref, err := storage.NewObjectRef("1", "elitea-workspaces", "t/seg/a.seg")
+	ref, err := storage.NewObjectRef("00000000-0000-0000-0000-000000000001", "elitea-workspaces", "t/seg/a.seg")
 	if err != nil {
 		t.Fatal(err)
 	}
