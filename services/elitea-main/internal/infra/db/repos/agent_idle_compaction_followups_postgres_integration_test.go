@@ -149,7 +149,7 @@ func TestIdleCompactionCallsAreTaggedInAnalytics(t *testing.T) {
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now.Add(-time.Minute))
 	require.Error(t, err, "the row's ids are checked execution ids")
 	seedOriginExecutionAs(t, pool, 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "manual", "00000000-0000-0000-0000-000000000007", now.Add(-time.Minute), nil)
@@ -158,7 +158,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3,
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now.Add(-time.Minute))
 	require.NoError(t, err)
 	plantRunCall(t, pool, 1, 7, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", now, "gpt-4o", 200, 10, 10)

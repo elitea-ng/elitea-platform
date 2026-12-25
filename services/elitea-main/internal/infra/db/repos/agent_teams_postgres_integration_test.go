@@ -32,7 +32,7 @@ func newAgentTeamsPool(t *testing.T) (*pgxpool.Pool, context.Context) {
 	t.Cleanup(cancel)
 	for _, statement := range []string{
 		// The shared seed writes fixed ids; move the sequences past them.
-		`SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'id'), (SELECT max(id) FROM p_00000000000000000000000000000001.chat_participants))`,
+		`SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participants', 'seq'), (SELECT max(seq) FROM p_00000000000000000000000000000001.chat_participants))`,
 		`SELECT setval(pg_get_serial_sequence('p_00000000000000000000000000000001.chat_participant_mapping', 'id'), (SELECT max(id) FROM p_00000000000000000000000000000001.chat_participant_mapping))`,
 		`INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000131', 'Mira', 'release notes', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000000000132', 'CI Doctor', 'fixes CI', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`,
 		`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,

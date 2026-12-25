@@ -91,7 +91,7 @@ VALUES ($1::uuid, $2, now() AT TIME ZONE 'UTC')`, numericID, participantID); err
 WITH grp AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
     VALUES (gen_random_uuid(), $1, $2::uuid, now() AT TIME ZONE 'UTC')
-    RETURNING id, id
+    RETURNING id
 ), item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp

@@ -633,7 +633,7 @@ func TestAgentExecutionParticipantReachesTheReplay(t *testing.T) {
 		t.Fatalf("a run without a participant: %+v %v", events, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.agent_execution_jobs
-SET participant_id = '00000000-0000-0000-0000-000000000026', addressed_to = '{27}' WHERE execution_id = $1`, outcome.ExecutionID); err != nil {
+SET participant_id = '00000000-0000-0000-0000-000000000026', addressed_to = '{00000000-0000-0000-0000-000000000027}' WHERE execution_id = $1`, outcome.ExecutionID); err != nil {
 		t.Fatal(err)
 	}
 	events, err = replay.Replay(ctx, "00000000-0000-0000-0000-000000000001", outcome.ExecutionID, 0, 10)

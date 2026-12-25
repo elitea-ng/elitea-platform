@@ -3055,8 +3055,12 @@ func (r *ConversationsRepo) ListMessages(ctx context.Context, projectID, convers
 	// transcript can meaningfully be ordered by.
 	sortColumn := "created_at"
 	switch query.SortBy {
-	case "created_at", "updated_at", "id":
+	case "created_at", "updated_at":
 		sortColumn = query.SortBy
+	case "id":
+		// The id is a GUID and has no order. "By id" is the order in which
+		// the rows were written.
+		sortColumn = "seq"
 	}
 
 	direction := "DESC"
@@ -3064,17 +3068,17 @@ func (r *ConversationsRepo) ListMessages(ctx context.Context, projectID, convers
 		direction = "ASC"
 	}
 
-	// The `id` tiebreaker is the legacy runtime's, and it is load-bearing
+	// The `seq` tiebreaker is load-bearing
 	// rather than decorative: created_at defaults to now(), which in Postgres
 	// is transaction-scoped, so every group written by one transaction — the
 	// user-input/assistant-reply pair among them — shares a timestamp to the
 	// microsecond. Without it the two halves of a turn can come back in either
 	// order, and worse, a row can appear on two consecutive offset pages while
-	// another appears on neither. Ordering BY id when id is already the sort
+	// another appears on neither. Ordering BY seq when seq is already the sort
 	// key would just repeat the clause.
-	orderBy := fmt.Sprintf("mg.%s %s, mg.id %s", sortColumn, direction, direction)
-	if sortColumn == "id" {
-		orderBy = fmt.Sprintf("mg.id %s", direction)
+	orderBy := fmt.Sprintf("mg.%s %s, mg.seq %s", sortColumn, direction, direction)
+	if sortColumn == "seq" {
+		orderBy = fmt.Sprintf("mg.seq %s", direction)
 	}
 
 	// $1..$3 are taken by the conversation id, the limit and the offset, so the

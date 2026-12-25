@@ -139,7 +139,7 @@ VALUES ($1::uuid, $2, 'full', 'party', 8192, $3, $4::jsonb)`), legacy, reader, d
 	}
 	checkAll("after the answers")
 
-	var legacyFrame *int64
+	var legacyFrame *objectids.ObjectID
 	var legacyStored string
 	if err := pool.QueryRow(ctx, tq(`SELECT frame_id, entries::text FROM p_00000000000000000000000000000001.chat_message_context_views WHERE message_group_uuid = $1::uuid`),
 		legacy).Scan(&legacyFrame, &legacyStored); err != nil || legacyFrame == nil || legacyStored != "[]" {

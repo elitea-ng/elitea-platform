@@ -259,7 +259,7 @@ func (r *EvalDatasetsRepo) AddCaseFromTurn(
 		visible, visibleArgs := access.Predicate(schema, "c", len(args)+1, chatauthority.Detail)
 		args = append(args, visibleArgs...)
 		where := []string{
-			evalAgentIs(1), `answer.uuid = $2::uuid`, visible, evalTurnUsable,
+			evalAgentIs(1), `answer.id = $2::uuid`, visible, evalTurnUsable,
 			"(" + evalConversationKind(evaluation.CaseTurnKindChats, 3, 4) + " OR " +
 				evalConversationKind(evaluation.CaseTurnKindRuns, 3, 4) + ")",
 		}

@@ -258,7 +258,7 @@ func TestPostgresAdhocChatHistoryExtendsAPriorTurnsAttachmentChunks(t *testing.T
 	target, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000032"),
 			ConversationID: pgConversationID(conversationID),
 		},

@@ -36,7 +36,7 @@ func seedTranscriptCanvasItem(t *testing.T, repo *ConversationsRepo, groupID obj
 WITH item AS (
     INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     VALUES (gen_random_uuid(), 'canvas_message', $1, $2, now() AT TIME ZONE 'UTC')
-    RETURNING id, id::text
+    RETURNING id
 ), canvas AS (
     INSERT INTO p_00000000000000000000000000000001.chat_messages_canvas (id, name, canvas_type)
     SELECT item.id, $3, $4 FROM item

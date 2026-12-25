@@ -102,8 +102,8 @@ func TestCreateCanvasRoundTripsOnAFreshInstallTenant(t *testing.T) {
 	// the selection, not the text.
 	const startsAt, endsAt = 7, 18
 	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id":         groupID,
-		"message_item_id":          itemID,
+		"message_group_id":         groupID.String(),
+		"message_item_id":          itemID.String(),
 		"name":                     "extracted snippet",
 		"canvas_type":              "code",
 		"code_language":            "python",
@@ -248,7 +248,7 @@ func TestFreshInstallCanvasTablesMatchTheTenantCorpusShape(t *testing.T) {
 		"chat_canvas_version_authors",
 	} {
 		baseline := readColumns(ctx, t, pool, "p_00000000000000000000000000000001", table)
-		corpus := readColumns(ctx, t, pool, corpusSchema, table)
+		corpus := afterGUIDSwitch(readColumns(ctx, t, pool, corpusSchema, table), seqTables[table])
 		if len(baseline) == 0 {
 			t.Errorf("p_00000000000000000000000000000001.%s does not exist; create_tenant_schema does not build it", table)
 			continue

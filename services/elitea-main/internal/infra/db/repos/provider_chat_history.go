@@ -302,7 +302,7 @@ func (r *ProviderChatRepo) resolveConversation(
 SELECT id FROM %s.chat_conversations
 WHERE source = $1 AND author_id = $2 AND meta->>$3 = $4
   AND meta->'single_participant'->'entity_meta'->>'id' = $5
-ORDER BY id
+ORDER BY created_at, id
 LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(question.Source),
 		question.ChatKey, question.ToolkitID.String()).Scan(&conversationID)
 	if err == nil {

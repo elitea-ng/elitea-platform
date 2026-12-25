@@ -118,7 +118,7 @@ func TestReconcileCurrentAgentTraceRowsDiffSkipsUnchangedAndBatches(t *testing.T
 		t.Fatalf("expected 2 statements (1 batch delete + 1 batch update), got %d", len(multiExec.execCalls))
 	}
 	if !strings.Contains(multiExec.execCalls[0].sql, "DELETE FROM \"p_1\".chat_message_trace_step") ||
-		!strings.Contains(multiExec.execCalls[0].sql, "ANY($2::bigint[])") {
+		!strings.Contains(multiExec.execCalls[0].sql, "ANY($2::uuid[])") {
 		t.Fatalf("delete was not batched: %s", multiExec.execCalls[0].sql)
 	}
 	if !strings.Contains(multiExec.execCalls[1].sql, "FROM unnest(") {

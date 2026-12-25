@@ -475,13 +475,13 @@ func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.test_folder_reference (folder_id integer REFERENCES p_00000000000000000000000000000001.chat_conversation_folders(id))`); err != nil {
+		if _, err := pool.Exec(ctx, `CREATE TABLE p_00000000000000000000000000000001.test_folder_reference (folder_id uuid REFERENCES p_00000000000000000000000000000001.chat_conversation_folders(id))`); err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() {
 			_, _ = pool.Exec(context.Background(), `DROP TABLE IF EXISTS p_00000000000000000000000000000001.test_folder_reference`)
 		})
-		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.test_folder_reference VALUES ($1::int)`, folder.ID); err != nil {
+		if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.test_folder_reference VALUES ($1::uuid)`, folder.ID); err != nil {
 			t.Fatal(err)
 		}
 		conv, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "filed in referenced"})

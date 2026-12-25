@@ -535,7 +535,7 @@ WHERE id = '00000000-0000-0000-0000-000000000030'`); err != nil {
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
@@ -649,7 +649,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
@@ -702,7 +702,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	queries := sqlcgen.New(tx)
 	conversationID := mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032")
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000032"),
 		ConversationID: objectids.ConversationID(conversationID.Bytes),
 	}
@@ -844,7 +844,7 @@ VALUES ('10000000-0000-4000-8000-000000000032', '00000000-0000-0000-0000-0000000
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
@@ -883,7 +883,7 @@ WHERE id = '00000000-0000-0000-0000-000000000025'`); err != nil {
 	_, err = queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000039"),
 			ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
@@ -945,7 +945,7 @@ INSERT INTO entity_tool_mapping (
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
@@ -1000,7 +1000,7 @@ func TestPostgresCurrentAdhocTurnRejectsUnsupportedApplicationParticipantBoundar
 	}
 	queries := sqlcgen.New(tx)
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: pgtype.UUID{}, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
 		ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032").Bytes),
 	}

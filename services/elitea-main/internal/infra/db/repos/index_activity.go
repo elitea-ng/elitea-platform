@@ -122,7 +122,7 @@ func (p *postgresCurrentIndexActivityProjector) projectTerminal(
 	if err != nil {
 		return fmt.Errorf("encode current index Activity terminal metadata: %w", err)
 	}
-	var textID int64
+	var textID objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 WITH admitted AS MATERIALIZED (
     SELECT j.actor_id,
@@ -256,7 +256,7 @@ LIMIT 1`,
 	if err != nil {
 		return fmt.Errorf("project current index Activity terminal: %w", err)
 	}
-	if textID <= 0 {
+	if textID.IsZero() {
 		return errors.New("current index Activity terminal was not projected")
 	}
 	return nil
@@ -321,7 +321,7 @@ func projectCurrentIndexActivityNode(
 	if executionID == "" || generation == 0 || occurredAt.IsZero() {
 		return errors.New("invalid current index Activity node binding")
 	}
-	var traceID int64
+	var traceID objectids.ObjectID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 WITH admitted AS MATERIALIZED (
     SELECT j.actor_id,
@@ -470,7 +470,7 @@ LIMIT 1`,
 	if err != nil {
 		return fmt.Errorf("project current index Activity node: %w", err)
 	}
-	if traceID <= 0 {
+	if traceID.IsZero() {
 		return errors.New("current index Activity trace was not projected")
 	}
 	return nil

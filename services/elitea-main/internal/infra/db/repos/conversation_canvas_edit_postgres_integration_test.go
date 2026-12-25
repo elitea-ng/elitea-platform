@@ -46,8 +46,8 @@ func seedCanvas(t *testing.T, pool *pgxpool.Pool) (canvasUUID string, groupID ob
 	defer cancel()
 
 	canvas, err := NewConversationsRepo(pool).CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id":         groupID,
-		"message_item_id":          itemID,
+		"message_group_id":         groupID.String(),
+		"message_item_id":          itemID.String(),
 		"name":                     "extracted snippet",
 		"canvas_type":              "code",
 		"code_language":            "python",

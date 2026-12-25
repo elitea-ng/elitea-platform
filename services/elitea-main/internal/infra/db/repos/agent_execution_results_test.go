@@ -33,12 +33,12 @@ type currentAgentTerminalWriterStub struct {
 func (s *currentAgentTerminalWriterStub) LockCurrentAgentResponseForTerminal(
 	context.Context,
 	sqlcgen.LockCurrentAgentResponseForTerminalParams,
-) (int32, error) {
-	return 17, nil
+) (objectids.MessageID, error) {
+	return objectids.MessageIDFromTestNumber(17), nil
 }
 
-func (s *currentAgentTerminalWriterStub) InsertCurrentAgentTextItem(context.Context, int64) (int32, error) {
-	return 23, nil
+func (s *currentAgentTerminalWriterStub) InsertCurrentAgentTextItem(context.Context, objectids.MessageID) (objectids.ObjectID, error) {
+	return objectids.ObjectIDFromTestNumber(23), nil
 }
 
 func (s *currentAgentTerminalWriterStub) InsertCurrentAgentTextContent(
@@ -103,7 +103,7 @@ func (s *currentAgentTerminalWriterStub) FinalizeCurrentAgentAuthorizationPause(
 	return 1, nil
 }
 
-func (s *currentAgentTerminalWriterStub) GetCurrentAgentInvokedSkills(context.Context, int64) (string, error) {
+func (s *currentAgentTerminalWriterStub) GetCurrentAgentInvokedSkills(context.Context, objectids.MessageID) (string, error) {
 	return s.existingSkills, nil
 }
 
@@ -902,7 +902,7 @@ func (s *unattendedTerminalPgxTxStub) Exec(_ context.Context, sql string, args .
 func (s *unattendedTerminalPgxTxStub) QueryRow(_ context.Context, sql string, _ ...any) pgx.Row {
 	switch {
 	case strings.Contains(sql, "LockCurrentAgentResponseForTerminal"):
-		return pgxScriptedRow{values: []any{int32(17)}}
+		return pgxScriptedRow{values: []any{objectids.MessageIDFromTestNumber(17)}}
 	case strings.Contains(sql, "invoked_skills"):
 		return pgxScriptedRow{values: []any{"[]"}}
 	case strings.Contains(sql, "execution_jobs"):

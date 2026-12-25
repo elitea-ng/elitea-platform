@@ -157,7 +157,7 @@ func carvePostgresResponseIntoCanvas(
 	t.Helper()
 	var groupID objectids.MessageID
 	if err := tx.QueryRow(t.Context(),
-		`SELECT id FROM chat_message_group WHERE uuid = $1`, responseID,
+		`SELECT id FROM chat_message_group WHERE id = $1`, responseID,
 	).Scan(&groupID); err != nil {
 		t.Fatal(err)
 	}

@@ -50,8 +50,8 @@ func TestPostgresRegeneratingACanvasAnswerKeepsTheEditedCanvas(t *testing.T) {
 	// 2. The user carves the WHOLE answer into a canvas and saves an edit.
 	conversationsRepo := NewConversationsRepo(pool)
 	canvas, err := conversationsRepo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id":         groupID,
-		"message_item_id":          textItemID,
+		"message_group_id":         groupID.String(),
+		"message_item_id":          textItemID.String(),
 		"name":                     "My edited canvas",
 		"canvas_type":              "code",
 		"code_language":            "python",

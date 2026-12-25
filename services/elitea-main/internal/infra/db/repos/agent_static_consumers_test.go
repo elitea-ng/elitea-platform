@@ -77,7 +77,7 @@ func TestStaticContinuationConsumerBindsOriginalInputAndResponse(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			turn := staticConsumerTurn(t, tools)
 			response, _ := currentPGUUID(turn.ResponseMessageID)
-			fixture := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{int32(17), response}}}}
+			fixture := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{objectids.MessageIDFromTestNumber(17), response}}}}
 			queries := sqlcgen.New(staticConsumerQueryer{fixture})
 			var err error
 			if tools {
@@ -164,7 +164,7 @@ func TestStaticContinuationConsumerRefusesMismatchBeforeWriting(t *testing.T) {
 				expected error
 			}{
 				{"already consumed", scriptedRow{err: pgx.ErrNoRows}, agentexecutionapp.ErrUnsupportedCurrentAgentStart},
-				{"wrong response", scriptedRow{values: []any{int32(17), pgtype.UUID{}}}, executionapp.ErrInvalidAdmission},
+				{"wrong response", scriptedRow{values: []any{objectids.MessageIDFromTestNumber(17), pgtype.UUID{}}}, executionapp.ErrInvalidAdmission},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					turn := staticConsumerTurn(t, tools)

@@ -34,7 +34,7 @@ func TestSteeringQueueRejectsCrossProjectCataloguePipeline(t *testing.T) {
 	callerExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{err: pgx.ErrNoRows}, // idempotency replay lookup
-			{values: []any{int64(77), "exec-cat-pipe", int64(1), true, "application", catalogueProjectID, catalogueVersionID, ""}},
+			{values: []any{objectids.MessageIDFromTestNumber(77), "exec-cat-pipe", int64(1), true, "application", catalogueProjectID, catalogueVersionID, ""}},
 		},
 	}
 	catalogueExec := &scriptedExecutor{
@@ -74,7 +74,7 @@ func TestSteeringQueueRejectsForeignNonCatalogueProjectTarget(t *testing.T) {
 	callerExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			{err: pgx.ErrNoRows}, // idempotency replay lookup
-			{values: []any{int64(78), "exec-foreign", int64(1), true, "application", objectids.ProjectIDFromTestNumber(555), objectids.ApplicationVersionIDFromTestNumber(12), ""}},
+			{values: []any{objectids.MessageIDFromTestNumber(78), "exec-foreign", int64(1), true, "application", objectids.ProjectIDFromTestNumber(555), objectids.ApplicationVersionIDFromTestNumber(12), ""}},
 		},
 	}
 	store := &steeringProjectDispatchStore{
@@ -108,7 +108,7 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 	editExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			// lockOwnSteering
-			{values: []any{"exec-child-edit", int64(1), int64(701), "pending", "steer-1", "40000000-0000-4000-8000-000000000903", objectids.UserIDFromTestNumber(11), "a_11223344", "old", "pending", 1, int64(1), now, now, emptyInjected, ""}},
+			{values: []any{"exec-child-edit", int64(1), objectids.MessageIDFromTestNumber(701), "pending", "steer-1", "40000000-0000-4000-8000-000000000903", objectids.UserIDFromTestNumber(11), "a_11223344", "old", "pending", 1, int64(1), now, now, emptyInjected, ""}},
 			// UPDATE returning edited
 			{values: []any{"steer-1", "40000000-0000-4000-8000-000000000903", objectids.UserIDFromTestNumber(11), "a_11223344", "updated", "pending", 2, int64(1), now, now, emptyInjected, ""}},
 			// attachSteeringChildHierarchy lane lookup
@@ -145,7 +145,7 @@ func TestSteeringEditAndRemoveAttachChildHierarchyOnEvents(t *testing.T) {
 	removeExec := &scriptedExecutor{
 		rowResults: []scriptedRow{
 			// lockOwnSteering
-			{values: []any{"exec-child-rem", int64(1), int64(702), "pending", "steer-2", "40000000-0000-4000-8000-000000000904", objectids.UserIDFromTestNumber(11), "a_22334455", "bye", "pending", 1, int64(1), now, now, emptyInjected, ""}},
+			{values: []any{"exec-child-rem", int64(1), objectids.MessageIDFromTestNumber(702), "pending", "steer-2", "40000000-0000-4000-8000-000000000904", objectids.UserIDFromTestNumber(11), "a_22334455", "bye", "pending", 1, int64(1), now, now, emptyInjected, ""}},
 			// attachSteeringChildHierarchy lane lookup
 			{values: []any{"SiblingWorker"}},
 			// appendSteeringEvent cursor

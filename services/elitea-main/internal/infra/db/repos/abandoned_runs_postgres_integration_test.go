@@ -475,7 +475,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, gen_random_uuid(), 'CL
 			h.exec(`INSERT INTO elitea_runtime.local_turn_executions (execution_id, project_id, actor_id, token_id, native_client_id,
     conversation_uuid, question_id, response_message_id, target_participant_id, memories_used, expires_at)
 VALUES ('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000091', 'ai.elitea.desktop', $1::uuid, gen_random_uuid(),
-        gen_random_uuid(), 1, 0, clock_timestamp() + interval '1 hour')`, h.conversation)
+        gen_random_uuid(), '00000000-0000-0000-0000-000000000001', 0, clock_timestamp() + interval '1 hour')`, h.conversation)
 		},
 		release: func(h *terminalHarness) { h.ageRun(abandonedHour) },
 	},

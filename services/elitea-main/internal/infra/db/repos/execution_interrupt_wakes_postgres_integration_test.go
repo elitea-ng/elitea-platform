@@ -187,7 +187,7 @@ func TestDecideVersusParkAdmitsExactlyOneWakeJob(t *testing.T) {
 		response := w.newResponse()
 		w.parkable(response)
 		// shared/0227: the wake answers as the parked run's participant.
-		w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET participant_id = '00000000-0000-0000-0000-000000000026', addressed_to = '{27}'
+		w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET participant_id = '00000000-0000-0000-0000-000000000026', addressed_to = '{00000000-0000-0000-0000-000000000027}'
 WHERE execution_id = $1`, w.executions[response])
 		key := w.raise(response, "fanout-interrupt-card-v1.json")
 		holder, err := w.pool.Begin(t.Context())
@@ -239,7 +239,7 @@ WHERE execution_id = $1`, w.executions[response])
 		}
 		if n := w.count(`SELECT count(*) FROM elitea_runtime.agent_execution_jobs AS binding
 JOIN elitea_runtime.execution_jobs AS job USING (execution_id, generation)
-WHERE job.idempotency_key = $1 AND binding.participant_id = '00000000-0000-0000-0000-000000000026' AND binding.addressed_to = '{27}'`,
+WHERE job.idempotency_key = $1 AND binding.participant_id = '00000000-0000-0000-0000-000000000026' AND binding.addressed_to = '{00000000-0000-0000-0000-000000000027}'`,
 			agentexecutionapp.FanoutWakeIdempotencyKey(response, 1)); n != 1 {
 			t.Fatalf("round %d: the wake job did not inherit the participant", i)
 		}

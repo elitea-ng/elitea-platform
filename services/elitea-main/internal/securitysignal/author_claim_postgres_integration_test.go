@@ -171,7 +171,7 @@ func TestAForgedAuthorClaimIsRefusedAndNamesNobody(t *testing.T) {
 		}
 	}
 	got := claimCounts(t, ing)
-	if got[`reason="not_author"`] != 2 || got[`reason="unverifiable"`] != 2 || got[`reason="mark_missing"`] != 0 {
+	if got[`reason="not_author"`] != 1 || got[`reason="unverifiable"`] != 3 || got[`reason="mark_missing"`] != 0 {
 		t.Fatalf("counter %v", got)
 	}
 	// Refused claims moved no repeated_prompt_attack material: no

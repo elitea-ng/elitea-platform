@@ -324,7 +324,7 @@ func TestAddParticipantsSingleObjectRetryAnswersTheExistingRow(t *testing.T) {
 		t.Fatalf("stored application participants = %d after a retried add, want 1", applications)
 	}
 
-	remove := fmt.Sprintf("%s/%d", path, first[0].ID)
+	remove := fmt.Sprintf("%s/%s", path, first[0].ID)
 	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodDelete, remove, "", http.StatusNoContent)
 	callChatAuthority(t, router, "00000000-0000-0000-0000-000000000007", http.MethodDelete, remove, "", http.StatusNotFound)
 }

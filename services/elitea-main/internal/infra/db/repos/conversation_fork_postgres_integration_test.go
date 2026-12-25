@@ -712,7 +712,7 @@ func seedForkGroup(t *testing.T, f *forkFixture, content, meta string) string {
 		  SELECT gen_random_uuid(), q.author_participant_id, q.conversation_id, $3::jsonb,
 		         (SELECT max(created_at) FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = q.conversation_id) + interval '1 second'
 		  FROM p_00000000000000000000000000000001.chat_message_group q WHERE q.id = $1::uuid
-		  RETURNING id, id
+		  RETURNING id
 		), item AS (
 		  INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 		  SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp RETURNING id

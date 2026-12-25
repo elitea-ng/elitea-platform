@@ -526,7 +526,7 @@ WHERE execution_id IN ($1, $2)`, source, idle); err != nil {
 INSERT INTO elitea_runtime.agent_idle_compactions (project_id, conversation_uuid, participant_id,
     source_execution_id, source_generation, request_started_at, cache_ttl_seconds, due_at,
     idempotency_key, state, idle_execution_id)
-VALUES ('00000000-0000-4000-8000-000000000001', gen_random_uuid(), 7, $1, 1, now() - interval '5 minutes', 300, now() - interval '1 minute',
+VALUES ('00000000-0000-4000-8000-000000000001', gen_random_uuid(), '00000000-0000-0000-0000-000000000007', $1, 1, now() - interval '5 minutes', 300, now() - interval '1 minute',
     'idle-compaction/' || $1, 'DONE', $2)`, source, idle); err != nil {
 		t.Fatal(err)
 	}

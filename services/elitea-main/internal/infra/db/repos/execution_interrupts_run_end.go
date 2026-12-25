@@ -162,7 +162,7 @@ func (r *ExecutionInterruptRepository) CloseStrandedCards(ctx context.Context) (
 		err := r.projects.WithinProjectTx(ctx, c.projectID, interruptWriteTx, func(tx sqlExecutor) error {
 			notice, ended = resolvedNotice{}, false
 			// The ledger's lock order: the response row, then its interrupt row.
-			var id int64
+			var id objectids.MessageID
 			err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`, c.responseID).Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // the response was deleted; its cards went with it

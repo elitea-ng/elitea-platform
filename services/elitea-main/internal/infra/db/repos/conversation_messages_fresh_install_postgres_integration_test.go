@@ -250,7 +250,7 @@ func TestFreshInstallChatTablesMatchTheTenantCorpusShape(t *testing.T) {
 		"chat_message_trace_step",
 	} {
 		baseline := readColumns(ctx, t, pool, "p_00000000000000000000000000000001", table)
-		corpus := readColumns(ctx, t, pool, corpusSchema, table)
+		corpus := afterGUIDSwitch(readColumns(ctx, t, pool, corpusSchema, table), seqTables[table])
 		if len(baseline) == 0 {
 			t.Errorf("p_00000000000000000000000000000001.%s does not exist; create_tenant_schema does not build it", table)
 			continue
@@ -270,6 +270,28 @@ func TestFreshInstallChatTablesMatchTheTenantCorpusShape(t *testing.T) {
 			}
 		}
 	}
+}
+
+// seqTables are the compared tables that keep their order in seq (tenant 0274).
+var seqTables = map[string]bool{"chat_message_trace_step": true, "chat_canvas_versions": true}
+
+// afterGUIDSwitch gives the columns that the corpus files make the shape they
+// have after the switch to GUIDs: every id is a uuid, and a table whose order
+// came from its number has seq.
+func afterGUIDSwitch(columns []columnShape, seq bool) []columnShape {
+	if len(columns) == 0 {
+		return columns
+	}
+	for i, column := range columns {
+		number := column.Type == "integer" || column.Type == "bigint"
+		if number && (column.Name == "id" || strings.HasSuffix(column.Name, "_id")) {
+			columns[i].Type = "uuid"
+		}
+	}
+	if seq {
+		columns = append(columns, columnShape{Name: "seq", Type: "bigint", NotNull: true, HasDefault: true})
+	}
+	return columns
 }
 
 // columnShape is one column as both definitions must declare it. The default is

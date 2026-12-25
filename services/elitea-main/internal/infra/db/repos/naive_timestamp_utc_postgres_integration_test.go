@@ -193,7 +193,7 @@ RETURNING id`, conversation.ID).Scan(&groupID); err != nil {
 					t.Fatalf("write mention: %v", err)
 				}
 			},
-			read: `SELECT LEAST(max(created_at), max(updated_at)) FROM centry.notifications WHERE user_id = '00000000-0000-0000-0000-000000009301' AND $1::bigint > 0`,
+			read: `SELECT LEAST(max(created_at), max(updated_at)) FROM centry.notifications WHERE user_id = '00000000-0000-0000-0000-000000009301' AND $1::uuid IS NOT NULL`,
 		},
 	}
 	for _, testCase := range cases {
