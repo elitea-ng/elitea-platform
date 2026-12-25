@@ -1,0 +1,13 @@
+-timeout
+40m
+./migrations
+./internal/runtimecomposition
+./internal/infra/db/dbtest/...
+./internal/guidswitch/...
+./internal/infra/db/migrate
+./internal/infra/browsersession
+./internal/vaultrotation
+./internal/mcpoauth
+./internal/audit/...
+./internal/agenticadmin/...
+./internal/freshdb
