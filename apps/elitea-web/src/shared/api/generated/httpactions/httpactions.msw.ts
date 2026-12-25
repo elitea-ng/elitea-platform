@@ -76,7 +76,7 @@ export const getListHttpActionRulesResponseMock = (
       { length: faker.number.int({ min: 1, max: 10 }) },
       (_, i) => i + 1,
     ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-    configuration_id: faker.string.uuid(),
+    configuration_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
     toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
     tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
     output_bucket: faker.helpers.arrayElement([
@@ -112,7 +112,7 @@ export const getCreateHttpActionRuleResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-  configuration_id: faker.string.uuid(),
+  configuration_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
   output_bucket: faker.helpers.arrayElement([
@@ -147,7 +147,7 @@ export const getGetHttpActionRuleResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-  configuration_id: faker.string.uuid(),
+  configuration_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
   output_bucket: faker.helpers.arrayElement([
@@ -182,7 +182,7 @@ export const getUpdateHttpActionRuleResponseMock = (
     { length: faker.number.int({ min: 1, max: 10 }) },
     (_, i) => i + 1,
   ).map(() => faker.string.alpha({ length: { min: 10, max: 20 } })),
-  configuration_id: faker.string.uuid(),
+  configuration_id: faker.helpers.arrayElement([faker.string.uuid(), null]),
   toolkit: faker.string.alpha({ length: { min: 10, max: 20 } }),
   tool: faker.string.alpha({ length: { min: 10, max: 20 } }),
   output_bucket: faker.helpers.arrayElement([

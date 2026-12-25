@@ -78,14 +78,14 @@ export const LocalTurnWorkReport = zod
       .max(localTurnWorkReportPathsTouchedMax)
       .optional(),
     memories_saved: zod
-      .array(zod.int().min(1))
+      .array(zod.uuid())
       .max(localTurnWorkReportMemoriesSavedMax)
       .optional()
       .describe(
         "Client contract 1.20. The ids of the memories the turn's save_memory calls created, in call order; absent when none. Stored on `local_work` (at most 200, with `memories_saved_total`) and counted in the commit's audit entry.",
       ),
     memories_deleted: zod
-      .array(zod.int().min(1))
+      .array(zod.uuid())
       .max(localTurnWorkReportMemoriesDeletedMax)
       .optional()
       .describe(

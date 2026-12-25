@@ -48,9 +48,9 @@ export const bulkInviteRequestReasonMax = 2000;
 export const BulkInviteRequest = zod
   .object({
     users: zod
-      .array(zod.int())
+      .array(zod.uuid())
       .min(1)
-      .describe("Platform user ids, from the admin user listing."),
+      .describe("User GUIDs, from the admin user listing."),
     projects: zod
       .array(zod.uuid())
       .min(1)
