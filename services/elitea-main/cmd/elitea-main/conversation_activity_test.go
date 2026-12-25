@@ -46,7 +46,7 @@ func TestConversationActivityFramesCarryTheirAudience(t *testing.T) {
 	if err := json.Unmarshal(bus.payload, &fields); err != nil {
 		t.Fatal(err)
 	}
-	if fields["audience_project"] != nil || fmt.Sprint(fields["audience"]) != "[11]" || fields["unread_hint"] != false || fields["state"] != nil {
+	if fields["audience_project"] != nil || fmt.Sprint(fields["audience"]) != "[00000000-0000-0000-0000-000000000011]" || fields["unread_hint"] != false || fields["state"] != nil {
 		t.Fatalf("read payload = %s", bus.payload)
 	}
 }

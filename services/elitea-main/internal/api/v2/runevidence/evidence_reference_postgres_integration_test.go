@@ -73,7 +73,7 @@ func seedReferenceStep(t *testing.T, pool *pgxpool.Pool, content fakeContent, pr
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_truncated, inputs_filtered,
                                       inputs_media_type, inputs_object_key, prev_hash, hash)
-VALUES ($1, $2, $3, 1, $4, 'tool_call', 'user:00000000-0000-0000-0000-000000000000-0000-0000-0000-000000000007', clock_timestamp(), clock_timestamp(),
+VALUES ($1, $2, $3, 1, $4, 'tool_call', 'user:00000000-0000-0000-0000-000000000007', clock_timestamp(), clock_timestamp(),
         $5, $6, $6, false, false, 'application/json', $7,
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`,
 		run, seq, step, referenceProject(project), digest[:], len(body), key); err != nil {

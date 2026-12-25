@@ -97,7 +97,7 @@ func TestAPIGroupOIDCOnlyAuthRejectsADeactivatedSession(t *testing.T) {
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, apiGroupTestSecret, "42", time.Now().Add(time.Hour),
+					t, apiGroupTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := httptest.NewRecorder()

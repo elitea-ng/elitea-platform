@@ -213,7 +213,7 @@ func TestCurrentProjectListOIDCOnlyAuthRejectsADeactivatedSession(t *testing.T) 
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, oidcSessionTestSecret, "42", time.Now().Add(time.Hour),
+					t, oidcSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := httptest.NewRecorder()
@@ -289,7 +289,7 @@ func TestCurrentNotificationEventsOIDCOnlyAuthRejectsADeactivatedSession(t *test
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, oidcSessionTestSecret, "42", time.Now().Add(time.Hour),
+					t, oidcSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := newStreamingRecorder()
@@ -368,7 +368,7 @@ func TestCurrentNotificationListOIDCOnlyAuthServesASessionCookie(t *testing.T) {
 			request.AddCookie(&http.Cookie{
 				Name: "elitea_session",
 				Value: signedSessionCookie(
-					t, oidcSessionTestSecret, "42", time.Now().Add(time.Hour),
+					t, oidcSessionTestSecret, "00000000-0000-0000-0000-000000000042", time.Now().Add(time.Hour),
 				),
 			})
 			recorder := httptest.NewRecorder()

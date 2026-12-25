@@ -93,7 +93,7 @@ func TestRefreshInventoryCallsTheFacadeAsTheConfirmingPersonAndNeverConfirms(t *
 		t.Fatalf("poll = %+v %v", run, err)
 	}
 	for _, person := range persons {
-		if person != "9" {
+		if person != "00000000-0000-0000-0000-000000000009" {
 			t.Fatalf("a call ran as %q, want the person who switched it on, 9", person)
 		}
 	}

@@ -21,7 +21,7 @@ package main
 //	elitea-main admin-role revoke USER ROLE [--reason TEXT] [--override-last-administrator]
 //	elitea-main admin-role reset  ROLE [--override-last-administrator]
 //
-// USER is a numeric user id or an e-mail address. ROLE is an administration
+// USER is a user id (a GUID) or an e-mail address. ROLE is an administration
 // role name. Every write takes adminaccess.LockRoleWrites first, like every
 // other role write. grant and revoke write one grant history row (source
 // `operator`) and one security audit event per change; reset writes one
@@ -125,7 +125,7 @@ func adminRoleUsage(w io.Writer) {
   elitea-main %[1]s grant  USER ROLE [--reason TEXT]
   elitea-main %[1]s revoke USER ROLE [--reason TEXT] [--override-last-administrator]
   elitea-main %[1]s reset  ROLE [--override-last-administrator]
-USER is a numeric user id or an e-mail address; ROLE an administration role.
+USER is a user id (a GUID) or an e-mail address; ROLE an administration role.
 Reads DATABASE_URL. Exit codes: 0 done, 1 failed (nothing changed),
 2 invalid invocation, 3 refused by a rule.
 `, adminRoleCommand)

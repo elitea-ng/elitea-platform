@@ -128,7 +128,7 @@ func TestTheFirstProjectTakesTheGUIDOfThePublicProjectSetting(t *testing.T) {
 
 // A database with data and no history is no database that any release made: no conversion without a copy.
 func TestUpgradeRefusesDataThatHasNoHistory(t *testing.T) {
-	url, _ := newDbInitDatabase(t, true, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'Mine', '00000000-0000-0000-0000-000000000001', true)`)
+	url, _ := newDbInitDatabase(t, true, `INSERT INTO centry.project (id, name, owner_id, create_success) VALUES (2, 'Mine', 1, true)`)
 	err := runUpgradeWith(context.Background(), "upgrade", quiet, io.Discard, upgradeLookup(t, url))
 	require.ErrorIs(t, err, upgrade.ErrRefused)
 	require.ErrorContains(t, err, "no migration history")

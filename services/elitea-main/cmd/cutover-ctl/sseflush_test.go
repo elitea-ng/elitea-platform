@@ -324,8 +324,8 @@ func TestSSEFlush_ProbeAuthenticatesAsAnEdgeCaller(t *testing.T) {
 	if h := seen.Header.Get("Authorization"); h != "Bearer pat-123" {
 		t.Errorf("Authorization = %q, want Bearer pat-123", h)
 	}
-	if h := seen.Header.Get("X-Project-Id"); h != "4321" {
-		t.Errorf("X-Project-Id = %q, want 4321", h)
+	if h := seen.Header.Get("X-Project-Id"); h != "00000000-0000-0000-0000-000000004321" {
+		t.Errorf("X-Project-Id = %q, want 00000000-0000-0000-0000-000000004321", h)
 	}
 	for name := range seen.Header {
 		if strings.HasPrefix(strings.ToLower(name), "x-elitea-") {

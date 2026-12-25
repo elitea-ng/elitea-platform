@@ -515,7 +515,7 @@ func TestMigrateReferencesOperatorIsACanonicalKnownUser(t *testing.T) {
 	if after := snapshotTables(t, pool); fmt.Sprint(after) != fmt.Sprint(before) {
 		t.Fatal("an unknown operator wrote")
 	}
-	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "007", "--project", migrateProject.String(), "--json")
+	code, items, out := runMigrateForTest(t, dsn, migrateDeps{}, "--apply", "--operator", "00000000-0000-0000-0000-000000000007", "--project", migrateProject.String(), "--json")
 	if code != 0 {
 		t.Fatalf("apply exit %d: %s", code, out)
 	}
@@ -527,11 +527,11 @@ func TestMigrateReferencesOperatorIsACanonicalKnownUser(t *testing.T) {
 		byToolkit(items)[objectids.ToolkitIDFromTestNumber(1)].CredentialReferenceID).Scan(&stagedBy); err != nil {
 		t.Fatal(err)
 	}
-	if stagedBy != "7" {
-		t.Fatalf("staged_by = %q, want the canonical 7", stagedBy)
+	if stagedBy != "00000000-0000-0000-0000-000000000007" {
+		t.Fatalf("staged_by = %q, want user 7", stagedBy)
 	}
-	// The database refuses user 7 as the activator under any spelling.
-	if _, err := pool.Exec(context.Background(), `UPDATE elitea_identity.credential_references SET activated_by = '00000000-0000-0000-0000-000000000007'::bigint
+	// The database refuses user 7 as the activator.
+	if _, err := pool.Exec(context.Background(), `UPDATE elitea_identity.credential_references SET activated_by = '00000000-0000-0000-0000-000000000007'
 WHERE id = $1::uuid`, byToolkit(items)[objectids.ToolkitIDFromTestNumber(1)].CredentialReferenceID); err == nil || !strings.Contains(err.Error(), "credential_references_activator_not_stager") {
 		t.Fatalf("activated_by 007 over staged_by 7: %v", err)
 	}
