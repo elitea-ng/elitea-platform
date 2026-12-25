@@ -114,7 +114,7 @@ interface SeededToolkit {
 
 /** One row of the batch stored-check answer (`storedConnectionCheckBody` plus its `id`). */
 interface StoredCheckRow {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly success?: boolean;
   readonly message?: string;
   readonly reason?: string;
@@ -151,7 +151,7 @@ async function seedToolkitWithCredential(
     credential.status(),
     `seeding the credential answered ${credential.status()}: ${(await credential.text()).slice(0, 300)}`,
   ).toBe(201);
-  const created = (await credential.json()) as { id?: string | number; uuid?: string };
+  const created = (await credential.json()) as { id?: string; uuid?: string };
   const credentialIds = [created.id, created.uuid]
     .map((value) => String(value ?? ''))
     .filter((value) => value !== '');
@@ -178,7 +178,7 @@ async function seedToolkitWithCredential(
     toolkit.status(),
     `seeding the toolkit answered ${toolkit.status()}: ${(await toolkit.text()).slice(0, 300)}`,
   ).toBe(201);
-  const toolkitId = String(((await toolkit.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await toolkit.json()) as { id?: string }).id ?? '');
   expect(toolkitId, 'the seeded toolkit must carry an id').not.toBe('');
 
   return { toolkitId, credentialIds, credentialTitle };

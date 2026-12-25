@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	outputapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/output"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
@@ -46,8 +47,8 @@ func (h *interruptHarness) pauseStaticResponse(responseID string) rootPauseOutco
 	if err != nil {
 		h.t.Fatalf("project static pause: %v", err)
 	}
-	var groupID int64
-	if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, responseID).
+	var groupID objectids.MessageID
+	if err := tx.QueryRow(h.t.Context(), `SELECT id FROM chat_message_group WHERE id = $1::uuid`, responseID).
 		Scan(&groupID); err != nil {
 		h.t.Fatal(err)
 	}
@@ -151,7 +152,7 @@ func TestApprovalLedgerStaticPauseUnattendedNotifyAndWaitThenContinue(t *testing
 	// The owner continues the pause: the continuation writes the decision
 	// row and ends the wait intent.
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: auditedProject, ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
+		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(8), ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
 	}
 	tx, err := h.pool.Begin(t.Context())
 	if err != nil {
@@ -196,7 +197,7 @@ func TestApprovalLedgerStaticPauseUnattendedNotifyAndWaitThenContinue(t *testing
 		t.Fatalf("ledger = %v", got)
 	}
 	decision := rows[2]
-	if decision.Action != "continue" || decision.ActorUserID == nil || *decision.ActorUserID != 8 ||
+	if decision.Action != "continue" || decision.ActorUserID == nil || *decision.ActorUserID != objectids.UserIDFromTestNumber(8) ||
 		decision.InterruptID != staticLedgerPauseID || decision.Origin != "schedule" {
 		t.Fatalf("decision row = %+v", decision)
 	}
@@ -255,7 +256,7 @@ WHERE execution_id = $1`, h.executions[response])
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: auditedProject, ActorUserID: 8, ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
+		ProjectID: auditedProject, ActorUserID: objectids.UserIDFromTestNumber(8), ConversationUUID: h.conversationUUID(), ResponseMessageID: response,
 	}
 	if err := recordStaticApprovalDecisions(t.Context(), pgxExecutor{queryer: tx}, turn, h.executions[response],
 		[]string{staticLedgerPauseID}); !errors.Is(err, agentexecutionapp.ErrCurrentAgentHITLAlreadyResolved) {

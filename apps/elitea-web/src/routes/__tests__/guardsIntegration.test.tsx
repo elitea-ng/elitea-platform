@@ -72,20 +72,18 @@ function mountAt(path: string, auth: AuthContext) {
   return router;
 }
 
-describe('SkillsGuard (full router)', () => {
-  it('RED/GREEN (b): a public-project user navigating to /skills/all is redirected to /chat before it renders', async () => {
+describe('Skills route on public project (full router)', () => {
+  it('renders /skills/all on the public project without a client-side redirect to /chat', async () => {
     const router = mountAt('/skills/all', {
-      getUser: () => ({ id: 'u1', permissions: ['models.chat.folders.get'] }),
+      getUser: () => ({ id: 'u1', permissions: ['models.chat.folders.get', 'models.applications.skills.list'] }),
       getSelectedProjectId: () => '11', // matches VITE_PUBLIC_PROJECT_ID in default test env
     });
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/chat');
+      expect(screen.getByRole('heading', { name: 'Skills', level: 1 })).toBeInTheDocument();
     });
-    // `/chat` now renders the real `ChatPage` composition root (C6), not the
-    // `RouteShell` placeholder this test originally asserted on — its
-    // absence here is itself the proof the real page took over the route.
     expect(screen.queryByTestId('route-shell')).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/skills/all');
   });
 
   it('a non-public-project user navigating to /skills/all renders the skills tab list, not a redirect', async () => {

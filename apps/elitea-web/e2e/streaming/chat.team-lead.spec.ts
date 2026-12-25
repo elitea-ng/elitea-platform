@@ -60,7 +60,7 @@ async function createAgent(page: Page, projectId: string, name: string): Promise
 interface StoredMessage {
   readonly role?: string;
   readonly content?: string;
-  readonly author_participant_id?: number;
+  readonly author_participant_id?: string;
   readonly is_streaming?: boolean;
   readonly metadata?: { readonly is_error?: boolean };
 }
@@ -90,7 +90,7 @@ test('a message under the default lead chip is answered by the lead', async ({ p
   try {
     const added = await page.request.post(`${API}/elitea_core/participants/prompt_lib/${projectId}/${conversationId}`, {
       data: [
-        { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
+        { entity_name: 'user', entity_meta: { id: caller.id } },
         ...[lead, member].map((agent) => ({
           entity_name: 'application',
           entity_meta: { id: agent.id, project_id: projectId, name: agent.name },
@@ -100,10 +100,10 @@ test('a message under the default lead chip is answered by the lead', async ({ p
     });
     expect(added.status(), `the participants must be added: ${(await added.text()).slice(0, 300)}`).toBe(200);
     const rows = (await added.json()) as readonly { id?: unknown; entity_name?: unknown; entity_meta?: { id?: unknown } }[];
-    const leadParticipantId = Number(
-      rows.find((row) => row.entity_name === 'application' && String(row.entity_meta?.id ?? '') === lead.id)?.id,
+    const leadParticipantId = String(
+      rows.find((row) => row.entity_name === 'application' && String(row.entity_meta?.id ?? '') === lead.id)?.id ?? '',
     );
-    expect(leadParticipantId, 'the lead must be a participant').toBeGreaterThan(0);
+    expect(leadParticipantId, 'the lead must be a participant').not.toBe('');
 
     // The floor a team start writes (agentteams Start -> conversations.Create).
     const floor = await page.request.put(`${API}/elitea_core/conversation/prompt_lib/${projectId}/${conversationId}`, {

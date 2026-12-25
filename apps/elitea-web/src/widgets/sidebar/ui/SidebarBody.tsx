@@ -16,7 +16,6 @@ import { NAV_ICONS, NavRows, useStartChat } from '@/widgets/chat-rail';
 
 import { navSections, selectedNavItem, visibleNavSections, type NavItem } from '../lib/navSections';
 import { useCreateGate } from '../model/useCreateGate';
-import { useIsSelectedProjectPublic } from '../model/useIsSelectedProjectPublic';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { SidebarChats } from './SidebarChats';
 import { SidebarAccount, SidebarFooterBar } from './SidebarFooter';
@@ -34,12 +33,11 @@ export interface SidebarBodyProps {
   onToggleAssistant?: (() => void) | undefined;
 }
 
-/** The rows the rail shows: every item the person may open (SHELL-010, Skills off in the public project). */
-function useNavItems(permissions: ReadonlySet<string>, projectId: string | undefined): readonly NavItem[] {
-  const isSelectedProjectPublic = useIsSelectedProjectPublic(projectId);
+/** The rows the rail shows: every item the person may open (SHELL-010). */
+function useNavItems(permissions: ReadonlySet<string>): readonly NavItem[] {
   return useMemo(
-    () => visibleNavSections(navSections(), permissions, { isSelectedProjectPublic }).flatMap((section) => section.items),
-    [permissions, isSelectedProjectPublic],
+    () => visibleNavSections(navSections(), permissions).flatMap((section) => section.items),
+    [permissions],
   );
 }
 
@@ -60,7 +58,7 @@ function useNavItems(permissions: ReadonlySet<string>, projectId: string | undef
  */
 export function SidebarBody({ collapsed, onToggleCollapsed, permissions, projects, selectedProjectId, onSelectProject, onToggleAssistant }: SidebarBodyProps): ReactNode {
   const pathname = useSectionPathname();
-  const items = useNavItems(permissions, selectedProjectId);
+  const items = useNavItems(permissions);
   const mayCreate = useCreateGate(permissions, selectedProjectId);
   const hasCredentials = items.some((item) => item.value === 'credentials');
   const selected = selectedNavItem(pathname, items);

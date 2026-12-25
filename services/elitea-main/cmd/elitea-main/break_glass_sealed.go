@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -55,7 +56,7 @@ func breakGlassIssueTx(ctx context.Context, tx pgx.Tx, appender securityaudit.Ap
 			ticketSuffix(req.ticket)),
 	}
 	if issued.ReservedAccountCreated {
-		lines = append(lines, fmt.Sprintf("created the reserved account %s (user %d) with no role",
+		lines = append(lines, fmt.Sprintf("created the reserved account %s (user %s) with no role",
 			adminaccess.ReservedBreakGlassEmail, issued.UserID))
 	}
 	lines = append(lines, "It is shown this once and stored only as a digest: seal it now. Revoke it with `"+
@@ -97,23 +98,23 @@ func breakGlassListTx(ctx context.Context, tx pgx.Tx, appender securityaudit.App
 	if len(credentials) == 0 {
 		return []string{"no sealed credential"}, nil
 	}
-	ids := make([]int64, 0, len(credentials))
+	ids := make([]objectids.UserID, 0, len(credentials))
 	for _, credential := range credentials {
 		ids = append(ids, credential.UserID)
 	}
-	emails := map[int64]string{}
-	rows, err := tx.Query(ctx, `SELECT id, COALESCE(email, '') FROM public.auth_core__user WHERE id = ANY($1)`, ids)
+	emails := map[objectids.UserID]string{}
+	rows, err := tx.Query(ctx, `SELECT id, COALESCE(email, '') FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the people of the credentials: %w", err)
 	}
-	var id int64
+	var id objectids.UserID
 	var email string
 	if _, err := pgx.ForEachRow(rows, []any{&id, &email}, func() error { emails[id] = email; return nil }); err != nil {
 		return nil, fmt.Errorf("read the people of the credentials: %w", err)
 	}
 	lines := make([]string, 0, len(credentials))
 	for _, c := range credentials {
-		line := fmt.Sprintf("%s %s level=%s user=%d <%s> split=%t issued=%s expires=%s",
+		line := fmt.Sprintf("%s %s level=%s user=%s <%s> split=%t issued=%s expires=%s",
 			c.ID, c.State(at), c.Level, c.UserID, emails[c.UserID], c.Split,
 			c.IssuedAt.UTC().Format(time.RFC3339), c.ExpiresAt.UTC().Format(time.RFC3339))
 		if !c.UsedAt.IsZero() {
@@ -145,7 +146,7 @@ func breakGlassRevokeTx(ctx context.Context, tx pgx.Tx, appender securityaudit.A
 		case !changed:
 			return nil, refusedError("sealed credential %s is already %s", id, strings.ToLower(revoked.State(at)))
 		}
-		lines = append(lines, fmt.Sprintf("revoked sealed credential %s of user %d at %s",
+		lines = append(lines, fmt.Sprintf("revoked sealed credential %s of user %s at %s",
 			revoked.ID, revoked.UserID, revoked.RevokedAt.UTC().Format(time.RFC3339)))
 	}
 	return lines, nil

@@ -181,7 +181,7 @@ test('an ask_user pause renders answerable controls, and the answer finishes the
     { timeout: 45_000 },
   );
   await page.getByTestId('chat-with-agent-button').click();
-  const conversation = (await (await conversationCreated).json()) as { id?: string | number; uuid?: string };
+  const conversation = (await (await conversationCreated).json()) as { id?: string; uuid?: string };
   const conversationId = String(conversation.id ?? '');
   expect(conversationId, 'the Chat button must create a conversation').not.toBe('');
   await expectChatAddress(page, conversationId, { timeout: 45_000 });

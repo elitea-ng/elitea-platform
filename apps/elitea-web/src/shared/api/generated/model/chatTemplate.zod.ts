@@ -46,7 +46,7 @@ import { ChatTemplateParticipant } from "./chatTemplateParticipant.zod";
 export const chatTemplateNameMax = 128;
 
 export const ChatTemplate = zod.object({
-  id: zod.int(),
+  id: zod.uuid(),
   name: zod.string().max(chatTemplateNameMax),
   is_default: zod
     .boolean()

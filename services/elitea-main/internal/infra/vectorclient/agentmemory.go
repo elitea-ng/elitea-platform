@@ -74,14 +74,14 @@ func (c *Client) UpsertAgentMemory(ctx context.Context, token string, projectID 
 	batch := make([]*vectorv1.Point, len(points))
 	for i, point := range points {
 		metadata, err := json.Marshal(struct {
-			EntryID int64  `json:"entry_id"`
-			Kind    string `json:"kind"`
+			EntryID objectids.ObjectID `json:"entry_id"`
+			Kind    string             `json:"kind"`
 		}{point.EntryID, point.Kind})
 		if err != nil {
-			return fmt.Errorf("encode the metadata of entry %d: %w", point.EntryID, err)
+			return fmt.Errorf("encode the metadata of entry %s: %w", point.EntryID, err)
 		}
 		batch[i] = &vectorv1.Point{
-			DocumentKey:     strconv.FormatInt(point.EntryID, 10),
+			DocumentKey:     point.EntryID.String(),
 			DocumentVersion: strconv.Itoa(point.Version),
 			ChunkId:         "0",
 			ChunkType:       "memory",
@@ -136,8 +136,8 @@ func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID 
 	}
 	hits := make([]agentmemoryvector.Hit, 0, len(response.GetPoints()))
 	for _, point := range response.GetPoints() {
-		id, parseErr := strconv.ParseInt(point.GetDocumentKey(), 10, 64)
-		if parseErr != nil || id <= 0 {
+		id, ok := objectids.Param[objectids.ObjectID](point.GetDocumentKey())
+		if !ok {
 			continue
 		}
 		hits = append(hits, agentmemoryvector.Hit{EntryID: id, Score: point.GetScore()})
@@ -148,7 +148,7 @@ func (c *Client) SearchAgentMemory(ctx context.Context, token string, projectID 
 // DeleteAgentMemoryEntries removes the points of some entries of one agent, in
 // every collection, as the administrator. Idempotent: an entry with no point is
 // a clean success. The errors are platformops's classes.
-func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []int64) error {
+func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []objectids.ObjectID) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
@@ -157,7 +157,7 @@ func (c *Client) DeleteAgentMemoryEntries(ctx context.Context, projectID objecti
 	}
 	keys := make([]string, len(entryIDs))
 	for i, id := range entryIDs {
-		keys[i] = strconv.FormatInt(id, 10)
+		keys[i] = id.String()
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()

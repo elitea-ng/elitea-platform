@@ -691,7 +691,7 @@ type inflightPublish struct {
 func publishSignature(request PublishRequest) string {
 	var b strings.Builder
 	b.WriteString(string(request.Caller.Writer))
-	b.WriteString("|" + strconv.FormatInt(request.Caller.UserID, 10) + "|" + request.Caller.ExecutionID)
+	b.WriteString("|" + request.Caller.UserID.String() + "|" + request.Caller.ExecutionID)
 	b.WriteString("|" + strconv.FormatInt(request.Epoch, 10) + "|" + request.SHA256 + "|" + strconv.FormatInt(request.Bytes, 10))
 	b.WriteString("|" + request.Kind + "|" + strings.Join(request.Prerequisites, ","))
 	for _, ref := range request.Refs {

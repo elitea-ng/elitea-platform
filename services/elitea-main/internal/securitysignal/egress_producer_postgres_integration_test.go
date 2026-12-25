@@ -50,7 +50,7 @@ func TestEgressRefusalsLandInTheirPartition(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.partition, func(t *testing.T) {
-			in, ok := EgressRefusalInput(tc.refusal, 0, time.Now())
+			in, ok := EgressRefusalInput(tc.refusal, objectids.UserID{}, time.Now())
 			if !ok {
 				t.Fatal("not derived")
 			}

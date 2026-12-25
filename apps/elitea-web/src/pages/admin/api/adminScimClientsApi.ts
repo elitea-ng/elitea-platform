@@ -58,7 +58,7 @@ export interface AdminScimClient {
   /** The last four characters of the secret, so a row can be told apart. */
   readonly secret_hint: string;
   readonly status: "active" | "revoked" | "expired";
-  readonly created_by?: number | null;
+  readonly created_by?: string | null;
   readonly created_by_name?: string;
   readonly created_at: string;
   readonly last_used_at?: string | null;

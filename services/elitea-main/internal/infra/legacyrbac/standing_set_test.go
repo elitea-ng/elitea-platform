@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -56,7 +57,7 @@ func (s *elevatedStore) Query(_ context.Context, statement string, args ...any) 
 	s.statements = append(s.statements, statement)
 	switch {
 	case strings.Contains(statement, "admin_elevations"):
-		if args[0] != int64(1) || args[1] != int64(41) {
+		if args[0] != objectids.UserIDFromTestNumber(1) || args[1] != int64(41) {
 			return &stringRows{}, nil
 		}
 		return &stringRows{rows: [][]*string{
@@ -71,14 +72,14 @@ func (s *elevatedStore) Query(_ context.Context, statement string, args ...any) 
 }
 
 func (s *elevatedStore) QueryRow(context.Context, string, ...any) pgx.Row {
-	return activeUserRow{id: 1}
+	return activeUserRow{id: objectids.UserIDFromTestNumber(1)}
 }
 
 // The standing-set call returns the same set with and without an active
 // elevation: it never reads the ledger, while ResolvePermissions on the same
 // session unions the elevation in and says which part came from it.
 func TestTheStandingSetCallNeverReadsTheElevation(t *testing.T) {
-	session := auth.User{ID: "1", UserID: "1", CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 41}
+	session := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 41}
 
 	store := &elevatedStore{}
 	resolver := &PostgresResolver{store: store}
@@ -132,7 +133,7 @@ func TestOnlyABrowserSessionReadsTheLedger(t *testing.T) {
 	for _, kind := range []auth.CredentialKind{auth.CredentialKindToken, auth.CredentialKindNative, auth.CredentialKindRun, auth.CredentialKindSystem} {
 		store := &elevatedStore{}
 		resolver := &PostgresResolver{store: &tokenAccessStore{elevatedStore: store}}
-		principal := auth.User{ID: "1", UserID: "1", TokenID: "9", AuthType: "token", CredentialKind: kind, BrowserSessionRef: 41}
+		principal := auth.User{ID: objectids.TokenIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String(), TokenID: objectids.TokenIDFromTestNumber(9).String(), AuthType: "token", CredentialKind: kind, BrowserSessionRef: 41}
 		resolution, err := resolver.ResolvePermissions(context.Background(), principal, auth.PermissionModeAdministration, "")
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
@@ -155,7 +156,7 @@ func (s *tokenAccessStore) QueryRow(_ context.Context, statement string, _ ...an
 	if strings.Contains(statement, "admin_access") {
 		return tokenRow{}
 	}
-	return activeUserRow{id: 1}
+	return activeUserRow{id: objectids.UserIDFromTestNumber(1)}
 }
 
 type tokenRow struct{}

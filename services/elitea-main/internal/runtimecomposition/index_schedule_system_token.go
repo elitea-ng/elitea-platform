@@ -14,7 +14,7 @@ import (
 // preflight (authsvc.PurposeTokenMinter).
 type ProjectSystemTokenSource interface {
 	MintProjectSystemToken(context.Context, objectids.ProjectID) (authsvc.ProjectSystemToken, error)
-	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) (int64, error)
+	CheckProjectSystemIdentity(context.Context, objectids.ProjectID) (objectids.UserID, error)
 }
 
 type currentProjectSystemTokenAdapter struct {
@@ -47,7 +47,7 @@ type currentProjectSystemIdentityAdapter struct {
 func (adapter currentProjectSystemIdentityAdapter) CheckProjectSystemIdentity(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-) (int64, error) {
+) (objectids.UserID, error) {
 	return adapter.source.CheckProjectSystemIdentity(ctx, projectID)
 }
 

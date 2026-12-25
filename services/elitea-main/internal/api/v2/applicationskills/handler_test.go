@@ -101,7 +101,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 				projectID string,
 			) (auth.PermissionResolution, error) {
 				permissionCalls++
-				if user.UserID != "11" || mode != auth.PermissionModeDefault ||
+				if user.UserID != "00000000-0000-0000-0000-000000000011" || mode != auth.PermissionModeDefault ||
 					projectID != pathProject {
 					t.Fatalf(
 						"permission input user=%+v mode=%q project=%q",
@@ -111,7 +111,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 					)
 				}
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentApplicationSkillsPermission},
 				}, nil
 			},
@@ -152,7 +152,7 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 		reader.calls != 1 || reader.projectID != project7 || reader.appVersionID != version31 ||
 		permissionCalls != 1 {
 		t.Fatalf(
-			"status=%d reader=%d project=%d version=%d permissions=%d body=%q",
+			"status=%d reader=%d project=%s version=%s permissions=%d body=%q",
 			response.Code,
 			reader.calls,
 			reader.projectID,
@@ -246,7 +246,7 @@ func TestCurrentApplicationSkillsRouteAuthenticatesAndAuthorizesBeforeTenantRead
 					string,
 					string,
 				) (auth.PermissionResolution, error) {
-					resolution := auth.PermissionResolution{UserID: 11}
+					resolution := auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11)}
 					if test.allowed {
 						resolution.Permissions = []string{
 							handler.CurrentApplicationSkillsPermission,
@@ -287,7 +287,7 @@ func TestCurrentApplicationSkillsRoutePreservesEmptyListAndSafeGenericFailure(
 			string,
 		) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentApplicationSkillsPermission},
 			}, nil
 		},
@@ -369,7 +369,7 @@ func TestCurrentApplicationSkillsRouteReadsOnlyGUIDs(
 							t.Fatalf("project=%q want_project=%q", projectID, test.wantRBACProject)
 						}
 						return auth.PermissionResolution{
-							UserID:      11,
+							UserID:      objectids.UserIDFromTestNumber(11),
 							Permissions: []string{handler.CurrentApplicationSkillsPermission},
 						}, nil
 					},
@@ -540,11 +540,11 @@ func currentApplicationSkillsRequest(
 	request := httptest.NewRequest(method, path, nil)
 	request.RemoteAddr = remoteAddr
 	if authenticated {
-		authtest.SignIn(request, "11")
+		authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	} else {
 		// No credential, but the forged X-Auth-* identity the retired edge
 		// projection used: it must authenticate nobody (#1359).
-		authtest.ForgeXAuth(request, "11")
+		authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 	}
 	return request
 }
@@ -621,7 +621,7 @@ func TestCurrentApplicationSkillsRouteAnswersThePublishedSkillsListContract(
 				string,
 			) (auth.PermissionResolution, error) {
 				return auth.PermissionResolution{
-					UserID:      11,
+					UserID:      objectids.UserIDFromTestNumber(11),
 					Permissions: []string{handler.CurrentApplicationSkillsPermission},
 				}, nil
 			},

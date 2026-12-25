@@ -28,6 +28,7 @@ import { memo } from 'react';
 
 import { ListItem, ListItemButton, ListItemText } from '@mui/material';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import { t } from '@/shared/i18n';
 
 import { useToolkitParticipantUnavailableReason } from '../../lib/hooks/useToolkitParticipantUnavailableReason';
@@ -82,11 +83,11 @@ const CollapsedParticipantsList = memo((props: CollapsedParticipantsListProps): 
           t('chat-participants.common.unknown', 'Unknown');
         const isActive = activeParticipantId !== undefined && p.id === activeParticipantId;
         const hasActions = Boolean(onEdit) || Boolean(onDelete);
-        const idValue = (p.id as string | number | undefined) ?? name;
+        const idValue = idOrNone(p.id) ?? name;
 
         return (
           <ListItem
-            key={String(idValue)}
+            key={idValue}
             disablePadding
             secondaryAction={
               hasActions ? (

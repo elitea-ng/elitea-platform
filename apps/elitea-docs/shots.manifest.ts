@@ -604,7 +604,7 @@ export const shots: readonly Shot[] = [
     viewport: DEFAULT_VIEWPORT,
     persona: "member",
     notes:
-      "Use a team or personal project — Skills is hidden in the Public project.",
+      "Use a team or personal project.",
     seed: "autotest_docs_skill",
   },
   {

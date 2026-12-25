@@ -80,7 +80,7 @@ export interface IndexActionsProps {
   readonly isStoppingIndexing?: boolean | undefined;
   readonly editToolDetail?: EditToolDetail | null | undefined;
   readonly useToolkitSchemas: (params: { isMCP: boolean }) => UseToolkitSchemasResult;
-  readonly currentUserId?: string | number | undefined;
+  readonly currentUserId?: string | undefined;
   readonly userPermissions?: readonly string[] | undefined;
   readonly currentProjectName?: string | undefined;
   readonly isPrivateProject?: boolean | undefined;
@@ -104,7 +104,7 @@ export interface IndexActionsProps {
  * already being separate arrow-function expressions). Byte-identical logic
  * to the baseline inline version.
  */
-function resolveScheduleData(toolkitScheduler: Readonly<Record<string, ScheduleEntry>>, indexName: string, currentUserId: string | number | undefined): ScheduleEntry {
+function resolveScheduleData(toolkitScheduler: Readonly<Record<string, ScheduleEntry>>, indexName: string, currentUserId: string | undefined): ScheduleEntry {
   const entryByUser = toolkitScheduler[indexName];
   const schedules = entryByUser?.['schedules'] as Record<string | number, ScheduleEntry> | undefined;
   // No `?? entryByUser` fallback here — matches the baseline exactly

@@ -16,6 +16,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import type { AgentChangeRequest } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useChangeRequests, useRequestChange } from '../api/governanceApi';
 import { lifecycleErrorMessage } from '../model/useEntityLifecycle';
@@ -36,7 +37,7 @@ export interface GovernanceChangeRequestsTabProps {
 
 export function GovernanceChangeRequestsTab({ projectId, applicationId }: GovernanceChangeRequestsTabProps): ReactNode {
   const list = useChangeRequests(projectId, applicationId);
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<string>();
   if (projectId === undefined || applicationId === undefined) {
     return (
       <Typography variant="bodyMedium">
@@ -87,8 +88,8 @@ function ChangeRequestTable({
   onSelect,
 }: {
   readonly rows: readonly AgentChangeRequest[];
-  readonly selected: number | undefined;
-  readonly onSelect: (id: number) => void;
+  readonly selected: string | undefined;
+  readonly onSelect: (id: string) => void;
 }): ReactNode {
   return (
     <Table
@@ -113,12 +114,12 @@ function ChangeRequestTable({
             data-testid={`change-request-row-${row.id}`}
           >
             <TableCell>
-              #{row.id} {changeRequestKindLabel(row.kind)}
+              {changeRequestKindLabel(row.kind)}
             </TableCell>
             <TableCell>{changeRequestStateLabel(row.state)}</TableCell>
             <TableCell>{row.version_name === '' ? '—' : row.version_name}</TableCell>
             <TableCell>
-              {formatUser(row.proposed_by)} · {formatWhen(row.created_at)}
+              <ShortIds text={formatUser(row.proposed_by)} /> · {formatWhen(row.created_at)}
             </TableCell>
             <TableCell>
               {row.approvals.length} / {row.required_approvals}
@@ -146,7 +147,7 @@ function StartRecertification({
 }: {
   readonly projectId: string;
   readonly applicationId: AgentId;
-  readonly onStarted: (id: number) => void;
+  readonly onStarted: (id: string) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
   const [summary, setSummary] = useState('');

@@ -51,7 +51,7 @@ export interface LlmRequestLogRow {
   readonly id: string;
   readonly occurred_at: string;
   readonly project_id: ProjectId | null;
-  readonly user_id: number | null;
+  readonly user_id: string | null;
   /** The chi route pattern, never a raw URL. */
   readonly route: string;
   readonly method: string;

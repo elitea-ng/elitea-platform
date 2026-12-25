@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// No new numeric ids of projects, chats, agents, agent versions, toolkits,
-// skills, skill versions and agent teams (issue #4462). These objects move to
-// GUIDs (epic #4459); a number added now is one more place to convert.
+// No new numeric ids of any object of the platform (issues #4462 and #4687). Every
+// object is named by a GUID (ADR-0068): projects, chats, agents, users, tokens,
+// messages, runs, releases, configurations and all the others (OBJECT).
 //
 // It reports a pull request that adds:
 //
@@ -15,9 +15,6 @@
 //           libs/ts/client-core/src/ids and compare two ids with sameId;
 //   schema  a tenant schema name (`p_<id>`) built or parsed outside
 //           libs/go/tenantschema.
-//
-// `column`, `schema`, `go`, `rust`, `ts` and `tsparse` fail the pull request. The
-// other kinds only warn until the typed ids are on main: see BLOCKING.
 //
 // CLOSED lists the Go packages whose ids are typed (libs/go/objectids). The
 // baseline of a closed package is empty: any integer id in it fails, whether the
@@ -68,19 +65,6 @@ const SCHEMA_HOMES = [
 ];
 const DOCS = 'docs/contributing/ci.md, "Numeric ids only shrink"';
 
-// Which kinds fail a pull request; the others print a warning and exit 0. The
-// story that brings the typed ids of a kind to main sets its line to true.
-export const BLOCKING = {
-  column: true,
-  schema: true,
-  go: true, // #4464, #4465, #4466: the closed packages are typed, and the others only shrink
-  rust: true, // #4468
-  ts: true, // #4469: the web, mobile, Pi, CLI and libs/ts hold no numeric id type
-  tsparse: true, // #4469
-  proto: false, // #4467
-  openapi: false, // #4464
-};
-
 // The TypeScript clients and the shared libraries that the `tsparse` kind reads. The desktop host has
 // no TypeScript client of its own (the web app is its UI) and its Rust ids belong to #4468.
 export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elitea-cli/', 'extensions/pi-elitea/', 'libs/ts/'];
@@ -89,17 +73,11 @@ export const TS_CLIENTS = ['apps/elitea-web/', 'apps/elitea-mobile/', 'apps/elit
 // One directory per entry, without its subdirectories. The pull request that
 // converts a package adds it here; nothing leaves the list except by deleting or
 // renaming the package. Every Go package of the repository is either here or
-// holds plain ids that the base-commit rule only lets shrink (BLOCKING.go). What
+// holds plain ids that the base-commit rule only lets shrink. What
 // is not here: nothing. No package under services/elitea-main (the cmd and
 // internal directories) holds a plain id outside EXCEPTIONS. Some fields hold the id of an object by
 // the kind beside it (a version of an agent, a pipeline or a skill; an audit row;
-// the caller of a delegation edge): they are in EXCEPTIONS with their reason. The
-// configuration family (configurations, indexregistry, indexing) and the
-// packages that implement or call its ports (infra/db/repos, infra/storage,
-// api/v2/deepwiki, api/adminsurface) are closed: the id of a configuration is
-// not one of the objects that move to GUIDs (ADR-0068, "Configurations and
-// credentials stay"), so it stays an int32, and its name is not an object name
-// of this check.
+// the caller of a delegation edge): they are in EXCEPTIONS with their reason.
 export const CLOSED = [
   'services/elitea-main/internal/application/agentexecution',
   'services/elitea-main/internal/application/toolkitcalltool',
@@ -690,43 +668,33 @@ export const CLOSED_RUST = [
 // an object by the type or kind next to it belongs here: no single id type fits
 // it, and a typed id would be the wrong one for most of its values. An id that
 // has a type is typed, not listed.
-const BY_KIND = 'the id names an agent, a pipeline, a toolkit or a skill by the kind beside it, and no one id type fits';
-const MCP = 'services/elitea-main/internal/api/v2/mcp';
 const API = 'services/elitea-main/internal/api/v2';
 const UPGRADE = 'the upgrade to GUIDs works on the old numbers of a database that is not converted yet';
 const AUDIT_V1 = 'a chain of the audit log that was written under a number (schema v1) is verified with that number; the chains of GUIDs use ProjectGUID';
 const AUDIT_ROW_NUMBER = 'a row of the audit log that was written under a project number (before shared 0432) is read with that number: ProjectGUID is the project of a row after the switch, and the sources that still hold numbers move with #4475';
 const CANVAS_VERSION = 'the id of a row of chat_canvas_versions, an object that keeps its number (id_columns.json: stays)';
 const REPOS = 'services/elitea-main/internal/infra/db/repos';
-const LISTING_VERSION = 'the id is the one of a Marketplace listing version, and listings do not move to GUIDs (ADR-0068)';
-const CATALOGUE = 'the id names the public catalogue agent or skill, or its catalogue version, by the listing or install kind beside it, and no one id type fits';
-const WIRE = 'the id is carried as a uint64 by the scope library wire messages (SourceReference, SourceWire), and their canonical bytes pin it';
 const AUDIT_ROW = 'the id is the one of an audit row, which names its object by the EntityType beside it';
-const MARKET = 'services/elitea-main/internal/marketplace';
+const JOURNAL_ROW = 'the number of a row in the sealed signal journal, used only inside the server; outside, a signal is named by its event_id';
 const LEDGER_OLD_FORM = 'a row of the signal ledger that was chained before the switch is verified with the number it was hashed with; new rows use the GUID fields';
 const SIGNALS = 'services/elitea-main/internal/securitysignal';
 export const EXCEPTIONS = [
+  { file: `${SIGNALS}/coalesce.go`, name: 'SignalID', reason: JOURNAL_ROW },
+  { file: `${SIGNALS}/coalesce.go`, name: 'signalID', reason: JOURNAL_ROW },
+  { file: `${SIGNALS}/coalesce.go`, name: 'SummarySignalID', reason: JOURNAL_ROW },
+  { file: `${SIGNALS}/contact_mail.go`, name: 'SignalID', reason: JOURNAL_ROW },
+  { file: `${SIGNALS}/reference.go`, name: 'signalID', reason: JOURNAL_ROW },
+  { file: `${SIGNALS}/reference_mint.go`, name: 'signalID', reason: JOURNAL_ROW },
+  { file: `${SIGNALS}/reference_token.go`, name: 'SignalID', reason: JOURNAL_ROW },
+  { file: `${SIGNALS}/reference_token.go`, name: 'signalID', reason: JOURNAL_ROW },
+  { file: 'services/elitea-main/internal/auditexport/signal_reference.go', name: 'signalID', reason: JOURNAL_ROW },
+  { file: `${REPOS}/run_steps.go`, name: 'SignalID', reason: JOURNAL_ROW },
+  { file: 'libs/rust/browser-session/src/screencast.rs', name: 'frame_id', reason: 'the browser numbers the frames of a screencast itself' },
+  { file: 'libs/rust/code-parsers/src/rust_lang/visitor.rs', name: 'next_block_scope_id', reason: 'a counter of the code blocks in one parsed file' },
   { file: `${SIGNALS}/epoch_link.go`, name: 'ProjectID', reason: LEDGER_OLD_FORM },
   { file: `${SIGNALS}/ledger.go`, name: 'ProjectID', reason: LEDGER_OLD_FORM },
   { file: `${SIGNALS}/hold.go`, name: 'LegacyAgentID', reason: LEDGER_OLD_FORM },
   { file: `${SIGNALS}/hold.go`, name: 'LegacyActorAgentID', reason: LEDGER_OLD_FORM },
-  { file: `${API}/conversations/changes.go`, name: 'entityID', reason: 'the id of a tombstone row names a message or a conversation by its kind, and its consumer is changesync.Tombstone.ID' },
-  { file: `${MCP}/builder_apply_link.go`, name: 'entityID', reason: BY_KIND },
-  { file: `${MCP}/builder_changesets.go`, name: 'EntityID', reason: BY_KIND },
-  { file: `${MCP}/builder_changesets.go`, name: 'entityID', reason: BY_KIND },
-  { file: `${MCP}/builder_execute.go`, name: 'EntityID', reason: BY_KIND },
-  { file: `${MCP}/builder_execute.go`, name: 'entityID', reason: BY_KIND },
-  { file: `${MCP}/builder_execute.go`, name: 'targetEntityID', reason: BY_KIND },
-  { file: `${MCP}/pipeline_draft_execute.go`, name: 'snapEntityID', reason: BY_KIND },
-  { file: `${API}/admin/identity_trust.go`, name: 'entityID', reason: 'the id is the one of the audit row, which names an identity provider or a SCIM client by its EntityType' },
-  { file: `${API}/adminaccess/reviews.go`, name: 'EntityID', reason: 'the id is the one of an audit row, which names its object by the EntityType beside it' },
-  { file: `${API}/entityfolders/handler.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
-  { file: `${REPOS}/entity_folders.go`, name: 'entityID', reason: 'the id names an agent, a pipeline, a skill, a toolkit or an MCP server by the folder Kind beside it' },
-  { file: `${REPOS}/agent_workforce.go`, name: 'ListingVersionID', reason: 'the id is the one of a Marketplace listing version, and listings do not move to GUIDs (ADR-0068)' },
-  { file: `${REPOS}/code_source_saved_child.go`, name: 'ApplicationID', reason: 'the selector is read from JSON and compared with the uint64 ids of the scope library wire messages (SourceReference, SourceWire)' },
-  { file: `${REPOS}/code_source_saved_child.go`, name: 'VersionID', reason: 'the selector is read from JSON and compared with the uint64 ids of the scope library wire messages (SourceReference, SourceWire)' },
-  { file: `${REPOS}/execution_source_definitions.go`, name: 'VersionID', reason: 'the id is read from the application JSON and compared with the uint64 id of the scope library wire message (SourceReference)' },
-  { file: `${API}/supportassistant/predict.go`, name: 'CurrentEntityID', reason: 'the page context names its object by the CurrentEntityType beside it' },
   // Numbers on purpose (ADR-0068, decision 1 of the server guide): the code of the upgrade works on the OLD numbers
   // of a database that is not converted yet, and a chain of the audit log that was written under numbers is verified
   // with the numbers it was written under.
@@ -750,57 +718,24 @@ export const EXCEPTIONS = [
     { file: 'services/elitea-main/internal/securityaudit/event.go', name, reason: AUDIT_V1 },
     { file: 'services/elitea-main/internal/securityaudit/verify.go', name, reason: AUDIT_V1 },
   ]),
-  { file: `${MARKET}/attach.go`, name: 'ToolkitID', reason: 'a binding names a project toolkit for a toolkit or MCP requirement and a project skill for a skill requirement, by the requirement kind' },
-  { file: `${MARKET}/attach.go`, name: 'listingVersionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/feedback.go`, name: 'VersionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/feedback.go`, name: 'entityID', reason: 'the id names a hired agent, skill or team by the entityKind beside it' },
-  { file: `${MARKET}/origin.go`, name: 'EntityID', reason: 'the id names a hired agent, skill or team by the entity kind beside it, or the catalogue entity of a listing by its kind' },
-  { file: `${MARKET}/origin.go`, name: 'VersionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/origin.go`, name: 'versionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/origin.go`, name: 'catalogueVersionID', reason: CATALOGUE },
-  { file: `${MARKET}/search.go`, name: 'EntityID', reason: CATALOGUE },
-  { file: `${MARKET}/signals.go`, name: 'VersionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/store.go`, name: 'SourceEntityID', reason: 'the id names the agent, skill or team in the source project by the listing kind beside it' },
-  { file: `${MARKET}/store.go`, name: 'EntityID', reason: CATALOGUE },
-  { file: `${MARKET}/store.go`, name: 'VersionID', reason: CATALOGUE },
-  { file: `${MARKET}/store.go`, name: 'catalogueVersionIDs', reason: CATALOGUE },
-  { file: `${MARKET}/store.go`, name: 'versionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/teams.go`, name: 'VersionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/teams.go`, name: 'versionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/upgrade.go`, name: 'VersionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/upgrade.go`, name: 'versionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/upgrade_store.go`, name: 'versionID', reason: LISTING_VERSION },
-  { file: `${MARKET}/workforce.go`, name: 'versionID', reason: LISTING_VERSION },
-  { file: 'services/elitea-main/internal/application/agentexecution/orchestrator.go', name: 'VersionID', reason: 'the id is an agent version for an agent or a pipeline and a skill version for a skill, by the Kind beside it' },
-  { file: 'services/elitea-main/internal/domain/delegationgrant/grant.go', name: 'CallerEntityID', reason: 'an edge joins two entities by the Kind of the edge, and the columns of delegation_grants are named by entity' },
-  { file: 'services/elitea-main/internal/domain/delegationgrant/grant.go', name: 'CalleeEntityID', reason: 'an edge joins two entities by the Kind of the edge, and the columns of delegation_grants are named by entity' },
-  { file: 'services/elitea-main/internal/domain/executionchildscope/contract.go', name: 'ApplicationID', reason: WIRE },
-  { file: 'services/elitea-main/internal/domain/executionchildscope/contract.go', name: 'VersionID', reason: WIRE },
-  { file: 'services/elitea-main/internal/domain/executionchildscope/source.go', name: 'ApplicationID', reason: WIRE },
-  { file: 'services/elitea-main/internal/domain/executionchildscope/source.go', name: 'VersionID', reason: WIRE },
   { file: 'services/elitea-main/internal/audit/event.go', name: 'EntityID', reason: AUDIT_ROW },
-  { file: 'services/elitea-main/internal/adminaccess/elevation_review.go', name: 'EntityID', reason: AUDIT_ROW },
-  { file: 'services/elitea-main/internal/adminaccess/elevation_review.go', name: 'entityID', reason: AUDIT_ROW },
   { file: 'services/elitea-main/internal/auditexport/event.go', name: 'EntityID', reason: AUDIT_ROW },
   { file: 'services/elitea-main/internal/auditexport/relay.go', name: 'entityID', reason: AUDIT_ROW },
 ];
 
 // `ancestor` is the chain of agents that launched a delegated run (active_ancestor_ids): a list of agent ids.
 // `owner`, `parent`, `source`, `target` stay out: they name users, rows and counts as often as objects.
-const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team|ancestor)';
+// `object`, `case`, `entry` and `change` stay out too: they are too general.
+const OBJECT = '(?:project|conversation|chat|application|agent|version|toolkit|skill|tool|entity|team|ancestor'
+  + '|user|actor|author|approver|reviewer|requester|recipient|person|attester|token|role|group|scope|message|participant|folder|canvas|frame|dataset|dimension|run|release|gate|listing|bucket|tag|template|webhook|trigger|schedule|rule|suspension|signal|route|notification|configuration|revision|proposal|server)';
 // A number that belongs to another product is not one of our ids. Its name must
 // say so, which is also the way out for a contributor who needs one.
 const OTHER_PRODUCT =
   /(?:ado|azure|bitbucket|carrier|confluence|devops|external|figma|github|gitlab|jira|mcp_?client|pull_?request|qtest|rally|salesforce|sentry|service_?now|sharepoint|slack|sonar|telegram|testio|testrail|xray|zephyr)/i;
 const ID_NAME = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
-// A marketplace listing and its versions stay as they are (ADR-0068, decision 1):
-// `listing_version_id` ends in `version_id` and is not the version of an agent.
-// Only that name: a `listing_agent_id` is still the id of an agent.
-const LISTING = /listing_?version_?ids?$/i;
-
 /** isObjectID: the name is an id of an object that moves to a GUID. */
 export function isObjectID(name) {
-  return ID_NAME.test(name) && !OTHER_PRODUCT.test(name) && !LISTING.test(name);
+  return ID_NAME.test(name) && !OTHER_PRODUCT.test(name);
 }
 
 // ---------------------------------------------------------------------------
@@ -884,7 +819,6 @@ const TS_TYPED =
 const PROTO_TYPED =
   /^\s*(?:(?:repeated|optional)\s+)?(?:u?int(?:32|64)|s?(?:int|fixed)(?:32|64)|google\.protobuf\.U?Int(?:32|64)Value)\s+(\w+)\s*=/;
 
-const ID_WORD = new RegExp(`(?:^|_|[a-z0-9])${OBJECT}_?ids?$`, 'i');
 const CONVERSION = /(?<![\w.$])(?:Number\.(?:parseInt|parseFloat|isInteger|isSafeInteger|isFinite|isNaN)|Number|parseInt|parseFloat|isNaN|isFinite)\s*\(/g;
 const MAP_CONVERSION = /\b([A-Za-z_]\w*)\s*\.\s*(?:map|flatMap)\(\s*(?:Number|parseInt|parseFloat)\s*\)/g;
 // typeof id === 'number' keeps only the old form of an id; a GUID fails it.
@@ -1060,6 +994,10 @@ export function isListed(listed, use) {
 
 /** scan returns every use in one file. */
 export function scan(file, text, listed = new Set()) {
+  return scanAll(file, text, listed);
+}
+
+function scanAll(file, text, listed) {
   const language = languageOf(file);
   if (!language || text === null) return [];
   if (language === 'openapi') return scanOpenAPI(text);
@@ -1215,7 +1153,7 @@ export function render(grown) {
       out.push(...CLOSED_ADVICE.map((line) => `    ${line}`), '');
       continue;
     }
-    out.push(`${BLOCKING[group.kind] ? 'FAILS' : 'warning'}, ${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
+    out.push(`FAILS, ${group.kind}: ${group.area} goes from ${group.base} to ${group.head} use(s) in the changed files.`);
     for (const use of group.added) out.push(`  ${use.file}:${use.line}  ${use.text.slice(0, 160)}`);
     out.push(...advice(group.kind, group.added).map((line) => `    ${line}`), '');
   }
@@ -1362,12 +1300,11 @@ function main() {
   }
   console.error(render(grown));
   for (const group of grown) {
-    const level = group.closed || BLOCKING[group.kind] ? 'error' : 'warning';
     for (const use of group.added) {
-      console.error(`::${level} file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
+      console.error(`::error file=${use.file},line=${use.line}::numeric ids (${group.kind}): ${use.name} — see the log of this step for what to do`);
     }
   }
-  return grown.some((group) => group.closed || BLOCKING[group.kind]) ? 1 : 0;
+  return 1;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -22,6 +22,7 @@
  * participant drops the fallback with no teardown of its own.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { idOrNone } from '@elitea/client-core/ids';
 
 /** `ChatBoxProps['participant']` — the host's active participant plus its setter. */
 export interface ActiveParticipantProp {
@@ -34,11 +35,9 @@ export interface ActiveParticipantSelection {
   readonly onChangeParticipant: (participant: unknown) => void;
 }
 
-/** Participant row ids are strings on this wire (`entities/participant`'s normaliser keeps only string fields); a number is accepted for the raw, un-normalised rows the host passes through. */
+/** The id of a raw or normalised participant row. */
 function participantRowId(participant: unknown): string | undefined {
-  const id = (participant as { readonly id?: unknown } | null | undefined)?.id;
-  if (typeof id === 'number') return String(id);
-  return typeof id === 'string' && id !== '' ? id : undefined;
+  return idOrNone((participant as { readonly id?: unknown } | null | undefined)?.id);
 }
 
 function findParticipantRow(participants: readonly unknown[] | undefined, id: string | undefined): unknown {
@@ -46,19 +45,13 @@ function findParticipantRow(participants: readonly unknown[] | undefined, id: st
   return participants?.find((row) => participantRowId(row) === id);
 }
 
-function normalizeConversationKey(key: string | number | undefined): string | undefined {
-  if (key === undefined) return undefined;
-  const text = String(key);
-  return text === '' ? undefined : text;
-}
-
 export function useActiveParticipantSelection(
   participant: ActiveParticipantProp | undefined,
   conversationParticipants: readonly unknown[] | undefined,
-  conversationKey?: string | number,
-  pendingConversationKey?: string | number,
+  conversationKey?: string,
+  pendingConversationKey?: string,
 ): ActiveParticipantSelection {
-  const currentKey = normalizeConversationKey(conversationKey ?? pendingConversationKey);
+  const currentKey = idOrNone(conversationKey ?? pendingConversationKey);
   const [pickedState, setPickedState] = useState<{
     readonly key: string | undefined;
     readonly value: unknown;

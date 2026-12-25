@@ -263,7 +263,7 @@ func (h *Handler) updatedConfigurationType(
 	tx pgx.Tx,
 	body map[string]any,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (string, error) {
 	if submitted := strVal(body, "type"); submitted != "" {
 		return submitted, nil
@@ -273,8 +273,8 @@ func (h *Handler) updatedConfigurationType(
 		return "", nil
 	}
 	query := fmt.Sprintf(
-		`SELECT type FROM %s.configuration WHERE %s = $1 FOR UPDATE`,
-		schema, configurationIDColumn(configID))
+		`SELECT type FROM %s.configuration WHERE id = $1 FOR UPDATE`,
+		schema)
 	var storedType string
 	if err := tx.QueryRow(ctx, query, configID).Scan(&storedType); err != nil {
 		return "", err

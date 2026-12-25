@@ -133,7 +133,7 @@ func TestValidateFloorRoute(t *testing.T) {
 		}
 	}
 	widened := defaultRoute()
-	widened.Recipients = []int64{9}
+	widened.Recipients = []objectids.UserID{objectids.UserIDFromTestNumber(9)}
 	for name, change := range map[string]RouteChange{
 		"widened":            {Before: defaultRoute(), After: widened},
 		"unchanged":          {Before: defaultRoute(), After: defaultRoute()},

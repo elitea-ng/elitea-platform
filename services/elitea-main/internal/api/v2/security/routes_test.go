@@ -13,12 +13,12 @@ package security
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -29,14 +29,14 @@ import (
 // fakeRoutes is an in-memory route store with the manager's refusals.
 type fakeRoutes struct {
 	routes  []notify.Route
-	next    int64
-	authors []int64
+	next    uint64
+	authors []objectids.UserID
 }
 
 func newFakeRoutes() *fakeRoutes {
 	hour := notify.DefaultDigestHourUTC
 	return &fakeRoutes{next: 2, routes: []notify.Route{{
-		ID: 1, Name: "Default security route", Enabled: true, IsDefault: true,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](1), Name: "Default security route", Enabled: true, IsDefault: true,
 		MinSeverity: securitysignal.SeverityHigh, MinConfidence: securitysignal.ConfidenceMedium,
 		Categories: []string{}, ProjectIDs: []objectids.ProjectID{}, IncludeFloorTypes: true, IncludeDerived: true,
 		Recipients: notify.Recipients{Kind: notify.RecipientPermission, Permission: "security.signals.view"},
@@ -44,7 +44,7 @@ func newFakeRoutes() *fakeRoutes {
 	}}}
 }
 
-func (f *fakeRoutes) find(id int64) (int, bool) {
+func (f *fakeRoutes) find(id objectids.ObjectID) (int, bool) {
 	for i, r := range f.routes {
 		if r.ID == id {
 			return i, true
@@ -55,7 +55,7 @@ func (f *fakeRoutes) find(id int64) (int, bool) {
 
 func (f *fakeRoutes) List(context.Context) ([]notify.Route, error) { return f.routes, nil }
 
-func (f *fakeRoutes) Get(_ context.Context, id int64) (notify.Route, error) {
+func (f *fakeRoutes) Get(_ context.Context, id objectids.ObjectID) (notify.Route, error) {
 	i, ok := f.find(id)
 	if !ok {
 		return notify.Route{}, notify.ErrRouteNotFound
@@ -63,19 +63,19 @@ func (f *fakeRoutes) Get(_ context.Context, id int64) (notify.Route, error) {
 	return f.routes[i], nil
 }
 
-func (f *fakeRoutes) Create(_ context.Context, r notify.Route, author int64) (notify.Route, error) {
+func (f *fakeRoutes) Create(_ context.Context, r notify.Route, author objectids.UserID) (notify.Route, error) {
 	if err := notify.CheckFloorRoute(nil, &r); err != nil {
 		return notify.Route{}, err
 	}
 	if err := r.Validate(); err != nil {
 		return notify.Route{}, err
 	}
-	r.ID, f.next = f.next, f.next+1
+	r.ID, f.next = objectids.V4FromTestNumber[objectids.ObjectID](f.next), f.next+1
 	f.routes, f.authors = append(f.routes, r), append(f.authors, author)
 	return r, nil
 }
 
-func (f *fakeRoutes) Update(_ context.Context, r notify.Route, author int64) (notify.Route, error) {
+func (f *fakeRoutes) Update(_ context.Context, r notify.Route, author objectids.UserID) (notify.Route, error) {
 	i, ok := f.find(r.ID)
 	if !ok {
 		return notify.Route{}, notify.ErrRouteNotFound
@@ -91,7 +91,7 @@ func (f *fakeRoutes) Update(_ context.Context, r notify.Route, author int64) (no
 	return r, nil
 }
 
-func (f *fakeRoutes) Delete(_ context.Context, id, author int64) error {
+func (f *fakeRoutes) Delete(_ context.Context, id objectids.ObjectID, author objectids.UserID) error {
 	i, ok := f.find(id)
 	if !ok {
 		return notify.ErrRouteNotFound
@@ -111,7 +111,7 @@ func routesRouter(service RouteService) http.Handler {
 
 const teamRoute = `{"name":"Security team","enabled":true,"min_severity":"medium","min_confidence":"high",` +
 	`"categories":["access"],"project_ids":["00000000-0000-0000-0000-000000000012"],"include_platform":true,"include_floor_types":false,"include_derived":true,` +
-	`"recipients":{"kind":"users","permission":null,"roles":[],"user_ids":[31,32]},` +
+	`"recipients":{"kind":"users","permission":null,"roles":[],"user_ids":["00000000-0000-0000-0000-000000000031","00000000-0000-0000-0000-000000000032"]},` +
 	`"channels":["bell","email_digest"],"rate_cap_per_hour":5,"digest_hour_utc":6}`
 
 // defaultRouteBody is the default route as the editor sends it, with
@@ -120,7 +120,7 @@ func defaultRouteBody(change func(map[string]any)) string {
 	body := map[string]any{
 		"name": "Default security route", "enabled": true, "min_severity": "high", "min_confidence": "medium",
 		"categories": []string{}, "project_ids": []string{}, "include_floor_types": true, "include_derived": true,
-		"recipients": map[string]any{"kind": "permission", "permission": "security.signals.view", "roles": []string{}, "user_ids": []int64{}},
+		"recipients": map[string]any{"kind": "permission", "permission": "security.signals.view", "roles": []string{}, "user_ids": []string{}},
 		"channels":   []string{"bell", "email"}, "rate_cap_per_hour": 20, "digest_hour_utc": 8,
 	}
 	change(body)
@@ -137,11 +137,11 @@ func TestRoutesAPIGates(t *testing.T) {
 	}{
 		{ruleCall{method: http.MethodGet, path: AdminRoutesPath}, http.StatusForbidden},
 		{ruleCall{method: http.MethodGet, path: AdminRoutesPath, permissions: view}, http.StatusOK},
-		{ruleCall{method: http.MethodGet, path: AdminRoutesPath + "/1", permissions: view}, http.StatusOK},
-		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: view, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", body: defaultRouteBody(func(map[string]any) {}), permissions: view, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/1", permissions: view, user: "7"}, http.StatusForbidden},
-		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "7"}, http.StatusCreated},
+		{ruleCall{method: http.MethodGet, path: AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](1).String(), permissions: view}, http.StatusOK},
+		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: view, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](1).String(), body: defaultRouteBody(func(map[string]any) {}), permissions: view, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](1).String(), permissions: view, user: "00000000-0000-0000-0000-000000000007"}, http.StatusForbidden},
+		{ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "00000000-0000-0000-0000-000000000007"}, http.StatusCreated},
 	} {
 		rec, _ := serveRule(t, h, tc.call)
 		if rec.Code != tc.want {
@@ -155,7 +155,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 	h := routesRouter(service)
 	manage, view := []string{PermissionManage}, []string{PermissionView}
 
-	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "7"})
+	rec, annotation := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d (%s)", rec.Code, rec.Body)
 	}
@@ -163,25 +163,25 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if created.ID != 2 || created.IsDefault || created.MinSeverity != "medium" || created.MinConfidence != "high" ||
+	if created.ID != objectids.V4FromTestNumber[objectids.ObjectID](2) || created.IsDefault || created.MinSeverity != "medium" || created.MinConfidence != "high" ||
 		created.Recipients.Kind != "users" || len(created.Recipients.UserIDs) != 2 || created.RateCapPerHour != 5 ||
 		created.DigestHourUTC != 6 || strings.Join(created.Channels, ",") != "bell,email_digest" ||
 		strings.Join(created.Categories, ",") != "access" || len(created.ProjectIDs) != 1 || !created.IncludePlatform || created.IncludeFloorTypes {
 		t.Fatalf("created %+v", created)
 	}
-	if annotation.Action != "security_signal_route.created" || annotation.EntityID == nil || *annotation.EntityID != 2 ||
-		strings.Contains(annotation.EntityName, "31") || service.authors[0] != 7 {
+	if annotation.Action != "security_signal_route.created" || annotation.EntityGUID == nil || annotation.EntityGUID.String() != created.ID.String() ||
+		strings.Contains(annotation.EntityName, "31") || service.authors[0] != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("annotation %+v authors %v", annotation, service.authors)
 	}
 
-	path := AdminRoutesPath + "/" + strconv.FormatInt(created.ID, 10)
+	path := AdminRoutesPath + "/" + created.ID.String()
 	rec, _ = serveRule(t, h, ruleCall{method: http.MethodGet, path: path, permissions: view})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"Security team"`) {
 		t.Fatalf("get = %d (%s)", rec.Code, rec.Body)
 	}
 
 	updated := strings.Replace(teamRoute, `"rate_cap_per_hour":5`, `"rate_cap_per_hour":50`, 1)
-	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodPut, path: path, body: updated, permissions: manage, user: "7"})
+	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodPut, path: path, body: updated, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"rate_cap_per_hour":50`) ||
 		annotation.Action != "security_signal_route.updated" {
 		t.Fatalf("update = %d (%s) %+v", rec.Code, rec.Body, annotation)
@@ -196,7 +196,7 @@ func TestRoutesAPICreatesReadsUpdatesAndDeletesARoute(t *testing.T) {
 		t.Fatalf("list %+v", list)
 	}
 
-	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodDelete, path: path, permissions: manage, user: "7"})
+	rec, annotation = serveRule(t, h, ruleCall{method: http.MethodDelete, path: path, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusNoContent || annotation.Action != "security_signal_route.deleted" {
 		t.Fatalf("delete = %d (%s) %+v", rec.Code, rec.Body, annotation)
 	}
@@ -210,7 +210,7 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 	service := newFakeRoutes()
 	h := routesRouter(service)
 	manage := []string{PermissionManage}
-	rec, _ := serveRule(t, h, ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/1", permissions: manage, user: "7"})
+	rec, _ := serveRule(t, h, ruleCall{method: http.MethodDelete, path: AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](1).String(), permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("deleting the default route = %d, want 409 (%s)", rec.Code, rec.Body)
 	}
@@ -220,11 +220,11 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 		"one project":     func(b map[string]any) { b["project_ids"] = []string{"00000000-0000-0000-0000-000000000012"} },
 		"one category":    func(b map[string]any) { b["categories"] = []string{"access"} },
 		"other holders": func(b map[string]any) {
-			b["recipients"] = map[string]any{"kind": "users", "permission": nil, "roles": []string{}, "user_ids": []int64{31}}
+			b["recipients"] = map[string]any{"kind": "users", "permission": nil, "roles": []string{}, "user_ids": []string{"00000000-0000-0000-0000-000000000031"}}
 		},
 	} {
-		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", body: defaultRouteBody(change),
-			permissions: manage, user: "7"})
+		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](1).String(), body: defaultRouteBody(change),
+			permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 		if rec.Code != http.StatusConflict {
 			t.Errorf("%s: = %d, want 409 (%s)", name, rec.Code, rec.Body)
 		}
@@ -233,7 +233,7 @@ func TestRoutesAPIRefusesUnroutingAFloorTypeAndAcceptsWidening(t *testing.T) {
 		t.Fatalf("a refused change reached the store: %v", service.authors)
 	}
 	// Widening: a lower threshold, another channel, a higher cap.
-	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/1", permissions: manage, user: "7",
+	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](1).String(), permissions: manage, user: "00000000-0000-0000-0000-000000000007",
 		body: defaultRouteBody(func(b map[string]any) {
 			b["min_severity"] = "medium"
 			b["channels"] = []string{"bell", "email", "web_push"}
@@ -255,7 +255,7 @@ func TestRoutesAPIRefusesABadBody(t *testing.T) {
 		strings.Replace(teamRoute, `"rate_cap_per_hour":5`, `"rate_cap_per_hour":0`, 1),
 		strings.Replace(teamRoute, `"name":"Security team"`, `"name":"Security team","is_default":true`, 1),
 	} {
-		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: body, permissions: manage, user: "7"})
+		rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: body, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("create %s = %d, want 400 (%s)", body, rec.Code, rec.Body)
 		}
@@ -264,7 +264,7 @@ func TestRoutesAPIRefusesABadBody(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("a change with no user = %d, want 401", rec.Code)
 	}
-	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/99", body: teamRoute, permissions: manage, user: "7"})
+	rec, _ = serveRule(t, h, ruleCall{method: http.MethodPut, path: AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](99).String(), body: teamRoute, permissions: manage, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("an unknown route = %d, want 404", rec.Code)
 	}
@@ -296,7 +296,7 @@ func holdsTestPermission(permission string) HoldsCentral {
 func TestARouteReaderSeesHowManyNamedRecipientsButNotWho(t *testing.T) {
 	h := routesRouter(newFakeRoutes())
 	rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute,
-		permissions: []string{PermissionManage}, user: "7"})
+		permissions: []string{PermissionManage}, user: "00000000-0000-0000-0000-000000000007"})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d (%s)", rec.Code, rec.Body)
 	}
@@ -307,7 +307,7 @@ func TestARouteReaderSeesHowManyNamedRecipientsButNotWho(t *testing.T) {
 		{[]string{PermissionView}, 0},
 		{[]string{PermissionView, PermissionManage}, 2},
 	} {
-		for _, path := range []string{AdminRoutesPath, AdminRoutesPath + "/2"} {
+		for _, path := range []string{AdminRoutesPath, AdminRoutesPath + "/" + objectids.V4FromTestNumber[objectids.ObjectID](2).String()} {
 			rec, _ := serveRule(t, h, ruleCall{method: http.MethodGet, path: path, permissions: tc.permissions})
 			if rec.Code != http.StatusOK {
 				t.Fatalf("GET %s with %v = %d", path, tc.permissions, rec.Code)

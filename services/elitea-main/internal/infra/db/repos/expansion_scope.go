@@ -7,6 +7,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,7 +17,7 @@ import (
 var ErrCurrentPersonalProjectNotFound = errors.New("current personal project not found")
 
 type currentExpansionScopeQueries interface {
-	ResolveCurrentPersonalProjectID(context.Context, int32) (pgtype.UUID, error)
+	ResolveCurrentPersonalProjectID(context.Context, sqlcgen.ResolveCurrentPersonalProjectIDParams) (pgtype.UUID, error)
 }
 
 // CurrentExpansionScopeRepository supplies the current configured public
@@ -61,15 +62,17 @@ func (r *CurrentExpansionScopeRepository) PublicProjectID(ctx context.Context) (
 	return r.publicProjectID, nil
 }
 
-func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID int32) (objectids.ProjectID, error) {
-	if ctx == nil || userID <= 0 {
+func (r *CurrentExpansionScopeRepository) PersonalProjectID(ctx context.Context, userID objectids.UserID) (objectids.ProjectID, error) {
+	if ctx == nil || !userID.Valid() {
 		return objectids.ProjectID{}, configurationapp.ErrInvalidCurrentExpansion
 	}
 	if err := ctx.Err(); err != nil {
 		return objectids.ProjectID{}, err
 	}
 
-	resolved, err := r.queries.ResolveCurrentPersonalProjectID(ctx, userID)
+	resolved, err := r.queries.ResolveCurrentPersonalProjectID(ctx, sqlcgen.ResolveCurrentPersonalProjectIDParams{
+		ProjectName: userref.PersonalProjectName(userID), UserID: &userID,
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return objectids.ProjectID{}, ErrCurrentPersonalProjectNotFound
 	}

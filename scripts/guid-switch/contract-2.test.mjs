@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { CONTRACT_VERSION, SPEC_PATH, applyFixes, classify, guidFor, isIdName, loadRules, snake, transform } from './contract-2.mjs';
+import { CONTRACT_VERSION, RULES_PATH, SPEC_PATH, applyFixes, classify, guidFor, isIdName, loadRules, mergeSecond, snake, transform } from './contract-2.mjs';
 
 const YAML = createRequire(new URL('../ci/package.json', import.meta.url))('yaml');
 
@@ -230,11 +230,11 @@ test('a text fix applies once, is repeatable, and a text that is not there is re
   assert.equal(problems.length, 2);
 });
 
-test('a participant id is a number or a GUID, and the target of a security signal is a plain string', () => {
+test('the entity of a participant is one GUID, and the target of a security signal is a plain string', () => {
   const real = transform(readFileSync(SPEC_PATH, 'utf8'), loadRules()).text;
   const spec = YAML.parse(real);
   const id = spec.components.schemas.ConversationParticipant.properties.entity_meta.properties.id;
-  assert.deepEqual(id.oneOf, [{ type: 'integer', format: 'int64' }, { type: 'string', format: 'uuid' }]);
+  assert.deepEqual([id.type, id.format, id.oneOf], ['string', 'uuid', undefined]);
   const target = spec.components.schemas.SecuritySignalTarget;
   assert.equal(target.properties.id.format, undefined);
   assert.match(target.example.id, /^[0-9a-f]{8}-/);
@@ -260,4 +260,78 @@ test('no GUID field and no GUID parameter says that 0 means no object or the pla
   assert.equal(schemas.SecuritySignalRouteWrite.properties.include_platform.type, 'boolean');
   assert.ok(spec.paths['/elitea_core/run_caps/prompt_lib/{project_id}'].get);
   assert.ok(spec.paths['/elitea_core/remote_toolkit_call/prompt_lib/{project_id}/platform_mcp'].post);
+});
+
+test('the second rule set moves users, messages and the other objects, and the first set does not', () => {
+  const first = loadRules(RULES_PATH, { second: false });
+  const both = loadRules();
+  const where = (name) => ({ name, pointer: '#/components/schemas/Thing/properties/x' });
+  for (const [name, kind] of [['user_id', 'user'], ['approver_user_id', 'user'], ['created_by', 'user'], ['message_group_id', 'message'], ['author_participant_id', 'participant'], ['addressed_to', 'participant'], ['release_id', 'release'], ['configuration_id', 'configuration'], ['listing_id', 'listing'], ['folder_id', 'folder'], ['notification_id', 'notification'], ['dataset_id', 'object']]) {
+    assert.notEqual(classify(first, where(name))?.decision, 'guid', `${name} is not in the first set`);
+    assert.deepEqual([classify(both, where(name))?.decision, classify(both, where(name))?.kind], ['guid', kind], name);
+  }
+  // A name the second set does not list keeps its number.
+  assert.equal(classify(both, where('step_id'))?.decision, 'stay');
+  // A name of the first set is not changed by the second.
+  assert.deepEqual([classify(both, where('project_id'))?.decision, classify(both, where('project_id'))?.kind], ['guid', 'project']);
+});
+
+test('the second set is laid over a copy: the first rules are not changed', () => {
+  const first = { names: { a_id: 'agent' }, stay: { names: ['user_id'], patterns: ['x$'] }, ids: { A: 'stay' } };
+  const merged = mergeSecond(first, { unstay: { names: ['user_id'] }, names: { user_id: 'user' }, ids: { A: 'user' } });
+  assert.deepEqual(first.stay.names, ['user_id']);
+  assert.deepEqual(merged.stay.names, []);
+  assert.deepEqual(merged.stay.patterns, ['x$']);
+  assert.deepEqual([merged.names.user_id, merged.names.a_id, merged.ids.A], ['user', 'agent', 'user']);
+});
+
+test('the only integer ids left are rows of a journal', () => {
+  const { decisions } = transform(readFileSync(SPEC_PATH, 'utf8'), loadRules());
+  const left = decisions.filter((d) => d.decision === 'stay' && /integer/.test(d.type)).map((d) => d.pointer.replace('#/components/schemas/', '').replace('/properties/', '.'));
+  assert.deepEqual(left.sort(), [
+    'AdministrationAccessReviewExportEntry.id', 'AdministrationCentralOverrideEntry.id', 'AuditChainBreak.row_id', 'AuditExportChainBreak.link_id',
+    'AuditExportChainLink.id', 'AuditSpan.id', 'ChainAcknowledgedBreak.link_id', 'ElevationReviewChange.id',
+  ]);
+});
+
+test('an example of a oneOf follows the branch its kind names, and a parameter example is converted', () => {
+  const spec = `openapi: "3.0.3"
+info: { title: t, version: "1", x-elitea-client-contract: "2.0" }
+paths:
+  /x:
+    get:
+      parameters:
+        - name: user_ids
+          in: query
+          schema: { type: array, items: { type: integer } }
+          example: [4]
+components:
+  schemas:
+    Tag:
+      type: object
+      properties:
+        kind: { type: string, enum: [tag] }
+        id: { type: integer }
+    AuditSpan:
+      type: object
+      properties:
+        kind: { type: string, enum: [span] }
+        id: { type: integer }
+    Row:
+      oneOf:
+        - $ref: '#/components/schemas/Tag'
+        - $ref: '#/components/schemas/AuditSpan'
+    Rows:
+      type: object
+      properties:
+        rows: { type: array, items: { $ref: '#/components/schemas/Row' } }
+      example:
+        rows: [{ kind: tag, id: 5 }, { kind: span, id: 6 }]
+`;
+  const result = transform(spec, { ...loadRules(), textFixes: [] });
+  assert.deepEqual(result.problems, []);
+  const doc = YAML.parse(result.text);
+  assert.deepEqual(doc.components.schemas.Rows.example.rows, [{ kind: 'tag', id: guidFor('object', 5) }, { kind: 'span', id: 6 }]);
+  assert.deepEqual(doc.paths['/x'].get.parameters[0].example, [guidFor('user', 4)]);
+  assert.equal(guidFor('user', 4), '00000000-0000-4000-8000-001000000004');
 });

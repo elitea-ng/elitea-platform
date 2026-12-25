@@ -159,7 +159,7 @@ func TestHeartbeatPublishesTheRosterOnThePresenceChannel(t *testing.T) {
 		v2canvaspresence.WithEmitter(events.NewPresencePublisher(bus)),
 	)
 
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "42", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000042", "ada@example.com")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %q)", recorder.Code, recorder.Body.String())
 	}
@@ -169,7 +169,7 @@ func TestHeartbeatPublishesTheRosterOnThePresenceChannel(t *testing.T) {
 		t.Fatalf("editors = %#v, want exactly the caller", response.Editors)
 	}
 	editor := response.Editors[0]
-	if editor.UserID != "42" || editor.UserName != "ada@example.com" || editor.State != v2canvaspresence.StateEditing {
+	if editor.UserID != "00000000-0000-0000-0000-000000000042" || editor.UserName != "ada@example.com" || editor.State != v2canvaspresence.StateEditing {
 		t.Fatalf("editor = %#v, want the server-derived principal in the editing state", editor)
 	}
 	if response.CanvasUUID != "aaaaaaaa-0000-4000-8000-000000000001" {
@@ -206,14 +206,14 @@ func TestTwoCallersSeeEachOtherOnOneCanvas(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(twoProjectResolver())
 	router := route(handler)
 
-	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
-	second := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"viewing"}`, "2", "grace@example.com")
+	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
+	second := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"viewing"}`, "00000000-0000-0000-0000-000000000002", "grace@example.com")
 
 	response := decodeResponse(t, second)
 	if len(response.Editors) != 2 {
 		t.Fatalf("editors = %#v, want both callers", response.Editors)
 	}
-	if response.Editors[0].UserID != "1" || response.Editors[1].UserID != "2" {
+	if response.Editors[0].UserID != "00000000-0000-0000-0000-000000000001" || response.Editors[1].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("editors = %#v, want a stable order by user id", response.Editors)
 	}
 }
@@ -224,8 +224,8 @@ func TestServiceAccountsAreNotEditors(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(twoProjectResolver())
 	router := route(handler)
 
-	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "system@centry.user")
-	recorder := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "2", "admin@centry.user")
+	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "system@centry.user")
+	recorder := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000002", "admin@centry.user")
 
 	response := decodeResponse(t, recorder)
 	if len(response.Editors) != 0 {
@@ -244,15 +244,15 @@ func TestLeaveRemovesTheEditorImmediately(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(twoProjectResolver())
 	router := route(handler)
 
-	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
-	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "2", "grace@example.com")
+	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
+	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000002", "grace@example.com")
 
 	// The reference could not do this: its leave path only deletes the roster
 	// when the leaver is the LAST editor, so with two people editing the first
 	// to close a tab stays present until the whole key expires.
-	left := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"left"}`, "1", "ada@example.com")
+	left := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"left"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	response := decodeResponse(t, left)
-	if len(response.Editors) != 1 || response.Editors[0].UserID != "2" {
+	if len(response.Editors) != 1 || response.Editors[0].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("editors after leave = %#v, want only the caller who stayed", response.Editors)
 	}
 }
@@ -270,15 +270,15 @@ func TestExpiredEditorLeavesTheRoster(t *testing.T) {
 	)
 	router := route(handler)
 
-	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
+	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 
 	// One TTL and one second later, the tab has died without ever sending its
 	// leave. Nothing sweeps; the next read is what drops it.
 	now = now.Add(v2canvaspresence.TTL + time.Second)
 
-	recorder := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "2", "grace@example.com")
+	recorder := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000002", "grace@example.com")
 	response := decodeResponse(t, recorder)
-	if len(response.Editors) != 1 || response.Editors[0].UserID != "2" {
+	if len(response.Editors) != 1 || response.Editors[0].UserID != "00000000-0000-0000-0000-000000000002" {
 		t.Fatalf("editors = %#v, want the expired tab gone and the live one kept", response.Editors)
 	}
 }
@@ -297,8 +297,8 @@ func TestPresenceOfOneProjectNeverReachesAnother(t *testing.T) {
 
 	// The SAME canvas id in two projects. Both resolve, because the id is a
 	// per-schema integer and both schemas have one.
-	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
-	post(t, router, "/canvas/prompt_lib/8/1/presence", `{"state":"editing"}`, "2", "mallory@example.com")
+	post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
+	post(t, router, "/canvas/prompt_lib/8/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000002", "mallory@example.com")
 
 	sevens := bus.onChannel(events.PresenceChannel("7"))
 	eights := bus.onChannel(events.PresenceChannel("8"))
@@ -318,7 +318,7 @@ func TestPresenceOfOneProjectNeverReachesAnother(t *testing.T) {
 	}
 
 	// And the rosters themselves are separate keys, not one shared room.
-	back := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"viewing"}`, "1", "ada@example.com")
+	back := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"viewing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	response := decodeResponse(t, back)
 	if len(response.Editors) != 1 {
 		t.Fatalf("project 7's roster = %#v, want only project 7's editor", response.Editors)
@@ -331,7 +331,7 @@ func TestHeartbeatRefusesACanvasOutsideTheProject(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(resolver, v2canvaspresence.WithEmitter(events.NewPresencePublisher(bus)))
 
 	// Canvas 99 exists in neither project.
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/99/presence", `{"state":"editing"}`, "1", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/99/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for a canvas that does not resolve inside the project's schema", recorder.Code)
 	}
@@ -359,7 +359,7 @@ func TestHeartbeatFailsClosedWithoutThePermission(t *testing.T) {
 	router.With(apimw.RequireResolvedPermissions(nil, auth.PermissionModeDefault, v2canvaspresence.Permission)).
 		Post("/canvas/prompt_lib/{projectID}/{canvasID}/presence", handler.Heartbeat)
 
-	recorder := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
+	recorder := post(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 from a nil permission resolver", recorder.Code)
 	}
@@ -386,8 +386,8 @@ func TestTheBodyCannotNameTheProjectOrTheCanvas(t *testing.T) {
 
 	// Every field the prototype trusted, sent at once.
 	body := `{"state":"editing","project_id":"8","canvas_uuid":"bbbbbbbb-0000-4000-8000-000000000002",` +
-		`"user_id":"999","user_name":"mallory@example.com","message_group_uuid":"forged"}`
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", body, "1", "ada@example.com")
+		`"user_id":"00000000-0000-0000-0000-000000000999","user_name":"mallory@example.com","message_group_uuid":"forged"}`
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", body, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body %q)", recorder.Code, recorder.Body.String())
 	}
@@ -402,7 +402,7 @@ func TestTheBodyCannotNameTheProjectOrTheCanvas(t *testing.T) {
 	if response.MessageGroupUUID == "forged" {
 		t.Fatal("message_group_uuid was echoed from the body; it must come from the resolver")
 	}
-	if response.Editors[0].UserID != "1" || response.Editors[0].UserName != "ada@example.com" {
+	if response.Editors[0].UserID != "00000000-0000-0000-0000-000000000001" || response.Editors[0].UserName != "ada@example.com" {
 		t.Fatalf("editor = %#v; identity must come from the authenticated principal", response.Editors[0])
 	}
 	if bus.published[0].channel != events.PresenceChannel("7") {
@@ -412,7 +412,7 @@ func TestTheBodyCannotNameTheProjectOrTheCanvas(t *testing.T) {
 
 func TestAnEmptyBodyIsAViewingBeat(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(twoProjectResolver())
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", "", "1", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", "", "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", recorder.Code)
 	}
@@ -424,7 +424,7 @@ func TestAnEmptyBodyIsAViewingBeat(t *testing.T) {
 
 func TestAnUnknownStateIsRefused(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(twoProjectResolver())
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"locking"}`, "1", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"locking"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for a state outside the vocabulary", recorder.Code)
 	}
@@ -433,7 +433,7 @@ func TestAnUnknownStateIsRefused(t *testing.T) {
 func TestAnOversizedBodyIsRefused(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(twoProjectResolver())
 	body := `{"state":"editing","message_group_uuid":"` + strings.Repeat("x", 8<<10) + `"}`
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", body, "1", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", body, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for an oversized body", recorder.Code)
 	}
@@ -444,7 +444,7 @@ func TestAnOversizedBodyIsRefused(t *testing.T) {
 func TestAHandlerWithNoResolverRefuses(t *testing.T) {
 	bus := &recordingBus{}
 	handler := v2canvaspresence.NewHandler(nil, v2canvaspresence.WithEmitter(events.NewPresencePublisher(bus)))
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500 when no canvas resolver is composed", recorder.Code)
 	}
@@ -472,28 +472,28 @@ func TestTheEditorNameFallsBackToEmailThenToTheID(t *testing.T) {
 	router := route(v2canvaspresence.NewHandler(twoProjectResolver()))
 
 	named := postAs(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`,
-		auth.User{ID: "1", Name: "  ", Email: "ada@example.com"})
+		auth.User{ID: "00000000-0000-0000-0000-000000000001", Name: "  ", Email: "ada@example.com"})
 	if got := decodeResponse(t, named).Editors[0].UserName; got != "ada@example.com" {
 		t.Fatalf("user_name = %q, want the e-mail when the display name is blank", got)
 	}
 
 	anonymous := postAs(t, router, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`,
-		auth.User{ID: "9"})
+		auth.User{ID: "00000000-0000-0000-0000-000000000009"})
 	roster := decodeResponse(t, anonymous).Editors
 	var nameless string
 	for _, editor := range roster {
-		if editor.UserID == "9" {
+		if editor.UserID == "00000000-0000-0000-0000-000000000009" {
 			nameless = editor.UserName
 		}
 	}
-	if nameless != "9" {
+	if nameless != "00000000-0000-0000-0000-000000000009" {
 		t.Fatalf("user_name = %q, want the principal id so no entry is nameless", nameless)
 	}
 }
 
 func TestAMalformedBodyIsRefused(t *testing.T) {
 	handler := v2canvaspresence.NewHandler(twoProjectResolver())
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":`, "1", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for a body that is not a JSON object", recorder.Code)
 	}
@@ -544,7 +544,7 @@ func TestAStoreFailureIsRefusedRatherThanAnsweredEmpty(t *testing.T) {
 				v2canvaspresence.WithStore(testCase.store),
 				v2canvaspresence.WithEmitter(events.NewPresencePublisher(bus)),
 			)
-			recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", testCase.body, "1", "ada@example.com")
+			recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", testCase.body, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 			if recorder.Code != http.StatusInternalServerError {
 				t.Fatalf("status = %d, want 500 when the roster store refuses", recorder.Code)
 			}
@@ -564,7 +564,7 @@ func TestNilOptionsLeaveTheDefaultsInPlace(t *testing.T) {
 		v2canvaspresence.WithEmitter(nil),
 		v2canvaspresence.WithClock(nil),
 	)
-	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
+	recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 from the in-process defaults", recorder.Code)
 	}
@@ -580,7 +580,7 @@ func TestAHalfBackendKeepsServingLocally(t *testing.T) {
 		"bus only":   {Bus: &recordingBus{}},
 	} {
 		handler := v2canvaspresence.NewHandler(twoProjectResolver(), v2canvaspresence.WithBackend(backend))
-		recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
+		recorder := post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d, want 200 from the in-process default", name, recorder.Code)
 		}
@@ -589,7 +589,7 @@ func TestAHalfBackendKeepsServingLocally(t *testing.T) {
 	// store is exactly the half-wired state Backend exists to rule out.
 	bus := &recordingBus{}
 	handler := v2canvaspresence.NewHandler(twoProjectResolver(), v2canvaspresence.WithBackend(v2canvaspresence.Backend{Bus: bus}))
-	post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
+	post(t, route(handler), "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
 	if len(bus.published) != 0 {
 		t.Fatalf("a bus-only Backend published %d event(s), want none", len(bus.published))
 	}
@@ -606,8 +606,8 @@ func TestWithBackendSharesTheRosterAndPublishes(t *testing.T) {
 	replicaA := route(v2canvaspresence.NewHandler(twoProjectResolver(), v2canvaspresence.WithBackend(backend)))
 	replicaB := route(v2canvaspresence.NewHandler(twoProjectResolver(), v2canvaspresence.WithBackend(backend)))
 
-	post(t, replicaA, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "1", "ada@example.com")
-	second := post(t, replicaB, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "2", "grace@example.com")
+	post(t, replicaA, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000001", "ada@example.com")
+	second := post(t, replicaB, "/canvas/prompt_lib/7/1/presence", `{"state":"editing"}`, "00000000-0000-0000-0000-000000000002", "grace@example.com")
 
 	if roster := decodeResponse(t, second).Editors; len(roster) != 2 {
 		t.Fatalf("roster = %#v, want both editors out of the shared store", roster)

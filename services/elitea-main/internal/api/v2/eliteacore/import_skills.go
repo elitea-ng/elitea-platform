@@ -227,7 +227,7 @@ func (h *Handler) importSkill(
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.skills (name, description, owner_id, author_id, meta, created_at)
 			VALUES ($1, $2, $3, $4, $5::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, schema),
-			name, description, ownerID.ID(), authorID.Int64(), metaJSON).Scan(&skillID); err != nil {
+			name, description, ownerID.ID(), authorID.ID(), metaJSON).Scan(&skillID); err != nil {
 			return importedSkill{}, err
 		}
 	default:
@@ -368,7 +368,7 @@ func (h *Handler) importSkillVersionTags(ctx context.Context, q relationQuerier,
 		if tagName == "" {
 			continue
 		}
-		var tagID int
+		var tagID objectids.ObjectID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name

@@ -180,7 +180,7 @@ test('an evaluation scores a Code dimension in the real sandbox and a failing on
     `${BASE_URL}/api/v2/elitea_core/applications/prompt_lib/${projectId}?limit=100&offset=0`,
   );
   expect(list.ok()).toBe(true);
-  const listed = (await list.json()) as { rows?: readonly { id: string | number; name: string }[] };
+  const listed = (await list.json()) as { rows?: readonly { id: string; name: string }[] };
   const names = (listed.rows ?? []).map((row) => row.name);
   expect(names, 'the list must answer, and hold the agent under evaluation').toContain(name);
   expect(names).not.toContain('Evaluation code scorer (system)');

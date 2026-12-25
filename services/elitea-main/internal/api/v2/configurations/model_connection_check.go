@@ -42,9 +42,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -236,8 +234,10 @@ type llmModelCheckInput struct {
 	title        string
 	private      bool
 	credential   map[string]any
-	// configID is the saved row the form edits; "" on the create form.
-	configID string
+	// editsRow says that the form names a saved row (configID). An id that
+	// cannot be read leaves configID empty, which no row has.
+	editsRow bool
+	configID objectids.ConfigurationID
 }
 
 // llmModelConfigurationIDField is the body key that names the saved row the
@@ -250,13 +250,10 @@ const llmModelConfigurationIDField = "configuration_id"
 // private flag: any other key the browser put beside them is dropped.
 func readLLMModelCheckInput(data map[string]any) (llmModelCheckInput, string) {
 	input := llmModelCheckInput{model: strings.TrimSpace(strVal(data, "name"))}
-	switch id := data[llmModelConfigurationIDField].(type) {
-	case string:
-		input.configID = strings.TrimSpace(id)
-	case float64:
-		if id > 0 && id <= math.MaxInt32 && id == math.Trunc(id) {
-			input.configID = strconv.FormatInt(int64(id), 10)
-		}
+	if id := data[llmModelConfigurationIDField]; id != nil && id != "" {
+		input.editsRow = true
+		text, _ := id.(string)
+		input.configID, _ = objectids.Param[objectids.ConfigurationID](text)
 	}
 	reference, _ := data["ai_credentials"].(map[string]any)
 	input.title = strings.TrimSpace(firstStrVal(reference, "elitea_title", "alita_title"))
@@ -363,7 +360,7 @@ func (h *Handler) checkLLMModelConnection(w http.ResponseWriter, r *http.Request
 
 	userID := ""
 	if hasCaller {
-		userID = strconv.FormatInt(int64(caller), 10)
+		userID = caller.String()
 	}
 	signedProject := h.modelProbeSigningProject(projectID, credentialProject, credential)
 	result, err := checker.CheckModel(WithConnectionCheckProjectID(ctx, signedProject), ModelConnectionCheck{
@@ -422,13 +419,13 @@ func (h *Handler) modelProbeSigningProject(projectID string, credentialProject o
 }
 
 // acquireModelProbe takes one test from the project and user's bound.
-func (h *Handler) acquireModelProbe(projectID string, caller int32, hasCaller bool) func() {
+func (h *Handler) acquireModelProbe(projectID string, caller objectids.UserID, hasCaller bool) func() {
 	if h.modelProbes == nil {
 		return func() {}
 	}
 	user := "-"
 	if hasCaller {
-		user = strconv.FormatInt(int64(caller), 10)
+		user = caller.String()
 	}
 	return h.modelProbes.acquire(projectID + "/" + user)
 }
@@ -447,13 +444,13 @@ func (h *Handler) acquireModelProbe(projectID string, caller int32, hasCaller bo
 // spend the author's personal credential on a model the author never chose.
 // A non-private reference does not read the author at all.
 func (h *Handler) llmModelResolutionAuthor(
-	ctx context.Context, projectID string, input llmModelCheckInput, caller int32, hasCaller bool,
-) (*int32, string, int) {
-	var callerID *int32
-	if hasCaller && caller > 0 {
+	ctx context.Context, projectID string, input llmModelCheckInput, caller objectids.UserID, hasCaller bool,
+) (*objectids.UserID, string, int) {
+	var callerID *objectids.UserID
+	if hasCaller && caller.Valid() {
 		callerID = &caller
 	}
-	if input.configID == "" {
+	if !input.editsRow {
 		return callerID, "", 0
 	}
 	row, found, err := h.loadLLMModelRow(ctx, projectID, input.configID)
@@ -465,9 +462,9 @@ func (h *Handler) llmModelResolutionAuthor(
 	if !found || row.configType != llmModelConfigurationType {
 		return nil, "configuration not found", http.StatusNotFound
 	}
-	var author *int32
-	if row.authorID != nil && *row.authorID > 0 && *row.authorID <= math.MaxInt32 {
-		value := int32(*row.authorID)
+	var author *objectids.UserID
+	if row.authorID != nil && row.authorID.Valid() {
+		value := *row.authorID
 		author = &value
 	}
 	if !input.private {
@@ -500,7 +497,7 @@ func savedLLMModelMatches(saved map[string]any, input llmModelCheckInput) bool {
 
 // loadLLMModelRow reads the saved row the edit form names, from the schema of
 // the project in the path. A row of another project is not found.
-func (h *Handler) loadLLMModelRow(ctx context.Context, projectID, configID string) (storedConfigurationRow, bool, error) {
+func (h *Handler) loadLLMModelRow(ctx context.Context, projectID string, configID objectids.ConfigurationID) (storedConfigurationRow, bool, error) {
 	if h.llmModelRow != nil {
 		return h.llmModelRow(ctx, projectID, configID)
 	}

@@ -46,7 +46,7 @@ export const entityFolderNameMax = 128;
 
 export const EntityFolder = zod
   .object({
-    id: zod.string(),
+    id: zod.uuid(),
     kind: zod
       .string()
       .describe("The list: agent, pipeline, skill, toolkit or mcp."),
@@ -54,7 +54,7 @@ export const EntityFolder = zod
     position: zod.int(),
     item_ids: zod.array(zod.uuid()),
     created_by: zod
-      .string()
+      .uuid()
       .optional()
       .describe("The user who made the folder. Audit only; it gates nothing."),
     created_at: zod.iso.datetime({ offset: true }),

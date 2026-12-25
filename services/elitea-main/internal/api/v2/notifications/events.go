@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -121,7 +120,7 @@ func (handler *currentNotificationEventsHandler) serve(writer http.ResponseWrite
 			return
 		}
 	}
-	release, admitted := handler.admission.acquire(strconv.FormatInt(userID, 10))
+	release, admitted := handler.admission.acquire(userID.String())
 	if !admitted {
 		writer.Header().Set("Retry-After", "2")
 		http.Error(writer, "too many active notification streams", http.StatusTooManyRequests)
@@ -232,9 +231,9 @@ func (handler *currentNotificationEventsHandler) authorize(
 	ctx context.Context,
 	principal auth.User,
 	projectID string,
-) (int64, error) {
+) (objectids.UserID, error) {
 	if handler == nil || handler.permissions == nil {
-		return 0, ErrInvalidCurrentNotificationEventsRoute
+		return objectids.UserID{}, ErrInvalidCurrentNotificationEventsRoute
 	}
 	authorizationContext, cancel := context.WithTimeout(ctx, currentNotificationAuthTimeout)
 	defer cancel()
@@ -244,9 +243,9 @@ func (handler *currentNotificationEventsHandler) authorize(
 		CurrentNotificationEventsMode,
 		projectID,
 	)
-	if err != nil || resolution.UserID <= 0 ||
+	if err != nil || !resolution.UserID.Valid() ||
 		!currentNotificationHasPermission(resolution.Permissions) {
-		return 0, errors.New("notification events are forbidden")
+		return objectids.UserID{}, errors.New("notification events are forbidden")
 	}
 	return resolution.UserID, nil
 }
@@ -271,6 +270,8 @@ func currentNotificationProjectID(value string) (string, bool) {
 	return projectID.String(), true
 }
 
+// currentNotificationCursor reads the position to resume from. It is the SSE id of
+// a frame: a position in the stream, which names no notification.
 func currentNotificationCursor(request *http.Request) (int64, bool, error) {
 	header := strings.TrimSpace(request.Header.Get("Last-Event-ID"))
 	query := strings.TrimSpace(request.URL.Query().Get("cursor"))
@@ -284,7 +285,7 @@ func currentNotificationCursor(request *http.Request) (int64, bool, error) {
 	if value == "" {
 		return 0, false, nil
 	}
-	cursor, err := strconv.ParseInt(value, 10, 32)
+	cursor, err := strconv.ParseInt(value, 10, 64)
 	if err != nil || cursor < 0 {
 		return 0, true, errors.New("invalid notification cursor")
 	}
@@ -292,16 +293,16 @@ func currentNotificationCursor(request *http.Request) (int64, bool, error) {
 }
 
 type currentNotificationPayload struct {
-	ID        int32                `json:"id"`
-	UUID      string               `json:"uuid"`
-	IsSeen    bool                 `json:"is_seen"`
-	ProjectID *objectids.ProjectID `json:"project_id"`
-	Scope     string               `json:"scope"`
-	UserID    int32                `json:"user_id"`
-	Meta      json.RawMessage      `json:"meta"`
-	CreatedAt string               `json:"created_at"`
-	UpdatedAt *string              `json:"updated_at"`
-	EventType string               `json:"event_type"`
+	ID        objectids.NotificationID `json:"id"`
+	UUID      objectids.NotificationID `json:"uuid"`
+	IsSeen    bool                     `json:"is_seen"`
+	ProjectID *objectids.ProjectID     `json:"project_id"`
+	Scope     string                   `json:"scope"`
+	UserID    objectids.UserID         `json:"user_id"`
+	Meta      json.RawMessage          `json:"meta"`
+	CreatedAt string                   `json:"created_at"`
+	UpdatedAt *string                  `json:"updated_at"`
+	EventType string                   `json:"event_type"`
 }
 
 func writeCurrentNotificationReady(writer http.ResponseWriter, cursor int64) error {
@@ -322,8 +323,8 @@ func writeCurrentNotificationReady(writer http.ResponseWriter, cursor int64) err
 }
 
 func writeCurrentNotificationEvent(writer http.ResponseWriter, event notificationapp.Event) error {
-	if event.Cursor <= 0 || event.Cursor > math.MaxInt32 || event.UUID == "" ||
-		event.UserID <= 0 || event.EventType == "" ||
+	if event.Cursor <= 0 || !event.ID.Valid() ||
+		!event.UserID.Valid() || event.EventType == "" ||
 		event.CreatedAt.IsZero() || len(event.Meta) == 0 || !json.Valid(event.Meta) {
 		return errors.New("invalid current notification event")
 	}
@@ -333,8 +334,8 @@ func writeCurrentNotificationEvent(writer http.ResponseWriter, event notificatio
 		updatedAt = &value
 	}
 	data, err := json.Marshal(currentNotificationPayload{
-		ID:        int32(event.Cursor),
-		UUID:      event.UUID,
+		ID:        event.ID,
+		UUID:      event.ID,
 		IsSeen:    event.IsSeen,
 		ProjectID: wireProjectID(event.ProjectID),
 		Scope:     notificationScope(event.ProjectID),

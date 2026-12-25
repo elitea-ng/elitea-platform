@@ -3,7 +3,7 @@ title: "Skills"
 description: "Create reusable, Markdown-based instruction sets you attach to agents and invoke on demand during a conversation."
 ---
 
-A skill is a focused, reusable instruction set — write it once in Markdown, attach it to as many agents as you need, and invoke it mid-conversation with `~skill-name`. Skills are available in team and personal projects only; the Skills menu is hidden when the Public project is selected.
+A skill is a focused, reusable instruction set — write it once in Markdown, attach it to as many agents as you need, and invoke it mid-conversation with `~skill-name`. The Skills menu follows your role: it shows when your role may list skills, in a team, personal or the Public project, and it is hidden when it may not.
 
 <Screenshot id="skills-list" alt="The Skills dashboard for the current project" />
 
@@ -134,7 +134,7 @@ Deleting a skill removes it from every agent it is attached to. Confirm in the d
 ## Troubleshooting
 
 <AccordionGroup>
-  <Accordion title="Skills menu is missing">You are in the Public project — switch to a team or personal project.</Accordion>
+  <Accordion title="Skills menu is missing">Your role in this project may not list skills. Ask a project admin to change your role, or switch to a project where you may.</Accordion>
   <Accordion title="Cannot save">Check the character limits and validation rules on Name, Description, and Instructions, and confirm something actually changed since the last save.</Accordion>
   <Accordion title="+ Skill button is disabled on an agent">Save the agent first, or check whether it already has 50 skills attached: pointing at the button then shows **Maximum number of skills reached**.</Accordion>
   <Accordion title="~ mention shows no skills">The current agent has no skills attached yet — attach one and start a new conversation.</Accordion>

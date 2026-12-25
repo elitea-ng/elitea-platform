@@ -165,7 +165,7 @@ func TestPostgresPausedWriterIsReadOnlyInTheDecidingProject(t *testing.T) {
 	seedCurrentAgentContinuationSchema(t, pool)
 	other := schema(pn(2).String())
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ($1::uuid, 'project ' || ($1::uuid)::text, 1, TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, pn(2)); err != nil {
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES ($1::uuid, 'project ' || ($1::uuid)::text, '00000000-0000-0000-0000-000000000001', TRUE, FALSE) ON CONFLICT (id) DO NOTHING`, pn(2)); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
@@ -216,7 +216,7 @@ func TestPostgresContinuationAdmissionStoresThePausedWriterOnItsJob(t *testing.T
 		t.Fatal(err)
 	}
 	// The resume consumes the pause: the response now names the continuation.
-	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE uuid = $2::uuid`,
+	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE id = $2::uuid`,
 		continuingWriterFixture, response); err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestPostgresContinuationAdmissionStoresThePausedWriterOnItsJob(t *testing.T
 	// rewrites the stored writer.
 	const later = "0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c"
 	settlePausedFixture(t, tx, later, 1, "SUCCEEDED")
-	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE uuid = $2::uuid`,
+	if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET task_id = $1 WHERE id = $2::uuid`,
 		later, response); err != nil {
 		t.Fatal(err)
 	}

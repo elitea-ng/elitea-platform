@@ -46,6 +46,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -135,7 +136,7 @@ func (h *Handler) sealedSuperAdminTrust(r *http.Request) bool {
 		return false
 	}
 	resolution, err := h.resolver.ResolvePermissions(r.Context(), principal, auth.PermissionModeAdministration, "")
-	if err != nil || resolution.UserID <= 0 {
+	if err != nil || !resolution.UserID.Valid() {
 		return false
 	}
 	if !adminaccess.ElevationCallerOf(principal.Credential(), resolution).SealedSuperAdmin {
@@ -169,11 +170,11 @@ func writeTrustRefusal(w http.ResponseWriter, r *http.Request, gate trustGate, r
 
 // annotateTrustChange names an allowed change on the request's audit row, and
 // logs it at warning level: a trust change is rare and always worth reading.
-func annotateTrustChange(r *http.Request, action, entityType, entityName string, entityID *int64, fields []string) {
+func annotateTrustChange(r *http.Request, action, entityType, entityName string, entityID *objectids.ObjectID, fields []string) {
 	audit.Annotate(r.Context(), audit.Annotation{
 		Action:     action,
 		EntityType: entityType,
-		EntityID:   entityID,
+		EntityGUID: entityID,
 		EntityName: entityName,
 	})
 	slog.WarnContext(r.Context(), "identity trust changed by a super_admin",

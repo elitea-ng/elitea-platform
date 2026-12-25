@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestStateValidateSupportsIncompleteAndCompletedCurrentBaselineStates(t *testing.T) {
@@ -19,7 +21,7 @@ func TestStateValidateSupportsIncompleteAndCompletedCurrentBaselineStates(t *tes
 		t.Fatalf("incomplete state: %v", err)
 	}
 
-	userID := int64(42)
+	userID := objectids.UserIDFromTestNumber(42)
 	provider := "oidc"
 	expiration := time.Date(2026, time.July, 19, 12, 0, 0, 0, time.UTC)
 	completed := State{
@@ -81,7 +83,7 @@ func TestStateJSONUsesCurrentBaselineAuthContextNames(t *testing.T) {
 func TestStateValidateRejectsInvalidOrUnboundedState(t *testing.T) {
 	t.Parallel()
 
-	userID := int64(42)
+	userID := objectids.UserIDFromTestNumber(42)
 	provider := "oidc"
 	base := State{
 		SchemaVersion:      CurrentSchemaVersion,
@@ -96,7 +98,7 @@ func TestStateValidateRejectsInvalidOrUnboundedState(t *testing.T) {
 			return state
 		},
 		"non-positive user": func(state State) State {
-			invalid := int64(0)
+			invalid := objectids.UserID{}
 			state.UserID = &invalid
 			return state
 		},

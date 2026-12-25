@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 )
 
@@ -21,47 +22,47 @@ func seedOrchestratorCapabilitiesPostgresFixture(t *testing.T, pool *pgxpool.Poo
 	trustedRev := hex.EncodeToString(trustedSum[:])
 
 	_, err := pool.Exec(ctx, tq(`
-INSERT INTO p_00000000000000000000000000000001.tags (id, name) VALUES (1, 'support');
+INSERT INTO p_00000000000000000000000000000001.tags (id, name) VALUES ('00000000-0000-0000-0000-000000000001', 'support');
 INSERT INTO p_00000000000000000000000000000001.applications (id, name, description, owner_id, created_at, updated_at) VALUES
     ('00000000-0000-0000-0000-000000000101', 'Support Agent', 'Handles support tickets', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')),
     ('00000000-0000-0000-0000-000000000102', 'Triage Pipeline', 'Multi-step triage', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc'));
 INSERT INTO p_00000000000000000000000000000001.application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions, agent_type, meta, created_at
 ) VALUES
-    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000101', 'latest', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000101', 'latest', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"gpt-4o"}'::jsonb, 'Be helpful.', 'agent', '{"data_classes":["internal"]}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000102', 'latest', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000102', 'latest', 'draft', '00000000-0000-0000-0000-000000000011',
      '{}'::jsonb, 'state: {topic: str, messages: list}
 nodes:
   - id: ask
     type: hitl
 ', 'pipeline', '{}'::jsonb, now() AT TIME ZONE 'UTC');
-INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000201', 1);
+INSERT INTO p_00000000000000000000000000000001.application_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000201', '00000000-0000-0000-0000-000000000001');
 INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at)
 VALUES ('00000000-0000-0000-0000-000000000201', 'api_key_ref', 'secret-default', now() AT TIME ZONE 'UTC');
 
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, author_id, owner_id, meta, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000401', 'github', 'Repo Tools', 'GitHub access', '{"selected_tools":["get_issue"],"token":"redacted-test-credential"}'::jsonb, 11, '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC');
+    ('00000000-0000-0000-0000-000000000401', 'github', 'Repo Tools', 'GitHub access', '{"selected_tools":["get_issue"],"token":"redacted-test-credential"}'::jsonb, '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES
     ('00000000-0000-0000-0000-000000000401', '00000000-0000-0000-0000-000000000101', '00000000-0000-0000-0000-000000000201', 'agent', '["get_issue"]'::jsonb, now() AT TIME ZONE 'UTC');
 
 INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000302', 'foreign-untrusted-skill', 'Foreign untrusted skill', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000303', 'foreign-trusted-skill', 'Foreign trusted skill', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000304', 'disabled-skill', 'Hidden from model invocation', '00000000-0000-0000-0000-000000000001', 11, (now() AT TIME ZONE 'utc'));
+    ('00000000-0000-0000-0000-000000000301', 'local-skill', 'Local skill', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000302', 'foreign-untrusted-skill', 'Foreign untrusted skill', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000303', 'foreign-trusted-skill', 'Foreign trusted skill', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000304', 'disabled-skill', 'Hidden from model invocation', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc'));
 INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES
-    ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb, 11, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb, 11, (now() AT TIME ZONE 'utc')),
-    ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb, 11, (now() AT TIME ZONE 'utc'));
-INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', 1);
+    ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000301', 'base', 'local instructions', '{}'::jsonb, '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000312', '00000000-0000-0000-0000-000000000302', 'base', 'untrusted foreign instructions', '{"parent_project_id":"00000000-0000-0000-0000-000000000999"}'::jsonb, '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc')),
+    ('00000000-0000-0000-0000-000000000314', '00000000-0000-0000-0000-000000000304', 'base', 'disabled', '{"disable_model_invocation":true}'::jsonb, '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc'));
+INSERT INTO p_00000000000000000000000000000001.skill_version_tag_association (version_id, tag_id) VALUES ('00000000-0000-0000-0000-000000000311', '00000000-0000-0000-0000-000000000001');
 
 INSERT INTO elitea_runtime.input_bundles (
     input_bundle_id, immutable_version, resource_project_id, media_type,
     manifest_digest, manifest_size, manifest_bytes, created_by
 ) VALUES (
     'bundle-orch-it-1', 'admission:bundle-orch-it-1', '00000000-0000-0000-0000-000000000001', 'application/x-protobuf',
-    decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), '11'
+    decode(repeat('61', 32), 'hex'), 1, decode('00', 'hex'), '00000000-0000-0000-0000-000000000011'
 );
 INSERT INTO elitea_runtime.execution_jobs (
     execution_id, generation, command_id, tenant_id, resource_project_id,
@@ -69,7 +70,7 @@ INSERT INTO elitea_runtime.execution_jobs (
     capability_version, input_bundle_id, request_digest, idempotency_scope,
     idempotency_key, state, desired_state
 ) VALUES (
-    'exec-orch-it-1', 1, 'cmd-orch-it-1', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '11', '11',
+    'exec-orch-it-1', 1, 'cmd-orch-it-1', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000011',
     'agent.execute.adhoc.v1', 'v1', 'bundle-orch-it-1',
     decode(repeat('61', 32), 'hex'), 'scope-orch-it-1', 'key-orch-it-1', 'RUNNING', 'RUNNING'
 );
@@ -84,17 +85,17 @@ INSERT INTO p_00000000000000000000000000000001.delegation_grants (
     requested_set, requested_digest, grant_set, digest, state, governed,
     proposed_by, approved_by, approved_at
 ) VALUES (
-    501, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101', 'sub_agent', '00000000-0000-0000-0000-000000000201',
+    '00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101', 'sub_agent', '00000000-0000-0000-0000-000000000201',
     '{"toolkits":{"github":["get_issue"]}}'::jsonb, repeat('a', 64),
     '{"toolkits":{"github":["get_issue"]}}'::jsonb, repeat('a', 64),
-    'approved', true, 11, 12, now()
+    'approved', true, '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000012', now()
 );`))
 	if err != nil {
 		t.Fatalf("seed orchestrator capabilities fixture: %v", err)
 	}
 	if _, err := pool.Exec(ctx, tq(`
 INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at)
-VALUES ('00000000-0000-0000-0000-000000000313', '00000000-0000-0000-0000-000000000303', 'base', $1, '{"parent_project_id":"00000000-0000-0000-0000-000000000999","argument_hint":"target"}'::jsonb, 11, (now() AT TIME ZONE 'utc'))`),
+VALUES ('00000000-0000-0000-0000-000000000313', '00000000-0000-0000-0000-000000000303', 'base', $1, '{"parent_project_id":"00000000-0000-0000-0000-000000000999","argument_hint":"target"}'::jsonb, '00000000-0000-0000-0000-000000000011', (now() AT TIME ZONE 'utc'))`),
 		trustedInstr); err != nil {
 		t.Fatalf("seed trusted skill version: %v", err)
 	}
@@ -117,7 +118,7 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 	ctx := t.Context()
 
 	// 1. Stage 1 list without FolderRestrictions (proves real PG pgx OID 25 text encoding + skill_trust join).
-	entries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), 11)
+	entries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatalf("ListActorVisibleCapabilities: %v", err)
 	}
@@ -149,37 +150,37 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 
 	// 2. Stage 2 DescribeCapability across agent, pipeline, skill, toolkit, and missing/wrong-kind.
 	agentDesc, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "agent", ID: on(101),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "agent", ID: on(101),
 	})
 	if err != nil || agentDesc.Kind != "agent" || !strings.Contains(string(agentDesc.SpecJSON), `"api_key_ref"`) || strings.Contains(string(agentDesc.SpecJSON), "secret-default") {
 		t.Fatalf("unexpected agent DescribeCapability: out=%+v spec=%s err=%v", agentDesc, string(agentDesc.SpecJSON), err)
 	}
 	pipeDesc, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "pipeline", ID: on(102),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "pipeline", ID: on(102),
 	})
 	if err != nil || !strings.Contains(string(pipeDesc.SpecJSON), `"has_hitl":true`) {
 		t.Fatalf("unexpected pipeline DescribeCapability: out=%+v spec=%s err=%v", pipeDesc, string(pipeDesc.SpecJSON), err)
 	}
 	skillUntrusted, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "skill", ID: on(302),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "skill", ID: on(302),
 	})
 	if err != nil || skillUntrusted.Trust != "untrusted" {
 		t.Fatalf("expected untrusted foreign skill describe, got out=%+v err=%v", skillUntrusted, err)
 	}
 	skillTrusted, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "skill", ID: on(303),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "skill", ID: on(303),
 	})
 	if err != nil || skillTrusted.Trust != "trusted" {
 		t.Fatalf("expected trusted foreign skill describe, got out=%+v err=%v", skillTrusted, err)
 	}
 	toolkitDesc, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "toolkit", ID: on(401),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "toolkit", ID: on(401),
 	})
 	if err != nil || strings.Contains(string(toolkitDesc.SpecJSON), "redacted-test-credential") || !strings.Contains(string(toolkitDesc.SpecJSON), `"get_issue"`) {
 		t.Fatalf("unexpected toolkit DescribeCapability: spec=%s err=%v", string(toolkitDesc.SpecJSON), err)
 	}
 	if _, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "pipeline", ID: on(101),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "pipeline", ID: on(101),
 	}); !errors.Is(err, agentexecutionapp.ErrCapabilityNotFound) {
 		t.Fatalf("expected ErrCapabilityNotFound on kind mismatch, got %v", err)
 	}
@@ -187,7 +188,7 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 	// 3. Stage 3 AdmitDelegatedLaunch in real PostgreSQL (FOR UPDATE + atomic used_child_spawns + exhaustion).
 	admitReq := agentexecutionapp.AdmitDelegatedLaunchRequest{
 		ProjectID:         pn(1),
-		ActorUserID:       11,
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
 		ParentExecutionID: "exec-orch-it-1",
 		ParentGeneration:  1,
 		Kind:              "agent",
@@ -215,18 +216,18 @@ func TestPostgresOrchestratorCapabilitiesRepository(t *testing.T) {
 	if _, err := pool.Exec(ctx, tq(`
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.entity_folders (id INTEGER PRIMARY KEY, entity_type VARCHAR(32) NOT NULL);
 CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.social_folder_items (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, entity VARCHAR(32) NOT NULL, entity_id UUID NOT NULL);
-CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id INTEGER NOT NULL, access_level VARCHAR(16) NOT NULL);
+CREATE TABLE IF NOT EXISTS p_00000000000000000000000000000001.folder_access_overrides (id INTEGER PRIMARY KEY, folder_id INTEGER NOT NULL, user_id UUID NOT NULL, access_level VARCHAR(16) NOT NULL);
 INSERT INTO p_00000000000000000000000000000001.entity_folders (id, entity_type) VALUES (1, 'skill'), (2, 'application');
 INSERT INTO p_00000000000000000000000000000001.social_folder_items (id, folder_id, entity, entity_id) VALUES
     (1, 1, 'skill', '00000000-0000-0000-0000-000000000301'),
     (2, 2, 'pipeline', '00000000-0000-0000-0000-000000000102');
 INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, folder_id, user_id, access_level) VALUES
-    (1, 1, 11, 'no_access'),
-    (2, 2, 11, 'no_access');`)); err != nil {
+    (1, 1, '00000000-0000-0000-0000-000000000011', 'no_access'),
+    (2, 2, '00000000-0000-0000-0000-000000000011', 'no_access');`)); err != nil {
 		t.Fatalf("seed folder restrictions: %v", err)
 	}
 
-	restrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), 11)
+	restrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), objectids.UserIDFromTestNumber(11))
 	if err != nil {
 		t.Fatalf("ListActorVisibleCapabilities with FolderRestrictions: %v", err)
 	}
@@ -236,11 +237,11 @@ INSERT INTO p_00000000000000000000000000000001.folder_access_overrides (id, fold
 		}
 	}
 	if _, err := repo.DescribeCapability(ctx, agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(1), ActorUserID: 11, Kind: "skill", ID: on(301),
+		ProjectID: pn(1), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "skill", ID: on(301),
 	}); !errors.Is(err, agentexecutionapp.ErrCapabilityNotFound) {
 		t.Fatalf("expected ErrCapabilityNotFound for hidden skill 301, got %v", err)
 	}
-	unrestrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), 12)
+	unrestrictedEntries, err := repo.ListActorVisibleCapabilities(ctx, pn(1), objectids.UserIDFromTestNumber(12))
 	if err != nil {
 		t.Fatalf("ListActorVisibleCapabilities for unrestricted actor 12: %v", err)
 	}

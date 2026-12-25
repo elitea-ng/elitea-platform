@@ -40,11 +40,11 @@ function handlers() {
   const at = new Date().toISOString();
   return [
     http.get(`${BASE}/auth/permissions/prompt_lib/${PROJECT}`, () => HttpResponse.json([{ name: PERMISSIONS.chat.folders.get, enabled: true }])),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Ada', avatar: '', personal_project_id: PROJECT })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Ada', avatar: '', personal_project_id: PROJECT })),
     http.get(`${BASE}/elitea_core/folder/prompt_lib/${PROJECT}`, () =>
       HttpResponse.json({
         pinned: { conversations: [] },
-        date_groups: [{ name: 'Today', total: 1, offset: 1, conversations: [{ id: String(CONVERSATION), name: 'Release notes', author_id: 1, updated_at: at, created_at: at }] }],
+        date_groups: [{ name: 'Today', total: 1, offset: 1, conversations: [{ id: String(CONVERSATION), name: 'Release notes', author_id: '00000001-0000-4000-8001-000000000000', updated_at: at, created_at: at }] }],
         folders: [],
         total_folders: 0,
       }),
@@ -54,14 +54,14 @@ function handlers() {
         id: String(CONVERSATION),
         uuid: 'conversation-uuid-41',
         name: 'Release notes',
-        participants: [{ id: 3, entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: PROJECT }, meta: { name: 'Coder' } }],
+        participants: [{ id: '00000003-0000-4000-8001-000000000000', entity_name: 'application', entity_meta: { id: '00000005-0000-4000-8001-000000000000', project_id: PROJECT }, meta: { name: 'Coder' } }],
       }),
     ),
     http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => HttpResponse.json({ items: [], total: 0, page: 0, page_size: 50, total_pages: 1 })),
     http.get(`${BASE}/configurations/models/${PROJECT}`, () => HttpResponse.json({ items: [{ id: 'model-1', name: 'model-1', project_id: PROJECT, default: true }] })),
     http.get(`${BASE}/configurations/tts_voices/${PROJECT}`, () => HttpResponse.json({ items: [] })),
     http.get(`${BASE}/elitea_core/context_analytics/prompt_lib/${PROJECT}/:conversationId`, () => HttpResponse.json({ current_tokens: 0, max_tokens: 0, message_groups_in_context: 0 })),
-    http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/:id`, () => HttpResponse.json({ id: 5, name: 'Coder', description: '', versions: [] })),
+    http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT}/:id`, () => HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', description: '', versions: [] })),
   ];
 }
 

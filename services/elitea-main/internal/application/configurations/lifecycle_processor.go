@@ -40,7 +40,7 @@ type CurrentConfigurationLifecycleEvent struct {
 	ConfigurationUUID string
 	Revision          int64
 	Operation         CurrentConfigurationLifecycleOperation
-	ActorID           int32
+	ActorID           objectids.UserID
 	Snapshot          []byte
 	SnapshotDigest    [32]byte
 	AttemptCount      int
@@ -305,7 +305,7 @@ func decodeCurrentConfigurationLifecycleEvent(
 ) (CurrentConfigurationLifecycleIntent, error) {
 	if !validCurrentConfigurationLifecycleIdentity(event.EventID) || !event.ProjectID.Valid() ||
 		!validCurrentConfigurationLifecycleIdentity(event.ConfigurationUUID) || event.Revision <= 0 ||
-		event.ActorID <= 0 || event.AttemptCount <= 0 || event.AttemptCount > MaxCurrentConfigurationLifecycleAttempts ||
+		!event.ActorID.Valid() || event.AttemptCount <= 0 || event.AttemptCount > MaxCurrentConfigurationLifecycleAttempts ||
 		event.LeaseToken != leaseToken || len(event.Snapshot) < 2 ||
 		len(event.Snapshot) > currentConfigurationLifecycleSnapshotLimit ||
 		sha256.Sum256(event.Snapshot) != event.SnapshotDigest {
@@ -326,7 +326,7 @@ func decodeCurrentConfigurationLifecycleEvent(
 		}
 		snapshot = intent.After
 	case CurrentConfigurationUpdated:
-		if intent.Before == nil || intent.After == nil || intent.Before.UUID != intent.After.UUID {
+		if intent.Before == nil || intent.After == nil || intent.Before.ID != intent.After.ID {
 			return CurrentConfigurationLifecycleIntent{}, ErrInvalidCurrentConfigurationLifecycleProcessor
 		}
 		snapshot = intent.After
@@ -338,7 +338,7 @@ func decodeCurrentConfigurationLifecycleEvent(
 	default:
 		return CurrentConfigurationLifecycleIntent{}, ErrInvalidCurrentConfigurationLifecycleProcessor
 	}
-	if snapshot.ProjectID != event.ProjectID || snapshot.UUID != event.ConfigurationUUID {
+	if snapshot.ProjectID != event.ProjectID || snapshot.ID.String() != event.ConfigurationUUID {
 		return CurrentConfigurationLifecycleIntent{}, ErrInvalidCurrentConfigurationLifecycleProcessor
 	}
 	return intent, nil

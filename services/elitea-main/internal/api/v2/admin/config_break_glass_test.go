@@ -26,6 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -42,7 +43,7 @@ var breakGlassTestClock = time.Date(2026, time.November, 24, 9, 0, 0, 0, time.UT
 func breakGlassResolver(elevated []string, standing ...string) permissionResolverFunc {
 	return func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{
-			UserID:              7,
+			UserID:              objectids.UserIDFromTestNumber(7),
 			Permissions:         append(append([]string{}, standing...), elevated...),
 			ElevatedPermissions: elevated,
 		}, nil
@@ -51,7 +52,7 @@ func breakGlassResolver(elevated []string, standing ...string) permissionResolve
 
 func breakGlassRouter(t *testing.T, pool *pgxpool.Pool, resolver auth.PermissionResolver, options ...admin.Option) chi.Router {
 	t.Helper()
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	options = append([]admin.Option{
 		admin.WithPermissionResolver(resolver),
 		admin.WithClock(func() time.Time { return breakGlassTestClock }),

@@ -69,7 +69,7 @@ func (r *ProjectContextRepo) ResolveCurrentProjectContext(
 	}
 	var data []byte
 	query := fmt.Sprintf(
-		`SELECT data FROM %s.configuration WHERE project_id = $1 AND type = 'project_context' LIMIT 1`,
+		`SELECT data FROM %s.configuration WHERE project_id = $1 AND type = 'project_context' ORDER BY seq LIMIT 1`,
 		schema,
 	)
 	if err := r.pool.QueryRow(ctx, query, projectID).Scan(&data); err != nil {

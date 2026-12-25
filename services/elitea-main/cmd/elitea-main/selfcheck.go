@@ -34,7 +34,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -243,7 +242,7 @@ func bodyHint(body []byte) string {
 	return ": " + text
 }
 
-// selfCheckUserSQL picks the test identity's owner: the lowest-numbered active
+// selfCheckUserSQL picks the test identity's owner: the oldest active
 // account that is a person (not the reserved break-glass or system accounts)
 // and may view a project it belongs to. The project list is gated on exactly
 // that (legacyrbac membershipPermissions): an account without a membership is
@@ -292,26 +291,26 @@ SELECT account.id
               )
           )
    )
- ORDER BY account.id
+ ORDER BY account.seq
  LIMIT 1`
 
 // selfCheckUser finds the test identity's owner. It answers false when no
 // account qualifies.
-func selfCheckUser(ctx context.Context, pool *pgxpool.Pool) (int32, bool, error) {
-	var userID int32
+func selfCheckUser(ctx context.Context, pool *pgxpool.Pool) (objectids.UserID, bool, error) {
+	var userID objectids.UserID
 	err := pool.QueryRow(ctx, selfCheckUserSQL, v2projects.CurrentProjectListPermission).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
+		return objectids.UserID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, fmt.Errorf("find an account for the self-check: %w", err)
+		return objectids.UserID{}, false, fmt.Errorf("find an account for the self-check: %w", err)
 	}
 	return userID, true, nil
 }
 
 // mintSelfCheckToken makes the test identity and returns the bearer value and a
 // function that removes the row. The secret is never logged.
-func mintSelfCheckToken(ctx context.Context, target selfCheckTarget, userID int32) (string, func(), error) {
+func mintSelfCheckToken(ctx context.Context, target selfCheckTarget, userID objectids.UserID) (string, func(), error) {
 	// A token that an earlier check left behind has a secret that nobody holds.
 	// It is removed all the same.
 	if _, err := target.Pool.Exec(ctx, `DELETE FROM public.auth_core__token WHERE name = $1`, selfCheckTokenName); err != nil {
@@ -323,7 +322,7 @@ func mintSelfCheckToken(ctx context.Context, target selfCheckTarget, userID int3
 	}
 	name := selfCheckTokenName
 	row, err := sqlcgen.New(target.Pool).CreatePATForActiveUser(ctx, sqlcgen.CreatePATForActiveUserParams{
-		Uuid:       uuid.NewString(),
+		ID:         objectids.PG(objectids.New[objectids.TokenID]()),
 		Expires:    pgtype.Timestamp{Time: time.Now().UTC().Add(selfCheckTokenTTL), Valid: true},
 		Name:       &name,
 		SecretHash: secret.Hash(),
@@ -340,7 +339,7 @@ func mintSelfCheckToken(ctx context.Context, target selfCheckTarget, userID int3
 			target.Log.Error("the self-check token could not be removed; it expires by itself and its secret is not kept", "err", err)
 		}
 	}
-	return secret.Bearer(int64(row.ID)), cleanup, nil
+	return secret.Bearer(row.LookupNo), cleanup, nil
 }
 
 // runSelfCheckMain is the entry from main(): it runs the command and exits.

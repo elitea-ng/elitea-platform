@@ -40,18 +40,18 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			if _, err := tx.Exec(t.Context(), `UPDATE application_versions SET agent_type='pipeline' WHERE id='00000000-0000-0000-0000-000000000041'`); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE uuid=$1`, responseID, metadata); err != nil {
+			if _, err := tx.Exec(t.Context(), `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE id=$1`, responseID, metadata); err != nil {
 				t.Fatal(err)
 			}
-			var responseGroup int64
-			if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid=$1`, responseID).Scan(&responseGroup); err != nil {
+			var responseGroup objectids.MessageID
+			if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE id=$1`, responseID).Scan(&responseGroup); err != nil {
 				t.Fatal(err)
 			}
-			item, err := q.InsertCurrentAgentTextItem(t.Context(), responseGroup)
+			item, err := q.InsertCurrentAgentTextItem(t.Context(), objectids.PG(responseGroup))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := q.InsertCurrentAgentTextContent(t.Context(), sqlcgen.InsertCurrentAgentTextContentParams{ItemID: int64(item), Content: "provisional generation"}); err != nil {
+			if err := q.InsertCurrentAgentTextContent(t.Context(), sqlcgen.InsertCurrentAgentTextContentParams{ItemID: objectids.PG(item), Content: "provisional generation"}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := tx.Exec(t.Context(), `UPDATE chat_message_items SET meta='{"runtime_stream_provisional":true}' WHERE id=$1`, item); err != nil {
@@ -67,7 +67,7 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 				want = value
 			}
 			decisions, _ := json.Marshal([]agentexecutionapp.CurrentHITLDecision{{InterruptID: "review-1", Action: action, Value: value}})
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1", Action: action, HITLDecisions: decisions,
 				PipelineHITLReview: &agentexecutionapp.CurrentPipelineHITLReview{InterruptID: "review-1", NodeName: "review", Message: review}}
@@ -112,9 +112,9 @@ func TestPostgresDirectPipelineHITLHistoryAtomicSegments(t *testing.T) {
 			err = tx.QueryRow(t.Context(), `SELECT rt.content,dt.content,c.meta->>'thread_id',c.task_id,c.is_streaming,r.task_id,r.is_streaming,
    (SELECT count(*) FROM chat_message_group WHERE conversation_id='10000000-0000-4000-8000-000000000031')
    FROM chat_message_group r JOIN chat_message_items ri ON ri.message_group_id=r.id JOIN chat_messages_text rt ON rt.id=ri.id
-   JOIN chat_message_group d ON d.uuid=$2 JOIN chat_message_items di ON di.message_group_id=d.id JOIN chat_messages_text dt ON dt.id=di.id
-   JOIN chat_message_group c ON c.uuid=$3 AND c.reply_to_id=d.id
-   WHERE r.uuid=$1 AND d.author_participant_id=20 AND c.author_participant_id=21`, responseID, uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&static, &decision, &thread, &task, &streaming, &oldTask, &oldStreaming, &count)
+   JOIN chat_message_group d ON d.id=$2 JOIN chat_message_items di ON di.message_group_id=d.id JOIN chat_messages_text dt ON dt.id=di.id
+   JOIN chat_message_group c ON c.id=$3 AND c.reply_to_id=d.id
+   WHERE r.id=$1 AND d.author_participant_id='00000000-0000-0000-0000-000000000020' AND c.author_participant_id='00000000-0000-0000-0000-000000000021'`, responseID, uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&static, &decision, &thread, &task, &streaming, &oldTask, &oldStreaming, &count)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -166,13 +166,13 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
 			if _, err := setup.Exec(ctx, `UPDATE application_versions SET agent_type='pipeline' WHERE id='00000000-0000-0000-0000-000000000041'`); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := setup.Exec(ctx, `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE uuid=$1`, responseID, metadata); err != nil {
+			if _, err := setup.Exec(ctx, `UPDATE chat_message_group SET is_streaming=false,meta=$2::jsonb WHERE id=$1`, responseID, metadata); err != nil {
 				t.Fatal(err)
 			}
 			if err := setup.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11, ConversationUUID: conversation, TargetParticipantID: 21,
+			turn := agentexecutionapp.CurrentContinueTurn{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11), ConversationUUID: conversation, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 				Kind: agentexecutionapp.CurrentRegenerationApplication, ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				QuestionID: question, ResponseMessageID: response, ExecutionGeneration: question, ThreadID: "pipeline-thread", InterruptID: "review-1",
 				Action: "approve", HITLDecisions: json.RawMessage(`[{"interrupt_id":"review-1","action":"approve","value":""}]`),
@@ -246,7 +246,7 @@ func TestPostgresDirectPipelineHITLHistoryCompetingDecisions(t *testing.T) {
     FROM p_00000000000000000000000000000001.chat_message_group d JOIN p_00000000000000000000000000000001.chat_message_items di ON di.message_group_id=d.id
     JOIN p_00000000000000000000000000000001.chat_messages_text dt ON dt.id=di.id
     JOIN p_00000000000000000000000000000001.chat_message_group c ON c.reply_to_id=d.id
-    WHERE d.uuid=$1 AND c.uuid=$2`), uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&groups, &decision, &task)
+    WHERE d.id=$1 AND c.id=$2`), uuid.MustParse(turn.PipelineDecisionID()), uuid.MustParse(turn.ProjectionResponseID())).Scan(&groups, &decision, &task)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -38,11 +38,11 @@ func TestAgentMemoryNamespaceIsStableAndPerProjectAndAgent(t *testing.T) {
 
 func TestAgentMemoryCallsRefuseBadArgumentsBeforeTheWire(t *testing.T) {
 	var client *Client
-	if err := client.DeleteAgentMemoryEntries(context.Background(), project(7), agent(10), []int64{1}); !errors.Is(err, platformops.ErrConfig) {
+	if err := client.DeleteAgentMemoryEntries(context.Background(), project(7), agent(10), []objectids.ObjectID{objectids.ObjectIDFromTestNumber(1)}); !errors.Is(err, platformops.ErrConfig) {
 		t.Fatalf("a nil client: %v", err)
 	}
 	live := &Client{}
-	if err := live.DeleteAgentMemoryEntries(context.Background(), objectids.ProjectID{}, agent(10), []int64{1}); !errors.Is(err, platformops.ErrConfig) {
+	if err := live.DeleteAgentMemoryEntries(context.Background(), objectids.ProjectID{}, agent(10), []objectids.ObjectID{objectids.ObjectIDFromTestNumber(1)}); !errors.Is(err, platformops.ErrConfig) {
 		t.Fatalf("no project: %v", err)
 	}
 	if err := live.DeleteAgentMemoryEntries(context.Background(), project(7), agent(10), nil); !errors.Is(err, platformops.ErrConfig) {

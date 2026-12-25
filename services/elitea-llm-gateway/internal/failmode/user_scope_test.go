@@ -31,19 +31,35 @@ func (d *recordingDB) QueryRow(_ context.Context, sql string, args ...any) Row {
 
 func (d *recordingDB) Begin(context.Context) (Tx, error) { return d.tx, nil }
 
+const memberText = "00000000-0000-0000-0000-000000000007"
+
 func TestUserScopeID_RoundTrips(t *testing.T) {
-	got := UserScopeID(objectids.ProjectIDFromTestNumber(42), 7)
-	if got != "00000000-0000-0000-0000-000000000042:7" {
-		t.Fatalf("UserScopeID = %q, want %q — elitea-main joins on this exact shape", got, "00000000-0000-0000-0000-000000000042:7")
+	member := objectids.UserIDFromTestNumber(7)
+	got := UserScopeID(objectids.ProjectIDFromTestNumber(42), member)
+	want := "00000000-0000-0000-0000-000000000042:" + memberText
+	if got != want {
+		t.Fatalf("UserScopeID = %q, want %q — elitea-main joins on this exact shape", got, want)
+	}
+	// A project GUID and a user GUID together are 73 characters: the column
+	// scope_id has to hold them.
+	if len(got) != 73 {
+		t.Fatalf("UserScopeID is %d characters, want 73", len(got))
 	}
 	userID, ok := UserIDFromScopeID(got)
-	if !ok || userID != 7 {
-		t.Fatalf("UserIDFromScopeID(%q) = (%d, %v), want (7, true)", got, userID, ok)
+	if !ok || userID != member {
+		t.Fatalf("UserIDFromScopeID(%q) = (%v, %v), want (%v, true)", got, userID, ok, member)
 	}
 }
 
 func TestUserIDFromScopeID_RejectsMalformed(t *testing.T) {
-	for _, scopeID := range []string{"", "42", "42:", "42:0", "42:-1", "42:abc", ":7", "42:7", "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000042:", "00000000-0000-0000-0000-000000000042:0", "00000000-0000-0000-0000-000000000042:-1", "00000000-0000-0000-0000-000000000042:abc", "0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D:7"} {
+	const project = "00000000-0000-0000-0000-000000000042"
+	for _, scopeID := range []string{
+		"", "42", "42:", "42:0", "42:-1", "42:abc", ":7", "42:7",
+		project, project + ":", project + ":0", project + ":-1", project + ":abc",
+		// An old member number, upper case and the nil GUID name no member.
+		project + ":7", project + ":0000000A-0000-0000-0000-000000000007", project + ":00000000-0000-0000-0000-000000000000",
+		"0A1B2C3D-4E5F-4A6B-8C7D-9E0F1A2B3C4D:" + memberText,
+	} {
 		if _, ok := UserIDFromScopeID(scopeID); ok {
 			t.Fatalf("UserIDFromScopeID(%q) accepted a scope_id that names no member", scopeID)
 		}
@@ -56,7 +72,7 @@ func TestReadSnapshot_UserScopeReadsUserBudget(t *testing.T) {
 	db := &recordingDB{row: scriptedRow{vals: []any{
 		false, int64(5) * NanoUSD, int64(1) * NanoUSD, 75, nil, true, 12.0, false,
 	}}}
-	snap, err := NewStore(db).ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(42), ScopeUser, "00000000-0000-0000-0000-000000000042:7", 1000)
+	snap, err := NewStore(db).ReadSnapshot(context.Background(), objectids.ProjectIDFromTestNumber(42), ScopeUser, "00000000-0000-0000-0000-000000000042:"+memberText, 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +82,7 @@ func TestReadSnapshot_UserScopeReadsUserBudget(t *testing.T) {
 	// The member id must reach the query as its own parameter. Without it the
 	// WHERE clause cannot name a member and the read would return an arbitrary
 	// row for the project.
-	if len(db.lastArgs) < 6 || db.lastArgs[5] != 7 {
+	if len(db.lastArgs) < 6 || db.lastArgs[5] != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("member id not bound as $6; args = %v", db.lastArgs)
 	}
 	if snap.HardLimitNano != 5*NanoUSD || snap.SoftAlertPct != 75 {
@@ -155,7 +171,7 @@ func TestSnapshotZeroValueKeepsAlertsOn(t *testing.T) {
 // request billed while NATS is down never reaches the write-back consumer, so
 // the ledger row has to be written here or the Usage page is silently short.
 func TestPersistOutageDelta_WritesLedgerRow(t *testing.T) {
-	userID := 7
+	userID := objectids.UserIDFromTestNumber(7)
 	tx := &multiExecTx{}
 	store := NewStore(&execRecordingDB{tx: tx})
 

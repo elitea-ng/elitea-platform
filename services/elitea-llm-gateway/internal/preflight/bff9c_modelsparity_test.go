@@ -162,7 +162,7 @@ func TestBFF9C_ModelsParity(t *testing.T) {
 			t.Parallel()
 
 			req := httptest.NewRequest(http.MethodGet, "/llm/v1/models", nil)
-			preflight.SignRequest(req, secret, fix.idStr, "user-parity", "tenant-parity")
+			preflight.SignRequest(req, secret, fix.idStr, "00000000-0000-0000-0000-000000000003", "tenant-parity")
 
 			start := time.Now()
 			rec := httptest.NewRecorder()

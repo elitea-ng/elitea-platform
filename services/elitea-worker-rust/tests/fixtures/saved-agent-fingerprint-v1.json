@@ -4,7 +4,7 @@
   "project_id": "00000000-0000-0000-0000-000000000017",
   "application_id": "00000000-0000-0000-0000-000000000031",
   "version_id": "00000000-0000-0000-0000-000000000041",
-  "frozen_pre_redemption_json": "{\"agent_type\":\"agent\",\"instructions\":\"Return fixture\",\"tools\":[]}",
-  "frozen_pre_redemption_length": 65,
-  "frozen_definition_sha256": "f3913c1eaff48d11d0323d471eae41f3228d2288b60dd47f943f0a8519895510"
+  "frozen_pre_redemption_json": "{\"agent_type\":\"agent\",\"author_id\":\"00000000-0000-0000-0000-000000000011\",\"instructions\":\"Return fixture\",\"tools\":[{\"author_id\":\"00000000-0000-0000-0000-000000000011\",\"id\":\"00000000-0000-0000-0000-000000000052\",\"name\":\"fixture-toolkit\",\"settings\":{},\"toolkit_name\":\"fixture-toolkit\",\"type\":\"github\"}]}",
+  "frozen_pre_redemption_length": 300,
+  "frozen_definition_sha256": "78f8b12710e9d94cbdbe5283eb6dc23992b1e077314c4791b3a7475864af9f8d"
 }

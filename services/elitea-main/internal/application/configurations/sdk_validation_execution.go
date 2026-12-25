@@ -8,7 +8,6 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"strings"
 	"time"
 
@@ -223,7 +222,7 @@ func (v *CurrentSDKValidationExecutionValidator) ValidateCurrentSDKConfiguration
 	ctx context.Context,
 	request CurrentSDKConfigurationValidationRequest,
 ) error {
-	if ctx == nil || v == nil || !request.ProjectID.Valid() || request.AuthorID <= 0 ||
+	if ctx == nil || v == nil || !request.ProjectID.Valid() || !request.AuthorID.Valid() ||
 		!currentSDKValidationIdentity(request.Type) || request.Settings == nil {
 		return ErrInvalidCurrentSDKValidationExecution
 	}
@@ -265,7 +264,7 @@ func (v *CurrentSDKValidationExecutionValidator) ValidateCurrentSDKConfiguration
 	}
 
 	projectID := request.ProjectID.String()
-	authorID := strconv.FormatInt(int64(request.AuthorID), 10)
+	authorID := request.AuthorID.String()
 	candidate := CurrentSDKValidationCandidate{
 		ProjectID:             request.ProjectID,
 		RevisionID:            revisionID,

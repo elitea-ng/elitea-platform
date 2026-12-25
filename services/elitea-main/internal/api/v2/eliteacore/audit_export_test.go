@@ -22,6 +22,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -33,7 +34,7 @@ func exportSpans() []auditSpan {
 	at := time.Date(2026, 3, 4, 10, 0, 0, 0, time.UTC)
 	email := "ada@autotest.local"
 	formula := "=HYPERLINK(\"x\")"
-	user := int64(7)
+	user := objectids.UserIDFromTestNumber(7)
 	trace := "4bf92f3577b34da6a3ce929d0e0e4736"
 	return []auditSpan{
 		{ID: 91, Timestamp: &at, UserID: &user, UserEmail: &email, EventType: "api", Action: "legal_hold.create", TraceID: &trace},
@@ -81,7 +82,7 @@ func exportRequest(t *testing.T, h *Handler, query string) *httptest.ResponseRec
 	router := chi.NewRouter()
 	router.Get(auditExportTarget, h.AuditExport)
 	request := httptest.NewRequest(http.MethodGet, auditExportTarget+"?"+query, nil)
-	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "3", UserID: "3", Email: "auditor@autotest.local"}))
+	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(3).String(), UserID: objectids.UserIDFromTestNumber(3).String(), Email: "auditor@autotest.local"}))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	return recorder
@@ -126,7 +127,7 @@ func TestAuditExportAnswersCSVWithTheFilteredRowsAndAuditsIt(t *testing.T) {
 		t.Fatalf("records = %+v", f.records)
 	}
 	record := f.records[0]
-	if record.Format != "csv" || record.Rows != 2 || record.Total != 2 || record.Truncated || record.UserID != 3 {
+	if record.Format != "csv" || record.Rows != 2 || record.Total != 2 || record.Truncated || record.UserID != objectids.UserIDFromTestNumber(3) {
 		t.Errorf("record = %+v", record)
 	}
 	name := auditExportEntityName(record)
@@ -263,7 +264,7 @@ func TestAuditExportRefusesAnUnknownFormatOrView(t *testing.T) {
 type gateResolver struct{ permissions []string }
 
 func (g gateResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 3, Permissions: g.permissions}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(3), Permissions: g.permissions}, nil
 }
 
 // The route takes the gate of the reads (internal/api/router.go): a caller
@@ -284,7 +285,7 @@ func TestAuditExportNeedsTheAuditTrailPermission(t *testing.T) {
 				auth.PermissionModeAdministration, adminaccess.ModelsAdminAuditTrailView)).
 				Get(auditExportTarget, f.handler(0).AuditExport)
 			request := httptest.NewRequest(http.MethodGet, auditExportTarget+"?format=csv", nil)
-			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: "3", UserID: "3"}))
+			request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{ID: objectids.UserIDFromTestNumber(3).String(), UserID: objectids.UserIDFromTestNumber(3).String()}))
 			recorder := httptest.NewRecorder()
 			router.ServeHTTP(recorder, request)
 			if recorder.Code != want.status {

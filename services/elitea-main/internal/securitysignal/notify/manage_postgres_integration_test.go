@@ -24,7 +24,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/signaltest"
 )
 
-const routeAuthor = int64(42)
+var routeAuthor = objectids.UserIDFromTestNumber(42)
 
 // routeChanges answers the change label of every stored
 // platform.control_disabled about a notification route, in ledger order.
@@ -72,7 +72,7 @@ func TestARouteNarrowedOrDeletedRaisesItsKindAndWideningRaisesNone(t *testing.T)
 	pool, m := newRouteManager(t)
 	ctx := context.Background()
 	in := teamRoute()
-	in.ID = 0
+	in.ID = objectids.ObjectID{}
 	created, err := m.Create(ctx, in, routeAuthor)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestARouteNarrowedOrDeletedRaisesItsKindAndWideningRaisesNone(t *testing.T)
 
 	// Narrowing: one recipient fewer.
 	narrower := wider
-	narrower.Recipients.UserIDs = []int64{31}
+	narrower.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(31)}
 	if _, err := m.Update(ctx, narrower, routeAuthor); err != nil {
 		t.Fatal(err)
 	}

@@ -132,7 +132,7 @@ func (f *fakeOrchTx) Query(_ context.Context, sql string, _ ...any) (sqlRows, er
 		for _, g := range f.grants {
 			row := g
 			items = append(items, func(dest ...any) error {
-				*dest[0].(*int64) = row[0].(int64)
+				*dest[0].(*objectids.ObjectID) = row[0].(objectids.ObjectID)
 				*dest[1].(*objectids.ApplicationID) = row[1].(objectids.ApplicationID)
 				*dest[2].(*objectids.ApplicationID) = row[2].(objectids.ApplicationID)
 				*dest[3].(*string) = row[3].(string)
@@ -161,7 +161,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	baseReq := agentexecutionapp.AdmitDelegatedLaunchRequest{
 		ProjectID:         pn(7),
-		ActorUserID:       11,
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
 		ParentExecutionID: "exec-1",
 		ParentGeneration:  1,
 		Kind:              "agent",
@@ -173,12 +173,12 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	dbErr := errors.New("connection reset by peer")
 	repoErr := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{}},
-		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
 			return foldervisibility.Access{}, dbErr
 		},
 	}
 	if _, err := repoErr.DescribeCapability(context.Background(), agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(7), ActorUserID: 11, Kind: "agent", ID: on(15),
+		ProjectID: pn(7), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "agent", ID: on(15),
 	}); !errors.Is(err, dbErr) {
 		t.Fatalf("NB6 DescribeCapability should propagate DB error, got %v", err)
 	}
@@ -189,7 +189,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: fail closed when retiredAgents returns a DB error.
 	repoRetiredErr := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:    "11",
+			parentActor:    "00000000-0000-0000-0000-000000000011",
 			parentProject:  pn(7),
 			parentState:    "RUNNING",
 			parentDesired:  "RUNNING",
@@ -198,8 +198,8 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 			budgetDepth:    3,
 			detailsJSON:    `{"tools":[]}`,
 		}},
-		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
-			return foldervisibility.Access{ActorID: 11}, nil
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
 		},
 		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 			return nil, errors.New("lifecycle registry unavailable")
@@ -213,14 +213,14 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: parent verification rejects foreign actor or missing parent.
 	repoForeignParent := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:   "999",
+			parentActor:   "00000000-0000-0000-0000-000000000999",
 			parentProject: pn(7),
 			parentState:   "RUNNING",
 			parentDesired: "RUNNING",
 			budgetMissing: true,
 		}},
-		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
-			return foldervisibility.Access{ActorID: 11}, nil
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
 		},
 		clock: func() time.Time { return now },
 	}
@@ -231,7 +231,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: server-side execution_root_budgets rejects expired hard deadline.
 	repoExpiredBudget := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:    "11",
+			parentActor:    "00000000-0000-0000-0000-000000000011",
 			parentProject:  pn(7),
 			parentState:    "RUNNING",
 			parentDesired:  "RUNNING",
@@ -239,8 +239,8 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 			budgetSpawns:   5,
 			budgetDepth:    3,
 		}},
-		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
-			return foldervisibility.Access{ActorID: 11}, nil
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
 		},
 		clock: func() time.Time { return now },
 	}
@@ -251,7 +251,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: real delegation_grants are populated on admitted launch.
 	repoAdmitted := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:    "11",
+			parentActor:    "00000000-0000-0000-0000-000000000011",
 			parentProject:  pn(7),
 			parentState:    "RUNNING",
 			parentDesired:  "RUNNING",
@@ -260,12 +260,12 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 			budgetDepth:    3,
 			detailsJSON:    `{"tools":[]}`,
 			grants: [][]any{{
-				int64(77), na(1), na(15), "sub_agent", nv(25),
+				objectids.V4FromTestNumber[objectids.ObjectID](77), na(1), na(15), "sub_agent", nv(25),
 				json.RawMessage(`{"toolkits":{}}`), strings.Repeat("a", 64), "approved", true,
 			}},
 		}},
-		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
-			return foldervisibility.Access{ActorID: 11}, nil
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
 		},
 		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 			return map[objectids.ApplicationID]bool{}, nil
@@ -280,14 +280,14 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3-BUDGET: 1) missing execution_root_budgets row fails closed with LaunchRefusalDelegationMissing.
 	repoMissingBudget := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:   "11",
+			parentActor:   "00000000-0000-0000-0000-000000000011",
 			parentProject: pn(7),
 			parentState:   "RUNNING",
 			parentDesired: "RUNNING",
 			budgetMissing: true,
 		}},
-		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
-			return foldervisibility.Access{ActorID: 11}, nil
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
 		},
 		clock: func() time.Time { return now },
 	}
@@ -298,7 +298,7 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3-BUDGET: 2) repeated admissions increment used_child_spawns via UPDATE and (max+1)-th fails closed,
 	// while 3) refused calls (retired/hidden/invalid) do NOT consume a spawn slot.
 	txBudget := &fakeOrchTx{
-		parentActor:    "11",
+		parentActor:    "00000000-0000-0000-0000-000000000011",
 		parentProject:  pn(7),
 		parentState:    "RUNNING",
 		parentDesired:  "RUNNING",
@@ -311,8 +311,8 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	isRetired := false
 	repoBudget := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: txBudget},
-		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
-			return foldervisibility.Access{ActorID: 11}, nil
+		accessResolver: func(context.Context, string, objectids.UserID) (foldervisibility.Access, error) {
+			return foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}, nil
 		},
 		retiredLookup: func(context.Context, lifecycleQuerier, objectids.ProjectID, []objectids.ApplicationID) (map[objectids.ApplicationID]bool, error) {
 			if isRetired {
@@ -416,7 +416,7 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 
 	// 1. hasTrust=true, FolderRestrictions=false -> $1::text binds the project GUID text (never an id type).
 	txTrustOnly := &captureSkillQueryTx{hasSkills: true, hasTrust: true}
-	if _, err := listVisibleSkillCapabilities(ctx, txTrustOnly, "p_90119", pn(90119), foldervisibility.Access{ActorID: 11}); err != nil {
+	if _, err := listVisibleSkillCapabilities(ctx, txTrustOnly, "p_90119", pn(90119), foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}); err != nil {
 		t.Fatalf("listVisibleSkillCapabilities(trust): %v", err)
 	}
 	if len(txTrustOnly.lastQueryArgs) != 1 {
@@ -436,7 +436,7 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 
 	// 2. hasTrust=true, FolderRestrictions=true -> $1::text (the project GUID text) and $2 (int64 ActorID).
 	txTrustRestricted := &captureSkillQueryTx{hasSkills: true, hasTrust: true}
-	if _, err := listVisibleSkillCapabilities(ctx, txTrustRestricted, "p_90119", pn(90119), foldervisibility.Access{ActorID: 11, FolderRestrictions: true}); err != nil {
+	if _, err := listVisibleSkillCapabilities(ctx, txTrustRestricted, "p_90119", pn(90119), foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11), FolderRestrictions: true}); err != nil {
 		t.Fatalf("listVisibleSkillCapabilities(trust+restricted): %v", err)
 	}
 	if len(txTrustRestricted.lastQueryArgs) != 2 {
@@ -445,8 +445,8 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 	if s, ok := txTrustRestricted.lastQueryArgs[0].(string); !ok || s != pn(90119).String() {
 		t.Fatalf("expected args[0] string %q, got %T (%#v)", pn(90119).String(), txTrustRestricted.lastQueryArgs[0], txTrustRestricted.lastQueryArgs[0])
 	}
-	if id, ok := txTrustRestricted.lastQueryArgs[1].(int64); !ok || id != 11 {
-		t.Fatalf("expected args[1] int64 11, got %T (%#v)", txTrustRestricted.lastQueryArgs[1], txTrustRestricted.lastQueryArgs[1])
+	if id, ok := txTrustRestricted.lastQueryArgs[1].(objectids.UserID); !ok || id != objectids.UserIDFromTestNumber(11) {
+		t.Fatalf("expected args[1] user 11, got %T (%#v)", txTrustRestricted.lastQueryArgs[1], txTrustRestricted.lastQueryArgs[1])
 	}
 	if !strings.Contains(txTrustRestricted.lastQuerySQL, "access.user_id = $2") {
 		t.Fatalf("expected access.user_id = $2 when hasTrust=true, got %s", txTrustRestricted.lastQuerySQL)
@@ -454,14 +454,14 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 
 	// 3. hasTrust=false, FolderRestrictions=true -> binds $1 (NOT $2!) with len(args)==1 (ActorID).
 	txNoTrustRestricted := &captureSkillQueryTx{hasSkills: true, hasTrust: false}
-	if _, err := listVisibleSkillCapabilities(ctx, txNoTrustRestricted, "p_90119", pn(90119), foldervisibility.Access{ActorID: 11, FolderRestrictions: true}); err != nil {
+	if _, err := listVisibleSkillCapabilities(ctx, txNoTrustRestricted, "p_90119", pn(90119), foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11), FolderRestrictions: true}); err != nil {
 		t.Fatalf("listVisibleSkillCapabilities(no-trust+restricted): %v", err)
 	}
 	if len(txNoTrustRestricted.lastQueryArgs) != 1 {
 		t.Fatalf("expected len(args)==1 when hasTrust=false & FolderRestrictions=true, got %d (%#v)", len(txNoTrustRestricted.lastQueryArgs), txNoTrustRestricted.lastQueryArgs)
 	}
-	if actorArg, ok := txNoTrustRestricted.lastQueryArgs[0].(int64); !ok || actorArg != 11 {
-		t.Fatalf("expected args[0] int64(11), got %T (%#v)", txNoTrustRestricted.lastQueryArgs[0], txNoTrustRestricted.lastQueryArgs[0])
+	if actorArg, ok := txNoTrustRestricted.lastQueryArgs[0].(objectids.UserID); !ok || actorArg != objectids.UserIDFromTestNumber(11) {
+		t.Fatalf("expected args[0] user 11, got %T (%#v)", txNoTrustRestricted.lastQueryArgs[0], txNoTrustRestricted.lastQueryArgs[0])
 	}
 	if !strings.Contains(txNoTrustRestricted.lastQuerySQL, "access.user_id = $1") || strings.Contains(txNoTrustRestricted.lastQuerySQL, "$2") {
 		t.Fatalf("expected access.user_id = $1 with no $2, got %s", txNoTrustRestricted.lastQuerySQL)
@@ -469,7 +469,7 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 
 	// 4. hasTrust=false, FolderRestrictions=false -> len(args)==0.
 	txNoTrustOpen := &captureSkillQueryTx{hasSkills: true, hasTrust: false}
-	if _, err := listVisibleSkillCapabilities(ctx, txNoTrustOpen, "p_90119", pn(90119), foldervisibility.Access{ActorID: 11}); err != nil {
+	if _, err := listVisibleSkillCapabilities(ctx, txNoTrustOpen, "p_90119", pn(90119), foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)}); err != nil {
 		t.Fatalf("listVisibleSkillCapabilities(no-trust+open): %v", err)
 	}
 	if len(txNoTrustOpen.lastQueryArgs) != 0 {
@@ -479,8 +479,8 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 	// 5. describeSkillCapability skips skill_trust query when to_regclass reports absent.
 	txDescNoTrust := &captureSkillQueryTx{hasTrust: false}
 	descOut, err := describeSkillCapability(ctx, txDescNoTrust, "p_00000000000000000000000000000007", agentexecutionapp.DescribeCapabilityRequest{
-		ProjectID: pn(7), ActorUserID: 11, Kind: "skill", ID: on(55),
-	}, foldervisibility.Access{ActorID: 11})
+		ProjectID: pn(7), ActorUserID: objectids.UserIDFromTestNumber(11), Kind: "skill", ID: on(55),
+	}, foldervisibility.Access{ActorID: objectids.UserIDFromTestNumber(11)})
 	if err != nil {
 		t.Fatalf("describeSkillCapability without skill_trust: %v", err)
 	}

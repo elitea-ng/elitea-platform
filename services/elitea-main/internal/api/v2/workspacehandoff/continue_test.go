@@ -104,7 +104,7 @@ func TestStateAnswersTakeBackWhenDoneAndTheLastCloudRun(t *testing.T) {
 		h := &handler{handoff: &fakeHandoff{view: handoffapp.View{Present: true, LastCloudRun: run, Handoff: handoffapp.Handoff{
 			State: workspacestore.StateCloudIdle, Epoch: 4, TakeBackWhenDone: true, UpdatedAt: time.Unix(0, 0),
 		}}}, store: &fakeStore{}, conversations: fakeConversations{}}
-		response := serve(t, h.state, &auth.User{ID: "7", UserID: "7", AuthType: "session"}, []string{ReadPermission},
+		response := serve(t, h.state, &auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007", AuthType: "session"}, []string{ReadPermission},
 			http.MethodGet, HandoffPath, handoffURL, "")
 		answer := decode(t, response)
 		value, present := answer["last_cloud_run"]

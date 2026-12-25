@@ -52,7 +52,7 @@ export const LocalTurnMemoryRecall = zod
       .describe(
         "How many memories the block holds; the commit stamps it as `memories_used`.",
       ),
-    memory_ids: zod.array(zod.string()),
+    memory_ids: zod.array(zod.uuid()),
   })
   .describe(
     "The turn's recalled personal memory, the value a cloud turn's admission appends to its instructions. NOTE(W2): internal/api/v2/localturns/route.go:190.",

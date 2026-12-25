@@ -57,8 +57,8 @@ INSERT INTO public.auth_core__project_role (project_id, name) VALUES ('00000000-
 ON CONFLICT (project_id, name) DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
-	var auditorRole int
-	if err := pool.QueryRow(ctx, `SELECT id FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'auditor'`).Scan(&auditorRole); err != nil {
+	var auditorRole any
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM public.auth_core__project_role WHERE project_id = '00000000-0000-0000-0000-000000000001' AND name = 'auditor'`).Scan(&auditorRole); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `

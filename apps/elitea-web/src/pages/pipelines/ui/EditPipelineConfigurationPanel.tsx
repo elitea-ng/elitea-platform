@@ -12,6 +12,7 @@ import type { EditPipelineEditorBridge } from '../lib/useEditPipelineEditorBridg
 import type { EditPipelineVersionFieldsState } from '../lib/useEditPipelineVersionFields';
 import { EditPipelineToolsPanel } from './EditPipelineToolsPanel';
 import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
+import { newTag } from '@/entities/tag';
 import { parseObjectId, type AgentId } from '@elitea/client-core/ids';
 
 /**
@@ -104,7 +105,7 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
   }, [applyVersionField]);
   const handleMcpAccessChange = useCallback((enabled: boolean) => {
     const withoutMcp = tags.filter((tag) => tag.name !== 'mcp');
-    const mcpTag = tags.find((tag) => tag.name === 'mcp') ?? { id: -1, name: 'mcp', data: null };
+    const mcpTag = tags.find((tag) => tag.name === 'mcp') ?? newTag('mcp');
     setTags(enabled ? [...withoutMcp, mcpTag] : withoutMcp);
   }, [setTags, tags]);
 

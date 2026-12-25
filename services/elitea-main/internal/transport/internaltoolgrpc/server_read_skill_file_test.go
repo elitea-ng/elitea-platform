@@ -103,8 +103,8 @@ func (f *fakeVerifiedSkillReader) GetVersionFileVerified(
 type skillPermResolver struct{}
 
 func (skillPermResolver) ResolvePermissions(_ context.Context, user auth.User, _ string, projectID string) (auth.PermissionResolution, error) {
-	if projectID == "00000000-0000-0000-0000-000000000007" && user.UserID == "11" {
-		return auth.PermissionResolution{UserID: 11, Permissions: []string{"models.applications.skills.details"}}, nil
+	if projectID == "00000000-0000-0000-0000-000000000007" && user.UserID == "00000000-0000-0000-0000-000000000011" {
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{"models.applications.skills.details"}}, nil
 	}
 	return auth.PermissionResolution{}, nil
 }
@@ -124,7 +124,7 @@ func (skillRunTokenValidator) ValidateRunToken(_ context.Context, token, audienc
 	if audience != runtoken.AudienceArtifacts || token != "elmrt_skill_p7" {
 		return auth.User{}, runtoken.Binding{}, errors.New("invalid run token")
 	}
-	return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-7"}, nil
 }
 
 func startWithSkillHandler(t *testing.T, pki *grpcauthtest.PKI, skillHandler http.Handler) string {

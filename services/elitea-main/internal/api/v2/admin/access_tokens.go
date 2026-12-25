@@ -23,20 +23,21 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // accessToken is one token with administration access.
 type accessToken struct {
-	ID             int64      `json:"id"`
-	Name           *string    `json:"name"`
-	Expires        *time.Time `json:"expires"`
-	AdminAccess    string     `json:"admin_access"`
-	AdminScopes    []string   `json:"admin_scopes"`
-	OwnerID        int        `json:"owner_id"`
-	OwnerName      string     `json:"owner_name"`
-	OwnerEmail     string     `json:"owner_email"`
-	OwnerSuspended bool       `json:"owner_suspended"`
+	ID             objectids.TokenID `json:"id"`
+	Name           *string           `json:"name"`
+	Expires        *time.Time        `json:"expires"`
+	AdminAccess    string            `json:"admin_access"`
+	AdminScopes    []string          `json:"admin_scopes"`
+	OwnerID        objectids.UserID  `json:"owner_id"`
+	OwnerName      string            `json:"owner_name"`
+	OwnerEmail     string            `json:"owner_email"`
+	OwnerSuspended bool              `json:"owner_suspended"`
 	// LastUsedAt is when the token was last seen authenticating, from the
 	// credential inventory's last-use record (shared 0208; accurate to the
 	// recorder's flush, about an hour). Null when it was never seen.
@@ -115,7 +116,7 @@ JOIN public.auth_core__user AS account ON account.id = token.user_id
 LEFT JOIN elitea_identity.credential_last_use AS used
        ON used.kind = 'pat' AND used.credential_id = token.id::text
 WHERE `+accessTokenFilter+`
-ORDER BY token.admin_access, lower(COALESCE(account.name, account.email, '')), account.id, token.id
+ORDER BY token.admin_access, lower(COALESCE(account.name, account.email, '')), account.seq, token.seq
 LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("list tokens with administration access: %w", err)

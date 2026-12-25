@@ -94,7 +94,7 @@ type SteeringAgentPathTier struct {
 type SteeringMessage struct {
 	ID                string
 	ResponseMessageID string
-	AuthorUserID      int64
+	AuthorUserID      objectids.UserID
 	TargetCallID      string
 	ParentAgentName   string
 	ParentAgentCallID string
@@ -113,14 +113,14 @@ type SteeringMessage struct {
 // SteeringTarget names the running answer and the caller.
 type SteeringTarget struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 	TargetCallID      string
 }
 
 func (target SteeringTarget) Validate() error {
 	if !target.ProjectID.Valid() ||
-		target.ActorUserID <= 0 || !validUUID(target.ResponseMessageID) {
+		!target.ActorUserID.Valid() || !validUUID(target.ResponseMessageID) {
 		return ErrInvalidSteering
 	}
 	if target.TargetCallID != "" && !ValidTargetCallID(target.TargetCallID) {

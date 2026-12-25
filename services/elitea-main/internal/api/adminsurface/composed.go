@@ -70,7 +70,7 @@ const NativeClientID = "adminsurface-native-client"
 
 // Principal is the synthetic principal every driven request carries.
 func Principal() auth.User {
-	return auth.User{ID: "1", UserID: "1", Email: "adminsurface@test.local", AuthType: "token"}
+	return auth.User{ID: "00000000-0000-0000-0000-000000000001", UserID: "00000000-0000-0000-0000-000000000001", Email: "adminsurface@test.local", AuthType: "token"}
 }
 
 // NativePrincipal is Principal signed in through a native device session: the
@@ -504,7 +504,7 @@ func (guardedSettingRows) List(
 	return configurationapp.CurrentConfigurationListResult{}, nil
 }
 
-func (guardedSettingRows) Get(_ context.Context, projectID objectids.ProjectID, id int32) (configurationapp.CurrentConfiguration, error) {
+func (guardedSettingRows) Get(_ context.Context, projectID objectids.ProjectID, id objectids.ConfigurationID) (configurationapp.CurrentConfiguration, error) {
 	return configurationapp.CurrentConfiguration{ID: id, ProjectID: projectID, Type: GuardedSettingType}, nil
 }
 
@@ -625,7 +625,7 @@ func AuthenticateNative(r *http.Request) { r.Header.Set("Authorization", "Bearer
 // from the resolution alone, which the probe varies.
 type noConsoleRoles struct{}
 
-func (noConsoleRoles) HeldRoles(context.Context, int64) ([]v2adminconsole.Role, error) {
+func (noConsoleRoles) HeldRoles(context.Context, objectids.UserID) ([]v2adminconsole.Role, error) {
 	return nil, nil
 }
 

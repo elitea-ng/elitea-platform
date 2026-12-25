@@ -46,7 +46,7 @@ import { ReleaseGateRegressedCase } from "./releaseGateRegressedCase.zod";
 
 export const ReleaseGateSuiteOutcome = zod
   .object({
-    dataset_id: zod.int(),
+    dataset_id: zod.uuid(),
     regression: zod.boolean(),
     criteria: zod.array(ReleaseGateCriterionOutcome),
     regressed_cases: zod.array(ReleaseGateRegressedCase),

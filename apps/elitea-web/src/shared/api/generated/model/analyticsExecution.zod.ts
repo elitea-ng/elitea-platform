@@ -56,7 +56,7 @@ export const AnalyticsExecution = zod
       .describe(
         "How the run started. One of manual, api, schedule, webhook, index or idle_compaction.",
       ),
-    actor_user_id: zod.string(),
+    actor_user_id: zod.uuid(),
     state: zod.string(),
     admitted_at: zod.iso.datetime({ offset: true }),
     settled_at: zod.iso.datetime({ offset: true }).optional(),

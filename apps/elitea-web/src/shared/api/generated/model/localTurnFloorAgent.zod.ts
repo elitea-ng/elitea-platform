@@ -45,7 +45,7 @@ import { LocalTurnExecutor } from "./localTurnExecutor.zod";
 
 export const LocalTurnFloorAgent = zod
   .object({
-    participant_id: zod.int(),
+    participant_id: zod.uuid(),
     name: zod
       .string()
       .describe(

@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentidentity/eliteanative"
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
@@ -57,7 +58,7 @@ func newInbound(t *testing.T, verifier AssertionVerifier, audit *remoteAuditStub
 
 func patContext() context.Context {
 	return auth.ContextWithAuthenticatedUser(context.Background(),
-		auth.User{ID: "42", UserID: "42", TokenID: "7", AuthType: "token"}, auth.AuthenticationSourceToken)
+		auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042", TokenID: "00000000-0000-0000-0000-000000000007", AuthType: "token"}, auth.AuthenticationSourceToken)
 }
 
 func oauthContext() context.Context {
@@ -92,7 +93,7 @@ func TestRemoteAgentInboundAcceptsAVerifiedAssertion(t *testing.T) {
 	if got, ok := remoteagent.VerifiedFromContext(seen.Context()); !ok || got.JTI != "j-1" {
 		t.Fatalf("verified = %+v, %v", got, ok)
 	}
-	if verifier.audiences[0] != "https://elitea.example.com/app/00000000-0000-0000-0000-000000000009/mcp" || verifier.presenter[0] != "token:7" {
+	if verifier.audiences[0] != "https://elitea.example.com/app/00000000-0000-0000-0000-000000000009/mcp" || verifier.presenter[0] != "token:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("audience=%v presenter=%v", verifier.audiences, verifier.presenter)
 	}
 	if len(audit.events) != 1 || audit.events[0].Action != remoteagent.ActionAccepted || !audit.events[0].GUIDChain || audit.events[0].ProjectGUID.String() != objectids.ProjectIDFromTestNumber(9).String() ||
@@ -243,10 +244,10 @@ func TestToolScopeRefusalBoundsEveryToolPath(t *testing.T) {
 		t.Fatalf("no assertion: %v", got)
 	}
 	// The toolkit paths refuse before anything is dispatched.
-	if got := h.runToolkitTool(verified, objectids.ProjectIDFromTestNumber(9), 1, jira, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
+	if got := h.runToolkitTool(verified, objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(1), jira, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
 		t.Fatalf("runToolkitTool: %v", got)
 	}
-	if got := h.runReadToolkitToolWithObserver(verified, objectids.ProjectIDFromTestNumber(9), 1, jira, nil, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
+	if got := h.runReadToolkitToolWithObserver(verified, objectids.ProjectIDFromTestNumber(9), objectids.UserIDFromTestNumber(1), jira, nil, nil); !strings.Contains(fmt.Sprint(got), remoteagent.CodeScopeExceeded) {
 		t.Fatalf("runReadToolkitToolWithObserver: %v", got)
 	}
 }

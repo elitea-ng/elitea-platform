@@ -44,10 +44,10 @@ describe('sortVersionsForPicker', () => {
   it('puts the default version first, "base" last, and sorts the rest by createdAt desc', () => {
     const base = version('1', { name: LATEST_VERSION_NAME, createdAt: '2026-01-01T00:00:00Z' });
     const def = version('2', { createdAt: '2026-01-02T00:00:00Z' });
-    const older = version('3', { createdAt: '2026-01-03T00:00:00Z' });
+    const older = version('00000003-0000-4000-8001-000000000000', { createdAt: '2026-01-03T00:00:00Z' });
     const newer = version('4', { createdAt: '2026-01-05T00:00:00Z' });
     const sorted = sortVersionsForPicker([base, older, def, newer], '2');
-    expect(sorted.map((v) => v.id)).toEqual(['2', '4', '3', '1']);
+    expect(sorted.map((v) => v.id)).toEqual(['2', '4', '00000003-0000-4000-8001-000000000000', '1']);
   });
 
   it('does not mutate the input', () => {

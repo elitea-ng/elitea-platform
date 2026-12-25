@@ -47,13 +47,13 @@ func attachPubContentSkill(t *testing.T, pool *pgxpool.Pool, versionID objectids
 	var skillID objectids.SkillID
 	var skillVersionID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', 1, now() AT TIME ZONE 'UTC') RETURNING id`, name).
+INSERT INTO p_00000000000000000000000000000001.skills (name, description, owner_id, author_id, created_at) VALUES ($1, 'seeded', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC') RETURNING id`, name).
 		Scan(&skillID); err != nil {
 		t.Fatalf("seed skill %q: %v", name, err)
 	}
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.skill_versions (skill_id, name, instructions, author_id, status, created_at)
-VALUES ($1, 'base', $2, 1, 'draft', now() AT TIME ZONE 'UTC') RETURNING id`, skillID, content).Scan(&skillVersionID); err != nil {
+VALUES ($1, 'base', $2, '00000000-0000-0000-0000-000000000001', 'draft', now() AT TIME ZONE 'UTC') RETURNING id`, skillID, content).Scan(&skillVersionID); err != nil {
 		t.Fatalf("seed skill version for %q: %v", name, err)
 	}
 	var mapped any

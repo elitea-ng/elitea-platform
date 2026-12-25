@@ -13,14 +13,14 @@ import (
 
 type RootSourceCaptureRequest struct {
 	ProjectID      objectids.ProjectID
-	ActorID        int64
+	ActorID        objectids.UserID
 	ApplicationID  objectids.ApplicationID
 	VersionID      objectids.ApplicationVersionID
 	VersionDetails json.RawMessage
 }
 type RootSourceRestoreRequest struct {
 	ProjectID                                              objectids.ProjectID
-	ActorID                                                int64
+	ActorID                                                objectids.UserID
 	ConversationID, ResponseMessageID, ExecutionGeneration string
 }
 
@@ -49,7 +49,7 @@ func originalSourceCaptureError(err error) error {
 	return fmt.Errorf("capture the original source: %w", err)
 }
 
-func (service *CurrentApplicationStartService) captureApplicationSource(ctx context.Context, project objectids.ProjectID, actor int64, target *CurrentApplicationTarget) error {
+func (service *CurrentApplicationStartService) captureApplicationSource(ctx context.Context, project objectids.ProjectID, actor objectids.UserID, target *CurrentApplicationTarget) error {
 	// Always overwrite a resolver/editable marker. Nil preserves the old input.
 	target.OriginalSource = nil
 	if service.originalSources == nil {
@@ -71,7 +71,7 @@ func (service *CurrentApplicationStartService) captureApplicationSource(ctx cont
 	target.OriginalSource = &ref
 	return nil
 }
-func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Context, project objectids.ProjectID, actor int64, target *CurrentAdhocTarget, snapshot json.RawMessage) error {
+func (service *CurrentApplicationStartService) captureAdhocSource(ctx context.Context, project objectids.ProjectID, actor objectids.UserID, target *CurrentAdhocTarget, snapshot json.RawMessage) error {
 	target.OriginalSource = nil
 	if service.originalSources == nil {
 		return nil

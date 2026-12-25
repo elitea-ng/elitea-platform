@@ -18,8 +18,9 @@ package supportassistant
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -39,14 +40,14 @@ type ConfigResponse struct {
 	// every route resolves the project itself and ignores what a client sends.
 	SupportProjectID objectids.ProjectID `json:"support_project_id,omitzero"`
 	// User is the CALLER's own identity, for the avatar beside their messages.
-	User ConfigUser `json:"user"`
+	User ConfigUser `json:"user,omitzero"`
 }
 
 // ConfigUser is the caller's identity as the widget renders it.
 type ConfigUser struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Avatar string `json:"avatar"`
+	ID     objectids.UserID `json:"id,omitzero"`
+	Name   string           `json:"name"`
+	Avatar string           `json:"avatar"`
 }
 
 // disabledConfig is the answer for every deployment that cannot serve the
@@ -111,7 +112,7 @@ func (h *Handler) Config(w http.ResponseWriter, r *http.Request) {
 // A missing row, a NULL and a failed query are all the empty string: an avatar
 // is decoration, and no failure to find one should cost the caller their support
 // widget. The reference makes the same judgement.
-func (s *store) avatar(ctx context.Context, userID int64) string {
+func (s *store) avatar(ctx context.Context, userID objectids.UserID) string {
 	if s.pool == nil {
 		return ""
 	}

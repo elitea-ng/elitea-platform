@@ -51,7 +51,7 @@ export interface WebProvider {
   /** False for a stored key that is not in the vault — a finding. */
   readonly sealed: boolean;
   readonly status_ok: boolean;
-  readonly config_id?: number;
+  readonly config_id?: string;
   readonly updated_at?: string;
 }
 

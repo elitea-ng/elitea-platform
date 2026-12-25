@@ -68,6 +68,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/natsconn/natstest"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
@@ -76,8 +77,6 @@ import (
 // The journey's people, project, agent and attachment record: the values
 // the gateway half signed.
 const (
-	journeyUploader  int64 = 736251421 // user A
-	journeyReader    int64 = 736251437 // user B
 	journeyProjectID int64 = 42
 	journeyAgentID         = "00000000-0000-0000-0000-000000009001"
 	journeyRecord          = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
@@ -85,6 +84,10 @@ const (
 	// the participant-message wires name.
 	journeyMessageRecord = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a6c"
 )
+
+var journeyReader = objectids.UserIDFromTestNumber(736251437)
+
+var journeyUploader = objectids.UserIDFromTestNumber(736251421)
 
 const (
 	contentJourneyFile = "testdata/gateway-content-exit-journey.json"
@@ -204,17 +207,17 @@ func seedJourneyPeople(t *testing.T, pool *pgxpool.Pool) {
 	}
 	dbtest.On(pool).CreateProject(t, testProjectOf(journeyProjectID), fmt.Sprintf("journey-%d", journeyProjectID))
 	schema := dbtest.On(pool).Schema(testProjectOf(journeyProjectID))
-	participant := map[int64]int64{}
-	for _, user := range []int64{journeyUploader, journeyReader} {
-		var id int64
+	participant := map[objectids.UserID]objectids.ParticipantID{}
+	for _, user := range []objectids.UserID{journeyUploader, journeyReader} {
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name, entity_meta) VALUES ('user', $1::jsonb) RETURNING id`, schema),
-			fmt.Sprintf(`{"id": %d}`, user)).Scan(&id); err != nil {
+			fmt.Sprintf(`{"id": %q}`, user)).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
 		participant[user] = id
 	}
 	for _, record := range []string{journeyRecord, journeyMessageRecord} {
-		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (uuid, author_participant_id, created_at) VALUES ($1::uuid, $2, (now() AT TIME ZONE 'UTC'))`, schema),
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO %s.chat_message_group (id, author_participant_id, created_at) VALUES ($1::uuid, $2, (now() AT TIME ZONE 'UTC'))`, schema),
 			record, participant[journeyUploader]); err != nil {
 			t.Fatalf("seed user A's message group %s: %v", record, err)
 		}
@@ -276,7 +279,7 @@ func (j *contentJourney) ledger(t *testing.T, eventID string) securitysignal.Can
 	return c
 }
 
-func (j *contentJourney) surrogate(t *testing.T, userID int64) string {
+func (j *contentJourney) surrogate(t *testing.T, userID objectids.UserID) string {
 	t.Helper()
 	var s string
 	if err := pgx.BeginFunc(context.Background(), j.pool, func(tx pgx.Tx) error {
@@ -563,8 +566,8 @@ func TestContentExitLeg4PseudonymousSinksHoldNoUserID(t *testing.T) {
 		"leg3 other person's attachment content.prompt_injection",
 		"leg3 own attachment content.jailbreak")
 	forbidden := map[string]string{
-		"user A's id":        strconv.FormatInt(journeyUploader, 10),
-		"user B's id":        strconv.FormatInt(journeyReader, 10),
+		"user A's id":        journeyUploader.String(),
+		"user B's id":        journeyReader.String(),
 		"user A's surrogate": j.surrogate(t, journeyUploader),
 		"user B's surrogate": j.surrogate(t, journeyReader),
 	}

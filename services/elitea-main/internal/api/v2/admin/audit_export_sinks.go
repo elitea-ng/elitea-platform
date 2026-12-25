@@ -205,8 +205,8 @@ type auditSinkView struct {
 	LagSeconds     *int64             `json:"lag_seconds"`
 	BacklogStreams []auditSinkBacklog `json:"backlog_streams"`
 	Version        int64              `json:"version"`
-	CreatedBy      *int64             `json:"created_by"`
-	UpdatedBy      *int64             `json:"updated_by"`
+	CreatedBy      *objectids.UserID  `json:"created_by"`
+	UpdatedBy      *objectids.UserID  `json:"updated_by"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
 }
@@ -406,7 +406,7 @@ func (h *Handler) auditSinksReady(w http.ResponseWriter) bool {
 
 func sinkActor(r *http.Request) auditexport.SinkActor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 {
+		if id, resolved := principal.OwningUserID(); resolved && id.Valid() {
 			return auditexport.SinkActor{UserID: id}
 		}
 	}

@@ -368,18 +368,18 @@ func (c *Client) DeleteMemoryToolkit(ctx context.Context, projectID objectids.Pr
 // project, or (the zero id) in every project, in every collection: what a
 // user's removal from a project (or the user's deletion) owes. Idempotent. The
 // errors are platformops's classes.
-func (c *Client) DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID int64) error {
+func (c *Client) DeleteMemoryUser(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) error {
 	if c == nil {
 		return fmt.Errorf("%w: no elitea-vector client", platformops.ErrConfig)
 	}
-	if userID <= 0 {
-		return fmt.Errorf("%w: user %d must be positive", platformops.ErrConfig, userID)
+	if !userID.Valid() {
+		return fmt.Errorf("%w: the user id must be a GUID", platformops.ErrConfig)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, c.indexTimeout)
 	defer cancel()
 	response, err := c.vectors.DeleteMemoryUser(callCtx, &vectorv1.DeleteMemoryUserRequest{
 		ProjectId: userProject(projectID),
-		UserId:    userID,
+		UserId:    userID.String(),
 	})
 	if err != nil {
 		if ctxErr := callerEnded(ctx); ctxErr != nil {

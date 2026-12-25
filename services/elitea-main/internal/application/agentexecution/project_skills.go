@@ -151,7 +151,7 @@ type CurrentProjectSkill struct {
 	// AuthorID is skill_versions.author_id of the base version (a user id;
 	// 0 when unknown). It decides author_is_actor on an untrusted snapshot
 	// (ADR-0058 E1.18a, #2566).
-	AuthorID int64
+	AuthorID objectids.UserID
 	// ManifestSHA256 is the deterministic digest of skill_version_files for
 	// BaseVersionID (migration 0256), empty when no package manifest was sealed.
 	ManifestSHA256 string
@@ -186,7 +186,7 @@ type CurrentProjectSkillResolver interface {
 // run's mandate. It is never read from ctx, because an unattended turn has no
 // signed-in caller there.
 type CurrentVisibleProjectSkillLister interface {
-	ListActorVisibleProjectSkills(ctx context.Context, projectID objectids.ProjectID, personUserID int64, limit int) ([]CurrentProjectSkill, error)
+	ListActorVisibleProjectSkills(ctx context.Context, projectID objectids.ProjectID, personUserID objectids.UserID, limit int) ([]CurrentProjectSkill, error)
 }
 
 // CurrentSkillPackageResolver enriches application-attached skill versions with
@@ -201,7 +201,7 @@ type CurrentSkillPackageResolver interface {
 // (ADR-0051 amendment 1, A1.6): trusting needs a project skill, so the person
 // adds the skill first.
 type CurrentListingSkill struct {
-	ListingID   int64
+	ListingID   objectids.ListingID
 	VersionID   objectids.SkillVersionID
 	Name        string
 	Description string
@@ -285,7 +285,7 @@ func (service *CurrentApplicationStartService) resolveProjectSkills(
 func (service *CurrentApplicationStartService) resolveTurnSkills(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	conversationUUID string,
 	picks []objectids.SkillID,
 ) (snapshots []map[string]any, catalogueAllowed bool, err error) {
@@ -303,7 +303,7 @@ func (service *CurrentApplicationStartService) resolveTurnSkills(
 func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	pinned ConversationSkills,
 	picks []objectids.SkillID,
 ) ([]map[string]any, error) {
@@ -358,7 +358,7 @@ func (service *CurrentApplicationStartService) resolvePinsAndPicks(
 // snapshot the runtime admits like any other: its id names the listing and the
 // version, its scope says where it came from, and it is untrusted.
 func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
-	if skill.ListingID <= 0 || !skill.VersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
+	if !skill.ListingID.Valid() || !skill.VersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
 		strings.TrimSpace(skill.Instructions) == "" {
 		return nil, ErrProjectSkillUnknown
 	}
@@ -370,9 +370,9 @@ func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
 		"description":      skill.Description,
 		"icon_meta":        nil,
 		"instructions":     skill.Instructions,
-		"id":               fmt.Sprintf("listing:%d:version:%s", skill.ListingID, skill.VersionID),
+		"id":               fmt.Sprintf("listing:%s:version:%s", skill.ListingID, skill.VersionID),
 		"revision":         currentInstructionRevision(skill.Instructions),
-		"scope":            fmt.Sprintf("marketplace:%d:%s", skill.ListingID, skill.VersionID),
+		"scope":            fmt.Sprintf("marketplace:%s:%s", skill.ListingID, skill.VersionID),
 		"trust":            "untrusted",
 		"pinned":           true,
 	}, nil
@@ -386,7 +386,7 @@ func listingSkillSnapshot(skill CurrentListingSkill) (map[string]any, error) {
 func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	skillIDs []objectids.SkillID,
 ) ([]map[string]any, error) {
 	if len(skillIDs) == 0 {
@@ -466,11 +466,11 @@ func newCatalogueBudget(held []map[string]any, otherBytes int) catalogueBudget {
 // an unattended or heartbeat turn, else the caller. A mandate with no subject
 // (an autonomous one) acts for nobody, so its run gets no catalogue. It is
 // never the agent owner's access unless the owner is that person.
-func cataloguePerson(ctx context.Context, actorUserID int64) (int64, bool) {
+func cataloguePerson(ctx context.Context, actorUserID objectids.UserID) (objectids.UserID, bool) {
 	if authority, mandated := securitycontext.RunAuthorityFrom(ctx); mandated {
-		return authority.SubjectUserID, authority.SubjectUserID > 0
+		return authority.SubjectUserID, authority.SubjectUserID.Valid()
 	}
-	return actorUserID, actorUserID > 0
+	return actorUserID, actorUserID.Valid()
 }
 
 // resolveSkillCatalogue reads the skill catalogue of one turn (ADR-0050
@@ -485,7 +485,7 @@ func cataloguePerson(ctx context.Context, actorUserID int64) (int64, bool) {
 func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	held []map[string]any,
 	budget catalogueBudget,
 ) ([]map[string]any, error) {
@@ -554,7 +554,7 @@ func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 func (service *CurrentApplicationStartService) addSkillCatalogue(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
 	attached, err := decodeSkillSnapshots(input.GetAttachedSkills())
@@ -615,7 +615,7 @@ func versionUsesProjectSkills(versionDetails json.RawMessage) bool {
 
 func buildCurrentProjectSkillSnapshot(
 	scope string,
-	actorUserID int64,
+	actorUserID objectids.UserID,
 	skill CurrentProjectSkill,
 ) (map[string]any, error) {
 	if !skill.SkillID.Valid() || !skill.BaseVersionID.Valid() || strings.TrimSpace(skill.Name) == "" ||
@@ -647,7 +647,7 @@ func buildCurrentProjectSkillSnapshot(
 		// project is their own turn; one another person wrote is not.
 		// Only on the untrusted snapshot, the only one enveloped.
 		snapshot["record"] = skill.BaseVersionID.String()
-		snapshot["author_is_actor"] = actorUserID > 0 && skill.AuthorID == actorUserID
+		snapshot["author_is_actor"] = actorUserID.Valid() && skill.AuthorID == actorUserID
 	}
 	if skill.PublisherProjectID.Valid() {
 		snapshot["publisher_project_id"] = skill.PublisherProjectID.String()

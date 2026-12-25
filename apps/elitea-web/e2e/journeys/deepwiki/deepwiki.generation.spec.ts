@@ -41,6 +41,7 @@ import {
   stopGeneration,
   treePage,
 } from './helpers';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 const TOOLKIT_PATH = `/app/deepwiki/${SEEDED.mutable.toolkitId}`;
 const GENERATION_TIMEOUT = 90_000;
@@ -102,7 +103,7 @@ test.describe('DeepWiki generation', () => {
     // there is no click here. (A click was a race: on a fast machine it landed
     // inside the editor's 30ms debounce and hit a still-enabled button; on the
     // CI runner Playwright waited two minutes for a button that stays disabled.)
-    await replaceEditorText(page, JSON.stringify({ branch: 'main', llm_model: 'gpt-4o-mini', code_toolkit: 9010 }));
+    await replaceEditorText(page, JSON.stringify({ branch: 'main', llm_model: 'gpt-4o-mini', code_toolkit: testGuid(9010) }));
     await expect(page.getByTestId('wiki-settings-problem')).toHaveAttribute('data-field', 'repository');
     await expect(page.getByTestId('wiki-settings-save')).toBeDisabled();
     await expect(page.getByTestId('wiki-settings-saved')).toHaveCount(0);
@@ -112,7 +113,7 @@ test.describe('DeepWiki generation', () => {
       repository: SEEDED.mutable.repository,
       branch: 'main',
       llm_model: 'gpt-4o-mini',
-      code_toolkit: 9010,
+      code_toolkit: testGuid(9010),
       planner_type: 'cluster',
     };
     await replaceEditorText(page, JSON.stringify(settings, null, 2));

@@ -114,7 +114,7 @@ func newRelationFixture(t *testing.T) *relationFixture {
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %s.application_versions
 				(application_id, name, status, author_id, agent_type, instructions, created_at)
-			VALUES ($1, $2, $3, 1, 'openai', 'Use the attached skills.', now() AT TIME ZONE 'UTC')
+			VALUES ($1, $2, $3, '00000000-0000-0000-0000-000000000001', 'openai', 'Use the attached skills.', now() AT TIME ZONE 'UTC')
 			RETURNING id`, fixture.schema), fixture.applicationID, name, status).Scan(&id); err != nil {
 			t.Fatalf("insert version %q: %v", name, err)
 		}
@@ -140,7 +140,7 @@ func newRelationFixture(t *testing.T) *relationFixture {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{UserID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{UserID: "00000000-0000-0000-0000-000000000001"})))
 		})
 	})
 	router.Patch("/elitea_core/skill/{mode}/{projectID}/{skillID}", skillHandler.Update)

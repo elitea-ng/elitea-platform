@@ -25,15 +25,15 @@ func TestExportedRecordsWriteIDsAsGUIDs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{`"tenant":{"project_id":"` + project.String() + `"}`, `"application_id":"` + application.String() + `",`, `"release_id":12,`} {
+		for _, want := range []string{`"tenant":{"project_id":"` + project.String() + `"}`, `"application_id":"` + application.String() + `",`, `"release_id":"` + objectids.V4FromTestNumber[objectids.ReleaseID](12).String() + `",`} {
 			if !strings.Contains(string(raw), want) {
 				t.Fatalf("run step record lacks %s:\n%s", want, raw)
 			}
 		}
 	})
 	t.Run("admin audit row", func(t *testing.T) {
-		guid, user, entity := uuid.UUID(project), int64(7), int64(9)
-		row := AuditRow{ID: 5, Timestamp: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), UserID: &user, ProjectGUID: &guid,
+		guid, user, entity := uuid.UUID(project), objectids.UserIDFromTestNumber(7), int64(9)
+		row := AuditRow{ID: 5, Timestamp: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), UserGUID: &user, ProjectGUID: &guid,
 			EventType: "api", Action: "PUT /x", EntityType: "toolkit", EntityID: &entity}
 		event := FromAuditRow(row)
 		raw, err := json.Marshal(event)

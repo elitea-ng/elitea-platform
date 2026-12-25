@@ -81,7 +81,7 @@ func equalInput(n int) Input {
 }
 
 type windowState struct {
-	id                                    int64
+	id                                    objectids.ObjectID
 	key, partition                        string
 	start, end                            time.Time
 	firstEvent                            string
@@ -89,7 +89,7 @@ type windowState struct {
 	foldedEvents, foldedRuns, foldedConvs []string
 }
 
-func windowByID(t *testing.T, pool *pgxpool.Pool, id int64) windowState {
+func windowByID(t *testing.T, pool *pgxpool.Pool, id objectids.ObjectID) windowState {
 	t.Helper()
 	var w windowState
 	if err := pool.QueryRow(context.Background(), `
@@ -123,7 +123,7 @@ func flood(t *testing.T, pool *pgxpool.Pool, ings []*Ingester, n int) (Row, Outc
 	t.Helper()
 	first := equalInput(0)
 	row, out := mustIngest(t, pool, ings[0], first)
-	if out.Coalesced || out.WindowID == 0 || row.ID == 0 {
+	if out.Coalesced || !out.WindowID.Valid() || row.ID == 0 {
 		t.Fatalf("the first signal: %+v %+v", out, row)
 	}
 	inputs := []Input{first}
@@ -215,7 +215,7 @@ func TestCoalesceRacingReplicasGiveOneFirstRow(t *testing.T) {
 		wg      sync.WaitGroup
 		mu      sync.Mutex
 		firsts  int
-		windows = map[int64]bool{}
+		windows = map[objectids.ObjectID]bool{}
 		errs    []error
 	)
 	start := make(chan struct{})
@@ -282,7 +282,7 @@ func TestCoalesceClientKeyIsPartOfTheKeyWithNoSubject(t *testing.T) {
 	}
 }
 
-func dailyInput(userID, projectID int64) Input {
+func dailyInput(userID objectids.UserID, projectID int64) Input {
 	in := validInput()
 	in.Type, in.Disposition = fixtureDailyType, DispositionObserved
 	in.Actor = InputActor{Type: "user", UserID: userID, Role: "subject"}
@@ -296,29 +296,29 @@ func TestCoalesceOneRowPerPersonPerDay(t *testing.T) {
 	clock := newTestClock(day.Add(8 * time.Hour))
 	ing := coalescingIngester(t, clock, nil)
 	firsts := map[string]int{}
-	signin := func(user int64, at time.Time, mutate func(*Input)) {
+	signin := func(user objectids.UserID, at time.Time, mutate func(*Input)) {
 		clock.Set(at)
 		in := dailyInput(user, 0)
 		if mutate != nil {
 			mutate(&in)
 		}
 		if _, out := mustIngest(t, pool, ing, in); !out.Coalesced {
-			firsts[fmt.Sprintf("%d/%s", user, at.Format(time.DateOnly))]++
+			firsts[fmt.Sprintf("%s/%s", user, at.Format(time.DateOnly))]++
 		}
 	}
 	// Person 11 signs in three times on day one, with a different agent
 	// and client each time: the subject key ignores them.
-	signin(11, day.Add(8*time.Hour), nil)
-	signin(11, day.Add(13*time.Hour), func(in *Input) {
+	signin(objectids.UserIDFromTestNumber(11), day.Add(8*time.Hour), nil)
+	signin(objectids.UserIDFromTestNumber(11), day.Add(13*time.Hour), func(in *Input) {
 		in.Target = &Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(5).String()}
 	})
-	signin(11, day.Add(23*time.Hour+59*time.Minute), func(in *Input) { in.ClientKey = "203.0.113.7" })
-	signin(12, day.Add(9*time.Hour), nil)
-	signin(12, day.Add(10*time.Hour), nil)
+	signin(objectids.UserIDFromTestNumber(11), day.Add(23*time.Hour+59*time.Minute), func(in *Input) { in.ClientKey = "203.0.113.7" })
+	signin(objectids.UserIDFromTestNumber(12), day.Add(9*time.Hour), nil)
+	signin(objectids.UserIDFromTestNumber(12), day.Add(10*time.Hour), nil)
 	// Day two: one more row per person.
-	signin(11, day.Add(24*time.Hour), nil)
-	signin(12, day.Add(47*time.Hour), nil)
-	want := map[string]int{"11/2026-12-02": 1, "12/2026-12-02": 1, "11/2026-12-03": 1, "12/2026-12-03": 1}
+	signin(objectids.UserIDFromTestNumber(11), day.Add(24*time.Hour), nil)
+	signin(objectids.UserIDFromTestNumber(12), day.Add(47*time.Hour), nil)
+	want := map[string]int{"00000000-0000-0000-0000-000000000011/2026-12-02": 1, "00000000-0000-0000-0000-000000000012/2026-12-02": 1, "00000000-0000-0000-0000-000000000011/2026-12-03": 1, "00000000-0000-0000-0000-000000000012/2026-12-03": 1}
 	if fmt.Sprint(firsts) != fmt.Sprint(want) {
 		t.Fatalf("first rows %v, want %v", firsts, want)
 	}
@@ -345,7 +345,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 	ing := coalescingIngester(t, clock, nil)
 	var (
 		firstRow   Row
-		windowID   int64
+		windowID   objectids.ObjectID
 		references []string
 	)
 	for k := 1; k <= 50; k++ {
@@ -365,7 +365,7 @@ func TestCoalesceNoticeReferenceOfTheFiftiethSignalResolvesToTheWindow(t *testin
 		t.Fatalf("the 50th reference resolved to %+v, want window %d", ref, windowID)
 	}
 	ref, ok, err = ResolveReference(context.Background(), pool, references[0])
-	if err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID != 0 {
+	if err != nil || !ok || ref.SignalID != firstRow.ID || ref.WindowID.Valid() {
 		t.Fatalf("the first reference resolved to %+v %v %v, want signal %d", ref, ok, err, firstRow.ID)
 	}
 	if _, ok, err := ResolveReference(context.Background(), pool, NewReference()); ok || err != nil {
@@ -428,7 +428,7 @@ func TestCoalesceClosedWindowTakesNoFold(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, late := mustIngest(t, pool, ing, equalInput(3))
-	if late.Coalesced || late.WindowID != 0 || row.ID == 0 {
+	if late.Coalesced || late.WindowID.Valid() || row.ID == 0 {
 		t.Fatalf("a late signal of a closed window: %+v", late)
 	}
 	if w := windowByID(t, pool, first.WindowID); w.count != 1 {
@@ -494,9 +494,9 @@ func TestCoalesceRedelivery(t *testing.T) {
 	}
 }
 
-func countWindowID(t *testing.T, pool *pgxpool.Pool) int64 {
+func countWindowID(t *testing.T, pool *pgxpool.Pool) objectids.ObjectID {
 	t.Helper()
-	var id int64
+	var id objectids.ObjectID
 	if err := pool.QueryRow(context.Background(), `SELECT id FROM elitea_runtime.security_signal_windows`).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +735,7 @@ func TestCoalesceReusedNoticeReferenceNeverDropsASignal(t *testing.T) {
 	}
 }
 
-func markErasurePending(t *testing.T, pool *pgxpool.Pool, userID int64) {
+func markErasurePending(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) {
 	t.Helper()
 	ctx := context.Background()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -753,26 +753,26 @@ func TestCoalesceWithheldSignalsKeepTheNoSubjectKey(t *testing.T) {
 	pool := newLedgerPool(t, 4)
 	clock := newTestClock(time.Date(2026, 12, 2, 9, 0, 10, 0, time.UTC))
 	ing := coalescingIngester(t, clock, nil)
-	markErasurePending(t, pool, 41)
-	markErasurePending(t, pool, 42)
+	markErasurePending(t, pool, objectids.UserIDFromTestNumber(41))
+	markErasurePending(t, pool, objectids.UserIDFromTestNumber(42))
 	for _, c := range []struct {
 		name string
-		in   func(user int64) Input
+		in   func(user objectids.UserID) Input
 	}{
-		{"dedup-keyed type", func(user int64) Input {
+		{"dedup-keyed type", func(user objectids.UserID) Input {
 			in := validInput()
 			in.Actor.UserID = user
 			return in
 		}},
-		{"subject-keyed type", func(user int64) Input { return dailyInput(user, 7) }},
+		{"subject-keyed type", func(user objectids.UserID) Input { return dailyInput(user, 7) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, a := mustIngest(t, pool, ing, c.in(41))
-			_, b := mustIngest(t, pool, ing, c.in(42))
+			_, a := mustIngest(t, pool, ing, c.in(objectids.UserIDFromTestNumber(41)))
+			_, b := mustIngest(t, pool, ing, c.in(objectids.UserIDFromTestNumber(42)))
 			if !a.Withheld || !b.Withheld || a.Coalesced || !b.Coalesced || a.WindowID != b.WindowID {
 				t.Fatalf("two withheld persons did not share one window: %+v %+v", a, b)
 			}
-			in := c.in(41)
+			in := c.in(objectids.UserIDFromTestNumber(41))
 			want, err := DedupKey(testKeys(), DedupFields{Type: in.Type, ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)), Disposition: in.Disposition})
 			if err != nil {
 				t.Fatal(err)
@@ -791,7 +791,7 @@ func TestCoalesceWindowNeverCarriesAnotherProjectsIDs(t *testing.T) {
 	byProject := map[int64][]string{}
 	for k := range 12 {
 		project := []int64{7, 9}[k%2]
-		for _, in := range []Input{dailyInput(11, project), keyed(project, "1")} {
+		for _, in := range []Input{dailyInput(objectids.UserIDFromTestNumber(11), project), keyed(project, "1")} {
 			in.ConversationID = uuid.NewString()
 			mustIngest(t, pool, ing, in)
 			byProject[project] = append(byProject[project], in.EventID, in.ConversationID)
@@ -801,7 +801,7 @@ func TestCoalesceWindowNeverCarriesAnotherProjectsIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.ObjectID])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -846,7 +846,7 @@ func TestCoalesceRuleCountersSeeEveryRawSignalAndSummariesAreNotCoalesced(t *tes
 	for range 2 {
 		in := equalInput(99)
 		in.Summary = &Summary{Count: 29, Folded: []string{uuid.NewString()}}
-		if _, out := mustIngest(t, pool, ing, in); out.Coalesced || out.WindowID != 0 {
+		if _, out := mustIngest(t, pool, ing, in); out.Coalesced || out.WindowID.Valid() {
 			t.Fatalf("a summary signal was coalesced: %+v", out)
 		}
 	}
@@ -871,7 +871,7 @@ SELECT column_name || ' ' || data_type FROM information_schema.columns
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"reference uuid", "signal_id bigint", "window_id bigint", "created_at timestamp with time zone"}
+	want := []string{"reference uuid", "signal_id bigint", "window_id uuid", "created_at timestamp with time zone"}
 	if !slices.Equal(cols, want) {
 		t.Fatalf("columns %v, want %v", cols, want)
 	}
@@ -887,9 +887,9 @@ func TestCoalesceWithheldFoldIsLoggedAndCountedAsWithheld(t *testing.T) {
 		Logger: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Meter:  sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)).Meter("test"),
 	})
-	markErasurePending(t, pool, 41)
+	markErasurePending(t, pool, objectids.UserIDFromTestNumber(41))
 	first, second := validInput(), validInput()
-	first.Actor.UserID, second.Actor.UserID = 41, 41
+	first.Actor.UserID, second.Actor.UserID = objectids.UserIDFromTestNumber(41), objectids.UserIDFromTestNumber(41)
 	mustIngest(t, pool, ing, first)
 	if _, out := mustIngest(t, pool, ing, second); !out.Coalesced || !out.Withheld {
 		t.Fatalf("the second withheld signal: %+v", out)

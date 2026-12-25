@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -74,7 +73,7 @@ func (a *ExecutionObserverAuthority) MayObserveAgentExecution(
 	if err != nil {
 		return false, fmt.Errorf("resolve agent execution observer: %w", err)
 	}
-	if actorID == strconv.FormatInt(actor, 10) {
+	if actorID == actor.String() {
 		return true, nil
 	}
 	if conversationUUID == "" {

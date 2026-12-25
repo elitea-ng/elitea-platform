@@ -117,7 +117,7 @@ type gatewayWire struct {
 	Detector      *gatewayWireDetector    `json:"detector"`
 	Labels        []string                `json:"labels"`
 	ProjectID     objectids.ProjectID     `json:"project_id,omitzero"`
-	UserID        int64                   `json:"user_id"`
+	UserID        objectids.UserID        `json:"user_id,omitzero"`
 	ExecutionID   string                  `json:"execution_id"`
 	ApplicationID objectids.ApplicationID `json:"application_id,omitzero"`
 	Stage         string                  `json:"stage"`
@@ -236,8 +236,6 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		return bad("provenance")
 	case w.Time.IsZero():
 		return bad("time")
-	case w.UserID < 0:
-		return bad("id")
 	case len(w.Labels) > maxLabels:
 		return bad("labels")
 	case w.Stage != "" && !slices.Contains(gatewayWireStages, w.Stage):
@@ -264,7 +262,7 @@ func inputFromWire(subject, eventID string, w gatewayWire) (Input, error) {
 		Actor:       InputActor{Type: "unknown"},
 		producer:    "gateway",
 	}
-	if w.UserID > 0 {
+	if w.UserID.Valid() {
 		role := "subject"
 		if w.ActorRole == "affected" {
 			// The reader of an injection: never the source (E1.6b).

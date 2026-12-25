@@ -25,12 +25,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -41,7 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
-const callerUserID = 7
+var callerUserID = objectids.UserIDFromTestNumber(7)
 
 // The default project of the converted test database and a second one made by
 // newMCPPool; the schemas are named by the full GUID.
@@ -79,7 +80,7 @@ func projectOfSchema(t *testing.T, schema string) objectids.ProjectID {
 // stands in for apimw.Auth: the routes under test read the authenticated
 // principal from the context, and the middleware that puts it there has its own
 // tests.
-func newRouter(handler *mcp.Handler, userID int64) chi.Router {
+func newRouter(handler *mcp.Handler, userID objectids.UserID) chi.Router {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -197,11 +198,11 @@ func seedAgent(t *testing.T, pool *pgxpool.Pool, schema, name, description strin
 	var versionID objectids.ApplicationVersionID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %q.application_versions (id, application_id, name, status, author_id, agent_type, created_at)
-		VALUES (gen_random_uuid(), $1, 'latest', 'draft', 7, 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
+		VALUES (gen_random_uuid(), $1, 'latest', 'draft', '00000000-0000-0000-0000-000000000007', 'react', now() AT TIME ZONE 'UTC') RETURNING id`, schema), applicationID).Scan(&versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}
 	for _, tag := range tags {
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`
 			INSERT INTO %q.tags (name) VALUES ($1)
 			ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tag).Scan(&tagID); err != nil {
@@ -237,7 +238,7 @@ func seedToolkit(t *testing.T, pool *pgxpool.Pool, schema, name, toolkitType str
 	var toolkitID objectids.ToolkitID
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(`
 		INSERT INTO %q.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES (gen_random_uuid(), $1, $2, 'seeded toolkit', $5, 7, $3::jsonb, jsonb_build_object('selected_tools', $4::jsonb), now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), $1, $2, 'seeded toolkit', $5, '00000000-0000-0000-0000-000000000007', $3::jsonb, jsonb_build_object('selected_tools', $4::jsonb), now() AT TIME ZONE 'UTC')
 		RETURNING id`, schema), name, toolkitType, meta, string(selected), projectOfSchema(t, schema)).Scan(&toolkitID); err != nil {
 		t.Fatalf("seed toolkit: %v", err)
 	}
@@ -250,22 +251,22 @@ func seedMCPToolkitWithURL(t *testing.T, pool *pgxpool.Pool, schema, toolkitType
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
 		INSERT INTO %q.elitea_tools (id, name, type, description, owner_id, author_id, meta, settings, created_at)
-		VALUES (gen_random_uuid(), $1, $1, 'seeded mcp toolkit', $3, 7, '{}'::jsonb, jsonb_build_object('url', $2::text), now() AT TIME ZONE 'UTC')`, schema),
+		VALUES (gen_random_uuid(), $1, $1, 'seeded mcp toolkit', $3, '00000000-0000-0000-0000-000000000007', '{}'::jsonb, jsonb_build_object('url', $2::text), now() AT TIME ZONE 'UTC')`, schema),
 		toolkitType, url, projectOfSchema(t, schema)); err != nil {
 		t.Fatalf("seed mcp toolkit: %v", err)
 	}
 }
 
-func seedUser(t *testing.T, pool *pgxpool.Pool, userID int64) {
+func seedUser(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 		INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, 'Seeded')
-		ON CONFLICT (id) DO NOTHING`, userID, fmt.Sprintf("user%d@example.com", userID)); err != nil {
+		ON CONFLICT (id) DO NOTHING`, userID, fmt.Sprintf("user%s@example.com", userID)); err != nil {
 		t.Fatalf("seed user: %v", err)
 	}
 }
 
-func seedToken(t *testing.T, pool *pgxpool.Pool, userID int64, expires *time.Time) {
+func seedToken(t *testing.T, pool *pgxpool.Pool, userID objectids.UserID, expires *time.Time) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 		INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
@@ -386,7 +387,7 @@ CREATE TABLE p_00000000000000000000000000000001.social_folder_items (
 CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
     id INTEGER PRIMARY KEY,
     folder_id INTEGER NOT NULL,
-    user_id INTEGER NOT NULL,
+    user_id UUID NOT NULL,
     access_level VARCHAR(16) NOT NULL
 );`); err != nil {
 		t.Fatalf("create folder restriction tables: %v", err)
@@ -475,7 +476,7 @@ func TestToolsListFailsClosedWhenOverridesLackFolderDependencies(t *testing.T) {
 		CREATE TABLE p_00000000000000000000000000000001.folder_access_overrides (
 			id INTEGER PRIMARY KEY,
 			folder_id INTEGER NOT NULL,
-			user_id INTEGER NOT NULL,
+			user_id UUID NOT NULL,
 			access_level VARCHAR(16) NOT NULL
 		)`); err != nil {
 		t.Fatalf("seed broken folder access projection: %v", err)

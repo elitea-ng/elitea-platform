@@ -38,7 +38,7 @@ func (m *memoryRequirements) RecordRequirement(_ context.Context, r delegationst
 	return r, nil
 }
 
-func (m *memoryRequirements) ResolveRequirement(_ context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, delegationID string) (delegationstore.Requirement, error) {
+func (m *memoryRequirements) ResolveRequirement(_ context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID objectids.UserID, delegationID string) (delegationstore.Requirement, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.recorded[reference]
@@ -55,7 +55,7 @@ func (m *memoryRequirements) ResolveRequirement(_ context.Context, reference str
 
 func credentialTarget() CredentialAuthorizationTarget {
 	return CredentialAuthorizationTarget{
-		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		ResponseMessageID:   "30e0913e-10d4-43db-b8d0-c7b79480935a",
 		ExecutionID:         "execution-governed-1",
@@ -158,7 +158,7 @@ func TestResumeAfterReconsentContinuesTheSameExecution(t *testing.T) {
 	resolver := &currentApplicationResolverStub{
 		continuationTarget: CurrentContinuationTarget{
 			ContinuationKind: CurrentContinuationAuthorization,
-			Kind:             CurrentRegenerationApplication, TargetParticipantID: 21,
+			Kind:             CurrentRegenerationApplication, TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 			QuestionID: "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 			UserInput:  "list SharePoint sites", ThreadID: "thread-governed-1",
 			ExecutionGeneration: target.ExecutionGeneration,
@@ -199,7 +199,7 @@ func TestResumeAfterReconsentContinuesTheSameExecution(t *testing.T) {
 	}
 
 	resume := CredentialAuthorizationResume{
-		AuthorizationReference: pause.AuthorizationReference, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		AuthorizationReference: pause.AuthorizationReference, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		DelegationID: "0192f5e2-7c3a-7b1e-8a9d-0000000000d2",
 	}
 	if _, err := service.Resume(context.Background(), resume); err != nil {
@@ -224,7 +224,7 @@ func TestResumeAfterReconsentContinuesTheSameExecution(t *testing.T) {
 	if _, err := service.Resume(context.Background(), resume); !errors.Is(err, delegationstore.ErrRequirementResolved) {
 		t.Fatalf("second resume err = %v", err)
 	}
-	resume.ActorUserID = 12
+	resume.ActorUserID = objectids.UserIDFromTestNumber(12)
 	if _, err := service.Resume(context.Background(), resume); !errors.Is(err, delegationstore.ErrRequirementNotFound) {
 		t.Fatalf("foreign resume err = %v", err)
 	}

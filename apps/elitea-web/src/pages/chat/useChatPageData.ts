@@ -86,7 +86,7 @@ function nonEmptyString(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-function adaptCurrentMessageRow(value: unknown, index: number, previousUserId: string | number | undefined): MessageGroupWire {
+function adaptCurrentMessageRow(value: unknown, index: number, previousUserId: string | undefined): MessageGroupWire {
   const row = value as CurrentMessageRow;
   const id = row.id ?? String(index);
   const uuid = nonEmptyString(row.uuid) ?? nonEmptyString(row.uid) ?? String(id);
@@ -107,7 +107,7 @@ function adaptCurrentMessageRow(value: unknown, index: number, previousUserId: s
 }
 
 function adaptCurrentMessageRows(rows: readonly unknown[]): MessageGroupWire[] {
-  let previousUserId: string | number | undefined;
+  let previousUserId: string | undefined;
   return rows.map((value, index) => {
     const adapted = adaptCurrentMessageRow(value, index, previousUserId);
     if ((adapted as { readonly role?: string }).role === 'user') previousUserId = adapted.id;

@@ -44,16 +44,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"path"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/coder/websocket"
 	"github.com/go-chi/chi/v5"
@@ -320,7 +320,7 @@ type Access struct {
 // which the relay answers 503: an outage is not a statement about access.
 func (h *Handler) Authorize(ctx context.Context, session browsersession.Session, principal auth.User) (Access, error) {
 	actor, ok := principal.OwningUserID()
-	if !ok || actor <= 0 {
+	if !ok || !actor.Valid() {
 		return Access{}, nil
 	}
 	project := session.ProjectID.String()
@@ -331,7 +331,7 @@ func (h *Handler) Authorize(ctx context.Context, session browsersession.Session,
 		}
 		return Access{}, err
 	}
-	if session.OwnerActorID == strconv.FormatInt(actor, 10) {
+	if session.OwnerActorID == actor.String() {
 		return Access{Watch: true, Control: true}, nil
 	}
 	if session.ConversationUUID == "" {
@@ -555,14 +555,14 @@ func (h *Handler) auditControl(ctx context.Context, principal auth.User, session
 	if h.audit == nil {
 		return
 	}
-	var user *int64
+	var user *objectids.UserID
 	if actor, ok := principal.OwningUserID(); ok {
-		user = audit.ID(actor)
+		user = &actor
 	}
 	status := int32(http.StatusSwitchingProtocols)
 	duration := 0.0
 	h.audit.Record(context.WithoutCancel(ctx), audit.Event{
-		Timestamp: h.now().UTC(), UserID: user, ProjectID: &session.ProjectID,
+		Timestamp: h.now().UTC(), UserGUID: user, ProjectID: &session.ProjectID,
 		EventType: audit.EventTypeAgent, Action: what + "; session " + session.SessionID + "; execution " + session.ExecutionID,
 		HTTPMethod: http.MethodGet, HTTPRoute: ViewPath, StatusCode: &status, DurationMS: &duration,
 		EntityType: "browser_session", EntityName: session.SessionID,

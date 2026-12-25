@@ -62,7 +62,7 @@ func TestCurrentSocialAuthorsPostgresCompatibility(t *testing.T) {
 	if _, err := tx.Exec(ctx, `
 CREATE SCHEMA IF NOT EXISTS centry;
 CREATE TABLE public.auth_core__user (
-    id integer PRIMARY KEY,
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email text,
     name text,
     last_login timestamp without time zone,
@@ -71,33 +71,33 @@ CREATE TABLE public.auth_core__user (
 CREATE TABLE public.auth_core__project_user_role (
     id integer PRIMARY KEY,
     project_id uuid NOT NULL,
-    user_id integer,
-    role_id integer,
+    user_id uuid,
+    role_id uuid,
     UNIQUE (project_id, user_id, role_id)
 );
 CREATE INDEX ix_social_authors_assignment_project_id
     ON public.auth_core__project_user_role (project_id);
 CREATE TABLE centry.social_users (
     id integer PRIMARY KEY,
-    user_id integer NOT NULL UNIQUE,
+    user_id uuid NOT NULL UNIQUE,
     avatar varchar
 );
 
 INSERT INTO public.auth_core__user (id, email, name, last_login, suspended) VALUES
-    (1, 'member@example.test', 'Member', TIMESTAMP '2026-07-27 11:12:13', false),
-    (2, NULL, NULL, NULL, true),
-    (3, 'system_user_00000000-0000-0000-0000-000000000007@centry.user', 'Project system', NULL, false),
-    (4, 'other-project@example.test', 'Other project', NULL, false);
+    ('00000000-0000-0000-0000-000000000001', 'member@example.test', 'Member', TIMESTAMP '2026-07-27 11:12:13', false),
+    ('00000000-0000-0000-0000-000000000002', NULL, NULL, NULL, true),
+    ('00000000-0000-0000-0000-000000000003', 'system_user_00000000-0000-0000-0000-000000000007@centry.user', 'Project system', NULL, false),
+    ('00000000-0000-0000-0000-000000000004', 'other-project@example.test', 'Other project', NULL, false);
 INSERT INTO public.auth_core__project_user_role (id, project_id, user_id, role_id) VALUES
-    (11, '00000000-0000-0000-0000-000000000007', 1, 101),
-    (12, '00000000-0000-0000-0000-000000000007', 1, 102),
-    (13, '00000000-0000-0000-0000-000000000007', 2, 103),
-    (14, '00000000-0000-0000-0000-000000000007', 3, 104),
-    (15, '00000000-0000-0000-0000-000000000008', 4, 105);
+    (11, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000101'),
+    (12, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000102'),
+    (13, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000103'),
+    (14, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000104'),
+    (15, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000105');
 INSERT INTO centry.social_users (id, user_id, avatar) VALUES
-    (21, 1, 'avatar-data'),
-    (22, 3, 'system-avatar'),
-    (23, 99, 'social-only');`); err != nil {
+    (21, '00000000-0000-0000-0000-000000000001', 'avatar-data'),
+    (22, '00000000-0000-0000-0000-000000000003', 'system-avatar'),
+    (23, '00000000-0000-0000-0000-000000000099', 'social-only');`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -109,7 +109,7 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(authors) != 2 || authors[0].ID != 1 || authors[1].ID != 2 {
+	if len(authors) != 2 || authors[0].ID != objectids.UserIDFromTestNumber(1) || authors[1].ID != objectids.UserIDFromTestNumber(2) {
 		t.Fatalf("project authors=%+v", authors)
 	}
 	if authors[0].Avatar == nil || *authors[0].Avatar != "avatar-data" ||
@@ -127,7 +127,7 @@ INSERT INTO centry.social_users (id, user_id, avatar) VALUES
 		t.Fatalf("empty-membership authors=%#v error=%v", empty, err)
 	}
 	otherProject, err := repository.ListCurrentProjectAuthors(ctx, objectids.ProjectIDFromTestNumber(8))
-	if err != nil || len(otherProject) != 1 || otherProject[0].ID != 4 {
+	if err != nil || len(otherProject) != 1 || otherProject[0].ID != objectids.UserIDFromTestNumber(4) {
 		t.Fatalf("other-project authors=%+v error=%v", otherProject, err)
 	}
 

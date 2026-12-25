@@ -9,15 +9,15 @@
 
 CREATE TABLE elitea_auth.admin_elevations (
     id                  uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id             bigint      NOT NULL,
+    user_id uuid        NOT NULL,
     browser_session_ref bigint      NOT NULL,
     level               text,
     path                text        NOT NULL,
     reason_code         text        NOT NULL,
     reason              text        NOT NULL,
     ticket              text,
-    requester_user_id   bigint      NOT NULL,
-    approver_user_id    bigint,
+    requester_user_id uuid        NOT NULL,
+    approver_user_id uuid,
     requested_at        timestamptz NOT NULL,
     decision            text,
     decided_at          timestamptz,
@@ -33,7 +33,10 @@ CREATE TABLE elitea_auth.admin_elevations (
 CREATE TABLE centry.audit_events (
     id               bigserial     PRIMARY KEY,
     timestamp        timestamptz   NOT NULL DEFAULT now(),
-    user_id          integer,
+    -- The number stays: a sealed row is never changed. A row written after the switch
+    -- (shared 0432 and its follow-up) has user_guid and no number.
+    user_id          bigint,
+    user_guid        uuid,
     user_email       varchar(256),
     project_id       integer,
     project_guid     uuid,

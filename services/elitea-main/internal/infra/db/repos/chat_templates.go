@@ -76,7 +76,7 @@ FROM elitea_chat.chat_templates WHERE project_id = $1 ORDER BY slot`, projectID)
 }
 
 // Get answers one template of the project.
-func (s *ChatTemplates) Get(ctx context.Context, projectID objectids.ProjectID, templateID int64) (chattemplates.Stored, error) {
+func (s *ChatTemplates) Get(ctx context.Context, projectID objectids.ProjectID, templateID objectids.ObjectID) (chattemplates.Stored, error) {
 	all, err := s.List(ctx, projectID)
 	if err != nil {
 		return chattemplates.Stored{}, err
@@ -93,20 +93,22 @@ func (s *ChatTemplates) loadParticipants(ctx context.Context, templates []chatte
 	if len(templates) == 0 {
 		return nil
 	}
-	ids := make([]int64, len(templates))
-	index := make(map[int64]int, len(templates))
+	ids := make([]objectids.ObjectID, len(templates))
+	index := make(map[objectids.ObjectID]int, len(templates))
 	for i, template := range templates {
 		ids[i] = template.ID
 		index[template.ID] = i
 	}
 	rows, err := s.pool.Query(ctx, `
-SELECT template_id, kind, entity_id, entity_project_id
-FROM elitea_chat.chat_template_participants WHERE template_id = ANY($1) ORDER BY template_id, position`, ids)
+SELECT template.id, participant.kind, participant.entity_id, participant.entity_project_id
+FROM elitea_chat.chat_template_participants AS participant
+JOIN elitea_chat.chat_templates AS template ON template.id = participant.template_id
+WHERE template.id = ANY($1::uuid[]) ORDER BY participant.template_id, participant.position`, objectids.PGs(ids))
 	if err != nil {
 		return fmt.Errorf("chat templates: read the participants: %w", err)
 	}
 	type entry struct {
-		template int64
+		template objectids.ObjectID
 		chattemplates.Participant
 	}
 	entries, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (entry, error) {
@@ -231,11 +233,11 @@ func (s *ChatTemplates) requireExisting(ctx context.Context, own objectids.Proje
 }
 
 // Create saves a template in the lowest free slot of the project.
-func (s *ChatTemplates) Create(ctx context.Context, projectID objectids.ProjectID, actorID int64, template chattemplates.Template) (chattemplates.Stored, error) {
+func (s *ChatTemplates) Create(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, template chattemplates.Template) (chattemplates.Stored, error) {
 	if err := s.requireExisting(ctx, projectID, template.Participants); err != nil {
 		return chattemplates.Stored{}, err
 	}
-	var id int64
+	var id objectids.ObjectID
 	err := retryChatTemplateSave(func() error {
 		return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 			var slot *int
@@ -269,16 +271,16 @@ VALUES ($1, $2, $3, $4, $5) RETURNING id`,
 }
 
 // Update replaces a template's name, default flag and participants.
-func (s *ChatTemplates) Update(ctx context.Context, projectID objectids.ProjectID, templateID int64, template chattemplates.Template) (chattemplates.Stored, error) {
+func (s *ChatTemplates) Update(ctx context.Context, projectID objectids.ProjectID, templateID objectids.ObjectID, template chattemplates.Template) (chattemplates.Stored, error) {
 	if err := s.requireExisting(ctx, projectID, template.Participants); err != nil {
 		return chattemplates.Stored{}, err
 	}
 	err := retryChatTemplateSave(func() error {
 		return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			var locked int64
+			var row objectids.ObjectID
 			if err := tx.QueryRow(ctx, `
 SELECT id FROM elitea_chat.chat_templates WHERE project_id = $1 AND id = $2 FOR UPDATE`,
-				projectID, templateID).Scan(&locked); err != nil {
+				projectID, templateID).Scan(&row); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return chattemplates.ErrNotFound
 				}
@@ -292,13 +294,13 @@ SELECT id FROM elitea_chat.chat_templates WHERE project_id = $1 AND id = $2 FOR 
 			if _, err := tx.Exec(ctx, `
 UPDATE elitea_chat.chat_templates
 SET name = $3, is_default = $4, updated_at = clock_timestamp()
-WHERE project_id = $1 AND id = $2`, projectID, templateID, template.Name, template.Default); err != nil {
+WHERE project_id = $1 AND id = $2`, projectID, row, template.Name, template.Default); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM elitea_chat.chat_template_participants WHERE template_id = $1`, templateID); err != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM elitea_chat.chat_template_participants WHERE template_id = $1`, row); err != nil {
 				return err
 			}
-			return writeChatTemplateParticipants(ctx, tx, templateID, template.Participants)
+			return writeChatTemplateParticipants(ctx, tx, row, template.Participants)
 		})
 	})
 	if err != nil {
@@ -309,7 +311,7 @@ WHERE project_id = $1 AND id = $2`, projectID, templateID, template.Name, templa
 
 // Delete deletes a template of the project. Chats that started from it are
 // not touched: they hold their own participants.
-func (s *ChatTemplates) Delete(ctx context.Context, projectID objectids.ProjectID, templateID int64) error {
+func (s *ChatTemplates) Delete(ctx context.Context, projectID objectids.ProjectID, templateID objectids.ObjectID) error {
 	tag, err := s.pool.Exec(ctx, `DELETE FROM elitea_chat.chat_templates WHERE project_id = $1 AND id = $2`, projectID, templateID)
 	if err != nil {
 		return fmt.Errorf("chat templates: delete: %w", err)
@@ -325,7 +327,7 @@ func clearChatTemplateDefault(ctx context.Context, tx pgx.Tx, projectID objectid
 	return err
 }
 
-func writeChatTemplateParticipants(ctx context.Context, tx pgx.Tx, templateID int64, participants []chattemplates.Participant) error {
+func writeChatTemplateParticipants(ctx context.Context, tx pgx.Tx, templateID objectids.ObjectID, participants []chattemplates.Participant) error {
 	for index, participant := range participants {
 		if _, err := tx.Exec(ctx, `
 INSERT INTO elitea_chat.chat_template_participants (template_id, position, kind, entity_id, entity_project_id)

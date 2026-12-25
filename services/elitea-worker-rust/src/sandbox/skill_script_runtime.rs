@@ -851,11 +851,20 @@ fn validate_wheels_lock_extensions(
     Ok(())
 }
 
+fn deserialize_non_null_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 fn parse_wheels_lock_expected(
     lock_bytes: &[u8],
 ) -> Result<(ExpectedWheelsFiles, String), &'static str> {
     const MAX_LOCK_BYTES: usize = 4 * 1024 * 1024;
     const MAX_FILES: usize = 4096;
+    const MAX_REQUIREMENTS: usize = 128;
     const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
 
     #[derive(Deserialize, Serialize)]
@@ -870,7 +879,7 @@ fn parse_wheels_lock_expected(
     struct LockManifest {
         dependency_bundle_sha256: String,
         files: Vec<WheelFile>,
-        #[serde(default)]
+        #[serde(default, deserialize_with = "deserialize_non_null_option")]
         platform: Option<LockPlatform>,
         #[serde(default)]
         resolved_packages: Option<Vec<LockResolvedPackage>>,
@@ -895,6 +904,7 @@ fn parse_wheels_lock_expected(
         || manifest.runtime != super::dependency_bundle::SKILL_WHEELS_RUNTIME
         || !is_lower_hex_sha256(&manifest.dependency_bundle_sha256)
         || manifest.files.len() > MAX_FILES
+        || manifest.requirements.len() > MAX_REQUIREMENTS
     {
         return Err("invalid_wheels_lock_metadata");
     }
@@ -957,19 +967,27 @@ pub(crate) fn verify_skill_wheels_tar_against_lock(
     for entry in archive.entries().map_err(|_| "invalid_wheels_tar")? {
         let mut entry = entry.map_err(|_| "invalid_wheels_tar_entry")?;
         let entry_type = entry.header().entry_type();
+        let raw_path = entry
+            .path()
+            .map_err(|_| "wheels_tar_path")?
+            .to_str()
+            .ok_or("wheels_tar_non_utf8")?
+            .to_owned();
         if entry_type.is_dir() {
+            if matches!(raw_path.as_str(), "" | "." | "./") {
+                continue;
+            }
+            let normalized = raw_path.strip_prefix("./").unwrap_or(&raw_path);
+            let dir_path = normalized.strip_suffix('/').unwrap_or(normalized);
+            if !valid_clean_rel_path(dir_path, 256, 32) {
+                return Err("wheels_tar_unsafe_path");
+            }
             continue;
         }
         if !entry_type.is_file() {
             return Err("wheels_tar_non_regular");
         }
-        let path = entry
-            .path()
-            .map_err(|_| "wheels_tar_path")?
-            .to_str()
-            .ok_or("wheels_tar_non_utf8")?
-            .trim_start_matches("./")
-            .to_owned();
+        let path = raw_path.strip_prefix("./").unwrap_or(&raw_path).to_owned();
         if !valid_clean_rel_path(&path, 256, 32) {
             return Err("wheels_tar_unsafe_path");
         }
@@ -1474,5 +1492,100 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn wheels_lock_and_tar_reject_null_platform_excess_reqs_and_unsafe_paths() {
+        let pkg = b"VALUE = 1\n";
+        let pkg_sha = sha256_lower_hex_bytes(&Sha256::digest(pkg));
+        let entries = vec![serde_json::json!({
+            "bytes": pkg.len(),
+            "path": "pkg/__init__.py",
+            "sha256": pkg_sha,
+        })];
+        let build_lock = |reqs: Vec<String>, platform: Option<serde_json::Value>| -> Vec<u8> {
+            let canonical = serde_json::to_vec(&serde_json::json!({
+                "files": entries,
+                "requirements": reqs,
+                "revision": 1,
+                "runtime": crate::sandbox::dependency_bundle::SKILL_WHEELS_RUNTIME,
+            }))
+            .unwrap();
+            let digest = sha256_lower_hex_bytes(&Sha256::digest(&canonical));
+            let mut obj = serde_json::json!({
+                "dependency_bundle_sha256": digest,
+                "files": entries,
+                "requirements": reqs,
+                "revision": 1,
+                "runtime": crate::sandbox::dependency_bundle::SKILL_WHEELS_RUNTIME,
+            });
+            if let Some(val) = platform {
+                obj["platform"] = val;
+            }
+            serde_json::to_vec(&obj).unwrap()
+        };
+
+        let reqs_128: Vec<String> = (0..128).map(|i| format!("pkg{i}")).collect();
+        let reqs_129: Vec<String> = (0..129).map(|i| format!("pkg{i}")).collect();
+        let lock_ok = build_lock(reqs_128, None);
+        assert!(parse_wheels_lock_expected(&lock_ok).is_ok());
+        assert!(parse_wheels_lock_expected(&build_lock(reqs_129, None)).is_err());
+        assert!(
+            parse_wheels_lock_expected(&build_lock(
+                vec!["pkg".to_owned()],
+                Some(serde_json::Value::Null)
+            ))
+            .is_err()
+        );
+
+        let build_raw_tar = |raw_name: &str, entry_type: tar::EntryType, data: &[u8]| -> Vec<u8> {
+            let mut tar_out = Vec::new();
+            {
+                let mut builder = tar::Builder::new(&mut tar_out);
+                let mut header = tar::Header::new_gnu();
+                header.set_entry_type(entry_type);
+                header.set_size(data.len() as u64);
+                header.set_mode(if entry_type.is_dir() { 0o755 } else { 0o644 });
+                let mut name_bytes = [0_u8; 100];
+                name_bytes[..raw_name.len()].copy_from_slice(raw_name.as_bytes());
+                header.as_gnu_mut().unwrap().name = name_bytes;
+                header.set_cksum();
+                builder.append(&header, data).unwrap();
+                let mut bh = tar::Header::new_gnu();
+                bh.set_entry_type(tar::EntryType::Regular);
+                bh.set_size(lock_ok.len() as u64);
+                bh.set_mode(0o644);
+                builder
+                    .append_data(&mut bh, "bundle.json", lock_ok.as_slice())
+                    .unwrap();
+                let mut fh = tar::Header::new_gnu();
+                fh.set_entry_type(tar::EntryType::Regular);
+                fh.set_size(pkg.len() as u64);
+                fh.set_mode(0o644);
+                builder
+                    .append_data(&mut fh, "pkg/__init__.py", &pkg[..])
+                    .unwrap();
+                builder.finish().unwrap();
+            }
+            tar_out
+        };
+
+        for valid_dir in [".", "./", "pkg/", "./pkg/"] {
+            let tar_bytes = build_raw_tar(valid_dir, tar::EntryType::Directory, b"");
+            assert!(
+                verify_skill_wheels_tar_against_lock(&lock_ok, &tar_bytes).is_ok(),
+                "{valid_dir}"
+            );
+        }
+        for bad_dir in ["../escape/", "./../escape/", "././pkg/", "././", "pkg//"] {
+            let tar_bytes = build_raw_tar(bad_dir, tar::EntryType::Directory, b"");
+            assert!(
+                verify_skill_wheels_tar_against_lock(&lock_ok, &tar_bytes).is_err(),
+                "{bad_dir}"
+            );
+        }
+        let double_prefix_bundle =
+            build_raw_tar("././bundle.json", tar::EntryType::Regular, &lock_ok);
+        assert!(verify_skill_wheels_tar_against_lock(&lock_ok, &double_prefix_bundle).is_err());
     }
 }

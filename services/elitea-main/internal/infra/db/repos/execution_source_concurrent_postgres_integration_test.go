@@ -38,12 +38,12 @@ func TestPostgresConcurrentCapturesOfOneDefinitionAllSucceed(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			for round := range test.rounds {
-				request := app.RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, VersionDetails: json.RawMessage(fmt.Sprintf(
+				request := app.RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: objectids.UserIDFromTestNumber(11), VersionDetails: json.RawMessage(fmt.Sprintf(
 					`{"agent_type":"agent","instructions":"","llm_settings":{"max_tokens":%d},"meta":{"stored":%t},"tools":[]}`,
 					1000+round, test.stored))}
 				if test.stored {
 					other := request
-					other.ActorID = 12
+					other.ActorID = objectids.UserIDFromTestNumber(12)
 					if _, err := repo.CaptureOriginalRootSource(t.Context(), other); err != nil {
 						t.Fatal(err)
 					}
@@ -87,7 +87,7 @@ func TestPostgresCaptureWaitsForTheSameDefinitionBeingStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = first.Rollback(t.Context()) }()
-	stored, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, objectids.ProjectIDFromTestNumber(1), 11, objectids.ApplicationID{}, objectids.ApplicationVersionID{}, definition)
+	stored, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(11), objectids.ApplicationID{}, objectids.ApplicationVersionID{}, definition)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestPostgresCaptureWaitsForTheSameDefinitionBeingStored(t *testing.T) {
 	second := make(chan answer, 1)
 	go func() {
 		reference, captureErr := repo.CaptureOriginalRootSource(ctx,
-			app.RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: 11, VersionDetails: definition})
+			app.RootSourceCaptureRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorID: objectids.UserIDFromTestNumber(11), VersionDetails: definition})
 		second <- answer{reference, captureErr}
 	}()
 	waitForBlockedCapture(ctx, t, pool, second)

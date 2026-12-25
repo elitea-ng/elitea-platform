@@ -47,7 +47,7 @@ export const SkillSetDefaultVersionRequest = zod
     version_id: zod
       .uuid()
       .describe(
-        "The version to mark default. Numeric or string; must name a version of this skill.",
+        "The version to mark default; must name a version of this skill.",
       ),
   })
   .describe(

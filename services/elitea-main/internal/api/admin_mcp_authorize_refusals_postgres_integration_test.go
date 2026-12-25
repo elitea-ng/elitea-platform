@@ -14,11 +14,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/adminmcp"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
@@ -52,12 +52,12 @@ func newAuthorizeRig(t *testing.T) *authorizeRig {
 	return rig
 }
 
-func (r *authorizeRig) administrator(person int64) {
+func (r *authorizeRig) administrator(person objectids.UserID) {
 	r.exec(`INSERT INTO public.auth_core__user_role (user_id, role_id)
 		SELECT $1, id FROM public.auth_core__role WHERE mode = 'administration' AND name = 'admin'`, person)
 }
 
-func (r *authorizeRig) signIn(person int64, email string) *http.Cookie {
+func (r *authorizeRig) signIn(person objectids.UserID, email string) *http.Cookie {
 	r.t.Helper()
 	value, err := r.sessions.Create(r.t.Context(), browsersession.NewSession{UserID: person, Email: email,
 		Provider: browsersession.ProviderOIDC, AuthenticatedAt: time.Now(), AuthenticationProven: true})
@@ -164,7 +164,7 @@ func TestTheReservedBreakGlassAccountIsRefusedAtAuthorizeAndAnAdministratorIsNot
 
 	// continue walks the sign-in to its consent page as one person and answers
 	// the page and the decision.
-	continueAs := func(person int64, email string) (page, decision *httptest.ResponseRecorder) {
+	continueAs := func(person objectids.UserID, email string) (page, decision *httptest.ResponseRecorder) {
 		start := r.authorize(adminMCPClientID, authorizeRedirect, adminMCPResource)
 		next := start.Header().Get("Location")
 		if start.Code != http.StatusFound || len(start.Result().Cookies()) != 1 {
@@ -174,7 +174,7 @@ func TestTheReservedBreakGlassAccountIsRefusedAtAuthorizeAndAnAdministratorIsNot
 		page = r.request(http.MethodGet, next, nil, binder, session)
 		handle, _ := url.Parse(next)
 		decision = r.request(http.MethodPost, "/api/v2/auth/native/authorize/decision", url.Values{
-			"request": {handle.Query().Get("request")}, "uid": {strconv.FormatInt(person, 10)}, "decision": {"allow"},
+			"request": {handle.Query().Get("request")}, "uid": {person.String()}, "decision": {"allow"},
 			"device_name": {"Agent"}, "scope": {scope}}, binder, session)
 		return page, decision
 	}

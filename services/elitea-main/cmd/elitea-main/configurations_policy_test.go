@@ -3,8 +3,9 @@ package main
 import (
 	"context"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 )
@@ -135,15 +136,15 @@ func TestProjectOwnLLMPolicyFromEnvDecidesStatusOK(t *testing.T) {
 			}
 
 			after := configurationapp.CurrentConfigurationLifecycleSnapshot{
-				ID: 9, UUID: "configuration-uuid", ProjectID: test.projectID,
+				ID: objectids.ConfigurationIDFromTestNumber(9), ProjectID: test.projectID,
 				EliteaTitle: "OpenAI", Type: "open_ai", Section: "ai_credentials",
 				StatusOK: true, Source: configurationapp.CurrentConfigurationSourceUser,
 				Data: map[string]any{},
 			}
 			event := configurationapp.CurrentConfigurationLifecycleEvent{
-				EventID: "event-1", ProjectID: after.ProjectID, ConfigurationUUID: after.UUID,
+				EventID: "event-1", ProjectID: after.ProjectID, ConfigurationUUID: after.ID.String(),
 				Revision: 4, Operation: configurationapp.CurrentConfigurationCreated,
-				ActorID: 13, AttemptCount: 1,
+				ActorID: objectids.UserIDFromTestNumber(13), AttemptCount: 1,
 			}
 			intent := configurationapp.CurrentConfigurationLifecycleIntent{
 				ID: event.EventID, Operation: event.Operation, ActorID: event.ActorID, After: &after,

@@ -22,10 +22,11 @@ type governedRefusalExecutorStub struct {
 func (stub *governedRefusalExecutorStub) ProjectGovernedContinuationRefusal(
 	_ context.Context,
 	params sqlcgen.ProjectGovernedContinuationRefusalParams,
-) (int32, error) {
+) (objectids.MessageID, error) {
 	stub.refusalCalls++
 	stub.refusalParams = params
-	return params.ResponseMessageGroupID, stub.refusalErr
+	id, _ := objectids.FromPG[objectids.MessageID](params.ResponseMessageGroupID)
+	return id, stub.refusalErr
 }
 
 type governedRefusalProjectStoreStub struct {
@@ -41,9 +42,9 @@ func (stub *governedRefusalProjectStoreStub) WithinProjectTx(_ context.Context, 
 // exact answer generation the cancel resolved. Nothing to cancel is not an
 // error: the turn was settled already.
 func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
-	questionID := int32(41)
+	questionID := objectids.PG(objectids.MessageIDFromTestNumber(41))
 	request := agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(7),
 		ResponseMessageID: "10000000-0000-4000-8000-000000001485",
 		Code:              "credential_grant_missing", Reason: "access revoked",
 	}
@@ -63,7 +64,7 @@ func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
 				currentAgentCancelExecutorStub: &currentAgentCancelExecutorStub{
 					scriptedExecutor: &scriptedExecutor{},
 					cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
-						ResponseMessageGroupID: 51, QuestionMessageGroupID: &questionID,
+						ResponseMessageGroupID: objectids.PG(objectids.MessageIDFromTestNumber(51)), QuestionMessageGroupID: questionID,
 						ExecutionID: "execution-1", Generation: 1,
 						ClientExecutionGeneration: "20000000-0000-4000-8000-000000001485",
 					},
@@ -79,7 +80,7 @@ func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
 			if err != nil || settled != test.wantSettled {
 				t.Fatalf("settled=%v err=%v", settled, err)
 			}
-			if executor.cancelParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.cancelParams.ActorUserID != 7 {
+			if executor.cancelParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.cancelParams.ActorUserID != objectids.PG(objectids.UserIDFromTestNumber(7)) {
 				t.Fatalf("cancel params=%+v", executor.cancelParams)
 			}
 			if (executor.refusalCalls == 1) != test.wantProject {
@@ -87,7 +88,7 @@ func TestCurrentAgentCancelRepositorySettlesAGovernedRefusal(t *testing.T) {
 			}
 			if test.wantProject {
 				got := executor.refusalParams
-				if got.ResponseMessageGroupID != 51 || got.ExecutionID != "execution-1" ||
+				if got.ResponseMessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(51)) || got.ExecutionID != "execution-1" ||
 					got.ExecutionGeneration != "20000000-0000-4000-8000-000000001485" ||
 					got.ErrorMessage != "access revoked" || got.RefusalCode != "credential_grant_missing" ||
 					got.ErrorCode != agentexecutionapp.GovernedRefusalErrorCode {

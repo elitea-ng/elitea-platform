@@ -366,7 +366,7 @@ type DelegatedAuthToolkitSettingsResolver interface {
 	ResolveDelegatedAuthToolkitSettings(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		objectids.ToolkitID,
 	) (toolkitexecutionapp.DelegatedAuthToolkitSettings, bool, error)
 }
@@ -466,7 +466,7 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 		if !schemaOK {
 			return
 		}
-		q := fmt.Sprintf(`SELECT data FROM %s.configuration WHERE type = 'environment_settings' LIMIT 1`, s)
+		q := fmt.Sprintf(`SELECT data FROM %s.configuration WHERE type = 'environment_settings' ORDER BY seq LIMIT 1`, s)
 		var data []byte
 		if err := h.pool.QueryRow(ctx, q).Scan(&data); err == nil && len(data) > 0 {
 			var dbSettings map[string]any
@@ -1096,7 +1096,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id int
+				var id objectids.UserID
 				var email, name string
 				var roles []string
 				if rows.Scan(&id, &email, &name, &roles) != nil {
@@ -1106,7 +1106,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 					roles = []string{"viewer"}
 				}
 				items = append(items, map[string]any{
-					"id": fmt.Sprintf("%d", id), "email": email, "name": name, "roles": roles,
+					"id": id, "email": email, "name": name, "roles": roles,
 				})
 			}
 		}
@@ -1122,17 +1122,17 @@ func (h *Handler) Roles(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0)
 
 	if project, known := objectids.Param[objectids.ProjectID](projectID); known {
-		q := `SELECT id, name FROM auth_core__project_role WHERE project_id = $1 ORDER BY id`
+		q := `SELECT id, name FROM auth_core__project_role WHERE project_id = $1 ORDER BY seq`
 		rows, err := h.pool.Query(ctx, q, project)
 		if err == nil {
 			defer rows.Close()
 			for rows.Next() {
-				var id int
+				var id objectids.RoleID
 				var name string
 				if rows.Scan(&id, &name) != nil {
 					continue
 				}
-				items = append(items, map[string]any{"id": fmt.Sprintf("%d", id), "name": name})
+				items = append(items, map[string]any{"id": id, "name": name})
 			}
 		}
 	}
@@ -1163,7 +1163,7 @@ func (h *Handler) ChatConfig(w http.ResponseWriter, r *http.Request) {
 		SELECT elitea_title, type, data
 		FROM %s.configuration
 		WHERE section = 'llm' AND status_ok = true
-		ORDER BY created_at`, s)
+		ORDER BY created_at, seq`, s)
 
 	rows, err := h.pool.Query(ctx, q)
 
@@ -1221,27 +1221,27 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := h.pool.Query(ctx, `
-		SELECT id, uuid, is_seen, meta, event_type, created_at
+		SELECT id, is_seen, meta, event_type, created_at
 		FROM centry.notifications
 		WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2
-		ORDER BY created_at DESC, id DESC
+		ORDER BY created_at DESC, seq DESC
 		LIMIT 50`, project, user.ID)
 
 	items := make([]map[string]any, 0)
 	if err == nil {
 		defer rows.Close()
 		for rows.Next() {
-			var id int
-			var uuid, eventType string
+			var id objectids.NotificationID
+			var eventType string
 			var isSeen bool
 			var meta []byte
 			// timestamptz since shared 0316: written in UTC, as before.
 			var createdAt time.Time
-			if rows.Scan(&id, &uuid, &isSeen, &meta, &eventType, &createdAt) == nil {
+			if rows.Scan(&id, &isSeen, &meta, &eventType, &createdAt) == nil {
 				var metaObj any
 				_ = json.Unmarshal(meta, &metaObj) // meta is a DB jsonb column; malformed means nil metaObj
 				items = append(items, map[string]any{
-					"id": fmt.Sprintf("%d", id), "uuid": uuid, "is_seen": isSeen,
+					"id": id, "uuid": id, "is_seen": isSeen,
 					"meta": metaObj, "event_type": eventType, "created_at": createdAt.UTC(),
 				})
 			}
@@ -1264,14 +1264,14 @@ func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
 // leaves the key OUT of the meta bag, so the dashboard reports `null` — "this
 // platform does not know who published it" — rather than user 0, which reads
 // as a real account and belongs to nobody.
-func publishActorID(ctx context.Context, fallbackAuthorID int) (int64, bool) {
+func publishActorID(ctx context.Context, fallbackAuthorID objectids.UserID) (objectids.UserID, bool) {
 	if actor, ok := importPrincipalUserID(ctx); ok {
-		return actor.Int64(), true
+		return actor.ID(), true
 	}
-	if fallbackAuthorID > 0 {
-		return int64(fallbackAuthorID), true
+	if fallbackAuthorID.Valid() {
+		return fallbackAuthorID, true
 	}
-	return 0, false
+	return objectids.UserID{}, false
 }
 
 func (h *Handler) Publish(w http.ResponseWriter, r *http.Request) {
@@ -1666,9 +1666,9 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 		// Link the embedded copy onto the published version through the real
 		// pair of tables. The author is the embedded version's own author and
 		// the owner is the project, mirroring the attach path.
-		var embeddedAuthorID int64
+		var embeddedAuthorID objectids.UserID
 		if err := q.QueryRow(ctx, fmt.Sprintf(
-			`SELECT COALESCE(author_id, 0) FROM %s.application_versions WHERE id = $1`, schema),
+			`SELECT COALESCE(author_id, '00000000-0000-0000-0000-000000000000'::uuid) FROM %s.application_versions WHERE id = $1`, schema),
 			embeddedVerID).Scan(&embeddedAuthorID); err != nil {
 			return fmt.Errorf("read embedded version %s: %w", embeddedVerID, err)
 		}
@@ -1707,7 +1707,7 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 	// Check version exists and get meta
 	var status string
 	var metaStr string
-	var authorID *int
+	var authorID *objectids.UserID
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
 		`SELECT status, COALESCE(meta::text, '{}'), author_id FROM %s.application_versions WHERE id = $1`, s), versionID).Scan(&status, &metaStr, &authorID)
 	if err != nil {
@@ -2607,7 +2607,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	var vID objectids.ApplicationVersionID
 	var vName, vStatus, agentType, instrVal, welcomeVal string
 	var llmJSON, metaJSON, startersJSON, pipelineJSON []byte
-	var authorID *int
+	var authorID *objectids.UserID
 
 	var scanErr error
 	if versionName != "" {
@@ -2633,7 +2633,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	// Fetch tools
 	tools := make([]map[string]any, 0)
 	toolRows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT etm.id, etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
+		SELECT etm.tool_id, etm.entity_type, COALESCE(etm.selected_tools::text, '{}'),
 			t.name, t.type, t.settings
 		FROM %s.entity_tool_mapping etm
 		LEFT JOIN %s.elitea_tools t ON t.id = etm.tool_id
@@ -2642,12 +2642,11 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 	if err == nil {
 		defer toolRows.Close()
 		for toolRows.Next() {
-			var etmID int
 			var toolID objectids.ToolkitID
 			var entityType, selectedToolsStr string
 			var tName, tType *string
 			var tSettings []byte
-			if toolRows.Scan(&etmID, &toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
+			if toolRows.Scan(&toolID, &entityType, &selectedToolsStr, &tName, &tType, &tSettings) != nil {
 				continue
 			}
 			var selectedTools any
@@ -2657,7 +2656,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 				_ = json.Unmarshal(tSettings, &settings) // DB jsonb column
 			}
 			tool := map[string]any{
-				"id":             etmID,
+				"id":             toolID,
 				"tool_id":        toolID,
 				"entity_type":    entityType,
 				"selected_tools": selectedTools,
@@ -2707,7 +2706,7 @@ func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request
 
 	authorIDStr := ""
 	if authorID != nil {
-		authorIDStr = strconv.Itoa(*authorID)
+		authorIDStr = authorID.String()
 	}
 
 	versionDetails := map[string]any{
@@ -3723,7 +3722,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			err = q.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
 				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID)
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.ID(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID)
 			if err != nil {
 				// Sibling of the tool-link defect below (#420). The bare
 				// `continue` dropped the version and told nobody. The insert
@@ -3866,7 +3865,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 				"application_id":        appID.String(),
 				"name":                  vName,
 				"status":                "draft",
-				"author_id":             fmt.Sprintf("%d", userID),
+				"author_id":             userID.String(),
 				"agent_type":            agentType,
 				"instructions":          instructions,
 				"welcome_message":       welcomeMsg,
@@ -4090,7 +4089,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		}
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, q, s, projectID, tkName, tkType, settings,
-			toolkitOwnerID.ID(), userID.Int64(), tkDesc)
+			toolkitOwnerID.ID(), userID.ID(), tkDesc)
 		if err == nil {
 			if tk.importUUID != "" {
 				importUUIDToToolID[tk.importUUID] = toolID
@@ -4575,7 +4574,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 		toolkitName, toolkitDesc = entitylimits.Truncate(toolkitName, entitylimits.MaxNameLength), entitylimits.Truncate(toolkitDesc, entitylimits.MaxDescriptionLength)
 		_ = settingsJSON // encodable; the insert seals an MCP toolkit's header values first (#4088)
 		toolID, err := h.insertImportedToolkit(ctx, h.pool, s, projectID, toolkitName, toolkitType, settings,
-			destinationOwnerID.ID(), userID.Int64(), toolkitDesc)
+			destinationOwnerID.ID(), userID.ID(), toolkitDesc)
 		if err != nil {
 			slog.ErrorContext(ctx, "fork: toolkit insert failed",
 				"schema", s, "name", toolkitName, "error", err)
@@ -4737,18 +4736,18 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			sourceOwnerID, _ := app["owner_id"].(string)
 			forkMeta["parent_entity_id"] = sourceAppID
 			forkMeta["parent_project_id"] = sourceOwnerID
-			forkMeta["parent_author_id"] = fmt.Sprintf("%d", userID)
+			forkMeta["parent_author_id"] = userID.String()
 			// A fork of a published version records which listing version it
 			// came from, so an upstream update has a base to diff against
 			// (ADR-0051 decision 3). A fork of anything else has no such version.
-			var originListing int64
+			var originListing objectids.ListingID
 			var originVersion objectids.ObjectID
 			var originDigest [32]byte
 			if sourceVersion, isGUID := objectids.Param[objectids.ObjectID](fmt.Sprint(v["id"])); isGUID {
 				if match, found, lookupErr := marketplace.LookupByCatalogueVersion(ctx, h.pool, marketplace.KindAgent, sourceVersion); lookupErr == nil && found {
 					originListing, originVersion, originDigest = match.ListingID, sourceVersion, match.Digest
 					forkMeta[marketplace.MetaOriginKind] = marketplace.OriginForked
-					forkMeta[marketplace.MetaOriginListingID] = strconv.FormatInt(match.ListingID, 10)
+					forkMeta[marketplace.MetaOriginListingID] = match.ListingID.String()
 					forkMeta[marketplace.MetaOriginVersionID] = sourceVersion.String()
 					forkMeta[marketplace.MetaOriginDigest] = hex.EncodeToString(match.Digest[:])
 					forkMeta[marketplace.MetaOriginVersionName] = match.VersionName
@@ -4795,7 +4794,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
 				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID); err != nil {
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.ID(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID); err != nil {
 				slog.ErrorContext(ctx, "fork: application version insert failed",
 					"schema", s, "application_id", appID, "version_name", vName, "error", err)
 				errorAgents = append(errorAgents, map[string]any{
@@ -4805,11 +4804,11 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			createdVersionID = vID
-			if originListing > 0 {
+			if originListing.Valid() {
 				if err := marketplace.RecordInstall(ctx, h.pool, marketplace.Install{
 					ProjectID: forkProject, EntityKind: marketplace.KindAgent, EntityID: objectids.ObjectID(appID),
 					ListingID: originListing, VersionID: originVersion, Digest: originDigest,
-					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.Int64(),
+					Mode: marketplace.ModeFork, ToolsOn: true, InstalledBy: userID.ID(),
 				}); err != nil {
 					slog.WarnContext(ctx, "fork: the marketplace record failed", "application_id", appID, "error", err)
 				}
@@ -4856,7 +4855,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 						})
 						continue
 					}
-					var tagID int
+					var tagID objectids.ObjectID
 					// Upsert tag
 					if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 						INSERT INTO %s.tags (name, data) VALUES ($1, $2::jsonb)
@@ -5001,7 +5000,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				"application_id":        appID.String(),
 				"name":                  vName,
 				"status":                "draft",
-				"author_id":             fmt.Sprintf("%d", userID),
+				"author_id":             userID.String(),
 				"agent_type":            agentType,
 				"instructions":          instructions,
 				"welcome_message":       welcomeMsg,
@@ -5319,7 +5318,10 @@ func (h *Handler) ExportConverter(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 	projectID := chi.URLParam(r, "projectID")
-	notificationID := chi.URLParam(r, "notificationID")
+	// An id that is not a GUID is the zero id: it matches no notification, like a
+	// GUID nobody has.
+	single := chi.URLParam(r, "notificationID") != ""
+	notificationID, _ := objectids.Param[objectids.NotificationID](chi.URLParam(r, "notificationID"))
 	ctx := r.Context()
 
 	user, ok := auth.UserFromContext(ctx)
@@ -5333,13 +5335,13 @@ func (h *Handler) UpdateNotification(w http.ResponseWriter, r *http.Request) {
 	project, known := objectids.Param[objectids.ProjectID](projectID)
 	switch r.Method {
 	case http.MethodPut:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else if known {
 			_, _ = h.pool.Exec(ctx, `UPDATE centry.notifications SET is_seen = true WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)
 		}
 	case http.MethodDelete:
-		if notificationID != "" {
+		if single {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE id = $1 AND user_id = $2`, notificationID, user.ID)
 		} else if known {
 			_, _ = h.pool.Exec(ctx, `DELETE FROM centry.notifications WHERE (project_id = $1 OR project_id IS NULL) AND user_id = $2`, project, user.ID)
@@ -6020,10 +6022,8 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	user, _ := auth.UserFromContext(r.Context())
-	userID := 1
-	if user.ID != "" {
-		userID, _ = strconv.Atoi(user.ID)
-	}
+	// An id that is not a user GUID is refused below.
+	userID, _ := objectids.ParseUserID(user.ID)
 
 	// `prompt_collections.owner_id` is the PROJECT and `author_id` is the USER
 	// (#533). The legacy runtime set both in one statement:
@@ -6036,7 +6036,7 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project id"})
 		return
 	}
-	authorID, authorErr := ownership.NewUserID(int64(userID))
+	authorID, authorErr := ownership.NewUserID(userID)
 	if authorErr != nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "an authenticated principal is required"})
 		return
@@ -6052,7 +6052,7 @@ func (h *Handler) CreateCollection(w http.ResponseWriter, r *http.Request) {
 
 	var id int
 	err := h.pool.QueryRow(ctx, createCollectionInsertSQL(s),
-		name, desc, ownerID.ID(), authorID.Int64()).Scan(&id)
+		name, desc, ownerID.ID(), authorID.ID()).Scan(&id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return

@@ -126,7 +126,7 @@ func TestMandateExpiryRules(t *testing.T) {
 }
 
 func TestMandateKindRules(t *testing.T) {
-	user := int64(42)
+	user := objectids.UserIDFromTestNumber(42)
 	delegation := "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0f41"
 	cases := map[string]struct {
 		mutate func(*Request)

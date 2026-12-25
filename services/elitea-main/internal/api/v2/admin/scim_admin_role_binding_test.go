@@ -17,6 +17,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
@@ -33,7 +34,7 @@ func (s standingWithElevation) ResolvePermissions(context.Context, auth.User, st
 	elevated := role.Set()
 	const id = "0b7c2d4e-0000-4000-8000-0000000e2550"
 	return auth.PermissionResolution{
-		UserID: 5, Permissions: append(append([]string{}, s.standing...), elevated...),
+		UserID: objectids.UserIDFromTestNumber(5), Permissions: append(append([]string{}, s.standing...), elevated...),
 		ElevatedPermissions: elevated, ElevationSessionRef: 9,
 		ElevationID: id, ElevationIDs: []string{id},
 		Elevations: []auth.ElevationGrant{{ID: id, Level: adminaccess.ElevationLevelAdmin, Path: adminaccess.ElevationPathApproved}},
@@ -50,7 +51,7 @@ func adminBindingAs(
 	router.Put("/bindings/{id}", handler.SCIMGroupBindingSave)
 	router.Delete("/bindings/{id}", handler.SCIMGroupBindingDelete)
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
-	principal := auth.User{ID: "5", UserID: "5", CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 9}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(5).String(), UserID: objectids.UserIDFromTestNumber(5).String(), CredentialKind: auth.CredentialKindSession, BrowserSessionRef: 9}
 	request = request.WithContext(auth.ContextWithUser(request.Context(), principal))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
@@ -95,7 +96,7 @@ func TestOnlyAGlobalAdministratorBindsAGroupToLLMManager(t *testing.T) {
 	require.Equal(t, scimdirectory.BindingModeAdministration, store.specs[0].Mode)
 	require.Equal(t, "llm_manager", store.specs[0].RoleName)
 	require.Zero(t, store.specs[0].ProjectID)
-	require.EqualValues(t, 5, store.specs[0].ActorUserID)
+	require.Equal(t, objectids.UserIDFromTestNumber(5), store.specs[0].ActorUserID)
 	require.Equal(t, scimdirectory.BindingModeAdministration, decoded["binding"].(map[string]any)["mode"])
 }
 
@@ -114,7 +115,7 @@ func TestAnElevatedSessionCannotBindAGroupToAnAdministrationRole(t *testing.T) {
 // Moving or deleting an existing administration binding takes the role from
 // its members: the same rule as writing it.
 func TestChangingOrDeletingAnAdministrationBindingNeedsTheTrustPermission(t *testing.T) {
-	current := &scimdirectory.Group{ID: 7, DisplayName: "LLM Managers",
+	current := &scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: "LLM Managers",
 		Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager"}
 	projectBody := `{"display_name":"LLM Managers","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`
 	adminRole, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleAdmin)
@@ -123,7 +124,7 @@ func TestChangingOrDeletingAnAdministrationBindingNeedsTheTrustPermission(t *tes
 	// database, which this seam does not have; super_admin's check is the one
 	// under test, so the admin caller is refused before it.
 	recorder, decoded := adminBindingAs(t, fixedResolver(adminRole.Set()),
-		&stubBindingStore{current: current}, http.MethodDelete, "/bindings/7", "")
+		&stubBindingStore{current: current}, http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", "")
 	require.Equal(t, http.StatusForbidden, recorder.Code, "%v", decoded)
 
 	elevated := standingWithElevation{standing: []string{adminaccess.SuperAdminPermission}}
@@ -132,7 +133,7 @@ func TestChangingOrDeletingAnAdministrationBindingNeedsTheTrustPermission(t *tes
 		{http.MethodDelete, ""},
 	} {
 		store := &stubBindingStore{current: current}
-		recorder, decoded := adminBindingAs(t, elevated, store, call.method, "/bindings/7", call.body)
+		recorder, decoded := adminBindingAs(t, elevated, store, call.method, "/bindings/00000000-0000-0000-0000-000000000007", call.body)
 		require.Equal(t, http.StatusForbidden, recorder.Code, "%s: %v", call.method, decoded)
 		require.Equal(t, adminaccess.CodeElevationRestricted, decoded["code"], call.method)
 		require.Empty(t, store.deleted)
@@ -141,9 +142,9 @@ func TestChangingOrDeletingAnAdministrationBindingNeedsTheTrustPermission(t *tes
 
 	store := &stubBindingStore{current: current}
 	recorder, _ = adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
-		http.MethodDelete, "/bindings/7", "")
+		http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", "")
 	require.Equal(t, http.StatusNoContent, recorder.Code)
-	require.Equal(t, []int64{7}, store.deleted)
+	require.Equal(t, []objectids.ScimGroupID{objectids.ScimGroupIDFromTestNumber(7)}, store.deleted)
 }
 
 // The store refuses a role without a built-in seed row (a custom role named
@@ -177,7 +178,7 @@ func TestAnAdministrationBindingNamesNoProject(t *testing.T) {
 func TestALastAdministratorRefusalFromTheStoreIsA409(t *testing.T) {
 	store := &stubBindingStore{err: adminaccess.LastAdministrator()}
 	recorder, decoded := adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
-		http.MethodDelete, "/bindings/7", "")
+		http.MethodDelete, "/bindings/00000000-0000-0000-0000-000000000007", "")
 	require.Equal(t, http.StatusConflict, recorder.Code)
 	require.Equal(t, adminaccess.CodeLastAdministrator, decoded["code"])
 }
@@ -186,17 +187,17 @@ func TestALastAdministratorRefusalFromTheStoreIsA409(t *testing.T) {
 // refused: a client that does not know the mode would move the binding to a
 // project and take the role from every member (review finding 2).
 func TestAChangeOfAnAdministrationBindingNamesItsMode(t *testing.T) {
-	current := &scimdirectory.Group{ID: 7, DisplayName: "LLM Managers",
+	current := &scimdirectory.Group{ID: objectids.ScimGroupIDFromTestNumber(7), DisplayName: "LLM Managers",
 		Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager"}
 	store := &stubBindingStore{current: current}
 	recorder, decoded := adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
-		http.MethodPut, "/bindings/7", `{"display_name":"LLM Managers","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`)
+		http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007", `{"display_name":"LLM Managers","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`)
 	require.Equal(t, http.StatusBadRequest, recorder.Code, "%v", decoded)
 	require.Contains(t, decoded["error"], `"mode": "administration"`)
 
 	store = &stubBindingStore{current: current}
 	recorder, decoded = adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
-		http.MethodPut, "/bindings/7",
+		http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007",
 		`{"display_name":"LLM Managers","mode":"project","project_id":"00000000-0000-0000-0000-000000000001","role_name":"viewer"}`)
 	require.Equal(t, http.StatusOK, recorder.Code, "%v", decoded)
 }
@@ -210,7 +211,7 @@ func TestAMoveRefusedByAMemberSaysWhy(t *testing.T) {
 	} {
 		store := &stubBindingStore{err: err}
 		recorder, decoded := adminBindingAs(t, fixedResolver{adminaccess.SuperAdminPermission}, store,
-			http.MethodPut, "/bindings/7",
+			http.MethodPut, "/bindings/00000000-0000-0000-0000-000000000007",
 			`{"display_name":"LLM","mode":"administration","role_name":"llm_manager"}`)
 		require.Equal(t, http.StatusConflict, recorder.Code, "%v", decoded)
 		require.Contains(t, decoded["error"], "41")

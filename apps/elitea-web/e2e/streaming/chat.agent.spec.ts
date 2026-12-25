@@ -128,7 +128,7 @@ test('an agent authored in the UI answers in chat, and the participant carries i
   // when it is a statement about the harness. The poll's failure line still
   // says the participant never appeared, which is the real defect it guards.
   let agentParticipant:
-    | { entity_name?: string; entity_settings?: { version_id?: string | number } }
+    | { entity_name?: string; entity_settings?: { version_id?: string } }
     | undefined;
   await expect
     .poll(
@@ -140,7 +140,7 @@ test('an agent authored in the UI answers in chat, and the participant carries i
         const conversationBody = (await conversation.json()) as {
           participants?: readonly {
             entity_name?: string;
-            entity_settings?: { version_id?: string | number };
+            entity_settings?: { version_id?: string };
           }[];
         };
         agentParticipant = (conversationBody.participants ?? []).find(

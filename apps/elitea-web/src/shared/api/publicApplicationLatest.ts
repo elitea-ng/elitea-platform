@@ -11,7 +11,7 @@
  * variant with a name, and a published version has the name its publisher chose, not a fixed one. Request errors
  * are thrown by `eliteaFetch` and arrive as the query's `error`: a caller shows them, never an empty form.
  */
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type UseQueryOptions } from '@tanstack/react-query';
 
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
@@ -24,16 +24,43 @@ interface PublicApplicationLatest {
   readonly version_details?: ApplicationVersionDetail;
 }
 
-interface Envelope {
+export interface PublicApplicationLatestEnvelope {
   readonly data: PublicApplicationLatest;
   readonly status: number;
 }
 
+const getPublicApplicationLatestQueryKey = (applicationId: AgentId | undefined) =>
+  ['public-application-latest', applicationId] as const;
+
+export function getPublicApplicationLatestQueryOptions<
+  TData = PublicApplicationLatestEnvelope,
+  TError = unknown,
+>(
+  applicationId: AgentId | undefined,
+  options?: {
+    query?: Partial<UseQueryOptions<PublicApplicationLatestEnvelope, TError, TData>>;
+  },
+) {
+  const queryOptions = options?.query;
+  return {
+    queryKey: queryOptions?.queryKey ?? getPublicApplicationLatestQueryKey(applicationId),
+    enabled: applicationId !== undefined,
+    queryFn: ({ signal }) =>
+      eliteaFetch<PublicApplicationLatestEnvelope>(
+        `/elitea_core/public_application/prompt_lib/${encodeURIComponent(String(applicationId))}`,
+        { signal },
+      ),
+    ...queryOptions,
+  } as UseQueryOptions<PublicApplicationLatestEnvelope, TError, TData>;
+}
+
 export function usePublicApplicationLatest(applicationId: AgentId | undefined, enabled: boolean) {
-  return useQuery({
-    queryKey: ['public-application-latest', applicationId],
-    enabled: enabled && applicationId !== undefined,
-    queryFn: ({ signal }) => eliteaFetch<Envelope>(`/elitea_core/public_application/prompt_lib/${String(applicationId)}`, { signal }),
-    select: (envelope) => envelope.data,
-  });
+  return useQuery(
+    getPublicApplicationLatestQueryOptions(applicationId, {
+      query: {
+        enabled: enabled && applicationId !== undefined,
+        select: (envelope) => envelope.data,
+      },
+    }),
+  );
 }

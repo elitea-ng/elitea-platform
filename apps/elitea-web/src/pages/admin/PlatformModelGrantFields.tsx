@@ -38,6 +38,7 @@ import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 
 import { t } from '@/shared/i18n';
+import { shortId } from '@/shared/ui/IdText';
 
 import { useAdminProjects, type AdminProjectRow } from './api/adminProjectsApi';
 import type { ModelForm } from './platformModelForm';
@@ -168,8 +169,8 @@ function GrantedProjectsPicker({ form, onChange }: PlatformModelGrantFieldsProps
 function placeholderProject(id: string): AdminProjectRow {
   return {
     id,
-    name: t('pages.admin.platformModels.field.projectById', 'Project {{id}}', { id }),
-    owner_id: 0,
+    name: t('pages.admin.platformModels.field.projectById', 'Project {{id}}', { id: shortId(id) }),
+    owner_id: '',
     owner_name: '',
     admin_names: [],
     status: 'active',

@@ -49,9 +49,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -82,7 +83,7 @@ var checkableQuotas = map[string]struct{}{
 // `id` is included because `to_json` emits every column and existing clients
 // were free to read it.
 type quotaRow struct {
-	ID                     int                 `json:"id"`
+	ID                     objectids.ObjectID  `json:"id"`
 	ProjectID              objectids.ProjectID `json:"project_id"`
 	DataRetentionLimit     *int                `json:"data_retention_limit"`
 	TestDurationLimit      *int                `json:"test_duration_limit"`

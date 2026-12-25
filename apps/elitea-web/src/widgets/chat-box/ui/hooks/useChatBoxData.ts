@@ -113,7 +113,7 @@ export interface UseChatBoxDataResult {
   /** Direct setter for the SAME live chat-history state `messageList.messages` reads from — the seam action handlers (send / regenerate / HITL resume / delete) use for optimistic local updates that `chat_message_sync` alone can't drive (e.g. before the backend has even persisted a reply). */
   readonly setChatHistory: Dispatch<SetStateAction<readonly ChatMessage[]>>;
   /** Resolve a participant by ID from the conversation's participant list. */
-  readonly resolveParticipant: (participantId: string | number) => MessageParticipantWire | undefined;
+  readonly resolveParticipant: (participantId: string) => MessageParticipantWire | undefined;
   /** Set the selected LLM model (called when user picks one from the dropdown). */
   readonly setSelectedModel: (model: ChatBoxModel | null) => void;
   /** Currently selected LLM model. */
@@ -191,7 +191,7 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
       // `message` is actually the raw wire message_group `useChatStreaming`
       // found it in (`streamingChatHistory` below), just narrowly typed —
       // same cast pattern `resolveParticipant` uses for `chatHelpers`.
-      const wireMessage = message as unknown as { readonly uuid?: string; readonly id?: string | number; readonly task_id?: string };
+      const wireMessage = message as unknown as { readonly uuid?: string; readonly id?: string; readonly task_id?: string };
       const streamId = wireMessage.uuid ?? (wireMessage.id !== undefined ? String(wireMessage.id) : undefined);
       if (streamId === undefined) return undefined;
       return () => {
@@ -346,7 +346,7 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
 
   // -- Participant resolution --
   const resolveParticipant = useCallback(
-    (participantId: string | number): MessageParticipantWire | undefined => {
+    (participantId: string): MessageParticipantWire | undefined => {
       if (!participants || !Array.isArray(participants)) return undefined;
       return chatHelpers.getParticipantById(
         { participants } as Parameters<typeof chatHelpers.getParticipantById>[0],

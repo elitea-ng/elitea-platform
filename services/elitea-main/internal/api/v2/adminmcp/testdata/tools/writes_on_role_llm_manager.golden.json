@@ -307,9 +307,9 @@
               "type": "integer"
             },
             "user_id": {
-              "description": "Set the budget of this member inside the project, not the project's own. Needs project_id.",
-              "minimum": 1,
-              "type": "integer"
+              "description": "The GUID of a member. Set the budget of this member inside the project, not the project's own. Needs project_id.",
+              "format": "uuid",
+              "type": "string"
             }
           },
           "type": "object"

@@ -334,10 +334,8 @@ type SecurityEvent struct {
 	TenantProjectID int64
 	// GUIDChain puts the event on the chain that is named by a GUID
 	// (ADR-0068): the partition is ProjectGUID, and the nil GUID is the
-	// platform. It is false on every event that the number-named chains hold.
-	// Set it with InProject or OnPlatform; the call sites of the server that
-	// still write TenantProjectID are named in the story that types the ids
-	// (#4475), and each of them changes to InProject there.
+	// platform. It is false on every event that the number-named chains hold:
+	// those rows are from before the upgrade. Set it with InProject or OnPlatform.
 	GUIDChain bool
 	// ProjectGUID is the GUID of the project of a GUIDChain event; the nil GUID
 	// is the platform.
@@ -431,8 +429,7 @@ func (e SecurityEvent) Project() objectids.ProjectID {
 	return objectids.ProjectID(e.ProjectGUID)
 }
 
-// InProject returns the event on the chain of the project with this GUID. It is
-// the one call #4475 puts where a handler wrote TenantProjectID.
+// InProject returns the event on the chain of the project with this GUID.
 func (e SecurityEvent) InProject(project uuid.UUID) SecurityEvent {
 	e.TenantProjectID, e.GUIDChain, e.ProjectGUID = 0, true, project
 	return e

@@ -32,22 +32,22 @@ func seedCredentialReviewFixture(t *testing.T, pool *pgxpool.Pool) {
 	if _, err := pool.Exec(t.Context(), `
 -- The converted catalogue has the project owner and the mapping's timestamps
 -- and upsert key; the review reads project 1 as owned by user 11.
-UPDATE centry.project SET owner_id = 11;
+UPDATE centry.project SET owner_id = '00000000-0000-0000-0000-000000000011';
 -- Toolkit 51 was attached 60 days ago, longer than the 30-day window.
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (now() - interval '60 days') AT TIME ZONE 'UTC';
 CREATE TABLE IF NOT EXISTS public.auth_core__token (
-    id SERIAL PRIMARY KEY, uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
-    user_id INTEGER, name TEXT
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), uuid VARCHAR(36) UNIQUE, expires TIMESTAMP,
+    user_id UUID, name TEXT
 );
 INSERT INTO public.auth_core__user (id, email, name) VALUES
-    (11, 'user11@example.test', 'User 11'), (12, 'user12@example.test', 'User 12')
+    ('00000000-0000-0000-0000-000000000011', 'user11@example.test', 'User 11'), ('00000000-0000-0000-0000-000000000012', 'user12@example.test', 'User 12')
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name) VALUES
-    (501, 'b0b0b0b0-0000-4000-8000-000000000501', NULL, 11, 'ci-token'),
-    (502, 'b0b0b0b0-0000-4000-8000-000000000502', NULL, 12, 'old-token');
+    ('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000501', NULL, '00000000-0000-0000-0000-000000000011', 'ci-token'),
+    ('00000000-0000-0000-0000-000000000502', '00000000-0000-0000-0000-000000000502', NULL, '00000000-0000-0000-0000-000000000012', 'old-token');
 INSERT INTO elitea_identity.token_lifecycle (token_id, issued_at) VALUES
-    (501, now() - interval '10 days'),
-    (502, now() - interval '200 days');
+    ('00000000-0000-0000-0000-000000000501', now() - interval '10 days'),
+    ('00000000-0000-0000-0000-000000000502', now() - interval '200 days');
 -- A toolkit naming a vault secret by placeholder: the value is never in
 -- the database, the configuration value below is a stored secret the
 -- inventory must not return either.
@@ -113,15 +113,15 @@ func TestCredentialLastUse_TwoUsesInAnHourAreOneWrite(t *testing.T) {
 	store := newCredentialReviewTestStore(t, pool, now, platformconfig.DefaultCredentialReviewPolicy())
 	recorder := credentialuse.New(store, nil).WithClock(func() time.Time { return now })
 
-	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
+	recorder.Touch(credentialuse.KindPAT, objectids.TokenIDFromTestNumber(501).String(), objectids.ProjectID{})
 	now = now.Add(20 * time.Minute)
-	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
+	recorder.Touch(credentialuse.KindPAT, objectids.TokenIDFromTestNumber(501).String(), objectids.ProjectID{})
 	written, err := recorder.Flush(t.Context())
 	if err != nil || written != 1 {
 		t.Fatalf("first flush wrote %d (err %v), want 1", written, err)
 	}
 	now = now.Add(20 * time.Minute)
-	recorder.TouchID(credentialuse.KindPAT, 501, objectids.ProjectID{})
+	recorder.Touch(credentialuse.KindPAT, objectids.TokenIDFromTestNumber(501).String(), objectids.ProjectID{})
 	if written, err := recorder.Flush(t.Context()); err != nil || written != 0 {
 		t.Fatalf("a use inside the hour wrote %d (err %v)", written, err)
 	}
@@ -130,13 +130,13 @@ func TestCredentialLastUse_TwoUsesInAnHourAreOneWrite(t *testing.T) {
 	// keeps the stored value.
 	at := now.Add(-40 * time.Minute)
 	if written, err := WriteCredentialLastUse(t.Context(), pool, []credentialuse.Use{
-		{Kind: credentialuse.KindPAT, CredentialID: "501", At: at.Add(30 * time.Minute)},
+		{Kind: credentialuse.KindPAT, CredentialID: "00000000-0000-0000-0000-000000000501", At: at.Add(30 * time.Minute)},
 	}); err != nil || written != 0 {
 		t.Fatalf("a second replica inside the hour wrote %d (err %v)", written, err)
 	}
 	var stored time.Time
 	if err := pool.QueryRow(t.Context(), `
-SELECT last_used_at FROM elitea_identity.credential_last_use WHERE kind = 'pat' AND credential_id = '501'`).Scan(&stored); err != nil {
+SELECT last_used_at FROM elitea_identity.credential_last_use WHERE kind = 'pat' AND credential_id = '00000000-0000-0000-0000-000000000501'`).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if !stored.Equal(at) {
@@ -144,7 +144,7 @@ SELECT last_used_at FROM elitea_identity.credential_last_use WHERE kind = 'pat' 
 	}
 	// After the hour, the next use is written.
 	if written, err := WriteCredentialLastUse(t.Context(), pool, []credentialuse.Use{
-		{Kind: credentialuse.KindPAT, CredentialID: "501", At: at.Add(61 * time.Minute)},
+		{Kind: credentialuse.KindPAT, CredentialID: "00000000-0000-0000-0000-000000000501", At: at.Add(61 * time.Minute)},
 	}); err != nil || written != 1 {
 		t.Fatalf("a use after the hour wrote %d (err %v)", written, err)
 	}
@@ -164,7 +164,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if old := findCredential(unseen, credentialuse.KindPAT, "502"); old == nil || old.Stale {
+	if old := findCredential(unseen, credentialuse.KindPAT, "00000000-0000-0000-0000-000000000502"); old == nil || old.Stale {
 		t.Fatalf("pat 502 before any pass = %+v, want listed and not stale", old)
 	}
 	// A pass 100 days ago saw them: PAT 502's clock started then, PAT 501's
@@ -181,11 +181,11 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if total != len(rows) || total < 3 {
 		t.Fatalf("total = %d, rows = %+v", total, rows)
 	}
-	pat := findCredential(rows, credentialuse.KindPAT, "501")
-	if pat == nil || derefInt(pat.OwnerID) != 11 || pat.Name != "ci-token" || pat.CreatedAt == nil || pat.Stale || !pat.Revocable {
+	pat := findCredential(rows, credentialuse.KindPAT, "00000000-0000-0000-0000-000000000501")
+	if pat == nil || pat.OwnerID == nil || *pat.OwnerID != objectids.UserIDFromTestNumber(11) || pat.Name != "ci-token" || pat.CreatedAt == nil || pat.Stale || !pat.Revocable {
 		t.Fatalf("pat 501 = %+v", pat)
 	}
-	old := findCredential(rows, credentialuse.KindPAT, "502")
+	old := findCredential(rows, credentialuse.KindPAT, "00000000-0000-0000-0000-000000000502")
 	if old == nil || !old.Stale {
 		t.Fatalf("pat 502 unused since a pass saw it 100 days ago is not stale: %+v", old)
 	}
@@ -207,7 +207,7 @@ func TestCredentialInventory_ListsCredentialsWithoutSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(staleRows) != 1 || staleRows[0].CredentialID != "502" {
+	if len(staleRows) != 1 || staleRows[0].CredentialID != "00000000-0000-0000-0000-000000000502" {
 		t.Fatalf("stale PATs = %+v", staleRows)
 	}
 	project, _, err := store.Inventory(t.Context(), InventoryFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: credentialuse.KindToolkitSecret})
@@ -252,7 +252,7 @@ func TestCredentialStaleness_FlagsThenRevokesWithNotification(t *testing.T) {
 	}
 	var notices int
 	if err := pool.QueryRow(t.Context(), `
-SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND user_id = 12`, CredentialStaleNotificationEventType).Scan(&notices); err != nil {
+SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND user_id = '00000000-0000-0000-0000-000000000012'`, CredentialStaleNotificationEventType).Scan(&notices); err != nil {
 		t.Fatal(err)
 	}
 	if notices != 1 {
@@ -272,7 +272,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1 AND user_id = 12
 		t.Fatalf("revoke pass = %s", summary)
 	}
 	var tokens int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.auth_core__token WHERE id IN (501, 502)`).Scan(&tokens); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM public.auth_core__token WHERE id IN ('00000000-0000-0000-0000-000000000501', '00000000-0000-0000-0000-000000000502')`).Scan(&tokens); err != nil {
 		t.Fatal(err)
 	}
 	if tokens != 0 {
@@ -303,7 +303,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1`, CredentialRevo
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("PATs after revoke = %+v (err %v)", rows, err)
 	}
-	if _, err := revoking.Revoke(t.Context(), RevokeRequest{Kind: credentialuse.KindToolkitSecret, CredentialID: "00000000-0000-0000-0000-000000000001:aha_token", ActorID: 11}); err != ErrCredentialNotRevocable {
+	if _, err := revoking.Revoke(t.Context(), RevokeRequest{Kind: credentialuse.KindToolkitSecret, CredentialID: "00000000-0000-0000-0000-000000000001:aha_token", ActorID: objectids.UserIDFromTestNumber(11)}); err != ErrCredentialNotRevocable {
 		t.Fatalf("revoking a toolkit secret = %v, want ErrCredentialNotRevocable", err)
 	}
 }
@@ -321,7 +321,7 @@ ON CONFLICT (run_id) DO NOTHING`, len(tools), at); err != nil {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_guid, application_guid, kind, actor,
     name, toolkit_id, started_at, ended_at, prev_hash, hash)
-VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:11', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
+VALUES ('trim-run', $1, gen_random_uuid(), 1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000031'::uuid, 'tool_call', 'user:00000000-0000-0000-0000-000000000011', $2, '00000000-0000-0000-0000-000000000051', $3, $3,
     decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))`, i+1, tool, at); err != nil {
 			t.Fatal(err)
 		}
@@ -373,7 +373,7 @@ WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '
 	}
 
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
-		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_features", ActorID: 11}); err != nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_features", ActorID: objectids.UserIDFromTestNumber(11)}); err != nil {
 		t.Fatal(err)
 	}
 	var selected string
@@ -387,7 +387,7 @@ SELECT selected_tools::text FROM p_00000000000000000000000000000001.entity_tool_
 	// list_products ran in the window: not a candidate.
 	var refusal *TrimRefusal
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
-		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products", ActorID: objectids.UserIDFromTestNumber(11)}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
 		t.Fatalf("removing a used tool = %v, want %s", err, TrimRefusalUsed)
 	}
 	// 40 days on it is unused, but the last selected tool is not removable:
@@ -405,7 +405,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimTool,
-		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalNotRemovable ||
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051/list_products", ActorID: objectids.UserIDFromTestNumber(11)}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalNotRemovable ||
 		!strings.Contains(err.Error(), "last selected tool") {
 		t.Fatalf("removing the last tool = %v", err)
 	}
@@ -414,7 +414,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 		t.Fatal(err)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: 11}); err == nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: objectids.UserIDFromTestNumber(11)}); err == nil {
 		t.Fatal("a published version's toolkit was removed")
 	}
 	if _, err := pool.Exec(t.Context(), `UPDATE p_00000000000000000000000000000001.application_versions SET status = 'draft' WHERE id = '00000000-0000-0000-0000-000000000041'`); err != nil {
@@ -423,16 +423,16 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 	// The toolkit's list_products ran two days ago: it is not a candidate,
 	// and Remove re-judges the item rather than trusting the caller.
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: objectids.UserIDFromTestNumber(11)}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUsed {
 		t.Fatalf("removing a used toolkit = %v, want %s", err, TrimRefusalUsed)
 	}
 	if _, err := trimming.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000099", ActorID: 11}); err == nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000099", ActorID: objectids.UserIDFromTestNumber(11)}); err == nil {
 		t.Fatal("an unknown toolkit was removed")
 	}
 	// 40 days on the run is outside the window: the toolkit is a candidate.
 	if _, err := later.Remove(t.Context(), RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), Kind: TrimToolkit,
-		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: 11}); err != nil {
+		Key: "00000000-0000-0000-0000-000000000041/00000000-0000-0000-0000-000000000051", ActorID: objectids.UserIDFromTestNumber(11)}); err != nil {
 		t.Fatal(err)
 	}
 	var mappings int
@@ -484,7 +484,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = $1`, PermissionTrim
 	// A second toolkit attached today and unused: too new to judge, so no
 	// candidate and no notice.
 	if _, err := pool.Exec(t.Context(), `
-INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'github', 'repo', 'GitHub', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000000000052', 'github', 'repo', 'GitHub', '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO p_00000000000000000000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, created_at)
 VALUES ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041', 'agent', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
@@ -511,7 +511,7 @@ UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET created_at = (
 	}
 	var items string
 	if err := pool.QueryRow(t.Context(), `
-SELECT meta->'items'::text FROM centry.notifications WHERE event_type = $1 ORDER BY id DESC LIMIT 1`,
+SELECT meta->'items'::text FROM centry.notifications WHERE event_type = $1 ORDER BY seq DESC LIMIT 1`,
 		PermissionTrimmingNotificationEventType).Scan(&items); err != nil {
 		t.Fatal(err)
 	}
@@ -532,9 +532,9 @@ func TestPermissionTrimming_GrantsYoungerThanTheWindowAreNotCandidates(t *testin
 	if _, err := pool.Exec(ctx, `
 UPDATE p_00000000000000000000000000000001.entity_tool_mapping SET updated_at = (now() - interval '1 day') AT TIME ZONE 'UTC'
 WHERE entity_version_id = '00000000-0000-0000-0000-000000000041' AND tool_id = '00000000-0000-0000-0000-000000000051';
-INSERT INTO p_00000000000000000000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+INSERT INTO p_00000000000000000000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('70000000-0000-4000-8000-000000001501', '00000000-0000-0000-0000-000000000001', 'Egress', 'worker_egress', 'worker_egress', 'project',
-        '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', 11, now() AT TIME ZONE 'UTC');`); err != nil {
+        '{"allowlist":["api.unused.example"]}'::jsonb, '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011', now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
@@ -561,11 +561,11 @@ VALUES ('70000000-0000-4000-8000-000000001501', '00000000-0000-0000-0000-0000000
 
 	var refusal *TrimRefusal
 	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: TrimEgressHost,
-		Key: "project:api.unused.example", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
+		Key: "project:api.unused.example", ActorID: objectids.UserIDFromTestNumber(11)}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalTooNew {
 		t.Fatalf("removing a too-new egress entry = %v, want %s", err, TrimRefusalTooNew)
 	}
 	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: TrimEgressHost,
-		Key: "project:never.listed.example", ActorID: 11}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUnknown {
+		Key: "project:never.listed.example", ActorID: objectids.UserIDFromTestNumber(11)}); !errors.As(err, &refusal) || refusal.Code != TrimRefusalUnknown {
 		t.Fatalf("removing an unlisted entry = %v, want %s", err, TrimRefusalUnknown)
 	}
 
@@ -596,7 +596,7 @@ UPDATE elitea_lifecycle.permission_trimming_observed SET first_seen_at = now() -
 	}
 	// Removing it forgets the sighting: a re-grant starts over.
 	if _, err := trimming.Remove(ctx, RemoveRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), Kind: TrimEgressHost,
-		Key: "project:api.unused.example", ActorID: 11}); err != nil {
+		Key: "project:api.unused.example", ActorID: objectids.UserIDFromTestNumber(11)}); err != nil {
 		t.Fatal(err)
 	}
 	var sightings int

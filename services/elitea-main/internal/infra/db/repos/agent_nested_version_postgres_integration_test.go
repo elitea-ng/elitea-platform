@@ -45,7 +45,7 @@ INSERT INTO application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES (
-    '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'without_nesting', 'draft', 11,
+    '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'without_nesting', 'draft', '00000000-0000-0000-0000-000000000011',
     '{}'::jsonb, 'Resolve names',
     '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
@@ -53,7 +53,7 @@ INSERT INTO elitea_tools (
     id, type, name, description, settings, owner_id, author_id, meta
 , created_at) VALUES (
     '00000000-0000-0000-0000-000000000052', 'application', 'without_nesting', NULL,
-    '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb
+    '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
@@ -67,7 +67,7 @@ INSERT INTO entity_tool_mapping (
 	turn, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000031"),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
 			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
@@ -88,7 +88,7 @@ INSERT INTO entity_tool_mapping (
 	}
 	if nested.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(41) || nested.ApplicationID != objectids.ApplicationIDFromTestNumber(31) {
 		t.Fatalf(
-			"nested projection returned identity %d/%d, want 41/31",
+			"nested projection returned identity %s/%s, want 41/31",
 			nested.ApplicationVersionID,
 			nested.ApplicationID,
 		)

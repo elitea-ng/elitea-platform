@@ -58,7 +58,7 @@ func refreshInvoke(
 	if confirmation != nil {
 		request = request.WithContext(refreshapp.WithConfirmation(request.Context(), *confirmation))
 	}
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	return response, *bodies
@@ -88,7 +88,7 @@ func TestAnUnchangedConfirmedSourceRunsOnlyThatSource(t *testing.T) {
 	}
 	source, _ := sent.Configuration.Parameters["source"].(map[string]any)
 	if source["toolkit_id"] != githubRow.String() {
-		t.Fatalf("the run carries source %v, want only %d", source["toolkit_id"], githubRow)
+		t.Fatalf("the run carries source %v, want only %s", source["toolkit_id"], githubRow)
 	}
 	if _, listed := sent.Configuration.Parameters[material.ExpandedSourcesField]; listed {
 		t.Fatal("the run carries a list of expanded sources")

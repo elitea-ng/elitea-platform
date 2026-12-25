@@ -25,7 +25,7 @@ import (
 func authzDenied(projectID int64) securitysignal.Input {
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: time.Now().UTC(), ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](uint64(projectID)),
-		Actor: securitysignal.InputActor{Type: "user", UserID: 11, Role: "affected"},
+		Actor: securitysignal.InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "affected"},
 		Type:  "access.authz_denied", Disposition: securitysignal.DispositionRejected,
 	}
 }
@@ -114,7 +114,7 @@ func TestSeverityOverridesApplyAtIngest(t *testing.T) {
 	// it, another project's keep the platform value.
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return signalconfig.SetSecuritySignalProjectOverrideTx(ctx, tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(41)),
-			signalconfig.SeverityOverride{Type: "access.authz_denied", Severity: securitysignal.SeverityCritical}, 7)
+			signalconfig.SeverityOverride{Type: "access.authz_denied", Severity: securitysignal.SeverityCritical}, objectids.UserIDFromTestNumber(7))
 	}); err != nil {
 		t.Fatalf("project override: %v", err)
 	}

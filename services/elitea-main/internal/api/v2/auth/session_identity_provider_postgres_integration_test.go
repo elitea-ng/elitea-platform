@@ -43,7 +43,7 @@ func TestAnOIDCSignInNamesItsIdentityProviderOnTheSessionAuditRow(t *testing.T) 
 	names := map[string]string{}
 	rows, err := pool.Query(ctx, `
 SELECT u.email, e.entity_name
-FROM centry.audit_events AS e JOIN public.auth_core__user AS u ON u.id = e.user_id
+FROM centry.audit_events AS e JOIN public.auth_core__user AS u ON u.id = e.user_guid
 WHERE e.event_type = 'session' AND e.action = 'session.start'`)
 	require.NoError(t, err)
 	for rows.Next() {

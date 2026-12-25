@@ -24,15 +24,15 @@ func TestHumanMessageRepoStoresAPeopleOnlyMessageOnceAndWithNoTurn(t *testing.T)
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'people', 42, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'people', '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	var sender int
+	var sender objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
@@ -43,33 +43,35 @@ SELECT id FROM participant`, conversationID).Scan(&sender); err != nil {
 	}
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: conversationUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: objectids.UserIDFromTestNumber(42), ConversationUUID: conversationUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "@Aksana can you see this?",
-		Meta:           []byte(`{"mentioned_user_ids":[11]}`),
+		Meta:           []byte(`{"mentioned_user_ids":["00000000-0000-0000-0000-000000000011"]}`),
 	}
 	created, err := repo.PostHumanMessage(ctx, message)
 	if err != nil || !created {
 		t.Fatalf("first post: created=%v err=%v", created, err)
 	}
 	var (
-		author, sentTo, replies int
-		kind, content, meta     string
-		addressed               int
+		author              objectids.ParticipantID
+		sentTo              *objectids.ParticipantID
+		replies             int
+		kind, content, meta string
+		addressed           int
 	)
 	if err := pool.QueryRow(ctx, `
-SELECT g.author_participant_id, COALESCE(g.sent_to_id, 0), g.author_kind, cardinality(g.addressed_to),
+SELECT g.author_participant_id, g.sent_to_id, g.author_kind, cardinality(g.addressed_to),
        g.meta::text, t.content,
        (SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group r WHERE r.reply_to_id = g.id)
 FROM p_00000000000000000000000000000001.chat_message_group g
 JOIN p_00000000000000000000000000000001.chat_message_items i ON i.message_group_id = g.id
 JOIN p_00000000000000000000000000000001.chat_messages_text t ON t.id = i.id
-WHERE g.uuid = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addressed, &meta, &content, &replies); err != nil {
+WHERE g.id = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &addressed, &meta, &content, &replies); err != nil {
 		t.Fatal(err)
 	}
-	if author != sender || sentTo != 0 || kind != "human" || addressed != 0 || replies != 0 || content != message.UserInput {
-		t.Fatalf("author=%d (sender %d) sent_to=%d kind=%q addressed=%d replies=%d content=%q",
+	if author != sender || sentTo != nil || kind != "human" || addressed != 0 || replies != 0 || content != message.UserInput {
+		t.Fatalf("author=%s (sender %s) sent_to=%v kind=%q addressed=%d replies=%d content=%q",
 			author, sender, sentTo, kind, addressed, replies, content)
 	}
 	var jobs int
@@ -86,13 +88,13 @@ WHERE g.uuid = $1::uuid`, message.QuestionID).Scan(&author, &sentTo, &kind, &add
 		t.Fatalf("replay: created=%v err=%v", created, err)
 	}
 	var groups int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != 1 {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, message.QuestionID).Scan(&groups); err != nil || groups != 1 {
 		t.Fatalf("groups=%d err=%v", groups, err)
 	}
 
 	// Somebody who is not in the conversation cannot post to it.
 	stranger := message
-	stranger.AuthorUserID = 99
+	stranger.AuthorUserID = objectids.UserIDFromTestNumber(99)
 	stranger.QuestionID = "5d1e9c42-0d8b-4f55-8d63-8b0f0c1a2b3c"
 	stranger.QuestionItemID = "6e2f0d53-1e9c-4a66-9e74-9c1a1d2b3c4d"
 	if _, err := repo.PostHumanMessage(ctx, stranger); !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
@@ -114,14 +116,14 @@ func TestHumanMessageRepoIdempotencyConflicts(t *testing.T) {
 		var uuid string
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), $1, 42, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000042', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, name).Scan(&id, &uuid); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
     RETURNING id
 )
 INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
@@ -134,7 +136,7 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 	secondUUID := conversation("second")
 
 	message := agentexecutionapp.HumanMessage{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: 42, ConversationUUID: firstUUID,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), AuthorUserID: objectids.UserIDFromTestNumber(42), ConversationUUID: firstUUID,
 		QuestionID:     "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		QuestionItemID: "31df012a-300d-4722-9be2-521d987c63a8",
 		UserInput:      "hello people",
@@ -146,7 +148,7 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 	// The group is stamped as a human message to nobody in particular.
 	var cause, visibility string
 	var addressed int
-	if err := pool.QueryRow(ctx, `SELECT cause, visibility, cardinality(addressed_to) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`,
+	if err := pool.QueryRow(ctx, `SELECT cause, visibility, cardinality(addressed_to) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`,
 		message.QuestionID).Scan(&cause, &visibility, &addressed); err != nil {
 		t.Fatal(err)
 	}
@@ -163,9 +165,9 @@ SELECT $1, participant.id, '{}'::jsonb, now() AT TIME ZONE 'UTC' FROM participan
 
 	// An id that already started a turn: its question has a reply group.
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
 SELECT gen_random_uuid(), g.author_participant_id, g.conversation_id, g.id, FALSE, now() AT TIME ZONE 'UTC'
-FROM p_00000000000000000000000000000001.chat_message_group g WHERE g.uuid = $1::uuid`, message.QuestionID); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group g WHERE g.id = $1::uuid`, message.QuestionID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.PostHumanMessage(ctx, message); !errors.Is(err, executionapp.ErrIdempotencyConflict) {

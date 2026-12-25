@@ -124,7 +124,7 @@ func TestTheOutlookAndTeamsListsHaveOneSource(t *testing.T) {
 func TestSealedValuesAreBoundToTheirRow(t *testing.T) {
 	s, err := newSealer(vaultsealtest.Ring(bytes.Repeat([]byte{1}, 32)))
 	require.NoError(t, err)
-	base := binding{userID: 1, projectID: objectids.ProjectIDFromTestNumber(2), credentialID: credentialID, credType: "outlook", appRef: "custom",
+	base := binding{userID: objectids.UserIDFromTestNumber(1), projectID: objectids.ProjectIDFromTestNumber(2), credentialID: credentialID, credType: "outlook", appRef: "custom",
 		clientKind: "web", fingerprint: fingerprint(fixtureClient), authority: "https://login.microsoftonline.com/t", scope: "Mail.Read"}
 	expires := time.Now().UTC().Truncate(time.Microsecond)
 	aad := handoffAAD{handoffDigest: digestOf("handoff", "h"), stateDigest: digestOf("state", "s"), tid: "t", oid: "o", expiresAt: expires, binding: base}
@@ -134,7 +134,7 @@ func TestSealedValuesAreBoundToTheirRow(t *testing.T) {
 	require.Equal(t, "token", opened)
 
 	for name, mutate := range map[string]func(*handoffAAD){
-		"user":        func(a *handoffAAD) { a.userID = 9 },
+		"user":        func(a *handoffAAD) { a.userID = objectids.UserIDFromTestNumber(9) },
 		"project":     func(a *handoffAAD) { a.projectID = objectids.ProjectIDFromTestNumber(9) },
 		"credential":  func(a *handoffAAD) { a.credentialID = "other" },
 		"app":         func(a *handoffAAD) { a.appRef = "bbbbbbbb-0000-4000-8000-000000000002" },

@@ -37,7 +37,7 @@ export interface TurnModel {
 /** Who a message mentions (client contract `user_ids` / `is_mentioning_everyone`). */
 export interface TurnMentions {
   /** USER ids (`entity_meta.id` of a user participant), never participant row ids. */
-  userIds: number[];
+  userIds: ObjectId[];
   /** `@Everyone`: every project member except the sender is notified. */
   everyone: boolean;
 }
@@ -59,10 +59,10 @@ export interface TurnRequest {
   projectId: ObjectId;
   conversationUuid: string;
   /**
-   * The addressed participant: the agent (application contract, at least 1),
-   * or the conversation's model participant, 0 when it has none (`model` set).
+   * The addressed participant: the agent (application contract, required), or the conversation's
+   * model participant, null when it has none (`model` set) or when nobody answers.
    */
-  participantId: number;
+  participantId: ObjectId | null;
   questionId: string;
   userInput: string;
   /** Set for a plain model turn (adhoc contract); absent for an agent turn. */
@@ -73,7 +73,7 @@ export interface TurnRequest {
    * ADR-0050 decision 7c: the agents (participant ids) the message is for, in order. Empty or
    * absent: the floor decides, and the body carries no `addressed_to`.
    */
-  addressedTo?: number[] | null;
+  addressedTo?: ObjectId[] | null;
 }
 
 /**
@@ -110,8 +110,8 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
   const peopleOnly = isPeopleOnlyTurn(request);
   // A message for people alone has no answerer: no agent, no model.
   const model = peopleOnly ? null : (request.model ?? null);
-  const minParticipant = model === null && !peopleOnly ? 1 : 0;
-  if (!Number.isSafeInteger(request.participantId) || request.participantId < minParticipant) {
+  const needsParticipant = model === null && !peopleOnly;
+  if (request.participantId === null ? needsParticipant : !isObjectId(request.participantId)) {
     throw new TurnInputError('invalid');
   }
   if (!/^[0-9a-fA-F-]{36}$/.test(request.conversationUuid)) throw new TurnInputError('invalid');
@@ -131,7 +131,7 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
       ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filepath: a.filepath, name: a.name })) } : {}),
     },
     project_id: request.projectId,
-    ...(peopleOnly ? {} : { participant_id: request.participantId }),
+    ...(peopleOnly || request.participantId === null ? {} : { participant_id: request.participantId }),
     conversation_uuid: request.conversationUuid,
     question_id: request.questionId,
     ...(userIds.length > 0 ? { user_ids: userIds } : {}),
@@ -155,29 +155,29 @@ export function prepareTurn(request: TurnRequest): PreparedTurn {
 /**
  * A stored outbox body. Rows queued by earlier builds hold the overlay's
  * `ApplicationTurnRequest` (participant_id always present); the client
- * contract's `ChatSendRequest` makes participant_id optional (absent = 0, a
- * model chat). Both parse; the stored bytes are never rewritten.
+ * contract's `ChatSendRequest` makes participant_id optional (absent: a
+ * model chat without a model participant). Both parse; the stored bytes are never rewritten.
  */
 /**
- * Mention ids, deduped in first-seen order. Every entry must be a positive
- * safe integer (a string id is a caller bug: 400 on the server); more than
+ * Mention ids, deduped in first-seen order. Every entry must be a GUID
+ * (anything else is a caller bug: 400 on the server); more than
  * `MAX_MENTION_IDS` distinct ids is refused.
  */
-function normaliseMentionIds(ids: readonly unknown[]): number[] {
-  const out: number[] = [];
+function normaliseMentionIds(ids: readonly unknown[]): ObjectId[] {
+  const out: ObjectId[] = [];
   for (const id of ids) {
-    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw new TurnInputError('mentions');
+    if (!isObjectId(id)) throw new TurnInputError('mentions');
     if (!out.includes(id)) out.push(id);
   }
   if (out.length > MAX_MENTION_IDS) throw new TurnInputError('mentions');
   return out;
 }
 
-/** Addressees: positive safe integers, unique (first-seen order), at most `MAX_ADDRESSED_IDS`. */
-function normaliseAddressees(ids: readonly unknown[]): number[] {
-  const out: number[] = [];
+/** Addressees: GUIDs, unique (first-seen order), at most `MAX_ADDRESSED_IDS`. */
+function normaliseAddressees(ids: readonly unknown[]): ObjectId[] {
+  const out: ObjectId[] = [];
   for (const id of ids) {
-    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) throw new TurnInputError('addressed_to');
+    if (!isObjectId(id)) throw new TurnInputError('addressed_to');
     if (!out.includes(id)) out.push(id);
   }
   if (out.length > MAX_ADDRESSED_IDS) throw new TurnInputError('addressed_to');
@@ -219,12 +219,12 @@ const StoredBody = z.object({
     attachments: z.array(z.object({ filepath: z.string(), name: z.string().optional() })).optional(),
   }),
   project_id: objectIdSchema,
-  participant_id: z.number().optional(),
+  participant_id: objectIdSchema.optional(),
   conversation_uuid: z.string(),
   question_id: z.string(),
-  user_ids: z.array(z.number()).optional(),
+  user_ids: z.array(objectIdSchema).optional(),
   is_mentioning_everyone: z.boolean().optional(),
-  addressed_to: z.array(z.number()).optional(),
+  addressed_to: z.array(objectIdSchema).optional(),
   llm_settings: z
     .looseObject({ model_name: z.string(), model_project_id: objectIdSchema.optional(), stream: z.boolean().optional() })
     .optional(),
@@ -250,7 +250,7 @@ export function restorePreparedTurn(bodyJson: string): PreparedTurn {
   const request: TurnRequest = {
     projectId: parsed.project_id,
     conversationUuid: parsed.conversation_uuid,
-    participantId: parsed.participant_id ?? 0,
+    participantId: parsed.participant_id ?? null,
     questionId: parsed.question_id,
     userInput: parsed.payload.user_input,
     model: parsed.llm_settings
@@ -489,8 +489,8 @@ export type ChatRegenerateRequest = components['schemas']['ChatRegenerateRequest
 export interface RegenerationRequest {
   projectId: ObjectId;
   conversationUuid: string;
-  /** The answer's author participant (the agent, or the model participant); 0 lets the server use the answer's. */
-  participantId: number;
+  /** The answer's author participant (the agent, or the model participant); null lets the server use the answer's. */
+  participantId: ObjectId | null;
   /** The question's group uuid (the send's `question_id`). */
   questionUuid: string;
   /** The answer's group uuid (the send's `response_message_id`). */
@@ -512,7 +512,7 @@ const UUID_ANY = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[
 export function prepareRegeneration(request: RegenerationRequest): { request: RegenerationRequest; bodyJson: string } {
   if (!QUESTION_ID_RE.test(request.regenerationId)) throw new TurnInputError('question_id');
   if (!isObjectId(request.projectId)) throw new TurnInputError('invalid');
-  if (!Number.isSafeInteger(request.participantId) || request.participantId < 0) throw new TurnInputError('invalid');
+  if (request.participantId !== null && !isObjectId(request.participantId)) throw new TurnInputError('invalid');
   for (const id of [request.conversationUuid, request.questionUuid, request.answerUuid]) {
     if (!UUID_ANY.test(id)) throw new TurnInputError('invalid');
   }
@@ -532,7 +532,7 @@ export function prepareRegeneration(request: RegenerationRequest): { request: Re
           }),
     },
     project_id: request.projectId,
-    participant_id: request.participantId,
+    ...(request.participantId === null ? {} : { participant_id: request.participantId }),
     conversation_uuid: request.conversationUuid,
     question_id: request.questionUuid,
     message_id: request.answerUuid,

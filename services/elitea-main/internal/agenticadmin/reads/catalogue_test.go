@@ -109,7 +109,7 @@ func TestACatalogueThatBreaksARuleDoesNotLoad(t *testing.T) {
 		{"a re-identification or evidence route", "route: /api/v2/admin/audit/event_types", "route: /api/v2/admin/security_signals/references/{reference}", "never a read view"},
 		{"sealed credentials", "route: /api/v2/admin/audit/event_types", "route: /api/v2/admin/access/sealed_credentials", "never a read view"},
 		{"two views for one route", "route: /api/v2/admin/access/role-definitions\n", "route: /api/v2/admin/access/posture\n", "twice"},
-		{"an unbound path parameter", "          - { name: user_id, in: path, type: integer, required: true, summary: The person's id. }\n", "", "neither fixed nor an argument"},
+		{"an unbound path parameter", "          - { name: user_id, in: path, type: string, required: true, max_length: 36, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', summary: The person's GUID. }\n", "", "neither fixed nor an argument"},
 		{"a reserved argument name", "name: search, in: query, type: string, max_length: 100, summary: Part of a name.", "name: view, in: query, type: string, max_length: 100, summary: Part of a name.", "reserved"},
 		{"paging without items", "paging: { style: offset, limit: limit, offset: offset, max: 100, items: rows, total: total }\n      - name: mode_roles",
 			"paging: { style: offset, limit: limit, offset: offset, max: 100 }\n      - name: mode_roles", "names limit, offset, items"},

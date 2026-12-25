@@ -30,7 +30,7 @@ import (
 func parityMCP(entry adminaccess.Action, standing []string, scopes []string, elevated, withReason bool) string {
 	resolution := auth.PermissionResolution{UserID: elevationTestUserID, Permissions: slices.Clone(standing)}
 	principal := auth.User{
-		ID: "31", UserID: "31", TokenID: "9", CredentialKind: auth.CredentialKindMCP, CredentialScopes: scopes,
+		ID: "00000000-0000-0000-0000-000000000031", UserID: "00000000-0000-0000-0000-000000000031", TokenID: "00000000-0000-0000-0000-000000000009", CredentialKind: auth.CredentialKindMCP, CredentialScopes: scopes,
 	}
 	request := adminaccess.AdmissionRequest{
 		Method: entry.Method, Pattern: entry.Pattern, Entries: []adminaccess.Action{entry},

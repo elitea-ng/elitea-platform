@@ -20,7 +20,7 @@ func TestAuthorizeChildAgentAcceptsOnlyTheTurnsOwnNestedAgents(t *testing.T) {
 	service := clientRemoteToolService(t, guardrails.Policy{})
 	request := func(mutate func(*ChildAgentAuthorization)) ChildAgentAuthorization {
 		value := ChildAgentAuthorization{
-			ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
+			ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: objectids.UserIDFromTestNumber(11), TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
 			ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4),
 		}
 		if mutate != nil {
@@ -45,7 +45,7 @@ func TestAuthorizeChildAgentAcceptsOnlyTheTurnsOwnNestedAgents(t *testing.T) {
 		"a model turn": func(r *ChildAgentAuthorization) {
 			r.TurnApplicationID, r.TurnVersionID = objectids.ApplicationIDFromTestNumber(0), objectids.ApplicationVersionIDFromTestNumber(0)
 		},
-		"no actor": func(r *ChildAgentAuthorization) { r.ActorID = 0 },
+		"no actor": func(r *ChildAgentAuthorization) { r.ActorID = objectids.UserID{} },
 		"no such agent": func(r *ChildAgentAuthorization) {
 			r.TurnApplicationID, r.TurnVersionID = objectids.ApplicationIDFromTestNumber(50), objectids.ApplicationVersionIDFromTestNumber(60)
 		},
@@ -61,7 +61,7 @@ func TestAuthorizeChildAgentRelaysOnlyACloudAgentsOwnVersion(t *testing.T) {
 	t.Parallel()
 	service := clientRemoteToolService(t, guardrails.Policy{})
 	own := ChildAgentAuthorization{
-		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: objectids.UserIDFromTestNumber(11), TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(1), VersionID: objectids.ApplicationVersionIDFromTestNumber(2), TurnIsCloudAgent: true,
 	}
 	_, err := service.AuthorizeChildAgent(t.Context(), own)
@@ -105,7 +105,7 @@ func TestAuthorizeChildAgentRefusesANestedPipeline(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = service.WithGuardrails(clientPolicyStub{policy: guardrails.Policy{}}).AuthorizeChildAgent(t.Context(), ChildAgentAuthorization{
-		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: 11, TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4),
+		ProjectID: objectids.ProjectIDFromTestNumber(90106), ActorID: objectids.UserIDFromTestNumber(11), TurnApplicationID: objectids.ApplicationIDFromTestNumber(1), TurnVersionID: objectids.ApplicationVersionIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(4),
 	})
 	require.ErrorIs(t, err, ErrChildAgentPipeline)
 }

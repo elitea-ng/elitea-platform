@@ -83,10 +83,10 @@ func TestCredentialChangesSubscribeApplyAndFlush(t *testing.T) {
 
 	applied := metrics.CredentialChangeEvents.Value("applied")
 	malformed := metrics.CredentialChangeEvents.Value("malformed")
-	nc.onChange([]byte(`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","configuration_id":"42"}`))
+	nc.onChange([]byte(`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","configuration_id":"00000000-0000-4000-8000-000000000042"}`))
 	nc.onChange([]byte(`{"v":1,"owner_project_id":"00000000-0000-0000-0000-000000000007","api_key":"sk-x"}`))
 	nc.onChange([]byte(`{"v":2,"owner_project_id":"00000000-0000-0000-0000-000000000007"}`))
-	if len(cache.applied) != 1 || cache.applied[0].ConfigurationID != "42" {
+	if len(cache.applied) != 1 || cache.applied[0].ConfigurationID != "00000000-0000-4000-8000-000000000042" {
 		t.Fatalf("applied %v", cache.applied)
 	}
 	if got := metrics.CredentialChangeEvents.Value("applied") - applied; got != 1 {

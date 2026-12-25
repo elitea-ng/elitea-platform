@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography';
 
 import type { UserActivity } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { useAnalyticsUsersListQuery } from '../api/useAnalytics';
 import { fmtNum, fmtTimestamp } from '../lib/format';
@@ -208,7 +209,7 @@ function AnalyticsUsersImpl({ projectId, dateFrom, dateTo, initialUserId, onBack
             noWrap
             sx={cellSx}
           >
-            {label || t('analytics.users.unnamedUser', 'User {{id}}', { id: String(row['user_id']) })}
+            <ShortIds text={label || t('analytics.users.unnamedUser', 'User {{id}}', { id: String(row['user_id']) })} />
           </Typography>
         );
       },

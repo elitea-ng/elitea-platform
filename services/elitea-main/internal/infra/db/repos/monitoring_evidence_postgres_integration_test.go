@@ -24,23 +24,23 @@ import (
 
 // resultOf writes a run and one result with a rationale for the response of
 // turn, and returns the result id.
-func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, question, response int) int {
-	var run int
+func (f *monitoringFixture) resultOf(conversation objectids.ConversationID, question, response objectids.MessageID) objectids.ObjectID {
+	var run objectids.ObjectID
 	// A run is made under the consent that is the newest when it starts.
 	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, judged_count, consent_id)
 VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'finished', 1,
-        (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
-	var id int
+        (SELECT id FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' ORDER BY seq DESC LIMIT 1)) RETURNING id`)
+	var id objectids.ObjectID
 	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.monitoring_turn_results
  (run_id, conversation_id, conversation_uuid, question_group_uuid, response_group_uuid, text_digest,
   answering_version_id, label, status, score, rationale)
 VALUES ($1, $2, $2::uuid,
-        (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $3), (SELECT uuid FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $4),
+        (SELECT id FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $3), (SELECT id FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $4),
         decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000009', 'User 1', 'ok', 80, 'The answer was on topic.') RETURNING id`, run, conversation, question, response)
 	return id
 }
 
-func (f *monitoringFixture) rationaleOf(id int) (text *string, erasedAt *time.Time, score float64) {
+func (f *monitoringFixture) rationaleOf(id objectids.ObjectID) (text *string, erasedAt *time.Time, score float64) {
 	f.t.Helper()
 	if err := f.pool.QueryRow(f.t.Context(), `SELECT rationale, rationale_erased_at, score FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE id = $1`, id).
 		Scan(&text, &erasedAt, &score); err != nil {
@@ -65,7 +65,7 @@ func evidenceFixture(t *testing.T) (*monitoringFixture, *MonitoringEvidence, *Co
 // whole conversation, and a result of another conversation keeps its text.
 func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	f, _, conversations := evidenceFixture(t)
-	mk := func(user int) (conversation objectids.ConversationID, question, response, result int) {
+	mk := func(user int) (conversation objectids.ConversationID, question, response objectids.MessageID, result objectids.ObjectID) {
 		conversation = f.conversation(user, "elitea")
 		question, response = f.turn(monitoringTurn{conversation: conversation, user: user, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		return conversation, question, response, f.resultOf(conversation, question, response)
@@ -75,8 +75,8 @@ func TestTheTextFollowsItsSourceWhenTheSourceIsDeleted(t *testing.T) {
 	// One message: erased, score kept.
 	c1, _, r1, res1 := mk(7)
 	_, _, _, other := mk(8)
-	f.scan(&responseUUID, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r1)
-	if _, err := conversations.DeleteMessage(t.Context(), projectOneV4Text, responseUUID, "7"); err != nil {
+	f.scan(&responseUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r1)
+	if _, err := conversations.DeleteMessage(t.Context(), projectOneV4Text, responseUUID, "00000000-0000-0000-0000-000000000007"); err != nil {
 		t.Fatal(err)
 	}
 	if text, erased, score := f.rationaleOf(res1); text != nil || erased == nil || score != 80 {
@@ -137,7 +137,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	held := f.conversation(8, "elitea")
 	q2, r2 := f.turn(monitoringTurn{conversation: held, user: 8, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	resFree, resHeld := f.resultOf(free, q1, r1), f.resultOf(held, q2, r2)
-	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 8, 'case', 1)`)
+	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
 	sweeper := sweeperOverDatabase(t, f, store)
 
 	// Consent active: nothing is erased.
@@ -149,7 +149,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	}
 
 	// Withdrawn.
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', '00000000-0000-0000-0000-000000000007')`)
 	if _, err := sweeper.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestAWithdrawnConsentErasesTheTextExceptUnderALegalHold(t *testing.T) {
 	}
 
 	// Hold released: the next pass erases it.
-	f.exec(`UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1`)
+	f.exec(`UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001'`)
 	if _, err := sweeper.Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -182,13 +182,13 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 	q3, r3 := f.turn(monitoringTurn{conversation: fresh, user: 9, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	a, b, c := f.resultOf(old, q1, r1), f.resultOf(held, q2, r2), f.resultOf(fresh, q3, r3)
 	f.exec(`UPDATE p_00000000000040008000000000000001.monitoring_turn_results SET created_at = now() - interval '200 days' WHERE id IN ($1, $2)`, a, b)
-	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALUES ('user', 8, 'case', 1)`)
+	f.exec(`INSERT INTO elitea_runtime.legal_holds (scope, user_guid, reason, created_by) VALUES ('user', '00000000-0000-0000-0000-000000000008', 'case', '00000000-0000-0000-0000-000000000001')`)
 	grantedBeforeTheTurns(f)
 
 	if _, err := sweeperOverDatabase(t, f, store).Pass(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	exists := func(id int) bool {
+	exists := func(id objectids.ObjectID) bool {
 		var n int
 		f.scan(&n, `SELECT count(*) FROM p_00000000000040008000000000000001.monitoring_turn_results WHERE id = $1`, id)
 		return n == 1
@@ -212,15 +212,15 @@ func TestTheAgeSweepDeletesPastTheMaximumAndSkipsHeldConversations(t *testing.T)
 // that names ids and codes and no content.
 func TestReadsAreAuditedWithIdsAndNoContent(t *testing.T) {
 	f, store, _ := evidenceFixture(t)
-	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Actor: 7, ConsentID: 3, Mode: "history"}); err != nil {
+	if err := store.RunRead(t.Context(), agentmonitoring.RunReadEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: objectids.ObjectIDFromTestNumber(12), Actor: objectids.UserIDFromTestNumber(7), ConsentID: objectids.V4FromTestNumber[objectids.ObjectID](3), Mode: "history"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: 12, Viewer: 9, ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
+	if err := store.TurnViewed(t.Context(), agentmonitoring.TurnViewEvent{ProjectID: objectids.V4FromTestNumber[objectids.ProjectID](1), RunID: objectids.ObjectIDFromTestNumber(12), Viewer: objectids.UserIDFromTestNumber(9), ConversationUUID: "00000000-0000-4000-8000-000000000001"}); err != nil {
 		t.Fatal(err)
 	}
 	var dump string
 	f.scan(&dump, `SELECT coalesce(string_agg(row_to_json(o)::text, ' '), '') FROM elitea_runtime.security_audit_outbox o`)
-	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:3", "monitoring_run:12", "user:9"} {
+	for _, want := range []string{ActionHistoryRead, ActionTurnViewed, "mode:history", "consent:" + objectids.V4FromTestNumber[objectids.ObjectID](3).String(), "monitoring_run:00000000-0000-0000-0000-000000000012", "user:00000000-0000-0000-0000-000000000009"} {
 		if !strings.Contains(dump, want) {
 			t.Fatalf("the audit chain lacks %q: %s", want, dump)
 		}
@@ -243,7 +243,7 @@ func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
 	real := watch.audit
 	watch.audit = failingAudit{}
 
-	record, changed, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", 7, "", time.Time{})
+	record, changed, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", objectids.UserIDFromTestNumber(7), "", time.Time{})
 	if err != nil || !changed || record.State != "revoked" {
 		t.Fatalf("withdrawal: %+v changed %v err = %v", record, changed, err)
 	}
@@ -259,7 +259,7 @@ func TestWithdrawingConsentDoesNotFailOnTheAuditAndAGrantDoes(t *testing.T) {
 	// A grant is refused, and writes no row.
 	var before int
 	f.scan(&before, `SELECT count(*) FROM elitea_lifecycle.monitoring_consents`)
-	if _, _, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", 7, "", time.Time{}); err == nil {
+	if _, _, err := watch.AppendConsent(t.Context(), objectids.V4FromTestNumber[objectids.ProjectID](1), "granted", objectids.UserIDFromTestNumber(7), "", time.Time{}); err == nil {
 		t.Fatal("a grant was made without its audit event")
 	}
 	var after int
@@ -293,8 +293,8 @@ func TestAConsentGrantedAgainDoesNotBringBackTheTextOfTheOneThatWasWithdrawn(t *
 	q1, r1 := f.turn(monitoringTurn{conversation: c1, user: 7, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 	before := f.resultOf(c1, q1, r1)
 	// Withdrawn and granted again, with no pass in between.
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', 7)`)
-	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'granted', 7)`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'revoked', '00000000-0000-0000-0000-000000000007')`)
+	f.exec(`INSERT INTO elitea_lifecycle.monitoring_consents (tenant_project_id, state, decided_by) VALUES ('00000000-0000-4000-8000-000000000001', 'granted', '00000000-0000-0000-0000-000000000007')`)
 	c2 := f.conversation(7, "elitea")
 	q2, r2 := f.turn(monitoringTurn{conversation: c2, user: 7, version: 9, agoMinutes: 0, question: "Q", answer: "A"})
 	after := f.resultOf(c2, q2, r2)
@@ -332,9 +332,9 @@ func storingWhileDeletingAndWithdrawing(t *testing.T, withdrawing bool) {
 	t.Helper()
 	f, store, conversations := evidenceFixture(t)
 	grantedBeforeTheTurns(f)
-	var run int
+	var run objectids.ObjectID
 	f.scan(&run, `INSERT INTO p_00000000000040008000000000000001.monitoring_runs (application_id, application_version_id, mode, status, consent_id)
-VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'running', (SELECT max(id) FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001')) RETURNING id`)
+VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000009', 'history', 'running', (SELECT id FROM elitea_lifecycle.monitoring_consents WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' ORDER BY seq DESC LIMIT 1)) RETURNING id`)
 
 	const turns = 24
 	type source struct {
@@ -348,8 +348,8 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 		q, r := f.turn(monitoringTurn{conversation: c, user: 7 + i%3, version: 9, agoMinutes: 5, question: "Q", answer: "A"})
 		s := source{conversation: c}
 		f.scan(&s.conversationUUID, `SELECT id::text FROM p_00000000000040008000000000000001.chat_conversations WHERE id = $1`, c)
-		f.scan(&s.q, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, q)
-		f.scan(&s.resp, `SELECT uuid::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r)
+		f.scan(&s.q, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, q)
+		f.scan(&s.resp, `SELECT id::text FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1`, r)
 		s.digest = digestsNow(t, f.pool, "p_00000000000040008000000000000001", s.q, s.resp)
 		sources = append(sources, s)
 	}
@@ -381,10 +381,10 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 				batch = append(batch, agentmonitoring.TurnResult{
 					ConversationID: s.conversation, ConversationUUID: s.conversationUUID, QuestionGroupUUID: s.q,
 					ResponseGroupUUID: s.resp, Digest: s.digest, AnsweringVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Label: "User 1", Status: "ok", Score: &score,
-					DimensionScores: map[string]float64{"4": 80}, Rationale: "masked reading",
+					DimensionScores: map[string]float64{evalID(4): 80}, Rationale: "masked reading",
 				})
 			}
-			if err := runs.RecordResults(ctx, projectOneV4Text, int64(run), batch); err != nil {
+			if err := runs.RecordResults(ctx, projectOneV4Text, run, batch); err != nil {
 				return err
 			}
 		}
@@ -402,7 +402,7 @@ VALUES ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000
 	})
 	if withdrawing {
 		spawn("withdraw", func() error {
-			_, _, err := watch.AppendConsent(ctx, objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", 7, "", time.Time{})
+			_, _, err := watch.AppendConsent(ctx, objectids.V4FromTestNumber[objectids.ProjectID](1), "revoked", objectids.UserIDFromTestNumber(7), "", time.Time{})
 			return err
 		})
 		spawn("sweep", func() error {

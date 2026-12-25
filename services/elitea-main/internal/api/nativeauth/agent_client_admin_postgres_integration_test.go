@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
@@ -64,7 +65,7 @@ func reasonGiven(ctx context.Context) context.Context {
 }
 
 func (e *clientsEditor) call(method, path, body string, options ...contextOption) *httptest.ResponseRecorder {
-	ctx := auth.ContextWithUser(e.t.Context(), auth.User{ID: "7", UserID: "7", CredentialKind: auth.CredentialKindSession})
+	ctx := auth.ContextWithUser(e.t.Context(), auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), CredentialKind: auth.CredentialKindSession})
 	for _, option := range options {
 		ctx = option(ctx)
 	}
@@ -117,7 +118,7 @@ func TestAnAgentClientSaveIsRefused(t *testing.T) {
 				}}, http.StatusForbidden, adminaccess.CodeTokenCriticalAction},
 			{"under an elevation that opens the page", auth.PermissionResolution{Permissions: append(slices.Clone(standing), adminaccess.AdminAuthUsersSuperAdmin)},
 				[]contextOption{reasonGiven, func(ctx context.Context) context.Context {
-					return adminaccess.ContextWithElevationCaller(ctx, adminaccess.ElevationCaller{Elevated: true, UserID: 7})
+					return adminaccess.ContextWithElevationCaller(ctx, adminaccess.ElevationCaller{Elevated: true, UserID: objectids.UserIDFromTestNumber(7)})
 				}}, http.StatusForbidden, adminaccess.CodeElevationRestricted},
 		} {
 			e.held.got = refusal.held
@@ -201,7 +202,7 @@ func TestTwoClientsCannotNameOneMetadataDocument(t *testing.T) {
 	two := agentClient()
 	two.ClientID, two.MetadataDocumentURL = "dev.agent.two", agentDocument
 	var invalid *domain.ClientValidationError
-	if _, err := e.store.UpsertClient(t.Context(), two, 0); !errors.As(err, &invalid) {
+	if _, err := e.store.UpsertClient(t.Context(), two, objectids.UserIDFromTestNumber(0)); !errors.As(err, &invalid) {
 		t.Fatalf("the store = %v", err)
 	}
 }
@@ -213,12 +214,12 @@ func TestALocalhostClientCanAlwaysBeSwitchedOff(t *testing.T) {
 	local := agentClient()
 	local.AllowLocalhostRedirect, local.Enabled = true, false
 	local.RedirectURIs = []string{"http://localhost/callback"}
-	if _, err := e.store.UpsertClient(t.Context(), local, 0); err != nil {
+	if _, err := e.store.UpsertClient(t.Context(), local, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatalf("switch off: %v", err)
 	}
 	local.Enabled = true
 	var invalid *domain.ClientValidationError
-	if _, err := e.store.UpsertClient(t.Context(), local, 0); !errors.As(err, &invalid) {
+	if _, err := e.store.UpsertClient(t.Context(), local, objectids.UserIDFromTestNumber(0)); !errors.As(err, &invalid) {
 		t.Fatalf("switch on: %v", err)
 	}
 }

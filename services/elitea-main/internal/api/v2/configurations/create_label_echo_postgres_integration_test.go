@@ -27,6 +27,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
@@ -67,14 +68,14 @@ func TestCreateEchoesTheStoredLabel(t *testing.T) {
 	// …and the echo agrees with the column. The response is assembled in Go
 	// from values the handler chose, so only the row says what the next reader
 	// will find.
-	id, ok := echo["id"].(float64)
+	id, ok := parseConfigurationID(echo["id"])
 	if !ok {
 		t.Fatalf("the create answered no id: %s", created.Body.String())
 	}
 	var stored string
 	if err := pool.QueryRow(context.Background(), fmt.Sprintf(
 		`SELECT COALESCE(label, '') FROM %q.configuration WHERE id = $1`,
-		schemaOf(globalScopeProject)), int(id)).Scan(&stored); err != nil {
+		schemaOf(globalScopeProject)), id).Scan(&stored); err != nil {
 		t.Fatalf("read back the created row: %v", err)
 	}
 	if stored != label {
@@ -85,7 +86,7 @@ func TestCreateEchoesTheStoredLabel(t *testing.T) {
 	// answers about one row are compared in one test: a client reads the
 	// create's answer and then reloads through this route, and the pair
 	// disagreeing is the bug the user actually saw.
-	detail := createEchoRead(t, router, int(id))
+	detail := createEchoRead(t, router, id)
 	if detail["label"] != label {
 		t.Errorf("the detail route says label = %#v and the create said %q", detail["label"], label)
 	}
@@ -161,9 +162,9 @@ func createEchoDo(t *testing.T, router chi.Router, body any) *httptest.ResponseR
 	return recorder
 }
 
-func createEchoRead(t *testing.T, router chi.Router, id int) map[string]any {
+func createEchoRead(t *testing.T, router chi.Router, id objectids.ConfigurationID) map[string]any {
 	t.Helper()
-	target := fmt.Sprintf("/configurations/configuration/%s/%d", globalScopeProject.String(), id)
+	target := fmt.Sprintf("/configurations/configuration/%s/%s", globalScopeProject.String(), id)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
 	if recorder.Code != http.StatusOK {
@@ -180,12 +181,15 @@ func createEchoRead(t *testing.T, router chi.Router, id int) map[string]any {
 // migration chain, run to the end, with tenant 1 provisioned.
 //
 // Not this package's `newGlobalScopePool`, which builds the table from
-// internal/db/schema/configuration_baseline.sql, the sqlc projection. That
-// projection declares `uuid uuid NOT NULL` with no default, while the shipped
-// table declares `DEFAULT gen_random_uuid()`, and the CREATE statement names
-// no uuid. A create therefore cannot run at all against the projection, so a
-// harness built on it can only ever test the routes that read.
+// internal/db/schema/configuration_baseline.sql, the sqlc projection. The
+// create is tested against the table the migrations build.
 func newCreateEchoPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	return dbtest.New(t).Pool
+}
+
+// parseConfigurationID reads the id of an answered row.
+func parseConfigurationID(value any) (objectids.ConfigurationID, bool) {
+	text, _ := value.(string)
+	return objectids.Param[objectids.ConfigurationID](text)
 }

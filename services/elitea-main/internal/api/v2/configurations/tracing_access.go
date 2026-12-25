@@ -10,6 +10,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/jackc/pgx/v5"
@@ -28,7 +29,7 @@ var tracingConfigurationTypeFallback = map[string]struct{}{
 // TracingAccess answers whether a user manages tracing in a project: a
 // project administrator, or the owner inside their own personal project.
 type TracingAccess interface {
-	CanManageTracing(context.Context, objectids.ProjectID, int64) (bool, error)
+	CanManageTracing(context.Context, objectids.ProjectID, objectids.UserID) (bool, error)
 }
 
 type tracingAccessChecker = TracingAccess
@@ -55,16 +56,17 @@ func NewPostgresTracingAccess(db sqlcgen.DBTX) TracingAccess {
 func (checker postgresTracingAccessChecker) CanManageTracing(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	userID int64,
+	userID objectids.UserID,
 ) (bool, error) {
-	if checker.queries == nil || !projectID.Valid() || userID <= 0 {
+	if checker.queries == nil || !projectID.Valid() || !userID.Valid() {
 		return false, errors.New("tracing access context is unavailable")
 	}
 	return checker.queries.CanManageCurrentTracingConfiguration(
 		ctx,
 		sqlcgen.CanManageCurrentTracingConfigurationParams{
-			ProjectID: projectID,
-			UserID:    userID,
+			ProjectID:   projectID,
+			UserID:      &userID,
+			ProjectName: personalproject.Name(userID),
 		},
 	)
 }
@@ -223,11 +225,11 @@ func availableProjectID(raw string) objectids.ProjectID {
 func (h *Handler) storedConfigurationType(
 	ctx context.Context,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) (string, error) {
 	var typeName string
 	err := h.pool.QueryRow(ctx,
-		"SELECT type FROM "+schema+".configuration WHERE "+configurationIDColumn(configID)+" = $1",
+		"SELECT type FROM "+schema+".configuration WHERE id = $1",
 		configID,
 	).Scan(&typeName)
 	if err != nil {

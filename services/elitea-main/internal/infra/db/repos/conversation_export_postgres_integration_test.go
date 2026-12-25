@@ -22,6 +22,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -46,8 +47,8 @@ func newConversationExportRouter(t *testing.T, pool *pgxpool.Pool) http.Handler 
 }
 
 // seedExportTranscript writes a conversation with `count` message groups whose
-// timestamps are distinct and strictly increasing, and returns its numeric id,
-// its UUID and the message contents oldest-first.
+// timestamps are distinct and strictly increasing, and returns its id twice
+// and the message contents oldest-first.
 //
 // The timestamps are set explicitly. `now()` is transaction-scoped in
 // PostgreSQL, so rows written by one transaction share a timestamp to the
@@ -59,7 +60,7 @@ func seedExportTranscript(t *testing.T, pool *pgxpool.Pool, name string, count i
 
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), $1, 7, 'agent', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), $1, '00000000-0000-0000-0000-000000000007', 'agent', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`, name).Scan(&numericID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
@@ -69,11 +70,11 @@ RETURNING id::text, id::text`, name).Scan(&numericID, &conversationUUID); err !=
 	// invisible to the export and every message comes back unattributed —
 	// which is the state this fixture used to be in, and the reason
 	// attribution is asserted below rather than assumed.
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 WITH participant AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-    VALUES (gen_random_uuid(), 'user', '{"id": 42, "project_id": "00000000-0000-0000-0000-000000000001", "name": "autotest_author"}'::jsonb)
+    INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+    VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000042", "project_id": "00000000-0000-0000-0000-000000000001", "name": "autotest_author"}'::jsonb)
     RETURNING id
 ), mapping AS (
     INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
@@ -88,12 +89,12 @@ SELECT participant_id FROM mapping`, numericID).Scan(&participantID); err != nil
 		content := fmt.Sprintf("autotest export line %d", i)
 		if _, err := pool.Exec(ctx, `
 WITH grp AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, created_at)
-    VALUES (gen_random_uuid(), $4::int, $1::uuid,
+    INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, created_at)
+    VALUES (gen_random_uuid(), $4::uuid, $1::uuid,
             TIMESTAMP '2026-01-01 00:00:00' + ($2::int * INTERVAL '1 minute'))
     RETURNING id
 ), item AS (
-    INSERT INTO p_00000000000000000000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+    INSERT INTO p_00000000000000000000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 0, grp.id, now() AT TIME ZONE 'UTC' FROM grp
     RETURNING id
 )
@@ -108,7 +109,7 @@ SELECT item.id, $3 FROM item`, numericID, i, content, participantID); err != nil
 
 func callExport(t *testing.T, router http.Handler, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	return callExportAs(t, router, path, "42")
+	return callExportAs(t, router, path, "00000000-0000-0000-0000-000000000042")
 }
 func callExportAs(t *testing.T, router http.Handler, path, actorID string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -221,9 +222,8 @@ func TestConversationExportJSONCarriesTheWholeTranscript(t *testing.T) {
 	}
 }
 
-// A UUID in the path resolves the same conversation. Every deep link in the
-// chat surface carries one, so an export that only understood numeric ids
-// would fail for exactly the conversation the user is looking at.
+// The GUID in the path resolves the conversation. Every deep link in the chat
+// surface carries one.
 func TestConversationExportResolvesAUUIDPath(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	router := newConversationExportRouter(t, pool)

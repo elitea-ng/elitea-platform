@@ -46,7 +46,7 @@ import { EvalEnhanceDimensionChange } from "./evalEnhanceDimensionChange.zod";
 
 export const EvalEnhanceProposal = zod
   .object({
-    run_id: zod.string(),
+    run_id: zod.uuid(),
     application_id: zod.uuid().nullish(),
     application_version_id: zod.uuid().nullish(),
     summary: zod.string(),

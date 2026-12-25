@@ -44,6 +44,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -56,12 +57,16 @@ const (
 	memberWriteProjectID = 2
 	// The operator: an administration-mode `admin`, and nothing else. It holds
 	// no project role anywhere, so a default-mode gate scores it zero.
-	memberWriteAdminID = 9101
+
 	// The control: an ordinary authenticated account with no central role.
-	memberWritePlainID  = 9102
+
 	memberWriteInvitee  = "f1-invited@autotest.local"
 	memberWriteDeadline = 90 * time.Second
 )
+
+var memberWritePlainID = objectids.UserIDFromTestNumber(9102)
+
+var memberWriteAdminID = objectids.UserIDFromTestNumber(9101)
 
 // seedMemberWriteFixture gives the project the four roles a provisioned
 // project has, and gives the operator the administration role that holds
@@ -122,8 +127,8 @@ SELECT EXISTS (
 	}
 }
 
-func newMemberWriteRouter(pool *pgxpool.Pool, userID int) http.Handler {
-	id := fmt.Sprintf("%d", userID)
+func newMemberWriteRouter(pool *pgxpool.Pool, userID objectids.UserID) http.Handler {
+	id := userID.String()
 	user := auth.User{ID: id, UserID: id, Email: "f1-" + id + "@autotest.local"}
 	// The admin panel's caller is a browser session, and since ADR-0059 R1.2a
 	// only a browser credential carries its owner's administration set: the
@@ -220,7 +225,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 	}
 
 	// The role EDIT the same dialog submits, on the same static route.
-	var invitedID int
+	var invitedID objectids.UserID
 	ctx, cancel := context.WithTimeout(context.Background(), memberWriteDeadline)
 	defer cancel()
 	if err := pool.QueryRow(ctx,
@@ -229,7 +234,7 @@ func TestAdministrationModeMemberInviteWritesTheMembershipRow(t *testing.T) {
 		t.Fatalf("read the invited user id: %v", err)
 	}
 	recorder = serveMemberWrite(t, router, http.MethodPut, path, map[string]any{
-		"userId": fmt.Sprintf("%d", invitedID),
+		"userId": invitedID.String(),
 		"roles":  []string{"admin"},
 	})
 	if recorder.Code != http.StatusOK {

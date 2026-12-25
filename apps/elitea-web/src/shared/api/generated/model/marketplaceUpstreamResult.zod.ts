@@ -55,7 +55,7 @@ export const MarketplaceUpstreamResult = zod
         "The fork's origin moved to the version (a low-tier fork, recorded as approved by the person who merged).",
       ),
     awaiting_approval: zod.boolean(),
-    change_request_id: zod.string().optional(),
+    change_request_id: zod.uuid().optional(),
   })
   .describe(
     "What the merge wrote (internal/api/v2/eliteacore/marketplace_upstream.go).\n",

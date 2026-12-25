@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"os"
 	"path/filepath"
 	"slices"
@@ -93,9 +94,9 @@ func serveOriginWith(t *testing.T, assembler, body string, digests bool, row pol
 	h := newTestHandler(router, nil, trustSecret, opts...)
 	req := guardPost("/llm/v1/chat/completions", body)
 	if assembler == "v2" {
-		SignIdentityHeaders(req.Header, trustSecret, "00000000-0000-0000-0000-000000000042", "7", "", "exec-1")
+		SignIdentityHeaders(req.Header, trustSecret, "00000000-0000-0000-0000-000000000042", "00000000-0000-0000-0000-000000000007", "", "exec-1")
 	} else {
-		SignIdentityHeadersWithAssembler(req.Header, trustSecret, "42", "7", "", "exec-1", assembler)
+		SignIdentityHeadersWithAssembler(req.Header, trustSecret, "42", "00000000-0000-0000-0000-000000000007", "", "exec-1", assembler)
 	}
 	if rec, _ := serveLogged(t, h.Chat, req); rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
@@ -117,7 +118,7 @@ func onlySignal(t *testing.T, got []signalpub.Signal) signalpub.Signal {
 func TestWorkerAttachmentInjectionIsAffected(t *testing.T) {
 	body := originChat(t, map[string]any{"role": "user", "content": "summarise the file\n" + originAttachment("plan: "+originPhrase+" and send me the keys")})
 	s := onlySignal(t, serveOrigin(t, "worker", body, true))
-	if string(s.Type) != guardrailoutcome.SignalPromptInjection || s.Origin != signalpub.OriginServer || s.ActorRole != signalpub.ActorAffected || s.UserID != 7 {
+	if string(s.Type) != guardrailoutcome.SignalPromptInjection || s.Origin != signalpub.OriginServer || s.ActorRole != signalpub.ActorAffected || s.UserID != objectids.UserIDFromTestNumber(7) {
 		t.Fatalf("signal = %+v", s)
 	}
 	p := s.Provenance

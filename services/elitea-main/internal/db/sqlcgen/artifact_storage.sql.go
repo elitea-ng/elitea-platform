@@ -19,7 +19,7 @@ JOIN elitea_storage.buckets b ON b.id = o.bucket_id
 WHERE o.bucket_id = $1 AND b.deleted_at IS NULL
 `
 
-func (q *Queries) CountArtifactBucketObjects(ctx context.Context, bucketID int64) (int64, error) {
+func (q *Queries) CountArtifactBucketObjects(ctx context.Context, bucketID objectids.BucketID) (int64, error) {
 	row := q.db.QueryRow(ctx, countArtifactBucketObjects, bucketID)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -89,10 +89,10 @@ func (q *Queries) CreateArtifactBucket(ctx context.Context, arg CreateArtifactBu
 }
 
 const deleteArtifactObjectRows = `-- name: DeleteArtifactObjectRows :execrows
-DELETE FROM elitea_storage.objects WHERE id = ANY($1::bigint[])
+DELETE FROM elitea_storage.objects WHERE id = ANY($1::uuid[])
 `
 
-func (q *Queries) DeleteArtifactObjectRows(ctx context.Context, ids []int64) (int64, error) {
+func (q *Queries) DeleteArtifactObjectRows(ctx context.Context, ids []pgtype.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteArtifactObjectRows, ids)
 	if err != nil {
 		return 0, err
@@ -106,8 +106,8 @@ WHERE bucket_id = $1 AND key = ANY($2::text[])
 `
 
 type DeleteArtifactObjectsParams struct {
-	BucketID int64    `db:"bucket_id" json:"bucket_id"`
-	Keys     []string `db:"keys" json:"keys"`
+	BucketID objectids.BucketID `db:"bucket_id" json:"bucket_id"`
+	Keys     []string           `db:"keys" json:"keys"`
 }
 
 func (q *Queries) DeleteArtifactObjects(ctx context.Context, arg DeleteArtifactObjectsParams) (int64, error) {
@@ -163,7 +163,7 @@ WHERE id = $1 AND deleted_at IS NULL AND bucket_type <> 'workspace'
 // bucket_id, not project_id/name. The retention sweeper (S14) uses this to
 // resolve the (project_id, bucket name) a physical ObjectRef needs before it
 // can delete an expired object's bytes from the ObjectStore backend.
-func (q *Queries) GetArtifactBucketByID(ctx context.Context, id int64) (EliteaStorageBucket, error) {
+func (q *Queries) GetArtifactBucketByID(ctx context.Context, id objectids.BucketID) (EliteaStorageBucket, error) {
 	row := q.db.QueryRow(ctx, getArtifactBucketByID, id)
 	var i EliteaStorageBucket
 	err := row.Scan(
@@ -193,9 +193,9 @@ SELECT owner_id FROM centry.project WHERE id = $1
 // notification recipient via centry.project.owner_id instead, the only
 // existing project->user mapping that needs no new schema. See
 // docs/plans/storage-migration-plan.md S14's note on this open question.
-func (q *Queries) GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (int32, error) {
+func (q *Queries) GetArtifactBucketOwningProjectUserID(ctx context.Context, id objectids.ProjectID) (objectids.UserID, error) {
 	row := q.db.QueryRow(ctx, getArtifactBucketOwningProjectUserID, id)
-	var owner_id int32
+	var owner_id objectids.UserID
 	err := row.Scan(&owner_id)
 	return owner_id, err
 }
@@ -224,24 +224,24 @@ func (q *Queries) GetArtifactProjectStoragePolicy(ctx context.Context, projectID
 
 const insertArtifactBucketExpiryNotification = `-- name: InsertArtifactBucketExpiryNotification :execrows
 INSERT INTO centry.notifications (
-    uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at
+    id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at
 ) VALUES (
-    $1::text::uuid, FALSE,
-    $2, $3::integer,
+    $1, FALSE,
+    $2, $3,
     $4::jsonb, 'artifact_bucket_expiring', now(), now()
-) ON CONFLICT (uuid) DO NOTHING
+) ON CONFLICT (id) DO NOTHING
 `
 
 type InsertArtifactBucketExpiryNotificationParams struct {
-	NotificationUuid string               `db:"notification_uuid" json:"notification_uuid"`
-	ProjectID        *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID           int32                `db:"user_id" json:"user_id"`
-	Meta             []byte               `db:"meta" json:"meta"`
+	NotificationID objectids.NotificationID `db:"notification_id" json:"notification_id"`
+	ProjectID      *objectids.ProjectID     `db:"project_id" json:"project_id"`
+	UserID         objectids.UserID         `db:"user_id" json:"user_id"`
+	Meta           []byte                   `db:"meta" json:"meta"`
 }
 
 func (q *Queries) InsertArtifactBucketExpiryNotification(ctx context.Context, arg InsertArtifactBucketExpiryNotificationParams) (int64, error) {
 	result, err := q.db.Exec(ctx, insertArtifactBucketExpiryNotification,
-		arg.NotificationUuid,
+		arg.NotificationID,
 		arg.ProjectID,
 		arg.UserID,
 		arg.Meta,
@@ -359,8 +359,8 @@ ORDER BY key
 `
 
 type ListArtifactObjectsParams struct {
-	BucketID  int64  `db:"bucket_id" json:"bucket_id"`
-	KeyPrefix string `db:"key_prefix" json:"key_prefix"`
+	BucketID  objectids.BucketID `db:"bucket_id" json:"bucket_id"`
+	KeyPrefix string             `db:"key_prefix" json:"key_prefix"`
 }
 
 func (q *Queries) ListArtifactObjects(ctx context.Context, arg ListArtifactObjectsParams) ([]EliteaStorageObject, error) {
@@ -530,7 +530,7 @@ SET notified_at = now()
 WHERE id = $1
 `
 
-func (q *Queries) MarkArtifactBucketNotified(ctx context.Context, id int64) (int64, error) {
+func (q *Queries) MarkArtifactBucketNotified(ctx context.Context, id objectids.BucketID) (int64, error) {
 	result, err := q.db.Exec(ctx, markArtifactBucketNotified, id)
 	if err != nil {
 		return 0, err
@@ -545,7 +545,7 @@ ON CONFLICT (bucket_id, key) DO NOTHING
 `
 
 type ReserveArtifactObjectKeyParams struct {
-	BucketID  int64              `db:"bucket_id" json:"bucket_id"`
+	BucketID  objectids.BucketID `db:"bucket_id" json:"bucket_id"`
 	Key       string             `db:"key" json:"key"`
 	MediaType string             `db:"media_type" json:"media_type"`
 	ExpiresAt pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
@@ -578,8 +578,8 @@ RETURNING id, project_id, name, display_name, bucket_type, is_pinned, tags,
 `
 
 type SetArtifactBucketPinnedParams struct {
-	ID       int64 `db:"id" json:"id"`
-	IsPinned bool  `db:"is_pinned" json:"is_pinned"`
+	ID       objectids.BucketID `db:"id" json:"id"`
+	IsPinned bool               `db:"is_pinned" json:"is_pinned"`
 }
 
 func (q *Queries) SetArtifactBucketPinned(ctx context.Context, arg SetArtifactBucketPinnedParams) (EliteaStorageBucket, error) {
@@ -609,7 +609,7 @@ SET deleted_at = now(), updated_at = now()
 WHERE id = $1 AND deleted_at IS NULL
 `
 
-func (q *Queries) SoftDeleteArtifactBucket(ctx context.Context, id int64) (int64, error) {
+func (q *Queries) SoftDeleteArtifactBucket(ctx context.Context, id objectids.BucketID) (int64, error) {
 	result, err := q.db.Exec(ctx, softDeleteArtifactBucket, id)
 	if err != nil {
 		return 0, err
@@ -624,7 +624,7 @@ JOIN elitea_storage.buckets b ON b.id = o.bucket_id
 WHERE o.bucket_id = $1 AND b.deleted_at IS NULL
 `
 
-func (q *Queries) SumArtifactBucketBytes(ctx context.Context, bucketID int64) (int64, error) {
+func (q *Queries) SumArtifactBucketBytes(ctx context.Context, bucketID objectids.BucketID) (int64, error) {
 	row := q.db.QueryRow(ctx, sumArtifactBucketBytes, bucketID)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -656,7 +656,7 @@ RETURNING id, project_id, name, display_name, bucket_type, is_pinned, tags,
 `
 
 type UpdateArtifactBucketRetentionParams struct {
-	ID            int64              `db:"id" json:"id"`
+	ID            objectids.BucketID `db:"id" json:"id"`
 	RetentionDays *int32             `db:"retention_days" json:"retention_days"`
 	ExpiresAt     pgtype.Timestamptz `db:"expires_at" json:"expires_at"`
 }
@@ -696,8 +696,8 @@ RETURNING id, project_id, name, display_name, bucket_type, is_pinned, tags,
 `
 
 type UpdateArtifactBucketTagsParams struct {
-	ID   int64  `db:"id" json:"id"`
-	Tags []byte `db:"tags" json:"tags"`
+	ID   objectids.BucketID `db:"id" json:"id"`
+	Tags []byte             `db:"tags" json:"tags"`
 }
 
 func (q *Queries) UpdateArtifactBucketTags(ctx context.Context, arg UpdateArtifactBucketTagsParams) (EliteaStorageBucket, error) {
@@ -743,7 +743,7 @@ RETURNING id, bucket_id, key, byte_length, media_type, digest_alg, digest,
 `
 
 type UpsertArtifactObjectParams struct {
-	BucketID       int64              `db:"bucket_id" json:"bucket_id"`
+	BucketID       objectids.BucketID `db:"bucket_id" json:"bucket_id"`
 	Key            string             `db:"key" json:"key"`
 	ByteLength     int64              `db:"byte_length" json:"byte_length"`
 	MediaType      string             `db:"media_type" json:"media_type"`

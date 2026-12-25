@@ -60,9 +60,9 @@ func parseApplicationList(values url.Values) (applications.ListRequest, error) {
 		}
 	}
 	if raw := values.Get("author_id"); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 32)
-		if err != nil || id <= 0 {
-			return req, apierr.BadRequest("author_id must be a positive integer")
+		id, err := objectids.ParseUserID(raw)
+		if err != nil || !id.Valid() {
+			return req, apierr.BadRequest("author_id must be a user id (a GUID)")
 		}
 		req.AuthorID = id
 	}

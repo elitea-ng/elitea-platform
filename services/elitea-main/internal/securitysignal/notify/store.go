@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -88,9 +89,9 @@ func orEmpty[T any](s []T) []T {
 	return s
 }
 
-// ListRoutes returns every route, the default first, then by id.
+// ListRoutes returns every route, the default first, then the oldest first.
 func (s *Store) ListRoutes(ctx context.Context) ([]Route, error) {
-	rows, err := s.db.Query(ctx, `SELECT `+routeColumns+` FROM `+routesTable+` ORDER BY is_default DESC, id`)
+	rows, err := s.db.Query(ctx, `SELECT `+routeColumns+` FROM `+routesTable+` ORDER BY is_default DESC, created_at, id`)
 	if err != nil {
 		return nil, fmt.Errorf("%w: list: %w", ErrStore, err)
 	}
@@ -110,7 +111,7 @@ func (s *Store) ListRoutes(ctx context.Context) ([]Route, error) {
 }
 
 // GetRoute returns one route.
-func (s *Store) GetRoute(ctx context.Context, id int64) (Route, error) {
+func (s *Store) GetRoute(ctx context.Context, id objectids.ObjectID) (Route, error) {
 	r, err := scanRoute(s.db.QueryRow(ctx, `SELECT `+routeColumns+` FROM `+routesTable+` WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Route{}, ErrRouteNotFound
@@ -199,7 +200,7 @@ RETURNING `+routeColumns,
 
 // DeleteRoute deletes a route that is not the default; its deliveries and
 // counters go with it.
-func (s *Store) DeleteRoute(ctx context.Context, id int64) error {
+func (s *Store) DeleteRoute(ctx context.Context, id objectids.ObjectID) error {
 	var isDefault bool
 	err := s.db.QueryRow(ctx, `SELECT is_default FROM `+routesTable+` WHERE id = $1`, id).Scan(&isDefault)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -233,7 +234,7 @@ func (s *Store) MatchingRoutes(ctx context.Context, signal SignalView) ([]Route,
 // Resolved is one matching route and the users it reaches.
 type Resolved struct {
 	Route   Route
-	UserIDs []int64
+	UserIDs []objectids.UserID
 }
 
 // Resolve returns the matching routes of a committed signal with their
@@ -266,7 +267,7 @@ func (s *Store) Resolve(ctx context.Context, signal SignalView) ([]Resolved, err
 // people to tell (the same rule as adminaccess's notice holders).
 const (
 	permissionHoldersSQL = `
-SELECT DISTINCT u.id::bigint
+SELECT DISTINCT u.id
   FROM public.auth_core__user AS u
   JOIN public.auth_core__user_role AS ur ON ur.user_id = u.id
   JOIN public.auth_core__role AS r ON r.id = ur.role_id AND r.mode = 'administration'
@@ -276,7 +277,7 @@ SELECT DISTINCT u.id::bigint
                     WHERE seed.role_id = r.id AND seed.marker = 'unassignable')
  ORDER BY 1`
 	roleHoldersSQL = `
-SELECT DISTINCT u.id::bigint
+SELECT DISTINCT u.id
   FROM public.auth_core__user AS u
   JOIN public.auth_core__user_role AS ur ON ur.user_id = u.id
   JOIN public.auth_core__role AS r ON r.id = ur.role_id AND r.mode = 'administration'
@@ -285,14 +286,14 @@ SELECT DISTINCT u.id::bigint
                     WHERE seed.role_id = r.id AND seed.marker = 'unassignable')
  ORDER BY 1`
 	namedUsersSQL = `
-SELECT u.id::bigint
+SELECT u.id
   FROM public.auth_core__user AS u
- WHERE u.id = ANY($1::bigint[]) AND NOT u.suspended
+ WHERE u.id = ANY($1::uuid[]) AND NOT u.suspended
  ORDER BY 1`
 )
 
 // Recipients resolves a route's recipients to user ids, ascending.
-func (s *Store) Recipients(ctx context.Context, rc Recipients) ([]int64, error) {
+func (s *Store) Recipients(ctx context.Context, rc Recipients) ([]objectids.UserID, error) {
 	var (
 		query string
 		arg   any
@@ -317,7 +318,7 @@ func (s *Store) Recipients(ctx context.Context, rc Recipients) ([]int64, error) 
 	if err != nil {
 		return nil, fmt.Errorf("%w: recipients: %w", ErrStore, err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.UserID])
 	if err != nil {
 		return nil, fmt.Errorf("%w: recipients: %w", ErrStore, err)
 	}

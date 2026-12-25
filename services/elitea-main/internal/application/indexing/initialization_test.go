@@ -222,7 +222,7 @@ func validInitializationWork() IndexMetaInitializationWork {
 func executionIdentityForTest() executionapp.AdmissionIdentity {
 	return executionapp.AdmissionIdentity{
 		TenantID: objectids.ProjectIDFromTestNumber(7).String(), ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(),
-		ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "11",
+		ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000011",
 	}
 }
 

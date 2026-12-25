@@ -136,7 +136,7 @@ var ErrPassIncomplete = errors.New("heartbeat: the pass did not wake every due a
 type Agent struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	MandateID     string
 	// HomeConversationUUID is empty until the first notify or act.
 	HomeConversationUUID string
@@ -147,7 +147,7 @@ type Agent struct {
 
 // Release is what the wake reads of the agent's current release.
 type Release struct {
-	ReleaseID int64
+	ReleaseID objectids.ReleaseID
 	VersionID objectids.ApplicationVersionID
 	AgentName string
 	Meta      map[string]any
@@ -181,9 +181,9 @@ type Wake struct {
 	WakeID           string
 	ProjectID        objectids.ProjectID
 	ApplicationID    objectids.ApplicationID
-	ReleaseID        int64
+	ReleaseID        objectids.ReleaseID
 	VersionID        objectids.ApplicationVersionID
-	OwnerUserID      int64
+	OwnerUserID      objectids.UserID
 	Outcome          string
 	ReasonCode       string
 	Reason           string
@@ -204,7 +204,7 @@ type Post struct {
 	ProjectID     objectids.ProjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
-	OwnerUserID   int64
+	OwnerUserID   objectids.UserID
 	AgentName     string
 	Text          string
 	Outcome       string
@@ -214,7 +214,7 @@ type Post struct {
 // ActTarget is where an act runs.
 type ActTarget struct {
 	ConversationUUID string
-	ParticipantID    int64
+	ParticipantID    objectids.ParticipantID
 	// Created: the conversation was made for this act; it is discarded
 	// when the start is refused.
 	Created bool
@@ -278,7 +278,7 @@ type Gate interface {
 
 // RunPermission reports whether the owner may still run the agent in the
 // project (models.chat.messages.create).
-type RunPermission func(ctx context.Context, projectID objectids.ProjectID, userID int64) (bool, error)
+type RunPermission func(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 
 // Config is the service's dependencies.
 type Config struct {

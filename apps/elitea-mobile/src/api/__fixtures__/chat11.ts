@@ -1,5 +1,5 @@
 import { type ObjectId } from '@/api/ids';
-import { AGENT, PROJECT, VERSION } from '@/test/ids';
+import { gid, AGENT, PROJECT, VERSION } from '@/test/ids';
 /**
  * Wire fixtures for the client contract 1.1 chat reads, shaped after the
  * schemas of services/elitea-main/api/openapi/v2.yaml (as of 06a490427):
@@ -14,7 +14,7 @@ export function applicationDetail(id: ObjectId = AGENT, versionId: ObjectId = VE
     name: 'Approver',
     description: 'Asks before it acts.',
     icon: '',
-    owner_id: '9',
+    owner_id: gid(9),
     created_at: '2026-10-05T09:00:00Z',
     versions: [{ id: versionId, name: 'base', status: 'draft', agent_type: 'react', created_at: '2026-10-05T09:00:00Z', is_default: true }],
     version_details: {
@@ -32,7 +32,7 @@ export function applicationDetail(id: ObjectId = AGENT, versionId: ObjectId = VE
 /** One addConversationParticipants row for an agent. */
 export function agentParticipantRow(rowId: number, agentId: ObjectId, versionId: ObjectId, projectId: ObjectId = PROJECT) {
   return {
-    id: rowId,
+    id: gid(rowId),
     entity_name: 'application',
     entity_meta: { id: agentId, project_id: projectId },
     entity_settings: { version_id: versionId },
@@ -41,6 +41,6 @@ export function agentParticipantRow(rowId: number, agentId: ObjectId, versionId:
 }
 
 /** listParticipantCandidates page. */
-export function candidatesPage(rows: { user_id: number; name: string; email?: string; already_participant: boolean }[], next: string | null = null) {
+export function candidatesPage(rows: { user_id: string; name: string; email?: string; already_participant: boolean }[], next: string | null = null) {
   return { rows, has_more: next !== null, next_cursor: next };
 }

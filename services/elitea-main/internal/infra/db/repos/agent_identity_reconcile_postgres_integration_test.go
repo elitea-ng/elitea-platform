@@ -147,7 +147,7 @@ func TestReconcileRecreatedIdentityIsReplacedAndCannotResume(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, domain.ExternalIdentityReplaced, got.State)
 	require.Equal(t, externalA.RevocationEpoch+1, got.RevocationEpoch)
-	_, err = s.external.Resume(ctx, externalA.ID, "200")
+	_, err = s.external.Resume(ctx, externalA.ID, "00000000-0000-0000-0000-000000000200")
 	require.ErrorIs(t, err, domain.ErrExternalTransition)
 
 	actions := s.driftActions(t)

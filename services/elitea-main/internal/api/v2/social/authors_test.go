@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
@@ -83,14 +84,14 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 						t.Fatalf("reader input context=%v project=%s", ctx, projectID)
 					}
 					return []socialapp.CurrentAuthor{{
-						ID:        41,
+						ID:        objectids.UserIDFromTestNumber(41),
 						Email:     &email,
 						Name:      &name,
 						LastLogin: &lastLogin,
 						Suspended: true,
 						Avatar:    &avatar,
 					}, {
-						ID: 42,
+						ID: objectids.UserIDFromTestNumber(42),
 					}}, nil
 				},
 			}
@@ -101,12 +102,12 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 				currentAuthorsPermissionResolverFunc(
 					func(_ context.Context, user auth.User, mode, projectID string) (auth.PermissionResolution, error) {
 						permissionCalls++
-						if user.TokenID != "91" || user.UserID != "41" ||
+						if user.TokenID != "00000000-0000-0000-0000-000000000091" || user.UserID != "00000000-0000-0000-0000-000000000041" ||
 							mode != auth.PermissionModeDefault || projectID != testProjectGUID {
 							t.Fatalf("permission input user=%+v mode=%q project=%q", user, mode, projectID)
 						}
 						return auth.PermissionResolution{
-							UserID:      41,
+							UserID:      objectids.UserIDFromTestNumber(41),
 							Permissions: []string{handler.CurrentAuthorsPermission},
 						}, nil
 					},
@@ -116,7 +117,7 @@ func TestCurrentAuthorsRoutePreservesPathsRBACAndPlainArrayDTO(t *testing.T) {
 			response := httptest.NewRecorder()
 			route.ServeHTTP(response, currentAuthorsRequest(target))
 
-			const want = `[{"id":41,"email":"member@example.test","name":"Member","last_login":"Mon, 27 Jul 2026 09:12:13 GMT","suspended":true,"avatar":"avatar-data"},{"id":42,"email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
+			const want = `[{"id":"00000000-0000-0000-0000-000000000041","email":"member@example.test","name":"Member","last_login":"Mon, 27 Jul 2026 09:12:13 GMT","suspended":true,"avatar":"avatar-data"},{"id":"00000000-0000-0000-0000-000000000042","email":null,"name":null,"last_login":null,"suspended":false,"avatar":null}]` + "\n"
 			if response.Code != http.StatusOK || response.Body.String() != want ||
 				reader.calls != 1 || permissionCalls != 1 ||
 				response.Header().Get("Content-Type") != "application/json" {
@@ -307,7 +308,7 @@ func authorizedCurrentAuthorsPermissions() auth.PermissionResolver {
 	return currentAuthorsPermissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      41,
+				UserID:      objectids.UserIDFromTestNumber(41),
 				Permissions: []string{handler.CurrentAuthorsPermission},
 			}, nil
 		},
@@ -317,6 +318,6 @@ func authorizedCurrentAuthorsPermissions() auth.PermissionResolver {
 func currentAuthorsRequest(target string) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, target, nil)
 	request.RemoteAddr = "10.0.0.8:43120"
-	authtest.BearerToken(request, "91", "41")
+	authtest.BearerToken(request, "00000000-0000-0000-0000-000000000091", "00000000-0000-0000-0000-000000000041")
 	return request
 }

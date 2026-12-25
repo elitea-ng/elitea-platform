@@ -2,7 +2,6 @@ package repos
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
@@ -58,13 +57,13 @@ WHERE execution_id = $1 AND generation = $2`,
 		frame.Fence.ExecutionID, int64(frame.Fence.Generation)).Scan(&projectID, &actor); err != nil {
 		t.Fatal(err)
 	}
-	actorID, err := strconv.ParseInt(actor, 10, 64)
-	if err != nil || actorID <= 0 {
+	actorID, err := objectids.ParseUserID(actor)
+	if err != nil || !actorID.Valid() {
 		// The validation frame's actor is not a user id; give the job one so
 		// the binding's actor predicate is exercised.
-		actorID = 7
+		actorID = objectids.UserIDFromTestNumber(7)
 		if _, err := pool.Exec(ctx, `
-UPDATE elitea_runtime.execution_jobs SET actor_id = '7'
+UPDATE elitea_runtime.execution_jobs SET actor_id = '00000000-0000-0000-0000-000000000007'
 WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(frame.Fence.Generation)); err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +79,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 		FenceToken:  append([]byte(nil), decision.Lease.Fence.Token[:]...),
 		ProjectID:   projectID,
 		UserID:      actorID,
-		TokenID:     1,
+		TokenID:     objectids.V4FromTestNumber[objectids.TokenID](1),
 	}
 	live := func(b runtoken.Binding) bool {
 		t.Helper()
@@ -96,7 +95,7 @@ WHERE execution_id = $1 AND generation = $2`, frame.Fence.ExecutionID, int64(fra
 	for name, mutate := range map[string]func(*runtoken.Binding){
 		"another fence":   func(b *runtoken.Binding) { b.FenceToken = make([]byte, 32) },
 		"another project": func(b *runtoken.Binding) { b.ProjectID = objectids.ProjectIDFromTestNumber(999) },
-		"another actor":   func(b *runtoken.Binding) { b.UserID++ },
+		"another actor":   func(b *runtoken.Binding) { b.UserID = objectids.UserIDFromTestNumber(987651) },
 		"another claim":   func(b *runtoken.Binding) { b.ClaimID += "x" },
 	} {
 		other := binding

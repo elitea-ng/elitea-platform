@@ -34,11 +34,13 @@ import (
 // p_00000000000040008000000000000001.
 var wfProject = auditedProject
 
-const (
-	wfOwner    int64 = 4
-	wfManager  int64 = 7
-	wfManager2 int64 = 8
+var (
+	wfManager = objectids.UserIDFromTestNumber(7)
 )
+
+var wfManager2 = objectids.UserIDFromTestNumber(8)
+
+var wfOwner = objectids.UserIDFromTestNumber(4)
 
 // The tests name an agent, a version or a toolkit by a number; the database
 // holds the GUID of that test number. wfApp, wfVer and wfNumber are the two
@@ -81,17 +83,19 @@ func seedWorkforceAgent(t *testing.T, pool *pgxpool.Pool, id int64, tier, meta s
 	wfExec(t, pool, `
 INSERT INTO p_00000000000040008000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-VALUES ($1, $3, 'v1', 'published', 4, '{}'::jsonb, 'x', '[]'::json, '', 'agent', $4::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-       ($2, $3, 'base', 'draft', 4, '{}'::jsonb, 'x', '[]'::json, '', 'agent', $4::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')
+VALUES ($1, $3, 'v1', 'published', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, 'x', '[]'::json, '', 'agent', $4::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+       ($2, $3, 'base', 'draft', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, 'x', '[]'::json, '', 'agent', $4::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`, wfVer(published), wfVer(draft), wfApp(id), meta)
 	wfExec(t, pool, `
 INSERT INTO elitea_lifecycle.agent_registry (tenant_project_id, application_id, business_owner_id, technical_owner_id, risk_tier)
-VALUES ('00000000-0000-4000-8000-000000000001', $1, 4, 4, $2)
+VALUES ('00000000-0000-4000-8000-000000000001', $1, '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000004', $2)
 ON CONFLICT (tenant_project_id, application_id) DO UPDATE SET risk_tier = EXCLUDED.risk_tier`, wfApp(id), tier)
 	return published, draft
 }
 
-func managerActor(id int64) WorkforceActor { return WorkforceActor{UserID: id, Manager: true} }
+func managerActor(id objectids.UserID) WorkforceActor {
+	return WorkforceActor{UserID: id, Manager: true}
+}
 
 func propose(t *testing.T, store *AgentWorkforce, app int64, stage agentworkforce.Stage, narrowing agentworkforce.Narrowing) WorkforceProposal {
 	t.Helper()
@@ -142,7 +146,7 @@ func TestWorkforceWatchStageAndRejection(t *testing.T) {
 		Input: agentworkforce.ProposalInput{Stage: agentworkforce.StageRetire, Rationale: "again"}}); refusalCode(err) != agentworkforce.OpenProposalCode {
 		t.Fatalf("second open proposal: %v", err)
 	}
-	if _, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: first.ID, Actor: WorkforceActor{UserID: 99}}); refusalCode(err) != agentworkforce.ForbiddenCode {
+	if _, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: first.ID, Actor: WorkforceActor{UserID: objectids.UserIDFromTestNumber(99)}}); refusalCode(err) != agentworkforce.ForbiddenCode {
 		t.Fatalf("a stranger decided: %v", err)
 	}
 	rejected, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: first.ID, Actor: managerActor(wfManager)})
@@ -162,7 +166,7 @@ func TestWorkforceWatchStageAndRejection(t *testing.T) {
 	if err := pool.QueryRow(ctx, `
 SELECT COALESCE(array_agg(event->'data'->>'action' ORDER BY seq), '{}') FROM elitea_runtime.security_audit_outbox
 WHERE event_type = $1 AND event->'data'->>'resource_id' = $2`,
-		string(securityaudit.TypeAgentWorkforceChanged), strconv.FormatInt(watch.ID, 10)).Scan(&actions); err != nil {
+		string(securityaudit.TypeAgentWorkforceChanged), watch.ID.String()).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(actions, []string{"agent.workforce.proposed", "agent.workforce.approved"}) {
@@ -186,7 +190,7 @@ func seedWorkforceReleases(t *testing.T, pool *pgxpool.Pool) *AgentReleases {
 
 // wfRecordRelease records the release of a published version and points
 // the head at it, as a publish does.
-func wfRecordRelease(t *testing.T, releases *AgentReleases, app, version int64) int64 {
+func wfRecordRelease(t *testing.T, releases *AgentReleases, app, version int64) objectids.ReleaseID {
 	t.Helper()
 	release, err := releases.RecordRelease(context.Background(), RecordReleaseRequest{
 		ProjectID: wfProject, ApplicationID: wfApp(app), VersionID: wfVer(version), SourceVersionID: wfVer(version), Name: "v" + strconv.FormatInt(version, 10), ActorID: wfOwner,
@@ -207,7 +211,18 @@ SELECT COALESCE(array_agg(tool_id ORDER BY tool_id), '{}') FROM p_00000000000040
 	return ids
 }
 
-func wfHead(t *testing.T, pool *pgxpool.Pool, app int64) (release int64, cause, reason string) {
+// wfOlderRelease reports that a was recorded before b.
+func wfOlderRelease(t *testing.T, pool *pgxpool.Pool, a, b objectids.ReleaseID) bool {
+	t.Helper()
+	var older bool
+	if err := pool.QueryRow(t.Context(), `
+SELECT (SELECT seq FROM elitea_lifecycle.application_releases WHERE id = $1) < (SELECT seq FROM elitea_lifecycle.application_releases WHERE id = $2)`, a, b).Scan(&older); err != nil {
+		t.Fatal(err)
+	}
+	return older
+}
+
+func wfHead(t *testing.T, pool *pgxpool.Pool, app int64) (release objectids.ReleaseID, cause, reason string) {
 	t.Helper()
 	if err := pool.QueryRow(context.Background(), `
 SELECT release_id, cause, reason FROM elitea_lifecycle.application_release_heads WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = $1`,
@@ -234,10 +249,10 @@ func TestWorkforceDemotePublishesTheNarrowingAndRebasesItOntoTheDraft(t *testing
 	// The owner's unpublished draft edits: other instructions, another meta
 	// key, and a toolkit only the draft has.
 	wfExec(t, pool, `UPDATE p_00000000000040008000000000000001.application_versions SET instructions = 'unpublished draft edit', meta = meta || '{"draft_note":"wip"}'::jsonb WHERE id = $1`, wfVer(draft))
-	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, 4)`, wfApp(app))
-	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917021', 'github', 'gh', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-       ('00000000-0000-0000-0000-000009917022', 'jira', 'jira', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-       ('00000000-0000-0000-0000-000009917023', 'slack', 'slack', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id) VALUES ($1, true, '00000000-0000-0000-0000-000000000004')`, wfApp(app))
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917021', 'github', 'gh', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000009917022', 'jira', 'jira', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+       ('00000000-0000-0000-0000-000009917023', 'slack', 'slack', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`)
 	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917021', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917022', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'),
        ('00000000-0000-0000-0000-000009917021', $1, $3, 'application', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917022', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917023', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`,
@@ -259,7 +274,7 @@ FROM p_00000000000040008000000000000001.application_versions WHERE id = $2`, wfV
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageDemote, agentworkforce.Narrowing{
 		RemoveToolkitIDs: []objectids.ToolkitID{objectids.ToolkitIDFromTestNumber(9917021)}, MemoryReview: true, RemoveCapabilities: []string{"can_review_agents"}, RemoveLead: true, ProactivityOff: true,
 	}), false)
-	narrowed, ok := appliedInt(decided.Applied, "release_id")
+	narrowed, ok := objectids.Param[objectids.ReleaseID](fmt.Sprint(decided.Applied["release_id"]))
 	if decided.Kind != "demote" || !ok || narrowed == wide || decided.Applied["published"] != true ||
 		decided.Applied["publish_needed"] != false || decided.Applied["published_version_id"] != wfVer(published).String() ||
 		decided.Applied["draft_version_id"] != wfVer(draft).String() {
@@ -277,13 +292,13 @@ FROM p_00000000000040008000000000000001.application_versions WHERE id = $2`, wfV
 		t.Fatalf("toolkits on the published version = %v", got)
 	}
 	head, cause, reason := wfHead(t, pool, app)
-	if head != narrowed || cause != "publish" || !strings.Contains(reason, strconv.FormatInt(decided.ID, 10)) {
-		t.Fatalf("head = %d %s %q, want %d", head, cause, reason, narrowed)
+	if head != narrowed || cause != "publish" || !strings.Contains(reason, decided.ID.String()) {
+		t.Fatalf("head = %s %s %q, want %s", head, cause, reason, narrowed)
 	}
 	var (
 		wideState, narrowedState, definition, pins string
 		releaseVersion, releaseSource              objectids.ApplicationVersionID
-		publishedBy                                int64
+		publishedBy                                objectids.UserID
 	)
 	_ = pool.QueryRow(ctx, `SELECT state FROM elitea_lifecycle.application_releases WHERE id = $1`, wide).Scan(&wideState)
 	if err := pool.QueryRow(ctx, `
@@ -293,7 +308,7 @@ FROM elitea_lifecycle.application_releases WHERE id = $1`, narrowed).Scan(
 		t.Fatal(err)
 	}
 	if wideState != "withdrawn" || narrowedState != "published" || releaseVersion != wfVer(published) || releaseSource != wfVer(published) || publishedBy != wfManager {
-		t.Fatalf("releases: wide %s, narrowed %s version=%s source=%s by=%d", wideState, narrowedState, releaseVersion, releaseSource, publishedBy)
+		t.Fatalf("releases: wide %s, narrowed %s version=%s source=%s by=%s", wideState, narrowedState, releaseVersion, releaseSource, publishedBy)
 	}
 	if strings.Contains(definition, "can_review_agents") || !strings.Contains(definition, `"review"`) ||
 		strings.Contains(pins, objectids.ToolkitIDFromTestNumber(9917021).String()) || !strings.Contains(pins, objectids.ToolkitIDFromTestNumber(9917022).String()) {
@@ -302,20 +317,20 @@ FROM elitea_lifecycle.application_releases WHERE id = $1`, narrowed).Scan(
 	// The older version: its wide release withdrawn, a new one below the
 	// head's, and a run of it resolves that new release.
 	var olderWideState string
-	var olderNarrowed int64
+	var olderNarrowed objectids.ReleaseID
 	_ = pool.QueryRow(ctx, `SELECT state FROM elitea_lifecycle.application_releases WHERE id = $1`, olderWide).Scan(&olderWideState)
 	_ = pool.QueryRow(ctx, `
 SELECT id FROM elitea_lifecycle.application_releases WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_version_id = $1 AND state = 'published'`,
 		wfVer(older)).Scan(&olderNarrowed)
-	if olderWideState != "withdrawn" || olderNarrowed == 0 || olderNarrowed >= narrowed || !slices.Equal(wfToolkits(t, pool, older), []objectids.ToolkitID{}) {
-		t.Fatalf("older version: wide %s, narrowed %d (head %d), toolkits %v", olderWideState, olderNarrowed, narrowed, wfToolkits(t, pool, older))
+	if olderWideState != "withdrawn" || !olderNarrowed.Valid() || !wfOlderRelease(t, pool, olderNarrowed, narrowed) || !slices.Equal(wfToolkits(t, pool, older), []objectids.ToolkitID{}) {
+		t.Fatalf("older version: wide %s, narrowed %s (head %s), toolkits %v", olderWideState, olderNarrowed, narrowed, wfToolkits(t, pool, older))
 	}
 	if run, _, err := wfResolveRelease(t, pool, app, older); err != nil || run == nil || run.ID != olderNarrowed {
-		t.Fatalf("a run of the older version resolves %+v %v, want %d", run, err, olderNarrowed)
+		t.Fatalf("a run of the older version resolves %+v %v, want %s", run, err, olderNarrowed)
 	}
 	// A run of the published version resolves the narrowed release.
 	if run, _, err := wfResolveRelease(t, pool, app, published); err != nil || run == nil || run.ID != narrowed {
-		t.Fatalf("the run resolves %+v %v, want release %d", run, err, narrowed)
+		t.Fatalf("the run resolves %+v %v, want release %s", run, err, narrowed)
 	}
 
 	// The draft gets the same narrowing and keeps its own edits.
@@ -340,7 +355,7 @@ SELECT id FROM elitea_lifecycle.application_releases WHERE tenant_project_id = '
 	_ = pool.QueryRow(ctx, `
 SELECT count(*) FROM elitea_runtime.security_audit_outbox
 WHERE event_type = $1 AND event->'data'->>'action' = 'agent.workforce.demotion_published' AND event->'data'->>'resource_id' = $2`,
-		string(securityaudit.TypeAgentWorkforceChanged), strconv.FormatInt(decided.ID, 10)).Scan(&published1873)
+		string(securityaudit.TypeAgentWorkforceChanged), decided.ID.String()).Scan(&published1873)
 	if published1873 != 1 {
 		t.Fatalf("demotion_published audit events = %d", published1873)
 	}
@@ -376,7 +391,7 @@ func wfResolveRelease(t *testing.T, pool *pgxpool.Pool, app, version int64) (*ag
 	if err != nil {
 		t.Fatal(err)
 	}
-	return resolveRunRelease(ctx, executor, func() objectids.ProjectID { return objectids.ProjectIDFromTestNumber(99) }, wfProject, wfApp(app), wfVer(version), []byte(row.ApplicationVersionDetailsJson), 0)
+	return resolveRunRelease(ctx, executor, func() objectids.ProjectID { return objectids.ProjectIDFromTestNumber(99) }, wfProject, wfApp(app), wfVer(version), []byte(row.ApplicationVersionDetailsJson), objectids.ReleaseID{})
 }
 
 // An agent with no published version: only the draft is narrowed, and no
@@ -435,9 +450,9 @@ func TestWorkforceDemoteNarrowsOlderPublishedVersionsAndKeepsAnUnchangedHead(t *
 	wfExec(t, pool, `
 INSERT INTO p_00000000000040008000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-VALUES ($1, $2, 'v2', 'published', 4, '{}'::jsonb, 'x', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
+VALUES ($1, $2, 'v2', 'published', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, 'x', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		wfVer(newer), wfApp(app))
-	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917101', 'github', 'gh', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`)
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917101', 'github', 'gh', '', '{}'::jsonb, '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, now() AT TIME ZONE 'UTC') ON CONFLICT (id) DO NOTHING`)
 	// Only the older published version (and the draft) carry the toolkit.
 	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917101', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC'), ('00000000-0000-0000-0000-000009917101', $1, $3, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, wfApp(app), wfVer(older), wfVer(draft))
 	olderRelease := wfRecordRelease(t, releases, app, older)
@@ -451,7 +466,7 @@ WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.applications (id, name, owner_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000087', 'Agent twin', '00000000-0000-0000-0000-000000000002', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`)
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.application_versions (id, application_id, name, status, author_id, shared_owner_id, shared_id, instructions, llm_settings,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-VALUES ('00000000-0000-0000-0000-000000000088', '00000000-0000-0000-0000-000000000087', 'v1', 'published', 4, '00000000-0000-4000-8000-000000000001', $1, 'twin', '{}'::jsonb, '[]'::json, '', 'agent',
+VALUES ('00000000-0000-0000-0000-000000000088', '00000000-0000-0000-0000-000000000087', 'v1', 'published', '00000000-0000-0000-0000-000000000004', '00000000-0000-4000-8000-000000000001', $1, 'twin', '{}'::jsonb, '[]'::json, '', 'agent',
         '{"capabilities":{"can_review_agents":true},"category":"Other"}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, wfVer(older))
 
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageDemote, agentworkforce.Narrowing{
@@ -473,7 +488,7 @@ VALUES ('00000000-0000-0000-0000-000000000088', '00000000-0000-0000-0000-0000000
 		t.Fatalf("releases: older %s, newer %s, count %d", olderState, newerState, releaseCount)
 	}
 	if head, cause, reason := wfHead(t, pool, app); head != newerRelease || cause != "rollback" || reason != "kept" {
-		t.Fatalf("head = %d %s %q, want %d rollback kept", head, cause, reason, newerRelease)
+		t.Fatalf("head = %s %s %q, want %s rollback kept", head, cause, reason, newerRelease)
 	}
 	versions, _ := decided.Applied["published_versions"].([]any)
 	if decided.Applied["published"] != true || decided.Applied["release_id"] != nil || len(versions) != 2 {
@@ -496,26 +511,25 @@ VALUES ('00000000-0000-0000-0000-000000000088', '00000000-0000-0000-0000-0000000
 
 // seedRoster puts the agent in a conversation (as lead when lead) and gives
 // it an active schedule. It answers the conversation and participant ids.
-func seedRoster(t *testing.T, pool *pgxpool.Pool, app int64, lead bool) (objectids.ConversationID, int64) {
+func seedRoster(t *testing.T, pool *pgxpool.Pool, app int64, lead bool) (objectids.ConversationID, objectids.ParticipantID) {
 	t.Helper()
 	ctx := context.Background()
 	var (
 		conversation objectids.ConversationID
-		participant  int64
+		participant  objectids.ParticipantID
 	)
-	wfExec(t, pool, `SELECT setval(pg_get_serial_sequence('p_00000000000040008000000000000001.chat_participants', 'id'), GREATEST(1000, (SELECT max(id) FROM p_00000000000040008000000000000001.chat_participants)))`)
-	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000040008000000000000001.chat_conversations (name, author_id, created_at) VALUES ('team', 4, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversation); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO p_00000000000040008000000000000001.chat_conversations (name, author_id, created_at) VALUES ('team', '00000000-0000-0000-0000-000000000004', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&conversation); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::uuid::text, 'project_id', '00000000-0000-4000-8000-000000000001'))
+INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta) VALUES (gen_random_uuid(), 'application', jsonb_build_object('id', $1::uuid::text, 'project_id', '00000000-0000-4000-8000-000000000001'))
 RETURNING id`, wfApp(app)).Scan(&participant); err != nil {
 		t.Fatal(err)
 	}
 	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES ($1, $2, '{"version_id": 1}'::jsonb, now() AT TIME ZONE 'UTC')`,
 		conversation, participant)
 	if lead {
-		wfExec(t, pool, `UPDATE p_00000000000040008000000000000001.chat_conversations SET meta = jsonb_build_object('floor', jsonb_build_object('policy', 'lead', 'lead_participant_id', $2::bigint)) WHERE id = $1`,
+		wfExec(t, pool, `UPDATE p_00000000000040008000000000000001.chat_conversations SET meta = jsonb_build_object('floor', jsonb_build_object('policy', 'lead', 'lead_participant_id', $2::uuid::text)) WHERE id = $1`,
 			conversation, participant)
 	}
 	return conversation, participant
@@ -532,7 +546,7 @@ func TestWorkforceSuspendWritesADismissalSuspensionAndTheAppealResumesIt(t *test
 
 	decided := approve(t, store, propose(t, store, app, agentworkforce.StageSuspend, agentworkforce.Narrowing{}), false)
 	agent, err := store.Agent(ctx, wfProject, wfApp(app))
-	if err != nil || agent.SuspensionID == 0 || agent.SuspensionSource != "dismissal" {
+	if err != nil || agent.SuspensionID == nil || agent.SuspensionSource != "dismissal" {
 		t.Fatalf("suspend: %+v %v", agent, err)
 	}
 
@@ -552,7 +566,7 @@ func TestWorkforceSuspendWritesADismissalSuspensionAndTheAppealResumesIt(t *test
 		t.Fatalf("grant: %v", err)
 	}
 	agent, _ = store.Agent(ctx, wfProject, wfApp(app))
-	if agent.SuspensionID != 0 {
+	if agent.SuspensionID != nil {
 		t.Fatalf("the dismissal suspension is still active: %+v", agent)
 	}
 	if _, err := store.Appeal(ctx, wfProject, decided.ID, wfOwner, "again"); refusalCode(err) != agentworkforce.AppealClosedCode {
@@ -566,15 +580,15 @@ func TestWorkforceSuspendWritesADismissalSuspensionAndTheAppealResumesIt(t *test
 	if _, err := store.Appeal(ctx, wfProject, first.ID, wfOwner, "unfair"); err != nil {
 		t.Fatal(err)
 	}
-	wfExec(t, pool, `UPDATE elitea_runtime.execution_suspensions SET resumed_at = clock_timestamp(), resumed_by = 1, resume_reason = 'admin'
+	wfExec(t, pool, `UPDATE elitea_runtime.execution_suspensions SET resumed_at = clock_timestamp(), resumed_by = '00000000-0000-0000-0000-000000000001', resume_reason = 'admin'
 WHERE scope = 'agent' AND project_id = '00000000-0000-4000-8000-000000000001' AND scope_key = $1 AND resumed_at IS NULL`, wfApp(app).String())
 	approve(t, store, propose(t, store, app, agentworkforce.StageSuspend, agentworkforce.Narrowing{}), false)
 	second, _ := store.Agent(ctx, wfProject, wfApp(app))
 	if _, err := store.DecideAppeal(ctx, AppealDecision{ProjectID: wfProject, ProposalID: first.ID, Actor: managerActor(wfManager2), Grant: true}); err != nil {
 		t.Fatal(err)
 	}
-	if agent, _ := store.Agent(ctx, wfProject, wfApp(app)); agent.SuspensionID == 0 || agent.SuspensionID != second.SuspensionID {
-		t.Fatalf("a stale appeal resumed the later suspension: %+v (was %d)", agent, second.SuspensionID)
+	if agent, _ := store.Agent(ctx, wfProject, wfApp(app)); agent.SuspensionID == nil || second.SuspensionID == nil || *agent.SuspensionID != *second.SuspensionID {
+		t.Fatalf("a stale appeal resumed the later suspension: %+v (was %v)", agent, second.SuspensionID)
 	}
 }
 
@@ -594,7 +608,7 @@ func TestWorkforceRetireRefusesRunsAndReinstatementRestoresTheAgent(t *testing.T
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.applications (id, name, owner_id, shared_owner_id, shared_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-000000000077', 'Agent twin', '00000000-0000-0000-0000-000000000002', '00000000-0000-4000-8000-000000000001', $1, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, wfApp(app))
 	wfExec(t, pool, `INSERT INTO p_00000000000000000000000000000002.application_versions (id, application_id, name, status, author_id, shared_owner_id, shared_id, instructions, llm_settings,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings, created_at)
-VALUES ('00000000-0000-0000-0000-000000000078', '00000000-0000-0000-0000-000000000077', 'v1', 'published', 4, '00000000-0000-4000-8000-000000000001', $1, 'twin', '{}'::jsonb, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, wfVer(published))
+VALUES ('00000000-0000-0000-0000-000000000078', '00000000-0000-0000-0000-000000000077', 'v1', 'published', '00000000-0000-0000-0000-000000000004', '00000000-0000-4000-8000-000000000001', $1, 'twin', '{}'::jsonb, '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC')`, wfVer(published))
 	twins := func() (apps, versions int) {
 		t.Helper()
 		_ = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM p_00000000000000000000000000000002.applications WHERE id = '00000000-0000-0000-0000-000000000077' AND shared_id = $1),
@@ -607,12 +621,12 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, $2, 'v1', decode(repeat('ab'
 	wfExec(t, pool, `INSERT INTO elitea_lifecycle.application_release_heads (tenant_project_id, application_id, release_id, cause)
 SELECT '00000000-0000-4000-8000-000000000001', $1, id, 'publish' FROM elitea_lifecycle.application_releases WHERE tenant_project_id = '00000000-0000-4000-8000-000000000001' AND application_id = $1`, wfApp(app))
 	conversation, participant := seedRoster(t, pool, app, true)
-	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.pipeline_schedules (application_id, version_id, cron, active, author_id) VALUES ($1, $2, '0 * * * *', true, 4)`, wfApp(app), wfVer(published))
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.pipeline_schedules (application_id, version_id, cron, active, author_id) VALUES ($1, $2, '0 * * * *', true, '00000000-0000-0000-0000-000000000004')`, wfApp(app), wfVer(published))
 	// A run of the agent in flight: retirement cancels it.
 	seedEgressExecution(t, pool, "exec-retire-inflight", wfProject, wfApp(app))
 	// A proactive agent (#1618): retirement stops its heartbeat.
 	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.agent_heartbeat_settings (application_id, enabled, owner_user_id, next_wake_at, paused_until)
-VALUES ($1, true, 4, now() - interval '40 days', now() - interval '39 days')`, wfApp(app))
+VALUES ($1, true, '00000000-0000-0000-0000-000000000004', now() - interval '40 days', now() - interval '39 days')`, wfApp(app))
 	heartbeatOn := func() (enabled, fresh bool) {
 		t.Helper()
 		if err := pool.QueryRow(ctx, `SELECT enabled, next_wake_at > now() - interval '1 minute' AND paused_until IS NULL
@@ -622,7 +636,7 @@ FROM p_00000000000040008000000000000001.agent_heartbeat_settings WHERE applicati
 		return enabled, fresh
 	}
 	// The parent nests the agent.
-	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917051', 'application', 'child', '', jsonb_build_object('application_id', $1::uuid::text, 'application_version_id', $2::uuid::text), '00000000-0000-4000-8000-000000000001', 4, '{}'::jsonb, now() AT TIME ZONE 'UTC')
+	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES ('00000000-0000-0000-0000-000009917051', 'application', 'child', '', jsonb_build_object('application_id', $1::uuid::text, 'application_version_id', $2::uuid::text), '00000000-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000004', '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`, wfApp(app), wfVer(published))
 	wfExec(t, pool, `INSERT INTO p_00000000000040008000000000000001.entity_tool_mapping (tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at) VALUES ('00000000-0000-0000-0000-000009917051', $1, $2, 'agent', '[]'::jsonb, now() AT TIME ZONE 'UTC')`, wfApp(parent), wfVer(parentDraft))
 
@@ -692,7 +706,7 @@ ON CONFLICT (id) DO NOTHING`, wfApp(app), wfVer(published))
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM p_00000000000040008000000000000001.pipeline_schedules WHERE application_id = $1 AND active`, wfApp(app)).Scan(&active)
 	var lead *string
 	_ = pool.QueryRow(ctx, `SELECT meta -> 'floor' ->> 'lead_participant_id' FROM p_00000000000040008000000000000001.chat_conversations WHERE id = $1`, conversation).Scan(&lead)
-	if status != "published" || heads != 1 || rosters != 1 || active != 1 || lead == nil || *lead != strconv.FormatInt(participant, 10) {
+	if status != "published" || heads != 1 || rosters != 1 || active != 1 || lead == nil || *lead != participant.String() {
 		t.Fatalf("after reinstate: status=%s heads=%d rosters=%d schedules=%d lead=%v", status, heads, rosters, active, lead)
 	}
 	if enabled, fresh := heartbeatOn(); !enabled || !fresh {
@@ -721,12 +735,12 @@ func TestWorkforceDeleteAfterRetentionAndLegalHold(t *testing.T) {
 	if _, err := store.Reinstate(ctx, wfProject, wfApp(app), managerActor(wfManager), ""); refusalCode(err) != agentworkforce.ReinstateClosedCode {
 		t.Fatalf("reinstate after the window: %v", err)
 	}
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', 1)`, wfApp(app))
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'litigation', '00000000-0000-0000-0000-000000000001')`, wfApp(app))
 	del := propose(t, store, app, agentworkforce.StageDelete, agentworkforce.Narrowing{})
 	if _, err := store.Approve(ctx, Decision{ProjectID: wfProject, ProposalID: del.ID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.LegalHoldCode {
 		t.Fatalf("delete under a legal hold: %v", err)
 	}
-	wfExec(t, pool, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = 1 WHERE agent_guid = $1`, wfApp(app))
+	wfExec(t, pool, `UPDATE elitea_runtime.legal_holds SET released_at = now(), released_by = '00000000-0000-0000-0000-000000000001' WHERE agent_guid = $1`, wfApp(app))
 	approve(t, store, del, false)
 	agent, _ := store.Agent(ctx, wfProject, wfApp(app))
 	var versions int
@@ -751,7 +765,7 @@ func seedManagerRun(t *testing.T, pool *pgxpool.Pool, executionID string, propos
 	wfExec(t, pool, `UPDATE elitea_runtime.input_bundle_entries
 SET content_bytes = $2, content_digest = $3, content_size = $4, semantic_role = 'agent.execution_request'
 WHERE input_bundle_id = $1`, "bundle-"+executionID, encoded, digest[:], len(encoded))
-	wfExec(t, pool, `UPDATE elitea_runtime.execution_jobs SET actor_id = '4', principal_ref = '4' WHERE execution_id = $1`, executionID)
+	wfExec(t, pool, `UPDATE elitea_runtime.execution_jobs SET actor_id = '00000000-0000-0000-0000-000000000004', principal_ref = '00000000-0000-0000-0000-000000000004' WHERE execution_id = $1`, executionID)
 }
 
 func TestWorkforceWorkforceManagerGuards(t *testing.T) {
@@ -771,16 +785,16 @@ func TestWorkforceWorkforceManagerGuards(t *testing.T) {
 	seedWorkforceAgent(t, pool, held, "low", `{}`)
 	seedWorkforceAgent(t, pool, hirer, "low", `{}`)
 	seedWorkforceAgent(t, pool, plain, "medium", `{}`)
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'hold', 1)`, wfApp(held))
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'hold', '00000000-0000-0000-0000-000000000001')`, wfApp(held))
 	wfExec(t, pool, `
 INSERT INTO elitea_lifecycle.agent_proposals (project_id, proposer_application_id, proposed_for_user_id, execution_id,
     ephemeral_agent_id, spec_digest, rationale, draft, status, decided_by_user_id, decided_at, created_application_id)
-VALUES ('00000000-0000-4000-8000-000000000001', $1, 4, 'exec-hire', 'a_0000abcd', repeat('a', 64), 'hire', '{}'::jsonb, 'created', 4, now(), $2)`, wfApp(hirer), wfApp(wfm))
+VALUES ('00000000-0000-4000-8000-000000000001', $1, '00000000-0000-0000-0000-000000000004', 'exec-hire', 'a_0000abcd', repeat('a', 64), 'hire', '{}'::jsonb, 'created', '00000000-0000-0000-0000-000000000004', now(), $2)`, wfApp(hirer), wfApp(wfm))
 
 	seedManagerRun(t, pool, "exec-wfm-1616", wfm, true)
 	seedManagerRun(t, pool, "exec-plain-1616", plain, false)
 	run, err := store.ResolveProposeDismissalRun(ctx, wfProject, "exec-wfm-1616", 1)
-	if err != nil || !run.IsWorkforceManager || run.ApplicationID != wfApp(wfm) || run.ActorID != 4 {
+	if err != nil || !run.IsWorkforceManager || run.ApplicationID != wfApp(wfm) || run.ActorID != objectids.UserIDFromTestNumber(4) {
 		t.Fatalf("run = %+v %v", run, err)
 	}
 	notManager, err := store.ResolveProposeDismissalRun(ctx, wfProject, "exec-plain-1616", 1)
@@ -820,7 +834,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, 4, 'exec-hire', 'a_0000abcd'
 		"unknown agent":             {run, 99171999, "retire", agentworkforce.OutcomeUnknownAgent},
 		"invalid stage":             {run, target, "fire", agentworkforce.OutcomeInvalid},
 	} {
-		if got := ask(c.run, c.app, c.stage); got.Status != c.want || got.ProposalID != 0 {
+		if got := ask(c.run, c.app, c.stage); got.Status != c.want || got.ProposalID.Valid() {
 			t.Errorf("%s: %+v, want %s", name, got, c.want)
 		}
 	}
@@ -831,7 +845,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, 4, 'exec-hire', 'a_0000abcd'
 	}
 
 	proposed := ask(run, target, "suspend")
-	if proposed.Status != agentworkforce.OutcomeProposed || proposed.ProposalID == 0 {
+	if proposed.Status != agentworkforce.OutcomeProposed || !proposed.ProposalID.Valid() {
 		t.Fatalf("proposed = %+v", proposed)
 	}
 	if again := ask(run, target, "retire"); again.Status != agentworkforce.OutcomeAlreadyOpen {
@@ -844,17 +858,17 @@ VALUES ('00000000-0000-4000-8000-000000000001', $1, 4, 'exec-hire', 'a_0000abcd'
 	}
 	// Nothing applied until a person approves.
 	agent, _ := store.Agent(ctx, wfProject, wfApp(target))
-	if agent.SuspensionID != 0 {
+	if agent.SuspensionID != nil {
 		t.Fatal("a workforce manager's proposal suspended the agent")
 	}
 
 	// The guards hold at the decision too: a legal hold placed after the
 	// workforce manager proposed stops the approval; nothing is applied.
-	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'later', 1)`, wfApp(target))
+	wfExec(t, pool, `INSERT INTO elitea_runtime.legal_holds (scope, project_guid, agent_guid, reason, created_by) VALUES ('agent', '00000000-0000-4000-8000-000000000001', $1, 'later', '00000000-0000-0000-0000-000000000001')`, wfApp(target))
 	if _, err := store.Approve(ctx, Decision{ProjectID: wfProject, ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); refusalCode(err) != agentworkforce.StateConflictCode {
 		t.Fatalf("approving a stale workforce-manager proposal under legal hold: %v", err)
 	}
-	if agent, _ := store.Agent(ctx, wfProject, wfApp(target)); agent.SuspensionID != 0 {
+	if agent, _ := store.Agent(ctx, wfProject, wfApp(target)); agent.SuspensionID != nil {
 		t.Fatal("the stale workforce-manager proposal suspended a held agent")
 	}
 	if _, err := store.Reject(ctx, Decision{ProjectID: wfProject, ProposalID: proposed.ProposalID, Actor: managerActor(wfManager)}); err != nil {

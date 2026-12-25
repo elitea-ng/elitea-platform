@@ -77,7 +77,10 @@ func newCodingFixture(t *testing.T, maxAge time.Duration) *codingFixture {
 	return f
 }
 
-func (f *codingFixture) userID() int64 { n, _ := strconv.ParseInt(f.person.UserID, 10, 64); return n }
+func (f *codingFixture) userID() objectids.UserID {
+	n, _ := objectids.Param[objectids.UserID](f.person.UserID)
+	return n
+}
 
 // personalProject makes the person's own project, named as the platform names
 // it, with the person as its member.
@@ -85,7 +88,7 @@ func (f *codingFixture) personalProject(id int64) {
 	f.t.Helper()
 	if _, err := f.pool.Exec(context.Background(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($1::uuid, 'project_user_' || $3::text, $2::bigint, '{}', true)`, gid(id), f.userID(), f.person.UserID); err != nil {
+		VALUES ($1::uuid, 'project_user_' || $3::text, $2::uuid, '{}', true)`, gid(id), f.userID(), f.person.UserID); err != nil {
 		f.t.Fatalf("seed the personal project: %v", err)
 	}
 	f.role(id, f.userID(), "admin")
@@ -216,7 +219,7 @@ func TestAProjectWithThePersonalNameThatTheyDoNotOwnIsNotPersonal(t *testing.T) 
 	f := newCodingFixture(t, 0)
 	if _, err := f.pool.Exec(t.Context(), `
 		INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-		VALUES ($2::uuid, 'project_user_' || $1::text, 1, '{}', true)`, f.person.UserID, gid(3501)); err != nil {
+		VALUES ($2::uuid, 'project_user_' || $1::text, '00000000-0000-0000-0000-000000000001', '{}', true)`, f.person.UserID, gid(3501)); err != nil {
 		t.Fatal(err)
 	}
 	f.role(3501, f.userID(), "editor")

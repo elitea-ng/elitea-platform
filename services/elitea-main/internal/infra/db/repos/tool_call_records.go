@@ -49,7 +49,7 @@ type ToolCallRecord struct {
 	// FinishedAt is the zero time while the call is still running.
 	FinishedAt  time.Time
 	IsError     bool
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ExecutionID string
 }
 
@@ -130,7 +130,7 @@ func RecordToolCall(ctx context.Context, exec sqlExecutor, record ToolCallRecord
 		toolkitID = record.ToolkitID
 	}
 	var actorUserID any
-	if record.ActorUserID > 0 {
+	if record.ActorUserID.Valid() {
 		actorUserID = record.ActorUserID
 	}
 
@@ -204,7 +204,7 @@ func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRe
 	startedAts := make([]time.Time, n)
 	finishedAts := make([]*time.Time, n)
 	isErrors := make([]bool, n)
-	actorUserIDs := make([]*int64, n)
+	actorUserIDs := make([]*objectids.UserID, n)
 	executionIDs := make([]string, n)
 
 	for i, record := range deduped {
@@ -224,7 +224,7 @@ func RecordToolCalls(ctx context.Context, exec sqlExecutor, records []ToolCallRe
 			finishedAts[i] = &fin
 		}
 		isErrors[i] = record.IsError
-		if record.ActorUserID > 0 {
+		if record.ActorUserID.Valid() {
 			actor := record.ActorUserID
 			actorUserIDs[i] = &actor
 		}
@@ -242,7 +242,7 @@ SELECT u.project_id, u.source, u.source_ref, u.toolkit_id,
        NULLIF(u.execution_id, '')
 FROM unnest(
     $1::uuid[], $2::text[], $3::text[], $4::uuid[], $5::text[], $6::text[],
-    $7::text[], $8::timestamptz[], $9::timestamptz[], $10::boolean[], $11::bigint[], $12::text[]
+    $7::text[], $8::timestamptz[], $9::timestamptz[], $10::boolean[], $11::uuid[], $12::text[]
 ) AS u(
     project_id, source, source_ref, toolkit_id, toolkit_name, toolkit_type,
     tool_name, started_at, finished_at, is_error, actor_user_id, execution_id

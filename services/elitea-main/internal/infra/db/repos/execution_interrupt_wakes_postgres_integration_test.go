@@ -141,7 +141,7 @@ WHERE execution_id = $1`, executionID, w.conversation, generation)
 	w.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE, task_id = $2::text,
 meta = jsonb_build_object('thread_id', 'thread-' || $2::text, 'execution_generation', $3::text,
     'fanout_parked_v1', '{"decision_revision_seen":0,"pending":[],"schema":"elitea.pipeline.fanout-parked.v1"}'::jsonb)
-WHERE uuid = $1::uuid`, responseID, executionID, generation)
+WHERE id = $1::uuid`, responseID, executionID, generation)
 }
 
 func (w *wakeHarness) jobsFor(responseID string, revision int64) int {
@@ -187,7 +187,7 @@ func TestDecideVersusParkAdmitsExactlyOneWakeJob(t *testing.T) {
 		response := w.newResponse()
 		w.parkable(response)
 		// shared/0227: the wake answers as the parked run's participant.
-		w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET participant_id = 26, addressed_to = '{27}'
+		w.exec(`UPDATE elitea_runtime.agent_execution_jobs SET participant_id = '00000000-0000-0000-0000-000000000026', addressed_to = '{00000000-0000-0000-0000-000000000027}'
 WHERE execution_id = $1`, w.executions[response])
 		key := w.raise(response, "fanout-interrupt-card-v1.json")
 		holder, err := w.pool.Begin(t.Context())
@@ -195,7 +195,7 @@ WHERE execution_id = $1`, w.executions[response])
 			t.Fatal(err)
 		}
 		defer func() { _ = holder.Rollback(context.WithoutCancel(t.Context())) }()
-		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, response); err != nil {
+		if _, err := holder.Exec(t.Context(), `SELECT 1 FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid FOR UPDATE`, response); err != nil {
 			t.Fatal(err)
 		}
 		var wg sync.WaitGroup
@@ -239,7 +239,7 @@ WHERE execution_id = $1`, w.executions[response])
 		}
 		if n := w.count(`SELECT count(*) FROM elitea_runtime.agent_execution_jobs AS binding
 JOIN elitea_runtime.execution_jobs AS job USING (execution_id, generation)
-WHERE job.idempotency_key = $1 AND binding.participant_id = 26 AND binding.addressed_to = '{27}'`,
+WHERE job.idempotency_key = $1 AND binding.participant_id = '00000000-0000-0000-0000-000000000026' AND binding.addressed_to = '{00000000-0000-0000-0000-000000000027}'`,
 			agentexecutionapp.FanoutWakeIdempotencyKey(response, 1)); n != 1 {
 			t.Fatalf("round %d: the wake job did not inherit the participant", i)
 		}
@@ -347,7 +347,7 @@ WHERE binding.execution_id = $1`, wakeExecution).Scan(&sio, &stream, &generation
 	var streaming bool
 	var task string
 	var parked bool
-	if err := w.pool.QueryRow(t.Context(), w.sql(`SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`),
+	if err := w.pool.QueryRow(t.Context(), w.sql(`SELECT is_streaming, task_id, meta ? 'fanout_parked_v1' FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`),
 		response).Scan(&streaming, &task, &parked); err != nil {
 		t.Fatal(err)
 	}
@@ -457,7 +457,7 @@ func TestWakeActorWhoLostAccessIsCancelled(t *testing.T) {
 	w := newWakeHarnessIn(t, auditedProject)
 	response := w.newResponse()
 	w.queueWake(response)
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	if created := w.sweep(); created != 0 {
 		t.Fatalf("a wake for a revoked actor created %d jobs", created)
 	}
@@ -472,14 +472,14 @@ func TestWakeActorWhoLostAccessIsCancelled(t *testing.T) {
 	}
 
 	// Revoked between the claim and the admission transaction.
-	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, 8, 9101)`, w.project)
+	w.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, '00000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000009101')`, w.project)
 	late := w.newResponse()
 	w.queueWake(late)
 	targets, err := w.repo.ClaimFanoutWakes(t.Context(), agentexecutionapp.FanoutWakeSweepBatch, time.Hour, agentexecutionapp.FanoutWakeMaxAttempts)
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("claim: %d %v", len(targets), err)
 	}
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	input, err := agentexecutionapp.FanoutWakeInput(targets[0])
 	if err != nil {
 		t.Fatal(err)
@@ -522,7 +522,7 @@ func (w *wakeHarness) parkedTerminal(responseID string, payload []byte) (*curren
 // its terminal frame.
 func (w *wakeHarness) running(responseID string) {
 	w.parkable(responseID)
-	w.exec(`UPDATE p_00000000000040008000000000000001.chat_message_group SET is_streaming = TRUE, meta = meta - 'fanout_parked_v1' WHERE uuid = $1::uuid`, responseID)
+	w.exec(`UPDATE p_00000000000040008000000000000001.chat_message_group SET is_streaming = TRUE, meta = meta - 'fanout_parked_v1' WHERE id = $1::uuid`, responseID)
 }
 
 func parkedPayload(seen int64, cards ...[2]string) []byte {
@@ -566,7 +566,7 @@ func TestParkedTerminalSettlesInTheTerminalTransaction(t *testing.T) {
 	var stored []byte
 	var streaming bool
 	if err := w.pool.QueryRow(t.Context(), w.sql(`SELECT convert_to((meta -> 'fanout_parked_v1')::text, 'UTF8'), is_streaming
-FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`), response).Scan(&stored, &streaming); err != nil {
+FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`), response).Scan(&stored, &streaming); err != nil {
 		t.Fatal(err)
 	}
 	var storedValue, payloadValue any
@@ -599,7 +599,7 @@ closed_at = clock_timestamp() WHERE root_response_id = $1::uuid AND interrupt_ke
 			!errors.Is(err, outputapp.ErrAgentExecutionResultMismatch) {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if n := w.count(`SELECT count(*) FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid AND is_streaming AND NOT meta ? 'fanout_parked_v1'`, refused); n != 1 {
+		if n := w.count(`SELECT count(*) FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid AND is_streaming AND NOT meta ? 'fanout_parked_v1'`, refused); n != 1 {
 			t.Fatalf("%s: a refused park changed the response", name)
 		}
 		if n := w.count(`SELECT count(*) FROM elitea_runtime.execution_interrupt_responses WHERE root_response_id = $1::uuid AND parked_execution_id IS NOT NULL`, refused); n != 0 {
@@ -768,7 +768,7 @@ func TestWakeAdmissionLogsCarryNoValues(t *testing.T) {
 		t.Fatalf("created %d", created)
 	}
 	// The parked actor (8) loses the project role; the owner (7) decides.
-	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = 8`)
+	w.exec(`DELETE FROM public.auth_core__project_user_role WHERE project_id = '00000000-0000-4000-8000-000000000001' AND user_id = '00000000-0000-0000-0000-000000000008'`)
 	revoked := w.newResponse()
 	revokedKey := w.queueWake(revoked)
 	if created := w.sweep(); created != 0 {
@@ -856,11 +856,10 @@ func TestLiveProjectEventsAfterCommitToReadersOnly(t *testing.T) {
 		t.Fatalf("events after a decision and its replay = %v", events)
 	}
 	event := events[0]
-	audience, _ := event["audience"].([]int64)
 	if event["type"] != "agent_hitl_resolved" || event["committed"] != 1 || fmt.Sprint(event["project"]) != w.project.String() ||
 		event["conversation_id"] != w.conversation || event["root_response_id"] != response ||
 		event["interrupt_key"] != ask || event["state"] != "DECIDED" || event["action"] != "answer" ||
-		fmt.Sprint(audience) != "[7 8 11]" {
+		fmt.Sprint(event["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008 00000000-0000-0000-0000-000000000011]" {
 		t.Fatalf("resolved event = %v", event)
 	}
 	if strings.Contains(fmt.Sprint(event), answer) {
@@ -880,18 +879,18 @@ WHERE root_response_id = $1::uuid AND state = 'ADMITTED'`, response).Scan(&wakeE
 	if len(events) != 1 || events[0]["type"] != LiveFanoutWakeAdmittedEventType || events[0]["committed"] != 1 ||
 		events[0]["execution_id"] != wakeExecution || events[0]["generation"] != uint64(1) ||
 		events[0]["conversation_id"] != w.conversation || events[0]["root_response_id"] != response ||
-		fmt.Sprint(events[0]["audience"]) != "[7 8 11]" {
+		fmt.Sprint(events[0]["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008 00000000-0000-0000-0000-000000000011]" {
 		t.Fatalf("wake admitted events = %v", events)
 	}
 
 	// A reader who leaves the conversation is no longer addressed.
 	w.exec(`DELETE FROM p_00000000000040008000000000000001.chat_participant_mapping WHERE conversation_id = $1 AND participant_id IN (
-  SELECT id FROM p_00000000000040008000000000000001.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '11')`, w.conversationID)
+  SELECT id FROM p_00000000000040008000000000000001.chat_participants WHERE entity_name = 'user' AND entity_meta->>'id' = '00000000-0000-0000-0000-000000000011')`, w.conversationID)
 	if _, err := w.decide(interruptOwner, response, guard, "live-b", "approve", ""); err != nil {
 		t.Fatal(err)
 	}
 	events = live.take()
-	if len(events) != 1 || fmt.Sprint(events[0]["audience"]) != "[7 8]" || events[0]["committed"] != 1 {
+	if len(events) != 1 || fmt.Sprint(events[0]["audience"]) != "[00000000-0000-0000-0000-000000000007 00000000-0000-0000-0000-000000000008]" || events[0]["committed"] != 1 {
 		t.Fatalf("events after a reader left = %v", events)
 	}
 	// A refused decision publishes nothing.

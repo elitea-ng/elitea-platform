@@ -55,7 +55,7 @@ type summaryFacts struct {
 
 // sweptWindow is one claimed window and its first ledger row.
 type sweptWindow struct {
-	id           int64
+	id           objectids.ObjectID
 	key          string
 	start        time.Time
 	partition    string

@@ -41,10 +41,8 @@ export type RunFinishedTarget =
   | { readonly kind: 'conversation'; readonly projectId: string; readonly conversationUuid: string }
   | { readonly kind: 'thread'; readonly threadId: string };
 
-function present(value: string | number | undefined): string | undefined {
-  if (value === undefined) return undefined;
-  const text = String(value);
-  return text === '' ? undefined : text;
+function present(value: string | undefined): string | undefined {
+  return value === '' ? undefined : value;
 }
 
 /**

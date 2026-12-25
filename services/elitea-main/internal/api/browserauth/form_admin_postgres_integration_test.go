@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess/formsignin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/authsession"
@@ -43,13 +44,13 @@ func formAdminLogin(t *testing.T, db sealedDB, initialGlobalAdmins []string) (*H
 }
 
 // localSignIns counts the local_admin_signin events about userID.
-func localSignIns(t *testing.T, db sealedDB, userID int64) int {
+func localSignIns(t *testing.T, db sealedDB, userID objectids.UserID) int {
 	t.Helper()
 	return db.count(t, `
 SELECT count(*) FROM elitea_runtime.security_audit_outbox
 WHERE event_type = $1
   AND event -> 'data' -> 'elevation' ->> 'action' = $2
-  AND (event -> 'data' -> 'elevation' ->> 'user_id')::bigint = $3`,
+  AND (event -> 'data' -> 'elevation' ->> 'user_id')::uuid = $3`,
 		string(securityaudit.TypeAdminElevation), string(securityaudit.ElevationLocalAdminSignin), userID)
 }
 
@@ -85,7 +86,7 @@ FROM elitea_runtime.security_audit_outbox WHERE event -> 'data' -> 'elevation' -
 		t.Fatal(err)
 	}
 	if err := db.pool.QueryRow(context.Background(), `
-SELECT 'browser_session:' || ref FROM elitea_auth.form_sessions WHERE (convert_from(record, 'UTF8')::jsonb ->> 'user_id')::bigint = $1`,
+SELECT 'browser_session:' || ref FROM elitea_auth.form_sessions WHERE (convert_from(record, 'UTF8')::jsonb ->> 'user_id')::uuid = $1`,
 		userID).Scan(&want); err != nil {
 		t.Fatal(err)
 	}

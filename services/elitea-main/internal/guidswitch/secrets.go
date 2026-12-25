@@ -464,7 +464,8 @@ func AwaitingTables(entries []Entry, tables []vaultseal.Table, targets []SealTar
 	}
 	var out []AwaitingForm
 	for _, table := range tables {
-		if covered[table.Name] || len(MovingFields(entries, table)) == 0 {
+		// A table whose rows the switch deletes (ShortLivedTables) needs no form.
+		if covered[table.Name] || IsShortLived(table.Relation) || len(MovingFields(entries, table)) == 0 {
 			continue
 		}
 		out = append(out, AwaitingForm{Table: table, Reason: reason})

@@ -22,7 +22,7 @@ import (
 // version it was published from and the agent turn input of its
 // definition.
 type Release struct {
-	ID                   int64
+	ID                   objectids.ReleaseID
 	ApplicationVersionID objectids.ApplicationVersionID
 	Instructions         string
 	ModelName            string
@@ -31,32 +31,32 @@ type Release struct {
 // GateKey names one gate.
 type GateKey struct {
 	TenantProjectID objectids.ProjectID
-	GateID          int64
+	GateID          objectids.ObjectID
 }
 
 // ScheduledDue is an agent whose scheduled re-evaluation is due.
 type ScheduledDue struct {
 	TenantProjectID objectids.ProjectID
 	ApplicationID   objectids.ApplicationID
-	ReleaseID       int64
+	ReleaseID       objectids.ReleaseID
 	// ActorID is the user who last scheduled one of the agent's suites. The
 	// runs' model calls are made for this user.
-	ActorID *int64
+	ActorID *objectids.UserID
 }
 
 // Store is the gate's storage (*repos.ReleaseGates).
 type Store interface {
 	ListSuites(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]SuiteConfig, error)
 	PutSuite(ctx context.Context, tenantProjectID objectids.ProjectID, suite SuiteConfig) (SuiteConfig, error)
-	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error)
+	DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID) (bool, error)
 	// DatasetApplication answers the agent a dataset belongs to (nil for a
 	// project-wide dataset), or ErrDatasetNotFound.
-	DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID int64) (*objectids.ApplicationID, error)
+	DatasetApplication(ctx context.Context, tenantProjectID objectids.ProjectID, datasetID objectids.ObjectID) (*objectids.ApplicationID, error)
 	// VersionApplication answers the agent of a version, or
 	// ErrVersionNotFound.
 	VersionApplication(ctx context.Context, tenantProjectID objectids.ProjectID, versionID objectids.ApplicationVersionID) (objectids.ApplicationID, error)
 	// Release answers a release of the agent, or ErrReleaseNotFound.
-	Release(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (Release, error)
+	Release(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID) (Release, error)
 	// CurrentRelease answers the agent's published release, or nil.
 	CurrentRelease(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) (*Release, error)
 
@@ -65,19 +65,19 @@ type Store interface {
 	// stored before its runs start and is not evaluated until FinishStart. A
 	// scheduled gate is refused with ErrScheduledTaken when the agent has a
 	// pending one, or one of the same release from the same day.
-	CreateGate(ctx context.Context, gate GateResult) (int64, error)
+	CreateGate(ctx context.Context, gate GateResult) (objectids.ObjectID, error)
 	// AddGateRuns records runs a starting gate started.
-	AddGateRuns(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, runs []GateRun) error
+	AddGateRuns(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, runs []GateRun) error
 	// FinishStart marks every run of a starting gate started.
-	FinishStart(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) error
-	GetGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (GateResult, error)
+	FinishStart(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) error
+	GetGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) (GateResult, error)
 	ListGates(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, limit int) ([]GateResult, error)
 	// SettleGate stores the outcome of a pending gate. It changes nothing
 	// when the gate is already settled.
-	SettleGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, state string, outcome []SuiteOutcome, failures []GateFailure) error
+	SettleGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, state string, outcome []SuiteOutcome, failures []GateFailure) error
 	// OverrideGate records the override of a failed gate that has none. It
 	// answers ErrGateNotFailed or ErrAlreadyOverridden otherwise.
-	OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error
+	OverrideGate(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, actorID objectids.UserID, reason string) error
 	// PendingGates answers pending gates of every project, oldest first.
 	PendingGates(ctx context.Context, limit int) ([]GateKey, error)
 	// DueScheduled answers the agents whose scheduled re-evaluation is due
@@ -87,10 +87,10 @@ type Store interface {
 	DueScheduled(ctx context.Context, now time.Time, limit int) ([]ScheduledDue, error)
 	// ReferenceRuns answers the candidate runs of the earliest passed
 	// scheduled gate of the release: what a scheduled gate compares with.
-	ReferenceRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) ([]GateRun, error)
+	ReferenceRuns(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID) ([]GateRun, error)
 	// ScheduledGatesSince answers the scheduled gates of the release
 	// created at or after since, newest first.
-	ScheduledGatesSince(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64, since time.Time, limit int) ([]int64, error)
+	ScheduledGatesSince(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID, since time.Time, limit int) ([]objectids.ObjectID, error)
 }
 
 // Runs is the evaluation run storage the gate reads
@@ -104,7 +104,7 @@ type Runs interface {
 
 // Starter starts an evaluation run (*evaluation.RunStarter).
 type Starter interface {
-	Start(ctx context.Context, projectID string, input evaluation.RunStartInput, createdBy *int, agent *evaluation.SnapshotAgent) (evaluation.Run, error)
+	Start(ctx context.Context, projectID string, input evaluation.RunStartInput, createdBy *objectids.UserID, agent *evaluation.SnapshotAgent) (evaluation.Run, error)
 }
 
 // RunCanceller is a Starter that can also cancel a run it started
@@ -136,7 +136,7 @@ type Gate struct {
 
 // ActorCheck answers whether a user may start evaluation runs in a
 // project now.
-type ActorCheck func(ctx context.Context, tenantProjectID objectids.ProjectID, userID int64) (bool, error)
+type ActorCheck func(ctx context.Context, tenantProjectID objectids.ProjectID, userID objectids.UserID) (bool, error)
 
 // WithActorCheck sets the check a scheduled gate makes on its user.
 func (g *Gate) WithActorCheck(check ActorCheck) *Gate {
@@ -169,7 +169,7 @@ func (g *Gate) ListSuites(ctx context.Context, tenantProjectID objectids.Project
 
 // DeleteSuite unmarks a gate suite. Gates already started keep the suite
 // they froze.
-func (g *Gate) DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID int64) (bool, error) {
+func (g *Gate) DeleteSuite(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, datasetID objectids.ObjectID) (bool, error) {
 	return g.store.DeleteSuite(ctx, tenantProjectID, applicationID, datasetID)
 }
 
@@ -203,9 +203,9 @@ type startRequest struct {
 	release            *Release
 	// references are the reused baseline runs of a scheduled gate, by
 	// dataset.
-	references map[int64]GateRun
-	createdBy  *int64
-	runActor   *int64
+	references map[objectids.ObjectID]GateRun
+	createdBy  *objectids.UserID
+	runActor   *objectids.UserID
 	// actorRefused is why a scheduled gate may not run for runActor.
 	actorRefused string
 }
@@ -222,29 +222,29 @@ type startRequest struct {
 // (the evaluation store or queue) fails it with gate_start_failed; the
 // answer is still the gate id. An error is answered only when nothing was
 // recorded and no run started.
-func (g *Gate) StartGate(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, candidateVersionID objectids.ApplicationVersionID, currentReleaseID *int64) (int64, error) {
+func (g *Gate) StartGate(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, candidateVersionID objectids.ApplicationVersionID, currentReleaseID *objectids.ReleaseID) (objectids.ObjectID, error) {
 	if !tenantProjectID.Valid() || !applicationID.Valid() || !candidateVersionID.Valid() {
-		return 0, ErrVersionNotFound
+		return objectids.ObjectID{}, ErrVersionNotFound
 	}
 	owner, err := g.store.VersionApplication(ctx, tenantProjectID, candidateVersionID)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 	if owner != applicationID {
-		return 0, ErrVersionNotFound
+		return objectids.ObjectID{}, ErrVersionNotFound
 	}
 	version, err := g.runs.AgentVersion(ctx, projectKey(tenantProjectID), candidateVersionID)
 	if err != nil {
 		if isStatus(err, http.StatusNotFound) {
-			return 0, ErrVersionNotFound
+			return objectids.ObjectID{}, ErrVersionNotFound
 		}
-		return 0, fmt.Errorf("release gate: read the candidate version: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("release gate: read the candidate version: %w", err)
 	}
 	var release *Release
 	if currentReleaseID != nil {
 		found, err := g.store.Release(ctx, tenantProjectID, applicationID, *currentReleaseID)
 		if err != nil {
-			return 0, err
+			return objectids.ObjectID{}, err
 		}
 		release = &found
 	}
@@ -263,24 +263,24 @@ func (g *Gate) StartGate(ctx context.Context, tenantProjectID objectids.ProjectI
 // gate of a release has no reference: only its threshold criteria decide
 // it, and when it passes its runs become the reference. runActor is the
 // user the runs' model calls are made for. An agent with no published
-// release, or whose scheduled gate another pass just started, answers 0 and no
+// release, or whose scheduled gate another pass just started, answers the zero id and no
 // error.
-func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runActor *int64) (int64, error) {
+func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID, runActor *objectids.UserID) (objectids.ObjectID, error) {
 	release, err := g.store.CurrentRelease(ctx, tenantProjectID, applicationID)
 	if err != nil || release == nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 	references, err := g.store.ReferenceRuns(ctx, tenantProjectID, applicationID, release.ID)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
-	byDataset := make(map[int64]GateRun, len(references))
+	byDataset := make(map[objectids.ObjectID]GateRun, len(references))
 	for _, run := range references {
 		byDataset[run.DatasetID] = run
 	}
 	refused, err := g.refuseActor(ctx, tenantProjectID, runActor)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 	id, err := g.start(ctx, startRequest{
 		tenantProjectID: tenantProjectID, applicationID: applicationID, kind: KindScheduled,
@@ -289,7 +289,7 @@ func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID objectids.Pro
 		release:            release, references: byDataset, runActor: runActor, actorRefused: refused,
 	})
 	if errors.Is(err, ErrScheduledTaken) {
-		return 0, nil
+		return objectids.ObjectID{}, nil
 	}
 	return id, err
 }
@@ -297,7 +297,7 @@ func (g *Gate) StartScheduled(ctx context.Context, tenantProjectID objectids.Pro
 // refuseActor answers why the user may not have a scheduled gate's model
 // calls made for them, or "". A scheduled gate runs long after the user
 // set the cadence, so the permission is resolved again.
-func (g *Gate) refuseActor(ctx context.Context, tenantProjectID objectids.ProjectID, actor *int64) (string, error) {
+func (g *Gate) refuseActor(ctx context.Context, tenantProjectID objectids.ProjectID, actor *objectids.UserID) (string, error) {
 	if g.actorCheck == nil {
 		return "", nil
 	}
@@ -309,16 +309,16 @@ func (g *Gate) refuseActor(ctx context.Context, tenantProjectID objectids.Projec
 		return "", err
 	}
 	if !allowed {
-		return "user " + strconv.FormatInt(*actor, 10) +
+		return "user " + actor.String() +
 			" who scheduled the re-evaluation may no longer start evaluation runs in this project: save the suite config again", nil
 	}
 	return "", nil
 }
 
-func (g *Gate) start(ctx context.Context, request startRequest) (int64, error) {
+func (g *Gate) start(ctx context.Context, request startRequest) (objectids.ObjectID, error) {
 	suites, err := g.store.ListSuites(ctx, request.tenantProjectID, request.applicationID)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 	gate := GateResult{
 		TenantProjectID: request.tenantProjectID, ApplicationID: request.applicationID, Kind: request.kind,
@@ -350,13 +350,13 @@ func (g *Gate) start(ctx context.Context, request startRequest) (int64, error) {
 	}
 
 	project := projectKey(request.tenantProjectID)
-	notRunnable := map[int64]string{}
+	notRunnable := map[objectids.ObjectID]string{}
 	// Every suite is checked before any run starts, so a suite that cannot
 	// run does not leave the others' runs paid for and unused.
 	for _, suite := range suites {
 		reason, err := g.preflight(ctx, project, suite)
 		if err != nil {
-			return 0, err
+			return objectids.ObjectID{}, err
 		}
 		if reason != "" {
 			notRunnable[suite.DatasetID] = reason
@@ -376,7 +376,7 @@ func (g *Gate) start(ctx context.Context, request startRequest) (int64, error) {
 	gate.Starting = true
 	gateID, err := g.store.CreateGate(ctx, gate)
 	if err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 	var (
 		started  []GateRun
@@ -426,7 +426,7 @@ func (g *Gate) start(ctx context.Context, request startRequest) (int64, error) {
 
 // notRunnableEvidence is the evidence of a gate settled before its runs
 // finished: the suites that cannot run say why, the others are skipped.
-func notRunnableEvidence(suites []SuiteConfig, notRunnable map[int64]string) []SuiteEvidence {
+func notRunnableEvidence(suites []SuiteConfig, notRunnable map[objectids.ObjectID]string) []SuiteEvidence {
 	evidence := make([]SuiteEvidence, 0, len(suites))
 	for _, suite := range suites {
 		evidence = append(evidence, SuiteEvidence{
@@ -440,7 +440,7 @@ func notRunnableEvidence(suites []SuiteConfig, notRunnable map[int64]string) []S
 // settleStartFailed settles a starting gate failed with gate_start_failed.
 // A failure to store it is logged: the gate stays starting and settles the
 // same way after startTimeout.
-func (g *Gate) settleStartFailed(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64, outcome []SuiteOutcome, message string) {
+func (g *Gate) settleStartFailed(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, outcome []SuiteOutcome, message string) {
 	failures := []GateFailure{{Code: FailureStartFailed, Message: message}}
 	if err := g.store.SettleGate(ctx, tenantProjectID, gateID, StateFailed, outcome, failures); err != nil {
 		g.logger.Error("release gate: could not record a failed gate start",
@@ -450,7 +450,7 @@ func (g *Gate) settleStartFailed(ctx context.Context, tenantProjectID objectids.
 
 // cancelRuns cancels runs a gate started and will not read, when the run
 // starter can cancel. Reused reference runs are not the gate's to cancel.
-func (g *Gate) cancelRuns(ctx context.Context, project string, gateID int64, runs []GateRun) {
+func (g *Gate) cancelRuns(ctx context.Context, project string, gateID objectids.ObjectID, runs []GateRun) {
 	canceller, ok := g.starter.(RunCanceller)
 	if !ok {
 		return
@@ -459,7 +459,7 @@ func (g *Gate) cancelRuns(ctx context.Context, project string, gateID int64, run
 		if run.Reused {
 			continue
 		}
-		if err := canceller.CancelRun(ctx, project, strconv.FormatInt(run.EvalRunID, 10)); err != nil {
+		if err := canceller.CancelRun(ctx, project, run.EvalRunID.String()); err != nil {
 			g.logger.Warn("release gate: could not cancel a run of a failed gate start",
 				"gate_id", gateID, "eval_run_id", run.EvalRunID, "error", err)
 		}
@@ -469,21 +469,21 @@ func (g *Gate) cancelRuns(ctx context.Context, project string, gateID int64, run
 // preflight answers why a suite cannot run, or "".
 func (g *Gate) preflight(ctx context.Context, project string, suite SuiteConfig) (string, error) {
 	if suite.DatasetMissing {
-		return "dataset " + strconv.FormatInt(suite.DatasetID, 10) + " was deleted", nil
+		return "dataset " + suite.DatasetID.String() + " was deleted", nil
 	}
-	cases, err := g.runs.DatasetCases(ctx, project, strconv.FormatInt(suite.DatasetID, 10))
+	cases, err := g.runs.DatasetCases(ctx, project, suite.DatasetID.String())
 	if err != nil {
 		if refusal, refused := clientRefusal(err); refused {
 			return refusal, nil
 		}
-		return "", fmt.Errorf("release gate: read the cases of dataset %d: %w", suite.DatasetID, err)
+		return "", fmt.Errorf("release gate: read the cases of dataset %s: %w", suite.DatasetID, err)
 	}
 	for _, testCase := range cases {
 		if !testCase.Excluded {
 			return "", nil
 		}
 	}
-	return "dataset " + strconv.FormatInt(suite.DatasetID, 10) + " has no active case", nil
+	return "dataset " + suite.DatasetID.String() + " has no active case", nil
 }
 
 // startSuite starts the runs of one suite.
@@ -492,28 +492,28 @@ func (g *Gate) startSuite(ctx context.Context, project string, request startRequ
 	if request.kind == KindScheduled {
 		trigger = evaluation.RunTriggerOfflineBatch
 	}
-	startOne := func(versionID objectids.ApplicationVersionID, agent evaluation.SnapshotAgent) (int64, string, error) {
+	startOne := func(versionID objectids.ApplicationVersionID, agent evaluation.SnapshotAgent) (objectids.ObjectID, string, error) {
 		application, version := request.applicationID, versionID
 		input := evaluation.RunStartInput{
-			DatasetID: strconv.FormatInt(suite.DatasetID, 10), ApplicationID: &application,
+			DatasetID: suite.DatasetID.String(), ApplicationID: &application,
 			ApplicationVersionID: &version, DimensionIDs: suite.DimensionIDs(), TriggerType: trigger,
 		}
 		input.Normalize()
 		if err := input.Validate(); err != nil {
 			reason, _ := clientRefusal(err)
-			return 0, reason, nil
+			return objectids.ObjectID{}, reason, nil
 		}
 		frozen := agent
 		run, err := g.starter.Start(ctx, project, input, intActor(request.runActor), &frozen)
 		if err != nil {
 			if reason, refused := clientRefusal(err); refused {
-				return 0, reason, nil
+				return objectids.ObjectID{}, reason, nil
 			}
-			return 0, "", fmt.Errorf("release gate: start a run of dataset %d: %w", suite.DatasetID, err)
+			return objectids.ObjectID{}, "", fmt.Errorf("release gate: start a run of dataset %s: %w", suite.DatasetID, err)
 		}
-		id, err := strconv.ParseInt(run.ID, 10, 64)
-		if err != nil || id <= 0 {
-			return 0, "", fmt.Errorf("release gate: the run of dataset %d has id %q", suite.DatasetID, run.ID)
+		id, err := objectids.ParseObjectID(run.ID)
+		if err != nil || id.IsZero() {
+			return objectids.ObjectID{}, "", fmt.Errorf("release gate: the run of dataset %s has id %q", suite.DatasetID, run.ID)
 		}
 		return id, "", nil
 	}
@@ -556,7 +556,7 @@ func (g *Gate) startSuite(ctx context.Context, project string, request startRequ
 // Result answers a gate. A pending gate whose runs are all terminal is
 // evaluated and its outcome stored first; a pending gate with a run still
 // queued or running is answered pending.
-func (g *Gate) Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID int64) (GateResult, error) {
+func (g *Gate) Result(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID) (GateResult, error) {
 	gate, err := g.store.GetGate(ctx, tenantProjectID, gateID)
 	if err != nil {
 		return GateResult{}, err
@@ -633,7 +633,7 @@ func (g *Gate) settle(ctx context.Context, gate GateResult) (bool, string, error
 			item.Baseline = &RunEvidence{Missing: true}
 		}
 		if suite.Regression && item.Baseline != nil {
-			cases, err := g.runs.DatasetCases(ctx, project, strconv.FormatInt(suite.DatasetID, 10))
+			cases, err := g.runs.DatasetCases(ctx, project, suite.DatasetID.String())
 			if err == nil {
 				for _, testCase := range cases {
 					item.CaseNames[testCase.ID] = CaseName(testCase.Input)
@@ -659,16 +659,16 @@ func (g *Gate) settle(ctx context.Context, gate GateResult) (bool, string, error
 
 // readRun reads one run and, when it finished, every page of its results.
 // It answers whether the run is terminal; a missing run is terminal.
-func (g *Gate) readRun(ctx context.Context, project string, runID int64) (RunEvidence, bool, error) {
+func (g *Gate) readRun(ctx context.Context, project string, runID objectids.ObjectID) (RunEvidence, bool, error) {
 	evidence := RunEvidence{EvalRunID: runID}
-	id := strconv.FormatInt(runID, 10)
+	id := runID.String()
 	run, err := g.runs.GetRun(ctx, project, id)
 	if err != nil {
 		if isStatus(err, http.StatusNotFound) {
 			evidence.Missing = true
 			return evidence, true, nil
 		}
-		return evidence, false, fmt.Errorf("release gate: read run %d: %w", runID, err)
+		return evidence, false, fmt.Errorf("release gate: read run %s: %w", runID, err)
 	}
 	if !evaluation.IsRunTerminal(run.Status) {
 		return evidence, false, nil
@@ -685,7 +685,7 @@ func (g *Gate) readRun(ctx context.Context, project string, runID int64) (RunEvi
 		page, total, err := g.runs.ListResults(ctx, project, id,
 			evaluation.ResultPage{Limit: evaluation.MaxResultPageLimit, Offset: offset})
 		if err != nil {
-			return evidence, false, fmt.Errorf("release gate: read the results of run %d: %w", runID, err)
+			return evidence, false, fmt.Errorf("release gate: read the results of run %s: %w", runID, err)
 		}
 		evidence.Results = append(evidence.Results, page...)
 		offset += len(page)
@@ -700,9 +700,9 @@ func (g *Gate) readRun(ctx context.Context, project string, runID int64) (RunEvi
 // The caller checks the role (models.applications.governance). The reason
 // is required, at most 200 characters. The gate stays failed; the override
 // is stored beside it, once.
-func (g *Gate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID, actorID int64, reason string) error {
+func (g *Gate) Override(ctx context.Context, tenantProjectID objectids.ProjectID, gateID objectids.ObjectID, actorID objectids.UserID, reason string) error {
 	reason = strings.TrimSpace(reason)
-	if actorID <= 0 {
+	if !actorID.Valid() {
 		return ErrInvalidActor
 	}
 	if reason == "" || utf8.RuneCountInString(reason) > MaxReasonLength {
@@ -811,7 +811,7 @@ func (g *Gate) Pass(ctx context.Context) (PassResult, error) {
 				"project_id", item.TenantProjectID, "application_id", item.ApplicationID, "error", err)
 			continue
 		}
-		if id > 0 {
+		if id.Valid() {
 			result.Started++
 		}
 	}
@@ -857,7 +857,7 @@ func projectKey(tenantProjectID objectids.ProjectID) string {
 }
 
 // callerID is the user id of ctx's principal, or nil.
-func callerID(ctx context.Context) *int64 {
+func callerID(ctx context.Context) *objectids.UserID {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
 		return nil
@@ -866,18 +866,18 @@ func callerID(ctx context.Context) *int64 {
 	if raw == "" {
 		raw = user.ID
 	}
-	id, err := strconv.ParseInt(raw, 10, strconv.IntSize)
-	if err != nil || id <= 0 {
+	id, err := objectids.ParseUserID(raw)
+	if err != nil || !id.Valid() {
 		return nil
 	}
 	return &id
 }
 
-func intActor(actor *int64) *int {
+func intActor(actor *objectids.UserID) *objectids.UserID {
 	if actor == nil {
 		return nil
 	}
-	value := int(*actor)
+	value := *actor
 	return &value
 }
 

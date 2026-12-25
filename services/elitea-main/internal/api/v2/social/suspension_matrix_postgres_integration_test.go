@@ -24,13 +24,13 @@ import (
 )
 
 const (
-	suspensionOwner         = "61"
-	suspensionMember        = "62"
-	suspensionSuspendedUser = "63"
-	suspensionForeign       = "64"
-	suspensionNoProject     = "65"
-	suspensionAdmin         = "66"
-	suspensionNullFlag      = "67"
+	suspensionOwner         = "00000000-0000-0000-0000-000000000061"
+	suspensionMember        = "00000000-0000-0000-0000-000000000062"
+	suspensionSuspendedUser = "00000000-0000-0000-0000-000000000063"
+	suspensionForeign       = "00000000-0000-0000-0000-000000000064"
+	suspensionNoProject     = "00000000-0000-0000-0000-000000000065"
+	suspensionAdmin         = "00000000-0000-0000-0000-000000000066"
+	suspensionNullFlag      = "00000000-0000-0000-0000-000000000067"
 )
 
 // Users sit on top of prepareCurrentFeedbackDatabase (projects 7 and 8 active,
@@ -43,17 +43,17 @@ func prepareSuspensionMatrixDatabase(t *testing.T, pool *pgxpool.Pool) {
 	prepareCurrentFeedbackDatabase(t, pool)
 	seven, eight := socialProject(7), socialProject(8)
 	for _, user := range []struct {
-		id          int64
+		id          objectids.UserID
 		email, name string
 		suspended   bool
 	}{
-		{61, "owner@seven.example", "Owner", false},
-		{62, "member@seven.example", "Member", false},
-		{63, "suspended-member@seven.example", "Suspended Member", true},
-		{64, "foreign@eight.example", "Foreign", false},
-		{65, "loner@nowhere.example", "Loner", false},
-		{66, "platform-admin@elitea.example", "Platform Admin", false},
-		{67, "null-flag@seven.example", "Null Flag", false},
+		{objectids.UserIDFromTestNumber(61), "owner@seven.example", "Owner", false},
+		{objectids.UserIDFromTestNumber(62), "member@seven.example", "Member", false},
+		{objectids.UserIDFromTestNumber(63), "suspended-member@seven.example", "Suspended Member", true},
+		{objectids.UserIDFromTestNumber(64), "foreign@eight.example", "Foreign", false},
+		{objectids.UserIDFromTestNumber(65), "loner@nowhere.example", "Loner", false},
+		{objectids.UserIDFromTestNumber(66), "platform-admin@elitea.example", "Platform Admin", false},
+		{objectids.UserIDFromTestNumber(67), "null-flag@seven.example", "Null Flag", false},
 	} {
 		seedSocialUser(t, pool, user.id, user.email, user.name, user.suspended)
 	}
@@ -62,15 +62,15 @@ INSERT INTO public.auth_core__role (name, mode)
 SELECT 'super_admin', 'administration'
 WHERE NOT EXISTS (SELECT 1 FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration');
 INSERT INTO public.auth_core__user_role (user_id, role_id)
-SELECT 66, id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
+SELECT '00000000-0000-0000-0000-000000000066', id FROM public.auth_core__role WHERE name = 'super_admin' AND mode = 'administration'`); err != nil {
 		t.Fatalf("prepare suspension matrix database: %v", err)
 	}
 	for _, grant := range []struct {
 		project objectids.ProjectID
-		user    int64
-		role    int
+		user    objectids.UserID
+		role    objectids.RoleID
 	}{
-		{seven, 61, 101}, {seven, 62, 103}, {seven, 63, 103}, {seven, 67, 103}, {eight, 64, 201},
+		{seven, objectids.UserIDFromTestNumber(61), objectids.RoleIDFromTestNumber(101)}, {seven, objectids.UserIDFromTestNumber(62), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(63), objectids.RoleIDFromTestNumber(103)}, {seven, objectids.UserIDFromTestNumber(67), objectids.RoleIDFromTestNumber(103)}, {eight, objectids.UserIDFromTestNumber(64), objectids.RoleIDFromTestNumber(201)},
 	} {
 		grantProjectRole(t, pool, grant.project, grant.user, grant.role)
 	}
@@ -159,7 +159,7 @@ func TestSocialRoutesRefuseASuspendedMemberAndASuspendedProject(t *testing.T) {
 	allowed := http.StatusOK // stands for each route's own success status
 	t.Run("active project", func(t *testing.T) {
 		exec(`ALTER TABLE public.auth_core__user ALTER COLUMN suspended DROP NOT NULL;
-UPDATE public.auth_core__user SET suspended = NULL WHERE id = 67`)
+UPDATE public.auth_core__user SET suspended = NULL WHERE id = '00000000-0000-0000-0000-000000000067'`)
 		run(t, "active", map[string]int{
 			suspensionOwner:         allowed,
 			suspensionMember:        allowed,
@@ -210,7 +210,7 @@ UPDATE centry.project SET suspended = NULL WHERE id = '` + socialProject(7).Stri
 			"":                      http.StatusUnauthorized,
 		})
 		// The suspended account is admitted again once the flag is cleared.
-		exec(`UPDATE public.auth_core__user SET suspended = FALSE WHERE id IN (63, 67)`)
+		exec(`UPDATE public.auth_core__user SET suspended = FALSE WHERE id IN ('00000000-0000-0000-0000-000000000063', '00000000-0000-0000-0000-000000000067')`)
 		for _, actor := range []string{suspensionSuspendedUser, suspensionNullFlag} {
 			if got := feedbackDo(router, http.MethodGet, actor, "/api/v2/social/authors/00000000-0000-0000-0000-000000000007", "").Code; got != http.StatusOK {
 				t.Errorf("actor %s after the flag was cleared = %d, want 200", actor, got)

@@ -94,7 +94,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 		operation:   internalGetConfiguration,
 		schema: objectSchema(map[string]any{
 			"project_id": guidProperty("Current project ID. The server verifies this value."),
-			"config_id":  intProperty("Configuration ID."),
+			"config_id":  guidProperty("Configuration ID."),
 		}, "project_id", "config_id"),
 	},
 	{
@@ -105,7 +105,7 @@ var internalConfigurationToolDefinitions = []internalConfigurationToolDefinition
 		operation:  internalUpdateConfiguration,
 		schema: objectSchema(map[string]any{
 			"project_id":   guidProperty("Current project ID. The server verifies this value."),
-			"config_id":    intProperty("Configuration ID."),
+			"config_id":    guidProperty("Configuration ID."),
 			"elitea_title": configurationTitleProperty("Optional stable configuration identifier."),
 			"label":        boundedStringProperty("Optional display name.", 0, 768),
 			"shared":       map[string]any{"type": "boolean"},

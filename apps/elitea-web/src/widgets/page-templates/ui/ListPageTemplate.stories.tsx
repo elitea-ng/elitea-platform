@@ -34,26 +34,26 @@ function credential(id: string, name: string, type: string): EntityListItem {
 }
 
 const CREDENTIALS: readonly EntityListItem[] = [
-  credential('1', 'Release notes storage', 'S3'),
-  credential('2', 'Support mailbox', 'Email'),
-  credential('3', 'Design system repository', 'GitHub'),
-  credential('4', 'Delivery board', 'Jira'),
-  credential('5', 'Team handbook', 'Confluence'),
+  credential('00000001-0000-4000-8001-000000000000', 'Release notes storage', 'S3'),
+  credential('00000002-0000-4000-8001-000000000000', 'Support mailbox', 'Email'),
+  credential('00000003-0000-4000-8001-000000000000', 'Design system repository', 'GitHub'),
+  credential('00000004-0000-4000-8001-000000000000', 'Delivery board', 'Jira'),
+  credential('00000005-0000-4000-8001-000000000000', 'Team handbook', 'Confluence'),
 ];
 
 /** More cards than the page is high. */
 const MANY = Array.from({ length: 60 }, (_, index) => credential(String(index), `Credential ${index + 1}`, 'S3'));
 
 const AGENTS: readonly EntityListItem[] = [
-  { id: '1', name: 'Release notes writer', icon: entityTypeIcon('agent'), authors: [{ name: 'Aisha Rahman' }], badge: 'Published', onClick: noop },
-  { id: '2', name: 'Interview summary', icon: entityTypeIcon('agent'), authors: [{ name: 'Mei Lin' }], badge: 'Draft', onClick: noop },
-  { id: '3', name: 'Contract reviewer', icon: entityTypeIcon('agent'), authors: [{ name: 'Tomás Herrera' }], badge: 'Published', onClick: noop },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Release notes writer', icon: entityTypeIcon('agent'), authors: [{ name: 'Aisha Rahman' }], badge: 'Published', onClick: noop },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Interview summary', icon: entityTypeIcon('agent'), authors: [{ name: 'Mei Lin' }], badge: 'Draft', onClick: noop },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'Contract reviewer', icon: entityTypeIcon('agent'), authors: [{ name: 'Tomás Herrera' }], badge: 'Published', onClick: noop },
 ];
 
 const CHATS = [
-  { id: '1', name: 'Quarterly report outline', archived: 'Archived by Aisha Rahman · 3 hours ago' },
-  { id: '2', name: 'Onboarding questions', archived: 'Archived by Mei Lin · 2 days ago' },
-  { id: '3', name: 'Supplier comparison', archived: 'Archived by Tomás Herrera · 5 days ago' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Quarterly report outline', archived: 'Archived by Aisha Rahman · 3 hours ago' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'Onboarding questions', archived: 'Archived by Mei Lin · 2 days ago' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'Supplier comparison', archived: 'Archived by Tomás Herrera · 5 days ago' },
 ] as const;
 
 const TYPES = CREDENTIALS.map((item) => ({ id: item.id, name: `${item.tags?.[0]?.name ?? ''} (1)` }));

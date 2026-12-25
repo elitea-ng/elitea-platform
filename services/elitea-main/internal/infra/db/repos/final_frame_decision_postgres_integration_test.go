@@ -291,10 +291,10 @@ func (h *terminalHarness) newTurn(next string) func() error {
 	return func() error {
 		return h.repo.projects.WithinProjectTx(h.t.Context(), h.project, interruptWriteTx, func(tx sqlExecutor) error {
 			if _, err := tx.Exec(h.t.Context(), `
-INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id, created_at)
+INSERT INTO chat_message_group (id, author_participant_id, conversation_id, created_at)
 SELECT gen_random_uuid(), question.author_participant_id, question.conversation_id, now() AT TIME ZONE 'UTC'
 FROM chat_message_group answer JOIN chat_message_group question ON question.id = answer.reply_to_id
-WHERE answer.uuid = $1::uuid`, next); err != nil {
+WHERE answer.id = $1::uuid`, next); err != nil {
 				return err
 			}
 			_, err := supersedeEarlierTurnInterrupts(h.t.Context(), tx, h.project, h.conversation, next, interruptAsker)
@@ -313,7 +313,7 @@ func TestASteeringMessageAndANewTurnThatOverlapBothFinish(t *testing.T) {
 	h.exec(`INSERT INTO elitea_runtime.execution_steering_messages (
     steering_id, execution_id, generation, project_id, response_message_id, author_user_id, idempotency_key,
     content, state, claim_lease_epoch)
-VALUES ($1::uuid, $2, 1, $4::uuid, $3::uuid, 8, 'steer', 'use the staging database', 'claimed', 1)`, steering, h.execution, h.response, h.project)
+VALUES ($1::uuid, $2, 1, $4::uuid, $3::uuid, '00000000-0000-0000-0000-000000000008', 'steer', 'use the staging database', 'claimed', 1)`, steering, h.execution, h.response, h.project)
 	repository, err := NewSteeringRepository(h.pool)
 	if err != nil {
 		t.Fatal(err)

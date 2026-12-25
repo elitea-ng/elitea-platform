@@ -52,12 +52,12 @@ func governIdleHarness(t *testing.T, h *idleHarness) {
 	h.exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-idle', 'active', '100', '200')`, idleBindingExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-idle', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, idleBindingExternal)
 	h.exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000009', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		idleBindingID, bytes.Repeat([]byte{9}, 32), idleBindingExternal, revision.ID)
 }
 
@@ -101,7 +101,7 @@ WHERE execution_id = $1`, idle).Scan(&reference.ContentID, &reference.SchemaRevi
 func TestIdleCompactionRunKeepsTheSourcesRelease(t *testing.T) {
 	h := newIdleHarness(t)
 	source := h.settledAnswer(h.newResponse(), h.agent)
-	var releaseID int64
+	var releaseID objectids.ReleaseID
 	require.NoError(t, h.pool.QueryRow(t.Context(), `
 INSERT INTO elitea_lifecycle.application_releases
     (tenant_project_id, application_id, application_version_id, name, definition_digest, definition)
@@ -112,7 +112,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000
 	created, err := h.admitter.Sweep(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, 1, created, "state %q", h.checkState(source))
-	var recorded *int64
+	var recorded *objectids.ReleaseID
 	require.NoError(t, h.pool.QueryRow(t.Context(), `SELECT release_id FROM elitea_runtime.agent_execution_jobs WHERE execution_id = $1`,
 		h.idleExecution(source)).Scan(&recorded))
 	require.NotNil(t, recorded)
@@ -149,16 +149,16 @@ func TestIdleCompactionCallsAreTaggedInAnalytics(t *testing.T) {
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now.Add(-time.Minute))
 	require.Error(t, err, "the row's ids are checked execution ids")
-	seedOriginExecutionAs(t, pool, 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "manual", "7", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "manual", "8", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "manual", "00000000-0000-0000-0000-000000000007", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "manual", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
 	_, err = pool.Exec(ctx, `
 INSERT INTO elitea_runtime.agent_idle_compactions
     (project_id, conversation_uuid, participant_id, source_execution_id, source_generation, request_started_at,
      cache_ttl_seconds, due_at, idempotency_key, state, idle_execution_id)
-VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
+VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, 1, $3, 300, $3, 'idle-compaction/' || $1, 'DONE', $2)`,
 		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", now.Add(-time.Minute))
 	require.NoError(t, err)
 	plantRunCall(t, pool, 1, 7, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", now, "gpt-4o", 200, 10, 10)
@@ -182,7 +182,7 @@ VALUES ('00000000-0000-0000-0000-000000000001', gen_random_uuid(), 1, $1, 1, $3,
 	users, _, err := repo.GetUserActivity(ctx, params)
 	require.NoError(t, err)
 	require.Len(t, users, 1)
-	require.Equal(t, "7", users[0].UserID)
+	require.Equal(t, "00000000-0000-0000-0000-000000000007", users[0].UserID)
 
 	execution, err := repo.GetExecutionAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	require.NoError(t, err)
@@ -199,7 +199,7 @@ func TestIdleCompactionBackstopRetiresTerminalRunsOncePerMinute(t *testing.T) {
 	h := newIdleHarness(t)
 	clock := time.Now()
 	h.idle.now = func() time.Time { return clock }
-	admit := func(participant int64) (string, string) {
+	admit := func(participant objectids.ParticipantID) (string, string) {
 		t.Helper()
 		source := h.settledAnswer(h.newResponse(), participant)
 		require.True(t, h.arm(source))

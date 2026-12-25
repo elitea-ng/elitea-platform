@@ -136,7 +136,7 @@ func (e *scriptedExecutor) InsertCurrentIndexTerminalNotification(
 	tag, err := e.Exec(
 		ctx,
 		"sqlc:InsertCurrentIndexTerminalNotification",
-		arg.NotificationUuid,
+		arg.NotificationID,
 		arg.ErrorMessage,
 		arg.Indexed,
 		arg.Updated,

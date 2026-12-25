@@ -986,13 +986,13 @@ fn verify_wheels_tar_platform(
     let mut lock_bytes: Option<Vec<u8>> = None;
     for entry in archive.entries().map_err(|_| ControlError::Identity)? {
         let mut entry = entry.map_err(|_| ControlError::Identity)?;
-        let path = entry
+        let raw_path = entry
             .path()
             .map_err(|_| ControlError::Identity)?
             .to_str()
             .ok_or(ControlError::Identity)?
-            .trim_start_matches("./")
             .to_owned();
+        let path = raw_path.strip_prefix("./").unwrap_or(&raw_path);
         if path != "bundle.json" {
             continue;
         }
@@ -1450,5 +1450,37 @@ mod tests {
             builder.finish().unwrap();
         }
         assert!(verify_wheels_tar_platform(&sym_tar, &expected).is_err());
+    }
+
+    #[test]
+    fn verify_wheels_tar_platform_requires_single_dot_slash() {
+        let expected = crate::sandbox::native_bundle::NativePlatform {
+            os: "linux".into(),
+            arch: "amd64".into(),
+            abi: "gnu".into(),
+        };
+        let build_bundle_tar = |name: &str| -> Vec<u8> {
+            let mut out = Vec::new();
+            {
+                let mut builder = tar::Builder::new(&mut out);
+                let bundle_json = br#"{"platform":{"os":"linux","arch":"amd64","abi":"gnu"}}"#;
+                let mut header = tar::Header::new_gnu();
+                header.set_size(bundle_json.len() as u64);
+                header.set_mode(0o644);
+                // Write the raw header name directly so tar::Builder does not normalize `././`.
+                let mut name_bytes = [0_u8; 100];
+                let raw = name.as_bytes();
+                name_bytes[..raw.len()].copy_from_slice(raw);
+                header.as_gnu_mut().unwrap().name = name_bytes;
+                header.set_cksum();
+                builder.append(&header, &bundle_json[..]).unwrap();
+                builder.finish().unwrap();
+            }
+            out
+        };
+        assert!(verify_wheels_tar_platform(&build_bundle_tar("./bundle.json"), &expected).is_ok());
+        assert!(
+            verify_wheels_tar_platform(&build_bundle_tar("././bundle.json"), &expected).is_err()
+        );
     }
 }

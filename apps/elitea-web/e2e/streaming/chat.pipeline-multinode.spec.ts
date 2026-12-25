@@ -403,7 +403,7 @@ test('a two-node graph connected on the canvas runs BOTH nodes, in the order the
     conversationResponse.status(),
     `the editor pane must create its own conversation: ${(await conversationResponse.text()).slice(0, 300)}`,
   ).toBeLessThan(300);
-  const conversationId = String(((await conversationResponse.json()) as { id?: string | number }).id ?? '');
+  const conversationId = String(((await conversationResponse.json()) as { id?: string }).id ?? '');
   expect(conversationId, 'the pane must create a conversation before it can send').not.toBe('');
 
   // Same shape, same reason as `chat.pipeline-authored.spec.ts`: the

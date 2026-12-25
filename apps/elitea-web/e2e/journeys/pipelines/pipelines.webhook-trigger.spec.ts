@@ -481,7 +481,7 @@ test('the schedule write refuses an unparseable cron, stores a five-field one, a
   expect(typeof saved['next_run'], 'a valid cron previews its next run').toBe('string');
   // The saver is the author, and the author's permission is what a fire
   // re-resolves — so this field is the identity a scheduled run executes as.
-  expect(typeof saved['author_id']).toBe('number');
+  expect(String(saved['author_id'])).toMatch(/^[0-9a-f-]{36}$/);
 
   const readBack = await readPipelineSchedule(page.request, scope);
   expect(readBack['cron']).toBe('*/5 * * * *');

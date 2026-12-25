@@ -77,7 +77,7 @@ func TestExecutionSuspensions_AgentScopeCancelsOnlyThatAgentsRuns(t *testing.T) 
 
 	created, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
-		Reason: "loops", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
+		Reason: "loops", ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestExecutionSuspensions_AgentScopeCancelsOnlyThatAgentsRuns(t *testing.T) 
 	var already *safety.AlreadySuspendedError
 	if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeAgent, ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
-		Reason: "again", ActorID: 8, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
+		Reason: "again", ActorID: objectids.UserIDFromTestNumber(8), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	}); !errors.As(err, &already) || already.Existing.ID != created.ID {
 		t.Fatalf("err = %v, want the existing suspension", err)
 	}
@@ -110,7 +110,7 @@ func TestExecutionSuspensions_ProjectAndPlatformScopesCancelEverythingTheyCover(
 
 	project, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeProject, ProjectID: objectids.ProjectIDFromTestNumber(1)},
-		Reason: "incident", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeGovernanceRole,
+		Reason: "incident", ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeGovernanceRole,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +123,7 @@ func TestExecutionSuspensions_ProjectAndPlatformScopesCancelEverythingTheyCover(
 
 	platform, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopePlatform},
-		Reason: "kill switch", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeTwoPerson,
+		Reason: "kill switch", ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeTwoPerson,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -139,14 +139,14 @@ func TestExecutionSuspensions_ProjectAndPlatformScopesCancelEverythingTheyCover(
 
 	// two_person: the database refuses the suspender as the resumer even if
 	// the service were bypassed.
-	if _, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: 7}); !errors.Is(err, safety.ErrResumeForbidden) {
+	if _, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: objectids.UserIDFromTestNumber(7)}); !errors.Is(err, safety.ErrResumeForbidden) {
 		t.Fatalf("self-resume of a two-person stop: %v", err)
 	}
-	resumed, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: 8, Reason: "clear"})
+	resumed, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: objectids.UserIDFromTestNumber(8), Reason: "clear"})
 	if err != nil || resumed.Active() || resumed.ResumeReason != "clear" {
 		t.Fatalf("resume = %+v, %v", resumed, err)
 	}
-	if _, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: 9}); !errors.Is(err, safety.ErrNotActive) {
+	if _, err := repo.ResumeSuspension(t.Context(), safety.ResumeRecord{ID: platform.ID, ResumedBy: objectids.UserIDFromTestNumber(9)}); !errors.Is(err, safety.ErrNotActive) {
 		t.Fatalf("second resume: %v", err)
 	}
 	listed, err := repo.ListSuspensions(t.Context(), safety.ListFilter{ProjectID: objectids.ProjectIDFromTestNumber(1), Limit: 10})
@@ -159,7 +159,7 @@ func TestExecutionSuspensions_ToolkitTypeReachesTheGuardrailRead(t *testing.T) {
 	repo, pool := newSuspensionRepo(t)
 	if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
 		Target: safety.Target{Scope: safety.ScopeToolkitType, ToolkitType: "github"},
-		Reason: "token leak", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
+		Reason: "token leak", ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ WHERE scope = 'toolkit_type' AND resumed_at IS NULL`).Scan(&key); err != nil || 
 	// A non-canonical key is refused by the CHECK.
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.execution_suspensions (scope, scope_key, reason, actor_id)
-VALUES ('toolkit_type', 'Git Hub', 'x', 1)`); err == nil {
+VALUES ('toolkit_type', 'Git Hub', 'x', '00000000-0000-0000-0000-000000000001')`); err == nil {
 		t.Fatal("a non-canonical toolkit key must be refused")
 	}
 }
@@ -191,7 +191,7 @@ func TestExecutionSuspensions_ALargeProjectNumberDoesNotSuspendProjectOne(t *tes
 		{Scope: safety.ScopeAgent, ProjectID: large, ApplicationID: objectids.ApplicationIDFromTestNumber(31)},
 	} {
 		if _, err := repo.CreateSuspension(t.Context(), safety.NewSuspension{
-			Target: target, Reason: "x", ActorID: 7, Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
+			Target: target, Reason: "x", ActorID: objectids.UserIDFromTestNumber(7), Source: safety.SourceManual, ResumeRequires: safety.ResumeAnyAdmin,
 		}); err != nil {
 			t.Fatalf("%+v: %v", target, err)
 		}

@@ -150,7 +150,7 @@ type IDGenerator func() (string, error)
 // StartRequest is one start call.
 type StartRequest struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	TokenID          string
 	NativeClientID   string
 	ConversationUUID string
@@ -158,7 +158,7 @@ type StartRequest struct {
 	UserInput        string
 	// ParticipantID names the conversation's agent participant that answers;
 	// 0 means the conversation's model (dummy) participant.
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// AuditRoute is the matched route pattern for the audit event.
 	AuditRoute string
 	// Unattended is the turn's grant (ADR-0045); nil for an attended turn.
@@ -166,7 +166,7 @@ type StartRequest struct {
 	// AddressedTo are the agent participants the person addressed (ADR-0050
 	// decision 7c, issue 1806); empty is no address. Main routes the message
 	// by the conversation's floor (floor.go).
-	AddressedTo []int64
+	AddressedTo []objectids.ParticipantID
 	// FloorTurn names a later turn of a routed message: the turn at
 	// Position of the message whose first turn's question is QuestionID.
 	// Nil for a person's message.
@@ -187,7 +187,7 @@ type StartOutcome struct {
 	QuestionID        string
 	ResponseMessageID string
 	ConversationUUID  string
-	ParticipantID     int64
+	ParticipantID     objectids.ParticipantID
 	ExpiresAt         time.Time
 	Created           bool
 	// Executor is where the answering agent runs: ExecutorLocal or
@@ -208,20 +208,20 @@ type StartOutcome struct {
 type StartRecord struct {
 	ExecutionID       string
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	TokenID           string
 	NativeClientID    string
 	ConversationUUID  string
 	QuestionID        string
 	ResponseMessageID string
-	ParticipantID     int64
+	ParticipantID     objectids.ParticipantID
 	MemoriesUsed      int
 	TTL               time.Duration
 	// Grant is the admitted grant; nil for an attended turn.
 	Grant *StartGrant
 	// FloorTargets is the routed order of a person's message (the first is
 	// ParticipantID); empty when the floor does not apply.
-	FloorTargets []int64
+	FloorTargets []objectids.ParticipantID
 	// FloorTurn is set on a later turn of a routed message.
 	FloorTurn *FloorTurnRef
 
@@ -300,7 +300,7 @@ type StartedTurn struct {
 
 	ExecutionID       string
 	ResponseMessageID string
-	ParticipantID     int64
+	ParticipantID     objectids.ParticipantID
 	ExpiresAt         time.Time
 	Created           bool
 	// Chain is the turn's chain link; nil for an attended turn.
@@ -309,7 +309,7 @@ type StartedTurn struct {
 	// belongs to (its own question id for the first turn); empty when the
 	// floor does not apply.
 	FloorQuestionID string
-	FloorTargets    []int64
+	FloorTargets    []objectids.ParticipantID
 	// Executor is where the answering participant runs: ExecutorLocal or
 	// ExecutorCloud (its mapping's entity_settings.executor).
 	Executor string
@@ -358,8 +358,8 @@ type LocalWorkReport struct {
 	// MemoriesSaved and MemoriesDeleted are the ids of the person's memories
 	// the turn's memory tools saved and deleted, in call order (#1415).
 	// omitempty keeps the commit digest of a report without them unchanged.
-	MemoriesSaved   []int64 `json:"memories_saved,omitempty"`
-	MemoriesDeleted []int64 `json:"memories_deleted,omitempty"`
+	MemoriesSaved   []objectids.ObjectID `json:"memories_saved,omitempty"`
+	MemoriesDeleted []objectids.ObjectID `json:"memories_deleted,omitempty"`
 	// HostCommands is how many commands ran outside the OS sandbox in a
 	// trusted folder, and Trusted whether the folder was trusted when the
 	// turn ran (ADR-0061 decision 5i, client contract 1.67). omitempty keeps
@@ -415,7 +415,7 @@ type Credential struct {
 // CommitRequest is one commit call.
 type CommitRequest struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	Credential       Credential
 	ExecutionID      string
 	UserMessage      string
@@ -459,7 +459,7 @@ const SignalContractOutcomeKinds = 1
 // CommitRecord is what the store writes for a commit.
 type CommitRecord struct {
 	ProjectID        objectids.ProjectID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	Credential       Credential
 	ExecutionID      string
 	UserMessage      string
@@ -743,12 +743,12 @@ func (s *Service) Commit(ctx context.Context, request CommitRequest) (CommittedT
 	return turn, nil
 }
 
-func (s *Service) record(ctx context.Context, userID int64, projectID objectids.ProjectID, route string, started time.Time, action, executionID string) {
+func (s *Service) record(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, route string, started time.Time, action, executionID string) {
 	status := int32(200)
 	duration := float64(s.now().Sub(started).Microseconds()) / 1000
 	s.recorder.Record(ctx, audit.Event{
 		Timestamp:  s.now().UTC(),
-		UserID:     audit.ID(userID),
+		UserGUID:   audit.UserGUID(userID),
 		ProjectID:  &projectID,
 		EventType:  audit.EventTypeAgent,
 		Action:     action,
@@ -772,8 +772,8 @@ var localTurnNamespace = uuid.MustParse("6a0e7a36-63d1-4f3b-9a51-0c2d1d6b2a29")
 
 func validStart(request StartRequest) bool {
 	return request.ProjectID.Valid() &&
-		request.ActorUserID > 0 && request.ActorUserID <= 2147483647 &&
-		request.TokenID != "" && request.ParticipantID >= 0 && request.ParticipantID <= 2147483647 &&
+		request.ActorUserID.Valid() &&
+		request.TokenID != "" &&
 		ValidUUID(request.ConversationUUID) && ValidUUID(request.QuestionID) &&
 		validText(request.UserInput, MaxUserMessageBytes, false) &&
 		validAddressedTo(request.AddressedTo) && validFloorTurn(request)
@@ -781,7 +781,7 @@ func validStart(request StartRequest) bool {
 
 func validCommit(request CommitRequest) bool {
 	if !request.ProjectID.Valid() ||
-		request.ActorUserID <= 0 || request.ActorUserID > 2147483647 ||
+		!request.ActorUserID.Valid() ||
 		request.Credential.TokenID == "" ||
 		!ValidExecutionID(request.ExecutionID) ||
 		!validText(request.UserMessage, MaxUserMessageBytes, false) ||
@@ -908,13 +908,13 @@ type boundedReport struct {
 	CommandsTotal int             `json:"commands_total"`
 	Paths         []string        `json:"paths_touched"`
 	PathsTotal    int             `json:"paths_total"`
-	// The memory ids (at most MaxReportedMemoryIDs each, positive only) and
+	// The memory ids (at most MaxReportedMemoryIDs each) and
 	// how many the client reported.
-	MemoriesSaved        []int64 `json:"memories_saved"`
-	MemoriesSavedTotal   int     `json:"memories_saved_total"`
-	MemoriesDeleted      []int64 `json:"memories_deleted"`
-	MemoriesDeletedTotal int     `json:"memories_deleted_total"`
-	Reported             string  `json:"reported_by"`
+	MemoriesSaved        []objectids.ObjectID `json:"memories_saved"`
+	MemoriesSavedTotal   int                  `json:"memories_saved_total"`
+	MemoriesDeleted      []objectids.ObjectID `json:"memories_deleted"`
+	MemoriesDeletedTotal int                  `json:"memories_deleted_total"`
+	Reported             string               `json:"reported_by"`
 	// HostCommands and Trusted as the client reported them, and
 	// RanOutsideSandbox when HostCommands is above 0: the "Ran outside the
 	// sandbox" marker web and mobile show on the turn (ADR-0061, issue 3069).
@@ -1020,15 +1020,15 @@ func boundReport(report LocalWorkReport) boundedReport {
 	return out
 }
 
-// boundMemoryIDs keeps the first MaxReportedMemoryIDs positive ids; a memory
-// id is a positive row id, so anything else is not one.
-func boundMemoryIDs(ids []int64) []int64 {
-	out := []int64{}
+// boundMemoryIDs keeps the first MaxReportedMemoryIDs ids; the empty GUID names
+// no memory.
+func boundMemoryIDs(ids []objectids.ObjectID) []objectids.ObjectID {
+	out := []objectids.ObjectID{}
 	for _, id := range ids {
 		if len(out) == MaxReportedMemoryIDs {
 			break
 		}
-		if id > 0 {
+		if id.Valid() {
 			out = append(out, id)
 		}
 	}

@@ -114,7 +114,7 @@ type signInJourney struct {
 func newSignInJourney(t *testing.T, pool *pgxpool.Pool, clientAttempts int64, overrides rules.Overrides) *signInJourney {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES ($1, $2)`, burstUserID, burstEmail); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email) VALUES ($1, $2)`, objectids.UserIDFromTestNumber(uint64(burstUserID)), burstEmail); err != nil {
 		t.Fatalf("seed the account: %v", err)
 	}
 	clock := &burstClock{now: time.Now().UTC().Truncate(time.Second)}
@@ -329,7 +329,7 @@ SELECT partition, convert_from(canonical, 'UTF8')::jsonb #>> '{signal,labels}',
 		if !strings.Contains(labels, securitysignal.LabelReason+string(browserapp.SignInBadCredentials)) {
 			t.Errorf("a failure's labels %s name no reason %s", labels, browserapp.SignInBadCredentials)
 		}
-		if targetType != "user" || targetID == "" || strings.Contains(targetID, "@") || targetID == fmt.Sprint(burstUserID) {
+		if targetType != "user" || targetID == "" || strings.Contains(targetID, "@") || targetID == objectids.UserIDFromTestNumber(burstUserID).String() {
 			t.Errorf("a failure names the account as %s %q, want the person's pseudonym", targetType, targetID)
 		}
 	}

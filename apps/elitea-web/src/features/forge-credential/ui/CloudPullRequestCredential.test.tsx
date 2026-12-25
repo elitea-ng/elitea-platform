@@ -35,7 +35,7 @@ function serve(status = 200, listStatus = 200): { bodies: unknown[] } {
       if (listStatus !== 200 && type === 'gitlab') return HttpResponse.json({ error: 'unavailable' }, { status: listStatus });
       return HttpResponse.json(type === 'gitlab' ? page(['team-gitlab']) : page(['team-github'], ['org-github']));
     }),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 1, name: 'Alice', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000001-0000-4000-8001-000000000000', name: 'Alice', personal_project_id: '00000007-0000-4000-8001-000000000000' })),
     http.get(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, ({ request }) => {
       const type = new URL(request.url).searchParams.get('type');
       return HttpResponse.json(type === 'github' ? page(['my-pat']) : page([]));

@@ -35,7 +35,7 @@ func TestCurrentInternalMCPSelectionBecomesExecutableReferences(t *testing.T) {
 			version["tools"] = []any{}
 			raw, err := json.Marshal(version)
 			require.NoError(t, err)
-			frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, VersionDetails: raw, InternalTools: json.RawMessage(tc.conversation)})
+			frozen, err := freezer.FreezeCurrentApplicationVersion(t.Context(), CurrentApplicationVersionFreezeRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), VersionDetails: raw, InternalTools: json.RawMessage(tc.conversation)})
 			require.NoError(t, err)
 			decoded, err := decodeCurrentApplicationVersion(frozen)
 			require.NoError(t, err)

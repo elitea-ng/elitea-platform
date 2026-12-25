@@ -216,7 +216,7 @@ func (b *Broker) providerAccessToken(ctx context.Context, req RedeemRequest, fac
 		return provideroauth.AccessToken{}, &Denial{Code: CodeBackendUnavailable, reason: "provider_oauth_not_configured"}
 	}
 	r := facts.request
-	if facts.runSubjectUser <= 0 || r.Subject.UserID != facts.runSubjectUser {
+	if !facts.runSubjectUser.Valid() || r.Subject.UserID != facts.runSubjectUser {
 		return provideroauth.AccessToken{}, &Denial{Code: CodeDenied, reason: "provider_oauth_no_user_subject"}
 	}
 	key := provideroauth.GrantKey{
@@ -358,7 +358,7 @@ func exchangeScopes(target credentialgrant.TargetBinding, adapterResource string
 
 func (b *Broker) authorizationRequired(ctx context.Context, req RedeemRequest, facts requestFacts, scopes []string, reason, claims string) *Denial {
 	actor := parseUserID(req.Run.ActorID)
-	if actor <= 0 || req.Run.ConversationUUID == "" || req.Run.ResponseMessageID == "" {
+	if !actor.Valid() || req.Run.ConversationUUID == "" || req.Run.ResponseMessageID == "" {
 		// Only a chat turn can pause for the user; any other run is refused.
 		return &Denial{Code: CodeDenied, reason: "authorization_required_unattended"}
 	}

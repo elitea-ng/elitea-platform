@@ -3,13 +3,14 @@ package credentialconsent
 import (
 	"context"
 	"encoding/base64"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -32,12 +33,12 @@ type entraStore struct {
 	revoked   []string
 }
 
-func (s *entraStore) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user int64) (delegationstore.Requirement, error) {
+func (s *entraStore) RequirementFor(_ context.Context, reference string, project objectids.ProjectID, user objectids.UserID) (delegationstore.Requirement, error) {
 	s.reads++
-	if reference != entraRef || project != objectids.ProjectIDFromTestNumber(7) || user != 11 {
+	if reference != entraRef || project != objectids.ProjectIDFromTestNumber(7) || user != objectids.UserIDFromTestNumber(11) {
 		return delegationstore.Requirement{}, delegationstore.ErrRequirementNotFound
 	}
-	return delegationstore.Requirement{Reference: entraRef, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+	return delegationstore.Requirement{Reference: entraRef, TenantProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		DelegationID: "d-1", Reason: delegationstore.ReasonInteractionRequired, CreatedAt: time.Unix(100, 0),
 		Resolved: s.resolved}, nil
 }
@@ -98,7 +99,7 @@ func entraServe(h *Handler, resolver auth.PermissionResolver, method, target, bo
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "11", UserID: "11"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}))
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, req)
 	return rec

@@ -50,7 +50,7 @@ export interface AdminUsersPageState {
   readonly offset: number;
   readonly sortField: string;
   readonly sortDirection: 'asc' | 'desc';
-  readonly selectedIds: number[];
+  readonly selectedIds: string[];
   /** The dangerous action waiting for its confirmation (ADR-0059 R3.8b). */
   readonly dangerous: AdminUserDangerousDialog | undefined;
   readonly errorMessage: string;
@@ -66,7 +66,7 @@ export interface AdminUsersPageState {
   readonly loadErrorMessage: string;
   readonly isDeleting: boolean;
   readonly isExporting: boolean;
-  readonly pendingIds: ReadonlySet<number>;
+  readonly pendingIds: ReadonlySet<string>;
 
   /** The administration roles of the mode, from the roles API (ADR-0059 R0.8c). */
   readonly roleOptions: readonly AdministrationRole[];
@@ -78,7 +78,7 @@ export interface AdminUsersPageState {
   readonly onSort: (field: string, direction: 'asc' | 'desc') => void;
   readonly onOffset: (offset: number) => void;
   readonly onDismissError: () => void;
-  readonly onRequestDelete: (ids: number[]) => void;
+  readonly onRequestDelete: (ids: string[]) => void;
   readonly onCancelDangerous: () => void;
   readonly onConfirmDangerous: (reason: AdminReason) => void;
   /**
@@ -91,7 +91,7 @@ export interface AdminUsersPageState {
   readonly onExport: () => void;
 
   /** `undefined` ⇒ the control is not rendered on this tab / for this user. */
-  readonly onSelectionChange: ((ids: number[]) => void) | undefined;
+  readonly onSelectionChange: ((ids: string[]) => void) | undefined;
   /**
    * The per-row controls, as one MEMOISED object — `AdminUsersTable` is
    * `memo`'d and derives its columns from this, so a fresh literal per render
@@ -153,11 +153,11 @@ interface InFlight<TVariables> {
 }
 
 function collectPendingIds(
-  role: InFlight<{ userId: number }>,
-  suspend: InFlight<{ userId: number }>,
-  remove: InFlight<readonly number[]>,
-): ReadonlySet<number> {
-  const pending = new Set<number>();
+  role: InFlight<{ userId: string }>,
+  suspend: InFlight<{ userId: string }>,
+  remove: InFlight<readonly string[]>,
+): ReadonlySet<string> {
+  const pending = new Set<string>();
   if (role.isPending && role.variables) pending.add(role.variables.userId);
   if (suspend.isPending && suspend.variables) pending.add(suspend.variables.userId);
   if (remove.isPending && remove.variables) remove.variables.forEach((id) => pending.add(id));
@@ -170,7 +170,7 @@ export function useAdminUsersPage(): AdminUsersPageState {
   const [offset, setOffset] = useState(0);
   const [sortField, setSortField] = useState('name');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [errorMessage, setErrorMessage] = useState('');
   const [activityUser, setActivityUser] = useState<AdminUserRow | null>(null);
   const [isExporting, setIsExporting] = useState(false);
@@ -199,7 +199,7 @@ export function useAdminUsersPage(): AdminUsersPageState {
     { offset, pageSize: ADMIN_USERS_PAGE_SIZE, shown: listing.rows.length, total: listing.total },
     setOffset,
   );
-  const onDeleted = useCallback((ids: readonly number[]) => {
+  const onDeleted = useCallback((ids: readonly string[]) => {
     setSelectedIds((previous) => previous.filter((id) => !ids.includes(id)));
   }, []);
   const clearError = useCallback(() => setErrorMessage(''), []);

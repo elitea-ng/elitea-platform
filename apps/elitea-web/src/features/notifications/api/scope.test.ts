@@ -7,7 +7,7 @@ import type { NotificationWire } from './notifications';
 // names no project. The wire keeps `project_id` nullable (null for a
 // platform row) and adds `scope`, which a reader parses leniently.
 const wire: NotificationWire = {
-  id: 9,
+  id: '00000009-0000-4000-8001-000000000000',
   event_type: 'personal_access_token_expiring',
   created_at: '2026-12-06T09:00:00Z',
   is_seen: false,

@@ -1,7 +1,8 @@
 /**
  * The list editor behind the Features page's two array fields — unit A14,
  * issue #200: `agent_categories` (strings) and `publish_whitelist_project_ids`
- * (integers).
+ * (project GUIDs).
+ * A field of plain numbers, such as the export thresholds, uses the integer editor.
  *
  * A row per entry rather than one comma-separated box. A category may legitimately
  * contain a comma ("Knowledge, Docs & Research" is the shape of the built-in
@@ -15,7 +16,7 @@
  * (`validateArrayItems`), and that is the boundary. This is the courtesy: both
  * consumers of these arrays type-assert their elements and SKIP what does not
  * match, so an entry of the wrong type would have been stored, echoed back and
- * rendered while doing nothing. Catching "12a" as a project id at the moment of
+ * rendered while doing nothing. Catching a wrong project id at the moment of
  * typing is much cheaper than catching it as a whitelist that mysteriously omits
  * one project.
  *
@@ -63,7 +64,7 @@ export function listRowError(row: string, itemType: ConfigListItemType): string 
   if (itemType === 'integer' && !/^-?\d+$/.test(trimmed)) {
     return t(
       'pages.admin.features.list.integer',
-      'Enter a whole number — this is a project id, and a value that is not one is ignored by the guardrail.',
+      'Enter a whole number.',
     );
   }
   // A GUID list (the scoped projects and agents of a governance entry): the

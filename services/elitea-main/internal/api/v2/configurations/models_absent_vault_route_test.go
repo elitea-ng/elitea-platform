@@ -43,7 +43,7 @@ func TestCurrentModelCatalogRouteAnswersWithNoVault(t *testing.T) {
 	route := newCurrentModelCatalogRoute(t, service, permissionResolverFunc(
 		func(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 			return auth.PermissionResolution{
-				UserID:      11,
+				UserID:      objectids.UserIDFromTestNumber(11),
 				Permissions: []string{handler.CurrentModelCatalogPermission},
 			}, nil
 		},

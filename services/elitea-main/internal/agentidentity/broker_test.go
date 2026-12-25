@@ -144,7 +144,7 @@ func TestOpenSessionWithoutConfiguredProviderDeniesWithTypedReason(t *testing.T)
 // evidence, or against an adapter or policy that does not accept it, is
 // denied before any adapter call.
 func TestAssertedEvidenceIsDeniedBeforeAnyAdapterCall(t *testing.T) {
-	asserted := agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:42", MandateID: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d01"}
+	asserted := agentidentity.AssertedUserEvidence{Issuer: "elitea", Subject: "user:00000000-0000-0000-0000-000000000042", MandateID: "0192f5e2-7c3a-7b1e-8a9d-2b4c6d8e0d01"}
 	t.Run("delegated_verified never takes asserted evidence", func(t *testing.T) {
 		f := newBrokerFixture(t, assertedAllowed{allowAllRevision().Document})
 		f.provider.Caps.AcceptsAssertedUser = true
@@ -187,7 +187,7 @@ func TestAssertedEvidenceIsDeniedBeforeAnyAdapterCall(t *testing.T) {
 			t.Fatal(err)
 		}
 		cred, err := f.broker.Credential(context.Background(), claimFor(ref), agentidentity.CredentialRequest{Audience: "api://crm"})
-		if err != nil || cred.Actor.Subject == nil || cred.Actor.Subject.Ref != "user:42" {
+		if err != nil || cred.Actor.Subject == nil || cred.Actor.Subject.Ref != "user:00000000-0000-0000-0000-000000000042" {
 			t.Fatalf("Credential = %+v, %v", cred.Actor, err)
 		}
 	})

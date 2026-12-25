@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -233,7 +232,7 @@ func RequireResolvedMembershipPermissions(
 				return
 			}
 
-			user.UserID = strconv.FormatInt(resolution.UserID, 10)
+			user.UserID = resolution.UserID.String()
 			ctx := auth.ContextWithUser(r.Context(), user)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		}))
@@ -300,7 +299,7 @@ func RequireResolvedPermissionsForProject(
 				return
 			}
 
-			user.UserID = strconv.FormatInt(resolution.UserID, 10)
+			user.UserID = resolution.UserID.String()
 			ctx := auth.ContextWithUser(r.Context(), user)
 			ctx = context.WithValue(ctx, resolvedProjectPermissionsKey{}, resolvedProjectPermissions{
 				mode: mode, projectID: resolvedProjectID, permissions: append([]string(nil), resolution.Permissions...),

@@ -75,7 +75,7 @@ func TestNodeRecoveryAckReconciliationNeverAutomaticallyRestores(t *testing.T) {
 				tc.mutate(&n)
 				cont, _ = json.Marshal(n)
 			}
-			rows := append(recoveryClaimRows(), scriptedRow{values: []any{r.ActivationID, r.JournalRevision}}, scriptedRow{values: []any{raw, digest[:], "AUTHORIZED", action, "11", "", uint64(0), []byte(nil)}})
+			rows := append(recoveryClaimRows(), scriptedRow{values: []any{r.ActivationID, r.JournalRevision}}, scriptedRow{values: []any{raw, digest[:], "AUTHORIZED", action, "00000000-0000-0000-0000-000000000011", "", uint64(0), []byte(nil)}})
 			e := &scriptedExecutor{rowResults: rows, execTags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("INSERT 0 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("INSERT 0 1")}}
 			s := &recoveryTxStore{scriptedExecutor: e}
 			repo := recoveryRepo(t, s)
@@ -117,7 +117,7 @@ func TestNodeRecoveryStoppedAckHasOnlyTerminalAuthority(t *testing.T) {
 				rows[i].values[3] = "RUNNING"
 			}
 		}
-		rows = append(rows, scriptedRow{values: []any{r.ActivationID, r.JournalRevision}}, scriptedRow{values: []any{raw, digest, status, action, "11", consumed, applied, saved}})
+		rows = append(rows, scriptedRow{values: []any{r.ActivationID, r.JournalRevision}}, scriptedRow{values: []any{raw, digest, status, action, "00000000-0000-0000-0000-000000000011", consumed, applied, saved}})
 		e := &scriptedExecutor{rowResults: rows, execTags: []pgconn.CommandTag{pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("UPDATE 1"), pgconn.NewCommandTag("INSERT 0 1")}}
 		s := &recoveryTxStore{scriptedExecutor: e}
 		out, err := recoveryRepo(t, s).AcknowledgeNodeRecovery(t.Context(), recoveryClaim(), ack)
@@ -137,7 +137,7 @@ func TestNodeRecoveryAckRejectsConflictingAppliedReplay(t *testing.T) {
 	for i := range rows {
 		rows[i].values[3] = "RUNNING"
 	}
-	rows = append(rows, scriptedRow{values: []any{r.ActivationID, r.JournalRevision}}, scriptedRow{values: []any{raw, digest, "RESUMED", action, "11", "prior", uint64(4), []byte(`{}`)}})
+	rows = append(rows, scriptedRow{values: []any{r.ActivationID, r.JournalRevision}}, scriptedRow{values: []any{raw, digest, "RESUMED", action, "00000000-0000-0000-0000-000000000011", "prior", uint64(4), []byte(`{}`)}})
 	e := &scriptedExecutor{rowResults: rows}
 	s := &recoveryTxStore{scriptedExecutor: e}
 	_, err := recoveryRepo(t, s).AcknowledgeNodeRecovery(t.Context(), recoveryClaim(), storage.NodeRecoveryAck{RequestID: strings.Repeat("2", 64), ActivationID: r.ActivationID, ExpectedRevision: 3, ReceiptSHA256: sha, AppliedRevision: 4})

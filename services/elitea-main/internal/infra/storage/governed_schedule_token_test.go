@@ -20,19 +20,19 @@ func TestGovernedScheduledRunNeverIssuesTheProjectToken(t *testing.T) {
 	service, err := NewEliteaClientTokenServiceWithSchedules(
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
-				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: runtimeContextInitiatorSchedule,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: runtimeContextInitiatorSchedule,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			actorIssueCalls++
 			return "", errors.New("actor issuer must not be used")
 		}),
 		projectSystemTokenIssuerFunc(func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
-			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: "project.system.signature"}, nil
+			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: "project.system.signature"}, nil
 		}),
 		projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {
-			return auth.User{ID: "777", UserID: "777", TokenID: "778", AuthType: "token"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778", AuthType: "token"}, nil
 		}),
 		stubProjectSecretsHeader("project-header-value"),
 	)
@@ -61,24 +61,24 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 	service, err := NewEliteaClientTokenServiceWithSchedules(
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return RuntimeContextAuthorization{
-				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "900", Initiator: runtimeContextInitiatorSchedule,
+				ResourceProjectID: objectids.ProjectIDFromTestNumber(42), ActorID: "00000000-0000-0000-0000-000000000900", Initiator: runtimeContextInitiatorSchedule,
 			}, nil
 		}),
-		actorTokenIssuerFunc(func(_ context.Context, actorID int64) (string, error) {
+		actorTokenIssuerFunc(func(_ context.Context, actorID objectids.UserID) (string, error) {
 			actorIssueCalls++
-			require.Equal(t, int64(900), actorID)
+			require.Equal(t, objectids.UserIDFromTestNumber(900), actorID)
 			return "actor.pat.signature", nil
 		}),
 		projectSystemTokenIssuerFunc(func(context.Context, objectids.ProjectID) (ProjectSystemToken, error) {
 			projectIssueCalls++
-			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: 777, token: "project.system.signature"}, nil
+			return ProjectSystemToken{projectID: objectids.ProjectIDFromTestNumber(42), userID: objectids.UserIDFromTestNumber(777), token: "project.system.signature"}, nil
 		}),
 		projectTokenValidatorFunc(func(_ context.Context, token string) (auth.User, error) {
 			if token == "project.system.signature" {
-				return auth.User{ID: "777", UserID: "777", TokenID: "778", AuthType: "token"}, nil
+				return auth.User{ID: "00000000-0000-0000-0000-000000000777", UserID: "00000000-0000-0000-0000-000000000777", TokenID: "00000000-0000-0000-0000-000000000778", AuthType: "token"}, nil
 			}
 			require.Equal(t, "actor.pat.signature", token)
-			return auth.User{ID: "900", UserID: "900", TokenID: "901", AuthType: "token"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000900", UserID: "00000000-0000-0000-0000-000000000900", TokenID: "00000000-0000-0000-0000-000000000901", AuthType: "token"}, nil
 		}),
 		stubProjectSecretsHeader("project-header-value"),
 	)
@@ -98,7 +98,7 @@ func TestGovernedScheduledRunGetsARunTokenNotTheProjectToken(t *testing.T) {
 	require.Equal(t, 1, actorIssueCalls)
 	require.Equal(t, []runtoken.Binding{{
 		ExecutionID: "execution-1", Generation: 1, ClaimID: "claim-1", FenceToken: make([]byte, 32),
-		ProjectID: objectids.ProjectIDFromTestNumber(42), UserID: 900, TokenID: 901,
+		ProjectID: objectids.ProjectIDFromTestNumber(42), UserID: objectids.UserIDFromTestNumber(900), TokenID: objectids.TokenIDFromTestNumber(901),
 	}}, issued)
 
 	// Flag off (no governed pin): the project system token, as before.

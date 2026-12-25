@@ -376,7 +376,7 @@ async fn platform(model: Model) -> MockServer {
         let path = req.path.as_str();
         let ok = |body: Value| Res::json(200, &body);
         if path == "/api/v2/social/author" {
-            return ok(json!({"id": 1, "name": "Me"}));
+            return ok(json!({"id": guid_text(1), "name": "Me"}));
         }
         if path.starts_with("/api/v2/configurations/models/00000000-0000-0000-0000-000000000001?") {
             return ok(crate::d0::tests::catalogue(200_000));
@@ -412,8 +412,8 @@ async fn platform(model: Model) -> MockServer {
         }
         if path.starts_with(&format!("/api/v2/elitea_core/conversation/prompt_lib/00000000-0000-0000-0000-000000000001/{UUID}")) {
             return ok(json!({"id": guid_text(42), "message_count": 0, "uuid": UUID, "participants": [
-                {"id": 70, "entity_name": "user", "entity_meta": {"id": 1}},
-                {"id": 77, "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
+                {"id": guid_text(70), "entity_name": "user", "entity_meta": {"id": guid_text(1)}},
+                {"id": guid_text(77), "entity_name": "application", "entity_meta": {"id": guid_text(5), "project_id": guid_text(1)},
                  "entity_settings": {"version_id": guid_text(9)}}
             ]}));
         }
@@ -422,7 +422,7 @@ async fn platform(model: Model) -> MockServer {
             return ok(json!({
                 "execution_id": EXECUTION, "question_id": body["question_id"],
                 "response_message_id": "11111111-2222-4333-8444-555555555555",
-                "conversation_uuid": UUID, "participant_id": 77,
+                "conversation_uuid": UUID, "participant_id": guid_text(77),
                 "expires_at": "2026-10-10T00:00:00Z", "created": true,
                 "memory_recall": {"text": "", "count": 0, "memory_ids": []}
             }));

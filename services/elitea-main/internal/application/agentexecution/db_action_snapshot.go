@@ -36,7 +36,7 @@ func (service *CurrentApplicationStartService) WithDBActionRules(
 // zero DB rule queries and strip any stale snapshot.
 func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
+	projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
 	return freezeDBActionSnapshotOnInput(
@@ -53,7 +53,7 @@ func (service *CurrentApplicationStartService) attachFrozenDBActionSnapshot(
 func freezeDBActionSnapshotOnInput(
 	ctx context.Context,
 	loader dbaction.RuleLoader,
-	projectID objectids.ProjectID, actorID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
+	projectID objectids.ProjectID, actorID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
 	if input == nil || len(input.Application) == 0 {

@@ -49,7 +49,7 @@ export const marketplaceTeamHireRequestMembersMax = 16;
 
 export const MarketplaceTeamHireRequest = zod
   .object({
-    listing_id: zod.string(),
+    listing_id: zod.uuid(),
     version_id: zod.uuid(),
     mode: zod.string().describe("`install` or `fork`."),
     name: zod

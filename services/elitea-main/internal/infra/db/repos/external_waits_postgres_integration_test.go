@@ -48,7 +48,7 @@ func newWaitHarness(t *testing.T) *waitHarness {
 }
 
 func (h *waitHarness) run(response string) conditionwait.RunContext {
-	return conditionwait.RunContext{ExecutionID: h.executions[response], Generation: 1, ProjectID: h.project, ActorUserID: 8,
+	return conditionwait.RunContext{ExecutionID: h.executions[response], Generation: 1, ProjectID: h.project, ActorUserID: objectids.UserIDFromTestNumber(8),
 		ConversationUUID: h.conversation, ResponseMessageID: response}
 }
 
@@ -168,7 +168,7 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 		t.Fatalf("fan-out claim = %d %v", len(fanout), err)
 	}
 	targets, err := h.waits.ClaimConditionWakes(ctx, 16, time.Minute, 20)
-	if err != nil || len(targets) != 1 || targets[0].Result != string(result) || targets[0].ActorUserID != 8 ||
+	if err != nil || len(targets) != 1 || targets[0].Result != string(result) || targets[0].ActorUserID != objectids.UserIDFromTestNumber(8) ||
 		targets[0].Turn.RunCaps.GetToolCalls() != 4 || targets[0].Turn.ResumedBy != "condition" {
 		t.Fatalf("claim = %+v %v", targets, err)
 	}
@@ -179,7 +179,7 @@ AND kind = 'condition_resume' AND idempotency_key = $2`, response,
 	resumed := h.newResponse()
 	h.bindLiveClaim(resumed)
 	resumedExecution := h.executions[resumed]
-	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: h.project, ActorUserID: 8, ResponseMessageID: response,
+	turn := agentexecutionapp.CurrentContinueTurn{ProjectID: h.project, ActorUserID: objectids.UserIDFromTestNumber(8), ResponseMessageID: response,
 		ConditionResume: &agentexecutionapp.ConditionResumeTurn{WaitID: waitID, DecisionRevision: 1, ResumedBy: "condition"}}
 	admitOnce := func() error {
 		return h.repo.projects.WithinProjectTx(ctx, h.project, interruptWriteTx, func(tx sqlExecutor) error {
@@ -341,7 +341,7 @@ func TestPostgresConditionLinksSplitPositionFromCount(t *testing.T) {
 	conversation := "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 4711, ConversationUUID: conversation,
+			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(4711), ConversationUUID: conversation,
 			Origin: unattended.OriginCloud, TriggerOrigin: "manual",
 			Grant:  unattended.Grant{GrantID: grant, ContinueStepLimit: true},
 			Limits: unattended.Limits{MaxContinuations: 1, Deadline: time.Hour},
@@ -352,7 +352,7 @@ func TestPostgresConditionLinksSplitPositionFromCount(t *testing.T) {
 	link := func(execution string, uncounted bool) error {
 		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			_, err := continueRunChain(ctx, tx, unattended.ChainContinue{RootExecutionID: root, ExecutionID: execution,
-				Kind: unattended.LinkConditionResume, OwnerUserID: 4711, GrantID: grant, ProjectID: objectids.ProjectIDFromTestNumber(1),
+				Kind: unattended.LinkConditionResume, OwnerUserID: objectids.UserIDFromTestNumber(4711), GrantID: grant, ProjectID: objectids.ProjectIDFromTestNumber(1),
 				ConversationUUID: conversation, Uncounted: uncounted})
 			return err
 		})

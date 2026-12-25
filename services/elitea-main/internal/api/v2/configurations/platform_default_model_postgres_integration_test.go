@@ -9,7 +9,6 @@ package configurations_test
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"sync"
 	"testing"
 
@@ -102,7 +101,7 @@ func TestPlatformModelDeleteReleasesItsStoredDefaults(t *testing.T) {
 	id := readPlatformModel(t, router, title).ID
 
 	usage := platformLinkSend(t, router, http.MethodGet,
-		"/gateway/platform_models/"+strconv.Itoa(id)+"/default_usage", nil)
+		"/gateway/platform_models/"+id.String()+"/default_usage", nil)
 	if usage.Code != http.StatusOK {
 		t.Fatalf("default_usage = %d; body = %s", usage.Code, usage.Body.String())
 	}
@@ -112,7 +111,7 @@ func TestPlatformModelDeleteReleasesItsStoredDefaults(t *testing.T) {
 	}
 
 	deleted := platformLinkSend(t, router, http.MethodDelete,
-		"/gateway/platform_models/"+strconv.Itoa(id), nil)
+		"/gateway/platform_models/"+id.String(), nil)
 	if deleted.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d; body = %s", deleted.Code, deleted.Body.String())
 	}
@@ -122,12 +121,12 @@ func TestPlatformModelDeleteReleasesItsStoredDefaults(t *testing.T) {
 
 	// A second delete finds no row: 404, and nothing more to release.
 	again := platformLinkSend(t, router, http.MethodDelete,
-		"/gateway/platform_models/"+strconv.Itoa(id), nil)
+		"/gateway/platform_models/"+id.String(), nil)
 	if again.Code != http.StatusNotFound || len(defaults.releases) != 1 {
 		t.Fatalf("second delete = %d releases=%+v", again.Code, defaults.releases)
 	}
 	gone := platformLinkSend(t, router, http.MethodGet,
-		"/gateway/platform_models/"+strconv.Itoa(id)+"/default_usage", nil)
+		"/gateway/platform_models/"+id.String()+"/default_usage", nil)
 	if gone.Code != http.StatusNotFound {
 		t.Fatalf("default_usage of a deleted model = %d, want 404", gone.Code)
 	}

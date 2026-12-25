@@ -390,7 +390,7 @@ FROM public.auth_core__user AS account
 WHERE account.suspended IS NOT TRUE
   AND `+standingHolder("$1")+`
   AND (NOT $2::boolean OR NOT `+administratorRoleHolder+`)
-ORDER BY account.id`, permission, outsideAdministrators)
+ORDER BY account.seq`, permission, outsideAdministrators)
 	if err != nil {
 		return nil, fmt.Errorf("read the holders of %s: %w", permission, err)
 	}

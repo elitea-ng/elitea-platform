@@ -42,7 +42,7 @@ const reconcileTestEventID = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f5a01"
 func verdictRowOf(c gatewaySignalTypeCase) reconcileRow {
 	return reconcileRow{
 		id: 1, at: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC), eventID: reconcileTestEventID,
-		projectID: objectids.ProjectIDFromTestNumber(uint64(42)), userID: 7, executionID: "exec-1", route: "/llm/v1/chat/completions",
+		projectID: objectids.ProjectIDFromTestNumber(uint64(42)), userID: objectids.UserIDFromTestNumber(7), executionID: "exec-1", route: "/llm/v1/chat/completions",
 		stage: "input", detectorType: c.DetectorType, outcome: c.Outcome, labels: c.Labels,
 	}
 }
@@ -86,7 +86,7 @@ func TestReconcileMappingEqualsTheGateways(t *testing.T) {
 			wantRole = "subject"
 		}
 		if in.Attribution != AttributionReconciled || in.EventID != reconcileTestEventID || in.Origin != wantOrigin ||
-			in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(42)) || in.ExecutionID != "exec-1" || in.Actor.UserID != 7 || in.Actor.Role != wantRole || in.producer != "gateway" {
+			in.ProjectID != objectids.ProjectIDFromTestNumber(uint64(42)) || in.ExecutionID != "exec-1" || in.Actor.UserID != objectids.UserIDFromTestNumber(7) || in.Actor.Role != wantRole || in.producer != "gateway" {
 			t.Errorf("%s: reconciled input %+v, want origin %s role %s", c.Name, in, wantOrigin, wantRole)
 		}
 		if !slices.Contains(in.Labels, "stage:input") {
@@ -108,7 +108,7 @@ func TestReconcileRefusalTypes(t *testing.T) {
 		"rate_limit_error": {"resource.rate_limited", "throttled", guardrailoutcome.AdmissionRateLimit},
 		"budget_exceeded":  {"resource.budget_exceeded", "blocked", guardrailoutcome.AdmissionBudget},
 	} {
-		row := reconcileRow{id: 1, at: time.Now(), eventID: reconcileTestEventID, projectID: objectids.ProjectIDFromTestNumber(uint64(42)), userID: 7,
+		row := reconcileRow{id: 1, at: time.Now(), eventID: reconcileTestEventID, projectID: objectids.ProjectIDFromTestNumber(uint64(42)), userID: objectids.UserIDFromTestNumber(7),
 			route: "/llm/v1/chat/completions", errorCode: code}
 		in, ok := reconcileInput(reconcileSourceRefusals, row)
 		if !ok {

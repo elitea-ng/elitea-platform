@@ -9,6 +9,7 @@ use crate::transport::input_content::content_fake::{
 };
 use crate::transport::runtime_context::{RuntimeContextClient, RuntimeContextConfig};
 use elitea_agent_runtime::toolkits::FrozenToolset;
+use elitea_object_ids::ParticipantId;
 use serde_json::json;
 use tonic::Status;
 
@@ -36,9 +37,9 @@ fn floor(peers: Vec<AgentFloorPeer>) -> AgentFloor {
     }
 }
 
-fn peer(id: i64, name: &str) -> AgentFloorPeer {
+fn peer(id: u128, name: &str) -> AgentFloorPeer {
     AgentFloorPeer {
-        participant_id: id,
+        participant_id: ParticipantId::from_test_number(id),
         name: name.to_owned(),
         role: "reviewer".to_owned(),
     }
@@ -103,14 +104,8 @@ async fn the_description_names_every_peer() {
     let tool = the_tool(&toolset).await;
     assert_eq!(tool.name(), HAND_FLOOR);
     assert!(!tool.is_read_only());
-    assert!(
-        tool.description()
-            .contains("Ada (reviewer) — participant 7")
-    );
-    assert!(
-        tool.description()
-            .contains("Lin (reviewer) — participant 9")
-    );
+    assert!(tool.description().contains("Ada (reviewer) — agent-1"));
+    assert!(tool.description().contains("Lin (reviewer) — agent-2"));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -124,14 +119,14 @@ async fn a_malformed_call_is_answered_locally() {
     .expect("bound");
     let tool = the_tool(&toolset).await;
     for arguments in [
-        json!({"participant_ids": [], "message": "go"}),
-        json!({"participant_ids": [8], "message": "go"}),
-        json!({"participant_ids": [7, 7], "message": "go"}),
-        json!({"participant_ids": [7, 9, 7, 9, 7], "message": "go"}),
-        json!({"participant_ids": ["7"], "message": "go"}),
-        json!({"participant_ids": [7], "message": "  "}),
-        json!({"participant_ids": [7], "message": "x".repeat(4_001)}),
-        json!({"participant_ids": [7], "message": "go", "extra": true}),
+        json!({"agents": [], "message": "go"}),
+        json!({"agents": ["agent-3"], "message": "go"}),
+        json!({"agents": ["agent-1", "agent-1"], "message": "go"}),
+        json!({"agents": ["agent-1", "agent-2", "agent-1", "agent-2", "agent-1"], "message": "go"}),
+        json!({"agents": [1], "message": "go"}),
+        json!({"agents": ["agent-1"], "message": "  "}),
+        json!({"agents": ["agent-1"], "message": "x".repeat(4_001)}),
+        json!({"agents": ["agent-1"], "message": "go", "extra": true}),
         json!("not an object"),
     ] {
         let result = tool
@@ -151,11 +146,11 @@ async fn a_malformed_call_is_answered_locally() {
 async fn a_valid_call_returns_mains_answer() {
     let answer = json!({
         "schema_version": "elitea.runtime.hand-floor.v1",
-        "handed_to": [{"participant_id": 9, "name": "Lin"}],
+        "handed_to": [{"participant_id": ParticipantId::from_test_number(9), "name": "Lin"}],
         "stopped": "",
         "message": "Lin answers after your turn."
     });
-    let (platform, calls) = platform(answer.clone());
+    let (platform, calls) = platform(answer);
     let toolset = toolset(
         &floor(vec![peer(7, "Ada"), peer(9, "Lin")]),
         platform,
@@ -166,22 +161,31 @@ async fn a_valid_call_returns_mains_answer() {
     let result = tool
         .execute(
             context(),
-            json!({"participant_ids": [9], "message": "review the patch"}),
+            json!({"agents": ["agent-2"], "message": "review the patch"}),
         )
         .await
         .expect("a tool result");
-    assert_eq!(result, answer);
+    assert_eq!(
+        result,
+        json!({
+            "schema_version": "elitea.runtime.hand-floor.v1",
+            "handed_to": [{"agent": "agent-2", "name": "Lin"}],
+            "stopped": "",
+            "message": "Lin answers after your turn."
+        }),
+        "the model reads labels, not ids"
+    );
     let calls = calls.lock().expect("calls");
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].route, "turn-taking/hand-floor");
     let body: Value = serde_json::from_slice(&calls[0].body).expect("json body");
     assert_eq!(
         body,
-        json!({"participant_ids": [9], "message": "review the patch"})
+        json!({"participant_ids": [ParticipantId::from_test_number(9)], "message": "review the patch"})
     );
     assert_eq!(
         std::str::from_utf8(&calls[0].body).expect("utf8"),
-        r#"{"participant_ids":[9],"message":"review the patch"}"#
+        r#"{"participant_ids":["00000000-0000-0000-0000-000000000009"],"message":"review the patch"}"#
     );
 }
 
@@ -196,7 +200,7 @@ async fn an_unexpected_schema_is_a_tool_result() {
     .expect("bound");
     let tool = the_tool(&toolset).await;
     let result = tool
-        .execute(context(), json!({"participant_ids": [9], "message": "go"}))
+        .execute(context(), json!({"agents": ["agent-1"], "message": "go"}))
         .await
         .expect("a tool result");
     assert_eq!(result["status"], "error");

@@ -267,9 +267,8 @@ func (service *CurrentApplicationStartService) authorizeStaticFrozenInput(ctx co
 	if authorized.ApplicationID != applicationID || authorized.ApplicationVersionID != applicationVersionID {
 		return nil, ErrUnsupportedCurrentAgentStart
 	}
-	project, projectOK := request.ProjectID, request.ProjectID.Valid()
-	actor, actorOK := currentContinuationDatabaseID(request.ActorUserID)
-	if !projectOK || !actorOK {
+	project, actor := request.ProjectID, request.ActorUserID
+	if !project.Valid() || !actor.Valid() {
 		return nil, ErrUnsupportedCurrentAgentStart
 	}
 	// Reauthorize the original frozen version. Mutable current version bytes are

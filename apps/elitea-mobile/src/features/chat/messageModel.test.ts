@@ -3,12 +3,12 @@ import { agentParticipant, agentsCanJoin, chatTarget, conversationWebUrl, delete
 import { gid } from '@/test/ids';
 
 const participants = [
-  { id: 1, entity_name: 'user', entity_meta: { id: 9 } },
-  { id: 2, entity_name: 'application', entity_meta: { id: gid(5) }, meta: { name: 'Helper' } },
+  { id: gid(1), entity_name: 'user', entity_meta: { id: gid(9) } },
+  { id: gid(2), entity_name: 'application', entity_meta: { id: gid(5) }, meta: { name: 'Helper' } },
 ];
 
 const text = (order: number, content: string) => ({
-  id: order + 100,
+  id: gid(order + 100),
   item_type: 'text_message',
   order_index: order,
   item_details: { content },
@@ -19,8 +19,8 @@ describe('toChatMessages', () => {
     const messages = toChatMessages({
       participants,
       message_groups: [
-        { id: 11, uuid: 'b', author_participant_id: 2, is_streaming: false, created_at: '2026-10-04 12:00:01.5', message_items: [text(0, 'Hi!')] },
-        { id: 10, uuid: 'a', author_participant_id: 1, is_streaming: false, created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
+        { id: gid(11), uuid: 'b', author_participant_id: gid(2), is_streaming: false, created_at: '2026-10-04 12:00:01.5', message_items: [text(0, 'Hi!')] },
+        { id: gid(10), uuid: 'a', author_participant_id: gid(1), is_streaming: false, created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
       ],
     });
     expect(messages.map((m) => [m.key, m.role, m.author, m.text])).toEqual([
@@ -33,9 +33,9 @@ describe('toChatMessages', () => {
     const { text: body, unsupported } = groupText({
       message_items: [
         text(2, 'third'),
-        { id: 1, item_type: 'attachment_message', order_index: 1, item_details: { name: 'x.pdf' } },
+        { id: gid(1), item_type: 'attachment_message', order_index: 1, item_details: { name: 'x.pdf' } },
         text(0, 'first'),
-        { id: 2, item_type: 'brand_new_type', order_index: 3 },
+        { id: gid(2), item_type: 'brand_new_type', order_index: 3 },
       ],
     });
     expect(body).toBe('first\n\nthird');
@@ -52,7 +52,7 @@ describe('toChatMessages', () => {
       message_groups: [
         null as never,
         { nonsense: true } as never,
-        { id: 12, uuid: 'c', author_participant_id: 99, is_streaming: true, created_at: 'garbage', message_items: 'nope' as never },
+        { id: gid(12), uuid: 'c', author_participant_id: gid(99), is_streaming: true, created_at: 'garbage', message_items: 'nope' as never },
       ],
     });
     expect(messages).toHaveLength(1);
@@ -63,13 +63,13 @@ describe('toChatMessages', () => {
 
 describe('agentParticipant', () => {
   it('finds the single application participant', () => {
-    expect(agentParticipant({ participants })).toEqual({ ok: true, participantId: 2, name: 'Helper' });
+    expect(agentParticipant({ participants })).toEqual({ ok: true, participantId: gid(2), name: 'Helper' });
   });
 
   it('refuses none or several', () => {
     expect(agentParticipant({ participants: [participants[0]] })).toEqual({ ok: false, reason: 'none' });
     expect(
-      agentParticipant({ participants: [...participants, { id: 3, entity_name: 'application' }] }),
+      agentParticipant({ participants: [...participants, { id: gid(3), entity_name: 'application' }] }),
     ).toEqual({ ok: false, reason: 'several' });
     expect(agentParticipant(undefined)).toEqual({ ok: false, reason: 'none' });
   });
@@ -78,9 +78,9 @@ describe('agentParticipant', () => {
 // DEF-3 (mobile E2E): a conversation with no agent (a plain model chat)
 // could not be messaged from mobile. It is addressed as a model turn.
 describe('chatTarget', () => {
-  const user = { id: 1, entity_name: 'user', entity_meta: { id: 7 } };
+  const user = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) } };
   const dummy = (llm: Record<string, unknown> | null) => ({
-    id: 4,
+    id: gid(4),
     entity_name: 'dummy',
     entity_meta: {},
     entity_settings: llm === null ? {} : { llm_settings: llm },
@@ -88,7 +88,7 @@ describe('chatTarget', () => {
   });
 
   it('addresses the single agent', () => {
-    expect(chatTarget({ participants })).toMatchObject({ ok: true, kind: 'agent', participantId: 2, name: 'Helper' });
+    expect(chatTarget({ participants })).toMatchObject({ ok: true, kind: 'agent', participantId: gid(2), name: 'Helper' });
   });
 
   it("addresses a model conversation's model participant with its saved model", () => {
@@ -97,7 +97,7 @@ describe('chatTarget', () => {
     ).toEqual({
       ok: true,
       kind: 'model',
-      participantId: 4,
+      participantId: gid(4),
       name: 'EliteA',
       model: { name: 'vllm/E2E-MOCK-MODEL', projectId: gid(90107) },
     });
@@ -107,42 +107,42 @@ describe('chatTarget', () => {
     });
   });
 
-  it('addresses participant 0 with no saved model when the conversation has only its user', () => {
+  it('addresses no participant, with no saved model when the conversation has only its user', () => {
     for (const detail of [{ participants: [user] }, { participants: [] }, { participants: [user, dummy(null)] }]) {
       expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'model', model: null });
     }
-    expect(chatTarget({ participants: [user] })).toMatchObject({ participantId: 0 });
-    expect(chatTarget({ participants: [user, dummy(null)] })).toMatchObject({ participantId: 4 });
+    expect(chatTarget({ participants: [user] })).toMatchObject({ participantId: null });
+    expect(chatTarget({ participants: [user, dummy(null)] })).toMatchObject({ participantId: gid(4) });
   });
 
   // A9: the target matrix.
   const agent = (id: number, name: string, kind = 'application') => ({
-    id,
+    id: gid(id),
     entity_name: kind,
     entity_meta: { id: gid(id * 10), project_id: gid(7) },
     entity_settings: { version_id: gid(id * 100) },
     meta: { name },
   });
-  const toolkit = { id: 9, entity_name: 'toolkit', entity_meta: { id: gid(90), project_id: gid(7) }, meta: { name: 'github' } };
+  const toolkit = { id: gid(9), entity_name: 'toolkit', entity_meta: { id: gid(90), project_id: gid(7) }, meta: { name: 'github' } };
 
   it('several agents: the picked one, else the one that answered last, else the first', () => {
     const detail = { participants: [user, agent(2, 'Research'), agent(3, 'Writer'), agent(6, 'Flow', 'pipeline')] };
-    expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'agent', participantId: 2 });
-    expect(chatTarget(detail, { lastAnsweredBy: 3 })).toMatchObject({ participantId: 3, name: 'Writer' });
-    expect(chatTarget(detail, { targetParticipantId: 6, lastAnsweredBy: 3 })).toMatchObject({
-      participantId: 6,
+    expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'agent', participantId: gid(2) });
+    expect(chatTarget(detail, { lastAnsweredBy: gid(3) })).toMatchObject({ participantId: gid(3), name: 'Writer' });
+    expect(chatTarget(detail, { targetParticipantId: gid(6), lastAnsweredBy: gid(3) })).toMatchObject({
+      participantId: gid(6),
       agent: { agentId: gid(60), agentProjectId: gid(7), versionId: gid(600) },
     });
     // A picked agent that was removed meanwhile falls back.
-    expect(chatTarget(detail, { targetParticipantId: 99 })).toMatchObject({ participantId: 2 });
+    expect(chatTarget(detail, { targetParticipantId: gid(99) })).toMatchObject({ participantId: gid(2) });
     const target = chatTarget(detail);
-    expect(target.ok && target.kind === 'agent' && target.choices.map((c) => c.participantId)).toEqual([2, 3, 6]);
+    expect(target.ok && target.kind === 'agent' && target.choices.map((c) => c.participantId)).toEqual([gid(2), gid(3), gid(6)]);
   });
 
   it('an agent participant named by an old number (a digit string or a number) is not an agent to address, and nothing is sent for it', () => {
     for (const old of ['2', 2]) {
       const helper = {
-        id: 3,
+        id: gid(3),
         entity_name: 'application',
         entity_meta: { id: old, name: 'Elitea Helper', project_id: old },
         entity_settings: { version_id: old },
@@ -165,17 +165,17 @@ describe('chatTarget', () => {
     expect(chatTarget({ participants: [user, toolkit, dummy({ model_name: 'gpt' })] })).toMatchObject({
       ok: true,
       kind: 'model',
-      participantId: 4,
+      participantId: gid(4),
     });
-    expect(chatTarget({ participants: [user, toolkit] })).toMatchObject({ ok: true, kind: 'model', participantId: 0, model: null });
+    expect(chatTarget({ participants: [user, toolkit] })).toMatchObject({ ok: true, kind: 'model', participantId: null, model: null });
   });
 
   it('refuses several models and kinds it cannot address', () => {
-    expect(chatTarget({ participants: [user, dummy({ model_name: 'a' }), { ...dummy({ model_name: 'b' }), id: 5 }] })).toEqual({
+    expect(chatTarget({ participants: [user, dummy({ model_name: 'a' }), { ...dummy({ model_name: 'b' }), id: gid(5) }] })).toEqual({
       ok: false,
       reason: 'several',
     });
-    expect(chatTarget({ participants: [user, { id: 8, entity_name: 'llm', entity_meta: { model_name: 'x' } }] })).toEqual({
+    expect(chatTarget({ participants: [user, { id: gid(8), entity_name: 'llm', entity_meta: { model_name: 'x' } }] })).toEqual({
       ok: false,
       reason: 'none',
     });
@@ -187,18 +187,18 @@ describe('authorship in a shared conversation (A2)', () => {
   // The getConversation participant shape: a user's display name is
   // meta.user_name and entity_meta.id is the USER id (not the row id).
   const shared = [
-    { id: 1, entity_name: 'user', entity_meta: { id: 9 }, meta: { user_name: 'Alice Smith' } },
-    { id: 4, entity_name: 'user', entity_meta: { id: 42 }, meta: { user_name: 'Bob' } },
-    { id: 2, entity_name: 'application', entity_meta: { id: gid(5), project_id: gid(7) }, meta: { name: 'Helper' } },
+    { id: gid(1), entity_name: 'user', entity_meta: { id: gid(9) }, meta: { user_name: 'Alice Smith' } },
+    { id: gid(4), entity_name: 'user', entity_meta: { id: gid(42) }, meta: { user_name: 'Bob' } },
+    { id: gid(2), entity_name: 'application', entity_meta: { id: gid(5), project_id: gid(7) }, meta: { name: 'Helper' } },
   ];
   const groups = [
-    { id: 10, uuid: 'q-alice', author_participant_id: 1, created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
-    { id: 11, uuid: 'q-bob', author_participant_id: 4, created_at: '2026-10-04 12:00:01', message_items: [text(0, 'Hi Alice')] },
-    { id: 12, uuid: 'r-1', author_participant_id: 2, created_at: '2026-10-04 12:00:02', message_items: [text(0, 'Hi both')] },
+    { id: gid(10), uuid: 'q-alice', author_participant_id: gid(1), created_at: '2026-10-04 12:00:00', message_items: [text(0, 'Hello')] },
+    { id: gid(11), uuid: 'q-bob', author_participant_id: gid(4), created_at: '2026-10-04 12:00:01', message_items: [text(0, 'Hi Alice')] },
+    { id: gid(12), uuid: 'r-1', author_participant_id: gid(2), created_at: '2026-10-04 12:00:02', message_items: [text(0, 'Hi both')] },
   ];
 
   it('draws only my messages as mine, and names the other person', () => {
-    const messages = toChatMessages({ participants: shared, message_groups: groups }, { selfUserId: 9 });
+    const messages = toChatMessages({ participants: shared, message_groups: groups }, { selfUserId: gid(9) });
     expect(messages.map((m) => [m.key, m.role, m.mine, m.author])).toEqual([
       ['q-alice', 'user', true, null],
       ['q-bob', 'user', false, 'Bob'],
@@ -207,7 +207,7 @@ describe('authorship in a shared conversation (A2)', () => {
   });
 
   it('is the same transcript seen by Bob', () => {
-    const messages = toChatMessages({ participants: shared, message_groups: groups }, { selfUserId: 42 });
+    const messages = toChatMessages({ participants: shared, message_groups: groups }, { selfUserId: gid(42) });
     expect(messages.filter((m) => m.role === 'user').map((m) => [m.mine, m.author])).toEqual([
       [false, 'Alice Smith'],
       [true, null],
@@ -223,13 +223,13 @@ describe('authorship in a shared conversation (A2)', () => {
   });
 
   it('with one person in the conversation every user message is mine, unnamed', () => {
-    const messages = toChatMessages({ participants: participants, message_groups: [groups[0]].map((g) => ({ ...g, author_participant_id: 1 })) });
+    const messages = toChatMessages({ participants: participants, message_groups: [groups[0]].map((g) => ({ ...g, author_participant_id: gid(1) })) });
     expect(messages[0]).toMatchObject({ mine: true, author: null });
   });
 
   it('reads a user participant name from meta.user_name and its user id from entity_meta.id', () => {
     expect(participantName(shared[0] as never)).toBe('Alice Smith');
-    expect(participantUserId(shared[1] as never)).toBe(42);
+    expect(participantUserId(shared[1] as never)).toBe(gid(42));
     expect(participantUserId(shared[2] as never)).toBeNull();
   });
 });
@@ -237,9 +237,9 @@ describe('authorship in a shared conversation (A2)', () => {
 describe('failed answers', () => {
   // As the 4.2.0 server stores a turn that failed: no text, the reason in the group's meta.
   const failed = {
-    id: 38,
+    id: gid(38),
     uuid: 'f',
-    author_participant_id: 2,
+    author_participant_id: gid(2),
     content: '',
     is_streaming: false,
     created_at: '2026-10-05 17:31:52.933102',
@@ -311,13 +311,13 @@ describe('failed answers', () => {
 });
 
 describe('a deleted toolkit (issue 4081)', () => {
-  const user = { id: 1, entity_name: 'user', entity_meta: { id: 7 } };
-  const agent = { id: 6, entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } };
-  const deleted = { id: 5, entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira', toolkit_deleted: true } };
+  const user = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) } };
+  const agent = { id: gid(6), entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } };
+  const deleted = { id: gid(5), entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira', toolkit_deleted: true } };
 
   it('does not lock a chat with an agent, and is named', () => {
     const detail = { participants: [user, agent, deleted] };
-    expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'agent', participantId: 6 });
+    expect(chatTarget(detail)).toMatchObject({ ok: true, kind: 'agent', participantId: gid(6) });
     expect(agentsCanJoin(detail)).toBe(true);
     expect(deletedToolkitsNotice(detail)).toBe('Deleted from the project: Jira. Agents answer without the deleted toolkits.');
   });
@@ -340,9 +340,9 @@ describe('conversationWebUrl (issue 4458)', () => {
 });
 
 describe('agentsCanJoin', () => {
-  const user = { id: 1, entity_name: 'user', entity_meta: { id: 7 } };
-  const dummy = { id: 4, entity_name: 'dummy', entity_meta: {}, entity_settings: {}, meta: {} };
-  const toolkit = { id: 5, entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira' } };
+  const user = { id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) } };
+  const dummy = { id: gid(4), entity_name: 'dummy', entity_meta: {}, entity_settings: {}, meta: {} };
+  const toolkit = { id: gid(5), entity_name: 'toolkit', entity_meta: { id: gid(31) }, entity_settings: {}, meta: { name: 'Jira' } };
 
   it('a model chat without toolkits can take an agent', () => {
     expect(agentsCanJoin({ participants: [user, dummy] })).toBe(true);
@@ -352,7 +352,7 @@ describe('agentsCanJoin', () => {
     const detail = { participants: [user, dummy, toolkit] };
     expect(agentsCanJoin(detail)).toBe(false);
     // What adding the agent would have led to:
-    const withAgent = { participants: [...detail.participants, { id: 6, entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } }] };
+    const withAgent = { participants: [...detail.participants, { id: gid(6), entity_name: 'application', entity_meta: { id: gid(9), project_id: gid(7) }, entity_settings: { version_id: gid(3) }, meta: { name: 'Helper' } }] };
     expect(chatTarget(withAgent)).toEqual({ ok: false, reason: 'toolkit_agent' });
   });
 
@@ -363,11 +363,11 @@ describe('agentsCanJoin', () => {
 
 describe('contract 1.38 authors (ADR-0050)', () => {
   const participants = [
-    { id: 1, entity_name: 'user', kind: 'human', meta: { user_name: 'Ann' } },
-    { id: 2, entity_name: 'application', kind: 'agent', meta: { name: 'release-bot' }, persona: { display_name: 'Mira', role: 'Release manager' } },
-    { id: 3, entity_name: 'application', kind: 'agent', meta: { name: 'CI Doctor' } },
+    { id: gid(1), entity_name: 'user', kind: 'human', meta: { user_name: 'Ann' } },
+    { id: gid(2), entity_name: 'application', kind: 'agent', meta: { name: 'release-bot' }, persona: { display_name: 'Mira', role: 'Release manager' } },
+    { id: gid(3), entity_name: 'application', kind: 'agent', meta: { name: 'CI Doctor' } },
   ];
-  const answer = (over: Record<string, unknown>) => ({ id: 20, uuid: 'a', author_participant_id: 2, reply_to_id: 19, message_items: [], created_at: '2026-11-06T00:00:00Z', ...over });
+  const answer = (over: Record<string, unknown>) => ({ id: gid(20), uuid: 'a', author_participant_id: gid(2), reply_to_id: gid(19), message_items: [], created_at: '2026-11-06T00:00:00Z', ...over });
 
   it('names an agent by its persona and reads its role and class', () => {
     const [message] = toChatMessages({ participants, message_groups: [answer({ author_kind: 'agent', cause: 'heartbeat' })] } as never);
@@ -375,12 +375,12 @@ describe('contract 1.38 authors (ADR-0050)', () => {
   });
 
   it('classes agent-to-agent talk from the addressees', () => {
-    const [message] = toChatMessages({ participants, message_groups: [answer({ author_kind: 'agent', addressed_to: [3] })] } as never);
+    const [message] = toChatMessages({ participants, message_groups: [answer({ author_kind: 'agent', addressed_to: [gid(3)] })] } as never);
     expect(message.messageClass).toBe('agent_to_agent');
   });
 
   it('a row from before 1.38 keeps the agent name and the answer class', () => {
-    const [message] = toChatMessages({ participants, message_groups: [answer({ author_participant_id: 3 })] } as never);
+    const [message] = toChatMessages({ participants, message_groups: [answer({ author_participant_id: gid(3) })] } as never);
     expect(message).toMatchObject({ author: 'CI Doctor', authorRole: null, messageClass: 'agent_to_humans' });
   });
 });

@@ -527,7 +527,7 @@ fn middle_pipeline() -> Value {
         "meta": {}, "variables": [],
         "tools": [{
             "id": "00000000-0000-0000-0000-000000000045", "type": "application", "name": "inner-flow",
-            "description": "Holds the Parallel.", "author_id": 11,
+            "description": "Holds the Parallel.", "author_id": "00000000-0000-0000-0000-000000000011",
             "settings": {"application_id": "00000000-0000-0000-0000-000000000005", "application_version_id": "00000000-0000-0000-0000-000000000006"},
             "meta": {}, "created_at": "2026-08-21T10:00:00Z", "toolkit_name": "inner-flow",
             "author": null, "agent_type": "pipeline", "online": null, "icon_meta": null,
@@ -6053,7 +6053,7 @@ fn delegating_agent() -> Value {
     agent["instructions"] = json!("Delegate the topic to the helper and report its answer.");
     agent["tools"] = json!([{
         "id": "00000000-0000-0000-0000-000000000046", "type": "application", "name": "helper-agent",
-        "description": "Answers one topic.", "author_id": 11,
+        "description": "Answers one topic.", "author_id": "00000000-0000-0000-0000-000000000011",
         "settings": {"application_id": "00000000-0000-0000-0000-000000000005", "application_version_id": "00000000-0000-0000-0000-000000000006"},
         "meta": {}, "created_at": "2026-08-21T10:00:00Z", "toolkit_name": "helper-agent",
         "author": null, "agent_type": "agent", "online": null, "icon_meta": null,

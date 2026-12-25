@@ -44,7 +44,7 @@ describe('AdminAgentIdentities', () => {
     const reads = serveList(LIST, [BINDING]);
     renderAdminRoute(<AdminAgentIdentities />);
     const line = await row();
-    expect(line).toHaveTextContent(`Agent ${G(31)}, version ${G(4)}`);
+    expect(line).toHaveTextContent('Agent 00000031…, version 00000004…');
     expect(line).toHaveTextContent('Awaiting approval');
     expect(line).toHaveTextContent('Proposed by user 12');
     expect(screen.getByTestId(`agent-identities-agent-${BINDING_ID}`)).toHaveAttribute('href', '/app/00000007-0000-4000-8001-000000000000/agents/all/00000031-0000-4000-8001-000000000000');

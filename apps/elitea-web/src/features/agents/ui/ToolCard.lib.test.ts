@@ -98,7 +98,7 @@ describe('resolveOpenAction / resolveRemoveAction', () => {
 
 describe('resolveToolCardViewState', () => {
   const baseParams = {
-    tool: { id: 't1', type: 'github', settings: {} },
+    tool: { id: '00000001-0000-4000-8001-000000000000', type: 'github', settings: {} },
     isDuplicate: false,
     context: { viewMode: 'Owner' },
     disassociate: { onDisassociateTool: vi.fn() },
@@ -113,9 +113,9 @@ describe('resolveToolCardViewState', () => {
     expect(resolveToolCardViewState({ ...baseParams, tool: { type: 'github' } }).isMcp).toBe(false);
   });
 
-  it('isAttachmentToolkit is true only when tool.id matches context.attachmentToolkitId', () => {
-    expect(resolveToolCardViewState({ ...baseParams, tool: { id: 'att', type: 'artifact' }, context: { viewMode: 'Owner', attachmentToolkitId: 'att' } }).isAttachmentToolkit).toBe(true);
-    expect(resolveToolCardViewState({ ...baseParams, tool: { id: 'other', type: 'artifact' }, context: { viewMode: 'Owner', attachmentToolkitId: 'att' } }).isAttachmentToolkit).toBe(false);
+  it('isAttachmentToolkit is true only when tool.tool_id matches context.attachmentToolkitId', () => {
+    expect(resolveToolCardViewState({ ...baseParams, tool: { id: 'att', tool_id: 'att', type: 'artifact' }, context: { viewMode: 'Owner', attachmentToolkitId: 'att' } }).isAttachmentToolkit).toBe(true);
+    expect(resolveToolCardViewState({ ...baseParams, tool: { id: 'other', tool_id: 'other', type: 'artifact' }, context: { viewMode: 'Owner', attachmentToolkitId: 'att' } }).isAttachmentToolkit).toBe(false);
   });
 
   it('isBlockedToolkit only applies to non-agent/pipeline tools on the blocklist', () => {

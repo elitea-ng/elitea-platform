@@ -93,7 +93,7 @@ func (r *authorizationPermissionResolver) ResolvePermissions(
 func indexEventPermissions() *authorizationPermissionResolver {
 	return &authorizationPermissionResolver{
 		resolution: auth.PermissionResolution{
-			UserID:      17,
+			UserID:      objectids.UserIDFromTestNumber(17),
 			Permissions: []string{"models.applications.tool.patch"},
 		},
 	}
@@ -110,15 +110,15 @@ func TestPublicAuthorizerDerivesPhaseOneIdentityFromVerifiedMembership(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceToken)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceToken)
 	identity, err := authorizer.AuthorizeValidation(ctx, project42, "revision-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if identity.TenantID != project42 || identity.ResourceProjectID != project42 || identity.ProjectionProjectID != project42 || identity.ActorID != "17" {
+	if identity.TenantID != project42 || identity.ResourceProjectID != project42 || identity.ProjectionProjectID != project42 || identity.ActorID != "00000000-0000-0000-0000-000000000017" {
 		t.Fatalf("unexpected admission identity: %+v", identity)
 	}
-	if store.calls != 1 || store.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || store.admissionParams.UserID != 17 {
+	if store.calls != 1 || store.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || store.admissionParams.UserID != objectids.UserIDFromTestNumber(17) {
 		t.Fatalf("authorization query params = %+v calls=%d", store.admissionParams, store.calls)
 	}
 }
@@ -134,12 +134,12 @@ func TestPublicAuthorizerAcceptsVerifiedForwardedMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceSession)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceSession)
 	identity, err := authorizer.AuthorizeValidation(ctx, project42, "revision-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if identity.ActorID != "17" || identity.ResourceProjectID != project42 || store.calls != 1 {
+	if identity.ActorID != "00000000-0000-0000-0000-000000000017" || identity.ResourceProjectID != project42 || store.calls != 1 {
 		t.Fatalf("identity=%+v membership queries=%d", identity, store.calls)
 	}
 }
@@ -155,7 +155,7 @@ func TestPublicAuthorizerRejectsDevelopmentAndMissingMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	development := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceDevelopment)
+	development := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceDevelopment)
 	if _, err := authorizer.AuthorizeValidation(development, project42, "revision-1"); !errors.Is(err, configurationapi.ErrValidationForbidden) {
 		t.Fatalf("development source error = %v", err)
 	}
@@ -173,7 +173,7 @@ func TestPublicAuthorizerRejectsDevelopmentAndMissingMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceSession)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceSession)
 	if _, err := authorizer.AuthorizeValidation(ctx, project42, "revision-1"); !errors.Is(err, configurationapi.ErrValidationForbidden) {
 		t.Fatalf("missing membership error = %v", err)
 	}
@@ -191,7 +191,7 @@ func TestPublicAuthorizerBindsAllowlistedExecutionEventsToProjectionProject(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceAPIKey)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceAPIKey)
 	if err := authorizer.AuthorizeExecutionEvents(ctx, project42, "execution-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestPublicAuthorizerBindsAllowlistedExecutionEventsToProjectionProject(t *t
 		t.Fatalf("execution authorization params = %+v calls=%d", store.outputParams, store.calls)
 	}
 	if permissions.calls != 1 ||
-		permissions.principal.ID != "17" ||
+		permissions.principal.ID != "00000000-0000-0000-0000-000000000017" ||
 		permissions.mode != auth.PermissionModeDefault ||
 		permissions.projectID != project42 {
 		t.Fatalf("permission resolution mismatch: %+v", permissions)
@@ -221,7 +221,7 @@ func TestPublicAuthorizerRequiresIndexObservationPermission(t *testing.T) {
 	store := &authorizationStore{row: authorizationRow{capabilityID: "index.ingest.v1"}}
 	permissions := &authorizationPermissionResolver{
 		resolution: auth.PermissionResolution{
-			UserID:      17,
+			UserID:      objectids.UserIDFromTestNumber(17),
 			Permissions: []string{"models.applications.tool.get"},
 		},
 	}
@@ -234,7 +234,7 @@ func TestPublicAuthorizerRequiresIndexObservationPermission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceSession)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceSession)
 	if err := authorizer.AuthorizeExecutionEvents(ctx, project42, "execution-1"); !errors.Is(err, executionapi.ErrExecutionEventsForbidden) {
 		t.Fatalf("missing patch permission error = %v", err)
 	}
@@ -248,7 +248,7 @@ func TestPublicAuthorizerRequiresIndexObservationPermission(t *testing.T) {
 func TestPublicAuthorizerRequiresChatPermissionForBothAgentCapabilities(t *testing.T) {
 	ctx := auth.ContextWithAuthenticatedUser(
 		context.Background(),
-		auth.User{ID: "17"},
+		auth.User{ID: "00000000-0000-0000-0000-000000000017"},
 		auth.AuthenticationSourceSession,
 	)
 	for _, capabilityID := range []string{
@@ -257,7 +257,7 @@ func TestPublicAuthorizerRequiresChatPermissionForBothAgentCapabilities(t *testi
 	} {
 		store := &authorizationStore{row: authorizationRow{capabilityID: capabilityID}}
 		permissions := &authorizationPermissionResolver{resolution: auth.PermissionResolution{
-			UserID: 17, Permissions: []string{"models.chat.messages.create"},
+			UserID: objectids.UserIDFromTestNumber(17), Permissions: []string{"models.chat.messages.create"},
 		}}
 		authorizer, err := newPostgresPublicAuthorizer(
 			&authorizationStore{row: authorizationRow{active: true}},
@@ -284,7 +284,7 @@ func TestPublicAuthorizerRequiresChatPermissionForBothAgentCapabilities(t *testi
 func TestPublicAuthorizerBindsAgentEventsToTheExecutionObserver(t *testing.T) {
 	ctx := auth.ContextWithAuthenticatedUser(
 		context.Background(),
-		auth.User{ID: "17", UserID: "17"},
+		auth.User{ID: "00000000-0000-0000-0000-000000000017", UserID: "00000000-0000-0000-0000-000000000017"},
 		auth.AuthenticationSourceSession,
 	)
 	for _, capabilityID := range []string{
@@ -296,7 +296,7 @@ func TestPublicAuthorizerBindsAgentEventsToTheExecutionObserver(t *testing.T) {
 			&authorizationStore{row: authorizationRow{active: true}},
 			&authorizationStore{row: authorizationRow{capabilityID: capabilityID}},
 			&authorizationPermissionResolver{resolution: auth.PermissionResolution{
-				UserID: 17, Permissions: []string{"models.chat.messages.create"},
+				UserID: objectids.UserIDFromTestNumber(17), Permissions: []string{"models.chat.messages.create"},
 			}},
 			observers,
 		)
@@ -306,7 +306,7 @@ func TestPublicAuthorizerBindsAgentEventsToTheExecutionObserver(t *testing.T) {
 		if err := authorizer.AuthorizeExecutionEvents(ctx, project42, "execution-of-another-user"); !errors.Is(err, executionapi.ErrExecutionEventsForbidden) {
 			t.Fatalf("capability %s: a member who may not observe the execution got %v", capabilityID, err)
 		}
-		if observers.calls != 1 || observers.project != objectids.ProjectIDFromTestNumber(42) || observers.executionID != "execution-of-another-user" || observers.principal.ID != "17" {
+		if observers.calls != 1 || observers.project != objectids.ProjectIDFromTestNumber(42) || observers.executionID != "execution-of-another-user" || observers.principal.ID != "00000000-0000-0000-0000-000000000017" {
 			t.Fatalf("capability %s: observer asked %+v", capabilityID, observers)
 		}
 		observers.allowed = true
@@ -356,7 +356,7 @@ func TestPublicAuthorizerRequiresAnExecutionObserverAuthority(t *testing.T) {
 func TestPublicAuthorizerAuthorizesValidationEventsOnMembershipNotPermissionCount(t *testing.T) {
 	ctx := auth.ContextWithAuthenticatedUser(
 		context.Background(),
-		auth.User{ID: "17"},
+		auth.User{ID: "00000000-0000-0000-0000-000000000017"},
 		auth.AuthenticationSourceSession,
 	)
 	cases := []struct {
@@ -401,7 +401,7 @@ func TestPublicAuthorizerAuthorizesValidationEventsOnMembershipNotPermissionCoun
 			output := &authorizationStore{row: authorizationRow{capabilityID: "configuration.validate.v1"}}
 			permissions := &authorizationPermissionResolver{
 				resolution: auth.PermissionResolution{
-					UserID:      17,
+					UserID:      objectids.UserIDFromTestNumber(17),
 					Permissions: testCase.permissions,
 				},
 			}
@@ -421,7 +421,7 @@ func TestPublicAuthorizerAuthorizesValidationEventsOnMembershipNotPermissionCoun
 			if admission.calls != 1 {
 				t.Fatalf("membership query calls = %d, want 1", admission.calls)
 			}
-			if admission.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || admission.admissionParams.UserID != 17 {
+			if admission.admissionParams.ProjectID != objectids.ProjectIDFromTestNumber(42) || admission.admissionParams.UserID != objectids.UserIDFromTestNumber(17) {
 				t.Fatalf("membership query params = %+v", admission.admissionParams)
 			}
 		})
@@ -442,7 +442,7 @@ func TestPublicAuthorizerRefusesValidationEventsForInactivePrincipal(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceSession)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceSession)
 	if err := authorizer.AuthorizeExecutionEvents(ctx, project42, "execution-1"); !errors.Is(err, executionapi.ErrExecutionEventsForbidden) {
 		t.Fatalf("inactive principal error = %v", err)
 	}
@@ -457,13 +457,13 @@ func TestPublicAuthorizerRefusesValidationEventsWhenMembershipQueryFails(t *test
 	authorizer, err := newPostgresPublicAuthorizer(
 		&authorizationStore{row: authorizationRow{active: true, err: errors.New("connection reset")}},
 		&authorizationStore{row: authorizationRow{capabilityID: "configuration.validate.v1"}},
-		&authorizationPermissionResolver{resolution: auth.PermissionResolution{UserID: 17}},
+		&authorizationPermissionResolver{resolution: auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(17)}},
 		allowObservers{},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceSession)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceSession)
 	if err := authorizer.AuthorizeExecutionEvents(ctx, project42, "execution-1"); err == nil {
 		t.Fatal("membership query failure admitted the stream")
 	}
@@ -473,7 +473,7 @@ func TestPublicAuthorizerRefusesValidationEventsWhenMembershipQueryFails(t *test
 // proves the other two branches did not pick up a membership dependency. A
 // member without the named permission must still be refused.
 func TestPublicAuthorizerKeepsNamedPermissionBranchesIndependentOfMembership(t *testing.T) {
-	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceSession)
+	ctx := auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceSession)
 	cases := []struct {
 		capabilityID string
 		required     string
@@ -487,7 +487,7 @@ func TestPublicAuthorizerKeepsNamedPermissionBranchesIndependentOfMembership(t *
 			admission := &authorizationStore{row: authorizationRow{active: true}}
 			permissions := &authorizationPermissionResolver{
 				resolution: auth.PermissionResolution{
-					UserID:      17,
+					UserID:      objectids.UserIDFromTestNumber(17),
 					Permissions: []string{"models.project_context.view"},
 				},
 			}
@@ -526,8 +526,8 @@ func TestPublicAuthorizerRejectsUnverifiedExecutionEventPrincipalBeforeDatabase(
 		t.Fatal(err)
 	}
 	contexts := []context.Context{
-		auth.ContextWithUser(context.Background(), auth.User{ID: "17"}),
-		auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "17"}, auth.AuthenticationSourceDevelopment),
+		auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}),
+		auth.ContextWithAuthenticatedUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000017"}, auth.AuthenticationSourceDevelopment),
 	}
 	for _, ctx := range contexts {
 		if err := authorizer.AuthorizeExecutionEvents(ctx, project42, "execution-1"); !errors.Is(err, executionapi.ErrExecutionEventsForbidden) {

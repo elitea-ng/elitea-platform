@@ -185,7 +185,7 @@ beforeEach(() => {
     // (the resolver's author join needs it), so every render of this page now
     // issues the author read. RAW body, no `{data:…}` envelope — `eliteaFetch`
     // wraps the parsed body itself.
-    http.get('*/social/author*', () => HttpResponse.json({ id: '6', name: 'E2E Chat Driver', avatar: '' })),
+    http.get('*/social/author*', () => HttpResponse.json({ id: '00000006-0000-4000-8001-000000000000', name: 'E2E Chat Driver', avatar: '' })),
     // The editor's chat pane mounts the real `ChatBox`, whose read-aloud hook
     // asks the project for its TTS voices as soon as a model is selected.
     http.get('*/configurations/tts_voices/*', () => HttpResponse.json({ items: [] })),
@@ -712,7 +712,7 @@ describe('talking to the pipeline', () => {
     expect(captured.body).toHaveLength(2);
     expect(captured.body[0]).toMatchObject({
       entity_name: 'user',
-      entity_meta: { id: 6 },
+      entity_meta: { id: '00000006-0000-4000-8001-000000000000' },
     });
     expect(captured.body[1]).toMatchObject({
       entity_name: 'application',

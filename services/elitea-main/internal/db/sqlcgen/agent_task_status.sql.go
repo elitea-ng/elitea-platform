@@ -27,7 +27,7 @@ JOIN chat_participants AS question_author
   ON question_author.id = question.author_participant_id
  AND question_author.entity_name = 'user'
 JOIN elitea_runtime.agent_execution_jobs AS binding
-  ON binding.client_message_id = response.uuid::text
+  ON binding.client_message_id = response.id::text
  AND binding.execution_id = response.task_id
  AND binding.client_execution_generation
      = response.meta ->> 'execution_generation'
@@ -35,7 +35,7 @@ JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = binding.execution_id
  AND job.generation = binding.generation
  AND job.capability_id = binding.capability_id
-WHERE response.uuid = $1::uuid
+WHERE response.id = $1::uuid
   AND job.tenant_id = job.resource_project_id::text
   AND job.resource_project_id = $2
   AND job.projection_project_id = $2
@@ -44,11 +44,11 @@ WHERE response.uuid = $1::uuid
       'agent.execute.adhoc.v1'
   )
   AND (
-      conversation.author_id = $3::bigint
+      conversation.author_id = $3::uuid
       OR (
-          question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+          question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           AND question_author.entity_meta ->> 'id'
-              = $3::bigint::text
+              = $3::uuid::text
       )
   )
 `
@@ -56,7 +56,7 @@ WHERE response.uuid = $1::uuid
 type GetCurrentAgentTaskStatusParams struct {
 	ResponseMessageID pgtype.UUID         `db:"response_message_id" json:"response_message_id"`
 	ProjectID         objectids.ProjectID `db:"project_id" json:"project_id"`
-	ActorUserID       int64               `db:"actor_user_id" json:"actor_user_id"`
+	ActorUserID       pgtype.UUID         `db:"actor_user_id" json:"actor_user_id"`
 }
 
 type GetCurrentAgentTaskStatusRow struct {

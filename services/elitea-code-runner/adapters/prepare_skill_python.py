@@ -252,8 +252,8 @@ def _validate_resolved_packages(value: Any) -> list[dict[str, str]]:
         ):
             raise SkillPreparationError("invalid_bundle_json", "invalid resolved package fields")
         key = (name, version, sha)
-        if prev is not None and key < prev:
-            raise SkillPreparationError("invalid_bundle_json", "unsorted resolved_packages")
+        if prev is not None and key <= prev:
+            raise SkillPreparationError("invalid_bundle_json", "unsorted or duplicate resolved_packages")
         prev = key
         cleaned.append({"name": name, "version": version, "wheel_sha256": sha})
     return cleaned

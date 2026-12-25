@@ -141,7 +141,7 @@ type DeclaredTool struct {
 
 // Request is one connector request.
 type Request struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ProjectID     objectids.ProjectID
 	TargetKind    TargetKind
 	Target        string
@@ -155,12 +155,12 @@ type Request struct {
 	State         State
 	Origin        Origin
 	// RequestedBy is the requesting member; zero for an inventory request.
-	RequestedBy int64
+	RequestedBy objectids.UserID
 	// CreatedBy is the administrator who created an inventory request.
-	CreatedBy      int64
-	DecidedBy      int64
+	CreatedBy      objectids.UserID
+	DecidedBy      objectids.UserID
 	DecisionReason string
-	AttestationID  int64
+	AttestationID  objectids.ObjectID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 	SubmittedAt    *time.Time
@@ -338,8 +338,8 @@ func ValidToolName(name string) bool { return toolNamePattern.MatchString(name) 
 
 // Originator is who may not decide a request: the requester, or the creator of
 // an inventory request.
-func (r Request) Originator() int64 {
-	if r.RequestedBy > 0 {
+func (r Request) Originator() objectids.UserID {
+	if r.RequestedBy.Valid() {
 		return r.RequestedBy
 	}
 	return r.CreatedBy

@@ -13,13 +13,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // GrantRef names the OAuth grant a plan was made under: the device session of
 // an `mcp` client, one refresh-token family.
 type GrantRef struct {
-	PersonID int64
+	PersonID objectids.UserID
 	ClientID string
 	// TokenID is the anchor of the session (auth_core__token), as text.
 	TokenID string
@@ -89,8 +90,8 @@ func (g PostgresGrants) Hash(ctx context.Context, ref GrantRef) (string, error) 
 	if g.Pool == nil {
 		return "", errors.New("plans: no database to read the grant from")
 	}
-	token, err := strconv.ParseInt(ref.TokenID, 10, 32)
-	if err != nil || token <= 0 {
+	token, err := objectids.ParseTokenID(ref.TokenID)
+	if err != nil || !token.Valid() {
 		return goneHash, nil
 	}
 	var (
@@ -105,7 +106,7 @@ func (g PostgresGrants) Hash(ctx context.Context, ref GrantRef) (string, error) 
 		 WHERE s.token_id = $1 AND s.user_id = $2 AND s.client_id = $3
 		   AND (c.client_id IS NULL OR c.enabled)
 		   AND s.revoked_at IS NULL AND (s.expires_at IS NULL OR s.expires_at > now())`,
-		int32(token), ref.PersonID, ref.ClientID).Scan(&id, &client, &resource, &scopes)
+		token, ref.PersonID, ref.ClientID).Scan(&id, &client, &resource, &scopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return goneHash, nil
 	}

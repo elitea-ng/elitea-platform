@@ -55,13 +55,13 @@ export function BucketAccessPanel(props: BucketAccessPanelProps): ReactNode {
         setError(undefined);
         props.onClose();
       }}
-      onSetAccess={(userId: number, access: BucketAccess) => {
+      onSetAccess={(userId: string, access: BucketAccess) => {
         setError(undefined);
         void mutations.setAccess({ userId, access }).catch(() => {
           setError(t('artifacts.bucketAccess.error.save', 'Failed to save the bucket exception.'));
         });
       }}
-      onRemove={(userId: number) => {
+      onRemove={(userId: string) => {
         setError(undefined);
         void mutations.removeException(userId).catch(() => {
           setError(t('artifacts.bucketAccess.error.remove', 'Failed to remove the bucket exception.'));

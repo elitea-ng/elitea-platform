@@ -24,7 +24,7 @@ type StateEvent struct {
 // event is repaired by the clients' slow poll). Audience is the user ids
 // that may read the thread: a Local work thread is its owner's alone.
 type StateEvents interface {
-	HandoffChanged(ctx context.Context, projectID objectids.ProjectID, audience []int64, event StateEvent)
+	HandoffChanged(ctx context.Context, projectID objectids.ProjectID, audience []objectids.UserID, event StateEvent)
 }
 
 // WithStateEvents publishes every committed transition the repository makes
@@ -62,8 +62,8 @@ func (r eventingRepository) emit(ctx context.Context, handoff Handoff) {
 	if !handoff.ProjectID.Valid() || handoff.ConversationUUID == "" {
 		return
 	}
-	audience := []int64{}
-	if handoff.OwnerUserID > 0 {
+	audience := []objectids.UserID{}
+	if handoff.OwnerUserID.Valid() {
 		audience = append(audience, handoff.OwnerUserID)
 	}
 	r.events.HandoffChanged(context.WithoutCancel(ctx), handoff.ProjectID, audience, StateEvent{
@@ -84,11 +84,11 @@ func (r eventingRepository) Complete(ctx context.Context, record CompleteRecord)
 	return r.after(ctx)(r.Repository.Complete(ctx, record))
 }
 
-func (r eventingRepository) Reclaim(ctx context.Context, thread Thread, actorUserID, epoch int64, deviceID string) (TransitionResult, error) {
+func (r eventingRepository) Reclaim(ctx context.Context, thread Thread, actorUserID objectids.UserID, epoch int64, deviceID string) (TransitionResult, error) {
 	return r.afterChange(ctx)(r.Repository.Reclaim(ctx, thread, actorUserID, epoch, deviceID))
 }
 
-func (r eventingRepository) ReclaimRest(ctx context.Context, thread Thread, actorUserID, epoch int64, deviceID string) (TransitionResult, error) {
+func (r eventingRepository) ReclaimRest(ctx context.Context, thread Thread, actorUserID objectids.UserID, epoch int64, deviceID string) (TransitionResult, error) {
 	return r.afterChange(ctx)(r.Repository.ReclaimRest(ctx, thread, actorUserID, epoch, deviceID))
 }
 
@@ -100,7 +100,7 @@ func (r eventingRepository) Erase(ctx context.Context, record EraseRecord) (Eras
 	result, err := r.Repository.Erase(ctx, record)
 	if err == nil && result.Changed {
 		owner := result.Handoff
-		if owner.OwnerUserID == 0 {
+		if owner.OwnerUserID.IsZero() {
 			owner.OwnerUserID = result.Previous.OwnerUserID
 		}
 		r.emit(ctx, owner)

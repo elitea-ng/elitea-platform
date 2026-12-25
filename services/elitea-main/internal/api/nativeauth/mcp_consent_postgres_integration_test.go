@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/accesssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	nativeapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/nativeauth"
@@ -194,7 +195,7 @@ func TestAnAgentClientSignsInThroughTheConsentPage(t *testing.T) {
 	}
 	signals := f.signals.take()
 	if len(signals) != 1 || signals[0].Kind != accesssignal.KindAgentAdminClientAuthorized || signals[0].Reason != "read" ||
-		signals[0].EntityID != agentClientID || strconvFormat(signals[0].UserID) != f.person.UserID || !slices.Equal(signals[0].Scopes, scopes) {
+		signals[0].EntityID != agentClientID || strconvFormat(signals[0].UserGUID) != f.person.UserID || !slices.Equal(signals[0].Scopes, scopes) {
 		t.Fatalf("signals = %+v", signals)
 	}
 	if !slices.Contains(f.audit.actions(), "Native sign-in approved: "+agentClientID+" on My laptop") {
@@ -494,7 +495,7 @@ func TestAnAgentClientThatEndsWhileThePageIsOpen(t *testing.T) {
 	open := f.open(nil)
 	disabled := agentClient()
 	disabled.Enabled = false
-	if _, err := f.store.UpsertClient(t.Context(), disabled, 0); err != nil {
+	if _, err := f.store.UpsertClient(t.Context(), disabled, objectids.UserIDFromTestNumber(0)); err != nil {
 		t.Fatal(err)
 	}
 	f.registry.Invalidate()

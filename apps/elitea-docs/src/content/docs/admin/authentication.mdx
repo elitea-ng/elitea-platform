@@ -175,7 +175,7 @@ This refusal is intentional: only an operator can confirm that the two subjects 
     kubectl -n <ns> exec deploy/elitea-main -- \
       /elitea-main oidc-relink --user alice@example.com --sub NEW_SUB
     ```
-    `--user` takes the numeric user id or the email address. The command prints the account, its current OIDC links and the change. It writes nothing.
+    `--user` takes the user id (a GUID) or the email address. The command prints the account, its current OIDC links and the change. It writes nothing.
   </Step>
   <Step title="Apply the change">
     ```bash
@@ -183,7 +183,7 @@ This refusal is intentional: only an operator can confirm that the two subjects 
       /elitea-main oidc-relink --user alice@example.com --sub NEW_SUB \
       --apply --operator YOUR_USER_ID
     ```
-    `--operator` is your own numeric user id. It is recorded in the audit event. The user can then sign in.
+    `--operator` is your own user id (a GUID). It is recorded in the audit event. The user can then sign in.
   </Step>
 </Steps>
 
@@ -193,7 +193,7 @@ For a SCIM-provisioned account, use `--clear`: the command refuses `--sub`. A lo
 
 The command refuses, with exit code 2, and changes nothing when:
 
-- the email matches more than one account (the addresses are compared without case). Give the numeric user id.
+- the email matches more than one account (the addresses are compared without case). Give the user id.
 - the account has more than one OIDC link. Name the one to change with `--old-sub`.
 - another account already holds the new subject. The command names that account's user id. Resolve that account first.
 - `--sub` names a SCIM-provisioned account. Use `--clear`.
@@ -240,7 +240,7 @@ Each session has a reference number that is not secret (`browser_sessions.ref`, 
 {
   "event_type": "session",
   "action": "session.expire",
-  "user_id": 4,
+  "user_id": "2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d",
   "entity_type": "browser_session",
   "entity_id": 42,
   "entity_name": "provider=oidc reason=idle",

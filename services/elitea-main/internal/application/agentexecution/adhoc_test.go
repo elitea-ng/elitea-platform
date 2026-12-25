@@ -17,11 +17,11 @@ import (
 func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 	toolJSON := json.RawMessage(`[{
   "id":"00000000-0000-0000-0000-000000000051","type":"aha","name":"product","description":"Aha",
-  "author_id":11,"settings":{"selected_tools":["list_products"]},
+  "author_id":"00000000-0000-0000-0000-000000000011","settings":{"selected_tools":["list_products"]},
   "meta":{},"toolkit_name":"product"
 }]`)
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007","max_tokens":1024}`),
 		Instructions:        "Project chat instructions\n\nUser defaults",
 		Tools:               toolJSON,
@@ -103,7 +103,7 @@ func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 
 func TestCurrentAdhocStartRejectsMalformedConversationOptionsBeforeAdmission(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
@@ -131,7 +131,7 @@ func TestCurrentAdhocStartRejectsMalformedConversationOptionsBeforeAdmission(t *
 // bound — this pins the cap that closed that divergence.
 func TestCurrentAdhocStartRejectsAStepLimitAboveTheRuntimeCeiling(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`),
 		ChatHistory:         json.RawMessage(`[]`),
@@ -154,7 +154,7 @@ func TestCurrentAdhocStartRejectsAStepLimitAboveTheRuntimeCeiling(t *testing.T) 
 
 func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 	resolver := &currentApplicationResolverStub{adhocTarget: CurrentAdhocTarget{
-		TargetParticipantID: 21,
+		TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		LLMSettings:         json.RawMessage(`{"model_name":"saved","model_project_id":"00000000-0000-0000-0000-000000000007"}`),
 		Tools:               json.RawMessage(`[]`), ChatHistory: json.RawMessage(`[]`),
 		ConversationMeta: json.RawMessage(`{}`),
@@ -185,7 +185,7 @@ func TestCurrentAdhocStartAcceptsCurrentDefaultMaxTokensSentinel(t *testing.T) {
 
 func validCurrentAdhocStartRequest() CurrentAdhocStartRequest {
 	return CurrentAdhocStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "e35ed323-212a-4b79-a6d4-8fac7cbeb9f6",
 		UserInput:        "follow up",

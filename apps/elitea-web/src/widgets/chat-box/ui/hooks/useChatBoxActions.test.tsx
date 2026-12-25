@@ -256,13 +256,13 @@ describe('issue 980: an unchanged save retries rather than rewrites', () => {
 describe('issue 3931: an edited question without an answer keeps its mentions', () => {
   it('sends the new text to the agents that text names', () => {
     const sendQuestion = vi.fn().mockResolvedValue({ status: 'started' });
-    const takeAddressedTo = vi.fn((text: string) => (text.includes('#Scribe') ? [42] : []));
+    const takeAddressedTo = vi.fn((text: string) => (text.includes('#Scribe') ? ['00000042-0000-4000-8001-000000000000'] : []));
     const question = { id: 'q1', role: 'user', content: 'the question' } as never;
     const { result } = renderActions(sendQuestion, vi.fn<OnConversationCreated>(), {}, [question], takeAddressedTo);
 
     act(() => result.current.handleSubmitEditedMessage('q1', [{ content: '#Scribe write a poem', item_type: 'text_message' }]));
 
-    expect(sendQuestion).toHaveBeenCalledWith({ question: '#Scribe write a poem', addressedTo: [42] });
+    expect(sendQuestion).toHaveBeenCalledWith({ question: '#Scribe write a poem', addressedTo: ['00000042-0000-4000-8001-000000000000'] });
   });
 });
 

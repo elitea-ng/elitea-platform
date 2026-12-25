@@ -156,7 +156,7 @@ async function fillAndSaveAhaCredential(
     save.click(),
   ]);
   expect(response.ok(), `saving the aha credential answered ${response.status()}: ${(await response.text()).slice(0, 300)}`).toBe(true);
-  const created = (await response.json()) as { id?: string | number };
+  const created = (await response.json()) as { id?: string };
   const id = String(created.id ?? '');
   expect(id, 'the created credential must carry an id').not.toBe('');
   createdCredentialIds.push(id);
@@ -384,7 +384,7 @@ test('AHA-3: the Aha Configuration picker offers CREATE + SAVED sections, create
     page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   expect(saveResp.ok(), `saving a toolkit with a personal aha credential answered ${saveResp.status()}`).toBe(true);
-  const savedToolkit = (await saveResp.json()) as { id?: string | number };
+  const savedToolkit = (await saveResp.json()) as { id?: string };
   createdToolkitIds.push(String(savedToolkit.id ?? ''));
 });
 
@@ -424,7 +424,7 @@ test('AHA-4: a project credential is shared and usable by another project member
       otherPage.getByRole('button', { name: 'Save', exact: true }).click(),
     ]);
     expect(saveResp.ok(), 'another project member must be able to save a toolkit using the shared credential').toBe(true);
-    const saved = (await saveResp.json()) as { id?: string | number };
+    const saved = (await saveResp.json()) as { id?: string };
     createdToolkitIds.push(String(saved.id ?? ''));
 
     const otherRead = await readCredentialRow(otherPage.request, credentialId);
@@ -582,7 +582,7 @@ test('AHA-7: a long Toolkit Name is accepted, and Description stays optional', a
   await expect(save).toBeEnabled({ timeout: 15_000 });
   const [saveResp] = await Promise.all([page.waitForResponse(toolkitPost, { timeout: 20_000 }), save.click()]);
   expect(saveResp.ok(), `saving a toolkit with a 128-character name and no Description answered ${saveResp.status()}`).toBe(true);
-  const saved = (await saveResp.json()) as { id?: string | number; name?: string; settings?: { description?: string } };
+  const saved = (await saveResp.json()) as { id?: string; name?: string; settings?: { description?: string } };
   createdToolkitIds.push(String(saved.id ?? ''));
   expect(saved.name, 'the server must store the 128-character name exactly').toBe(atCap);
   expect(saved.settings?.description ?? '', 'Description must be allowed to stay empty').toBe('');
@@ -629,7 +629,7 @@ test('AHA-8: the Form/Raw Json toggle switches views, and Raw Json renders valid
     page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
   expect(saveResp.ok(), `saving the toolkit answered ${saveResp.status()}: ${(await saveResp.text()).slice(0, 300)}`).toBe(true);
-  const saved = (await saveResp.json()) as { id?: string | number };
+  const saved = (await saveResp.json()) as { id?: string };
   const toolkitId = String(saved.id ?? '');
   expect(toolkitId, 'the created toolkit must carry an id').not.toBe('');
   createdToolkitIds.push(toolkitId);
@@ -699,7 +699,7 @@ test('AHA-9: the TOOLS section offers every served tool, selection persists, and
   ]);
   expect(saveResp.ok(), `saving with two tools selected answered ${saveResp.status()}`).toBe(true);
   const saved = (await saveResp.json()) as {
-    id?: string | number;
+    id?: string;
     settings?: { selected_tools?: readonly string[]; available_by_mcp?: boolean };
   };
   const toolkitId = String(saved.id ?? '');
@@ -774,7 +774,7 @@ test('AHA-9b: the MCP access setting persists after Save', async ({ page }) => {
     }),
     page.getByRole('button', { name: 'Save', exact: true }).click(),
   ]);
-  const saved = (await saveResp.json()) as { id?: string | number };
+  const saved = (await saveResp.json()) as { id?: string };
   const toolkitId = String(saved.id ?? '');
   createdToolkitIds.push(toolkitId);
 

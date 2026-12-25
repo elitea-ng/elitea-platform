@@ -41,7 +41,7 @@ func guardrailRouter(repo toolkits.Repository, source toolkits.GuardrailPolicySo
 	router.Get("/toolkits/prompt_lib/{projectID}", handler.ListTypeSchemas)
 	router.Get("/toolkit_available_tools/prompt_lib/{projectID}/{toolkitID}", handler.AvailableTools)
 	router.Post("/toolkit_discover_tools/prompt_lib/{projectID}/{toolkitType}", handler.DiscoverTools)
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(toolkits.SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Put("/tool/prompt_lib/{projectID}/{toolkitID}", handler.Update)
 	router.Post("/fork_toolkit/prompt_lib/{projectID}", handler.ForkToolkit)
 	return router

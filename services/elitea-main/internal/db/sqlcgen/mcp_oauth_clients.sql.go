@@ -21,7 +21,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 type InsertMCPOAuthClientParams struct {
 	ID                   string              `db:"id" json:"id"`
 	ProjectID            objectids.ProjectID `db:"project_id" json:"project_id"`
-	ActorID              int32               `db:"actor_id" json:"actor_id"`
+	ActorID              objectids.UserID    `db:"actor_id" json:"actor_id"`
 	ClientID             string              `db:"client_id" json:"client_id"`
 	TokenEndpoint        string              `db:"token_endpoint" json:"token_endpoint"`
 	Resource             string              `db:"resource" json:"resource"`
@@ -56,7 +56,7 @@ RETURNING encrypted_credentials
 type LoadMCPOAuthClientParams struct {
 	ID            string              `db:"id" json:"id"`
 	ProjectID     objectids.ProjectID `db:"project_id" json:"project_id"`
-	ActorID       int32               `db:"actor_id" json:"actor_id"`
+	ActorID       objectids.UserID    `db:"actor_id" json:"actor_id"`
 	ClientID      string              `db:"client_id" json:"client_id"`
 	TokenEndpoint string              `db:"token_endpoint" json:"token_endpoint"`
 	Resource      string              `db:"resource" json:"resource"`

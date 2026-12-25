@@ -12,6 +12,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // accountTableSQL reads whether the database has the account table (test
@@ -32,11 +34,11 @@ const (
 // existence check runs under the user's advisory lock, which the erasure
 // takes too, so an account delete in flight is either seen or waited for.
 // The transaction must be READ COMMITTED (see subjectFor).
-func SurrogateForExport(ctx context.Context, tx pgx.Tx, userID int64) (string, error) {
+func SurrogateForExport(ctx context.Context, tx pgx.Tx, userID objectids.UserID) (string, error) {
 	if tx == nil {
 		return "", ErrNoTransaction
 	}
-	if userID <= 0 {
+	if !userID.Valid() {
 		return "", ErrInvalidUserID
 	}
 	var (
@@ -77,8 +79,8 @@ func SurrogateForExport(ctx context.Context, tx pgx.Tx, userID int64) (string, e
 // envelope (E4.16) finds the surrogate the first send used, and an erased
 // person stays erased. ErrSubjectNotFound: no mapping row, or the row is
 // kept only for a legal hold.
-func ExistingSurrogate(ctx context.Context, db queryRower, userID int64) (string, error) {
-	if userID <= 0 {
+func ExistingSurrogate(ctx context.Context, db queryRower, userID objectids.UserID) (string, error) {
+	if !userID.Valid() {
 		return "", ErrSubjectNotFound
 	}
 	var (

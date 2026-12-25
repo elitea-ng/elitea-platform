@@ -113,7 +113,7 @@ INSERT INTO p_00000000000000000000000000000001.applications (name, description, 
 VALUES ('frozen round trip agent', 'seeded', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&applicationID); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	skillID := seedRoundTripSkill(t, ctx, pool, frozenRoundTripSkillName, map[string]string{"base": frozenRoundTripLiveBody}, 0)
+	skillID := seedRoundTripSkill(t, ctx, pool, frozenRoundTripSkillName, map[string]string{"base": frozenRoundTripLiveBody}, objectids.ObjectID{})
 
 	var frozenID objectids.SkillVersionID
 	if err := pool.QueryRow(ctx, `

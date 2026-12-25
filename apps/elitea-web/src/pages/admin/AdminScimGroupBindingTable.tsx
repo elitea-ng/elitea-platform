@@ -21,6 +21,7 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 
 import { t } from "@/shared/i18n";
+import { ShortIds } from "@/shared/ui/IdText";
 
 import { useAdminWriteControl } from "./adminWriteAccess";
 import type { AdminScimGroupBinding } from "./api/adminScimGroupBindingsApi";
@@ -66,7 +67,7 @@ function MemberSummary({
 }
 
 /**
- * The project cell: the name when there is one, and always the id. An
+ * The project cell: the name when there is one, and always the id (shortened, whole in the tooltip). An
  * administration binding names no project.
  */
 function projectLabel(binding: AdminScimGroupBinding): string {
@@ -126,7 +127,7 @@ export function AdminScimGroupBindingTable({
             data-testid={`admin-scim-group-binding-${binding.id}`}
           >
             <TableCell>{binding.display_name}</TableCell>
-            <TableCell>{projectLabel(binding)}</TableCell>
+            <TableCell><ShortIds text={projectLabel(binding)} /></TableCell>
             <TableCell>{binding.role_name}</TableCell>
             <TableCell>
               <MemberSummary binding={binding} />

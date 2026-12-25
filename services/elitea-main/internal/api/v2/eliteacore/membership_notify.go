@@ -2,9 +2,10 @@ package eliteacore
 
 import (
 	"context"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"reflect"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -33,11 +34,11 @@ func WithMembershipNotifier(notifier notifications.MembershipNotifier) Option {
 
 // notifyInvited tells each user in userIDs that the caller added them to
 // projectID. Best effort: the memberships are written.
-func (h *Handler) notifyInvited(ctx context.Context, projectID objectids.ProjectID, userIDs []int64) {
+func (h *Handler) notifyInvited(ctx context.Context, projectID objectids.ProjectID, userIDs []objectids.UserID) {
 	if h.membership == nil || len(userIDs) == 0 {
 		return
 	}
-	var actorID int64
+	var actorID objectids.UserID
 	if principal, ok := auth.UserFromContext(ctx); ok {
 		actorID, _ = principal.OwningUserID()
 	}

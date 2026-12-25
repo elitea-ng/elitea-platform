@@ -30,7 +30,7 @@ func TestConfigurationTargetUsesAuthorizedResourceProjectTenantContext(t *testin
 		t.Fatal(err)
 	}
 	if projects.projectID != g7Project(42) {
-		t.Fatalf("projection project selected tenant schema: got %d", projects.projectID)
+		t.Fatalf("projection project selected tenant schema: got %s", projects.projectID)
 	}
 	if target.CatalogDigest != catalog || target.SchemaDigest != schema || target.ExpectedSettingsDigest != settings || target.SettingsVersion != "revision-1" {
 		t.Fatalf("unexpected immutable target: %+v", target)

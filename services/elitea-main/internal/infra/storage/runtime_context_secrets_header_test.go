@@ -35,7 +35,7 @@ func newSecretsHeaderTokenService(
 		runtimeContextAuthorizerFunc(func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return validRuntimeContextAuthorization(), nil
 		}),
-		actorTokenIssuerFunc(func(context.Context, int64) (string, error) {
+		actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) {
 			return "header.payload.signature", nil
 		}),
 		projectTokenValidatorFunc(func(context.Context, string) (auth.User, error) {
@@ -208,7 +208,7 @@ func TestRuntimeContextTokenServiceRequiresTheSecretsHeaderReader(t *testing.T) 
 		func(context.Context, ContentClaim) (RuntimeContextAuthorization, error) {
 			return validRuntimeContextAuthorization(), nil
 		})
-	issuer := actorTokenIssuerFunc(func(context.Context, int64) (string, error) { return "t", nil })
+	issuer := actorTokenIssuerFunc(func(context.Context, objectids.UserID) (string, error) { return "t", nil })
 	validator := projectTokenValidatorFunc(
 		func(context.Context, string) (auth.User, error) { return validActorTokenPrincipal(), nil })
 	projectIssuer := projectSystemTokenIssuerFunc(

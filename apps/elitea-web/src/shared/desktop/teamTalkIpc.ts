@@ -7,13 +7,13 @@
 
 /** An agent of the thread, as the host names it. */
 interface TeamTalkAgent {
-  participant_id: number;
+  participant_id: string;
   name: string;
 }
 
 /** `floor_handed`: the turn's agent handed the floor; the agents named answer after this turn, in order. */
 interface FloorHandedPayload {
-  from: number;
+  from: string;
   from_name: string;
   to: TeamTalkAgent[];
   /** At most 280 characters of the hand-off message. */
@@ -22,8 +22,8 @@ interface FloorHandedPayload {
 
 /** `consult_started`: the turn's agent (`caller`) asks another agent (`callee`) and waits for its reply. */
 interface ConsultStartedPayload {
-  caller: number;
-  callee: number;
+  caller: string;
+  callee: string;
   callee_name: string;
   /** At most 280 characters of the question. */
   question_excerpt: string;
@@ -33,8 +33,8 @@ interface ConsultStartedPayload {
 
 /** `consult_finished`: the consulted agent replied (`ok`), or the consult failed or was refused. */
 interface ConsultFinishedPayload {
-  caller: number;
-  callee: number;
+  caller: string;
+  callee: string;
   callee_name: string;
   /** At most 280 characters of the reply (or why it failed). */
   reply_excerpt: string;

@@ -2,7 +2,8 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { renderWithTheme, spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 
 import ResourceVersionInfo from './ResourceVersionInfo';
 
@@ -42,6 +43,30 @@ describe('ResourceVersionInfo', () => {
     expect(await screen.findByText('elitea-main: 1.4.2')).toBeInTheDocument();
     // A component with no reported version falls back to the em-dash placeholder.
     expect(await screen.findByText('migrations: —')).toBeInTheDocument();
+  });
+
+  it('paints the info icon in the muted text role', () => {
+    renderWithTheme(<ResourceVersionInfo versionLabel="Version: 2.3.0" />);
+
+    expect(rulesOf(screen.getByTestId('resource-version-info-icon'))).toContain(
+      'color: var(--el-palette-role-textMuted)',
+    );
+  });
+
+  it('spaces the list of versions in the tooltip on the spacing scale', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(
+      <ResourceVersionInfo
+        versionLabel="Version: 2.3.0"
+        components={[{ name: 'elitea-main', version: '1.4.2' }]}
+      />,
+    );
+
+    await user.hover(screen.getByTestId('resource-version-info-icon'));
+
+    const row = (await screen.findByText('elitea-main: 1.4.2')).parentElement as HTMLElement;
+    expect(getComputedStyle(row).gap).toBe(spacingStep(0.5));
+    expect(getComputedStyle(row.parentElement as HTMLElement).gap).toBe(spacingStep(0.5));
   });
 
   it('shows no tooltip content when there are no components to list', async () => {

@@ -65,7 +65,7 @@ func TestCurrentAvailableRouteFailsClosedBeforeCatalogAndForPartialSnapshot(t *t
 	// session: refused before the catalog is read (#1359).
 	request := currentAvailableRequest(handler.CurrentAvailableSlashPath)
 	request.Header.Del("Cookie")
-	authtest.ForgeXAuth(request, "11")
+	authtest.ForgeXAuth(request, "00000000-0000-0000-0000-000000000011")
 	response = httptest.NewRecorder()
 	route.ServeHTTP(response, request)
 	if response.Code != http.StatusUnauthorized || len(stub.sections) != 0 {
@@ -111,7 +111,7 @@ func newCurrentAvailableRoute(
 
 func currentAvailableRequest(target string) *http.Request {
 	request := httptest.NewRequest(http.MethodGet, target, nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	request.RemoteAddr = "10.0.0.8:43120"
 	return request
 }

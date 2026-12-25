@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -25,7 +24,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextview"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -41,7 +39,9 @@ type editorLifecycleFixture struct {
 	prefix        string
 }
 
-func editorLifecycleContext(ctx context.Context, actor string) context.Context {
+// editorLifecycleContext signs in the user of the fixture with that number.
+func editorLifecycleContext(ctx context.Context, number uint64) context.Context {
+	actor := objectids.UserIDFromTestNumber(number).String()
 	return auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
 }
 
@@ -49,10 +49,10 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	t.Helper()
 	prefix := "editor-lifecycle-" + uuid.NewString()
 	appRepo := NewApplicationsRepo(pool)
-	ctx := editorLifecycleContext(t.Context(), "1")
+	ctx := editorLifecycleContext(t.Context(), 1)
 	app, err := appRepo.Create(ctx, applications.CreateRequest{
-		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: ownership.UserID(1),
-		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: 1, AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
+		ProjectID: editorProject, Name: prefix, Type: "pipeline", AuthorID: testAuthor(objectids.UserIDFromTestNumber(1)),
+		InitialVersion: &applications.Version{Name: "saved-first", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version one", LLMSettings: map[string]any{}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 	if len(app.Versions) != 1 {
 		t.Fatalf("initial saved versions=%d", len(app.Versions))
 	}
-	second, err := appRepo.CreateVersion(ctx, editorProject, app.ID, applications.Version{Name: "saved-second", AuthorID: 1, AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
+	second, err := appRepo.CreateVersion(ctx, editorProject, app.ID, applications.Version{Name: "saved-second", AuthorID: objectids.UserIDFromTestNumber(1), AgentType: "pipeline", Instructions: "version two", LLMSettings: map[string]any{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,12 +68,12 @@ func newEditorLifecycleFixture(t *testing.T, pool *pgxpool.Pool) editorLifecycle
 }
 
 func (f editorLifecycleFixture) candidate(version string) conversations.Conversation {
-	return conversations.Conversation{Name: f.prefix, Source: conversations.EditorTestSource, CreatedBy: "999", Participants: []conversations.Participant{{EntityName: "application", EntityMeta: map[string]any{"id": f.app.ID, "project_id": editorProject}, EntitySettings: map[string]any{"version_id": version}}}}
+	return conversations.Conversation{Name: f.prefix, Source: conversations.EditorTestSource, CreatedBy: "00000000-0000-0000-0000-000000000999", Participants: []conversations.Participant{{EntityName: "application", EntityMeta: map[string]any{"id": f.app.ID, "project_id": editorProject}, EntitySettings: map[string]any{"version_id": version}}}}
 }
 
 func (f editorLifecycleFixture) create(t *testing.T, version string) conversations.Conversation {
 	t.Helper()
-	c, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, f.candidate(version))
+	c, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, f.candidate(version))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func editorLifecycleSnapshot(t *testing.T, pool *pgxpool.Pool) string {
       'participants',(SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.id),'[]') FROM `+editorSchema+`.chat_participants p),
       'mapping',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM `+editorSchema+`.chat_participant_mapping m),
       'groups',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM `+editorSchema+`.chat_message_group m),
-      'items',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM `+editorSchema+`.chat_message_items m),
+      'items',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.seq),'[]') FROM `+editorSchema+`.chat_message_items m),
       'text',(SELECT COALESCE(jsonb_agg(to_jsonb(m) ORDER BY m.id),'[]') FROM `+editorSchema+`.chat_messages_text m),
       'jobs',(SELECT COALESCE(jsonb_agg(to_jsonb(j) ORDER BY j.execution_id,j.generation),'[]') FROM elitea_runtime.execution_jobs j),
       'outbox',(SELECT COALESCE(jsonb_agg(to_jsonb(o) ORDER BY o.outbox_id),'[]') FROM elitea_runtime.command_outbox o),
@@ -104,7 +104,7 @@ func editorLifecycleSnapshot(t *testing.T, pool *pgxpool.Pool) string {
 	return snapshot
 }
 
-func editorLifecycleHTTP(t *testing.T, f editorLifecycleFixture, actor, url, conversationID string, get bool) *httptest.ResponseRecorder {
+func editorLifecycleHTTP(t *testing.T, f editorLifecycleFixture, actor uint64, url, conversationID string, get bool) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/editor-fixture"+url, nil)
 	routing := chi.NewRouteContext()
@@ -127,10 +127,10 @@ func editorLifecycleHTTP(t *testing.T, f editorLifecycleFixture, actor, url, con
 // The fixture uses the production atomic admission writer, never INSERTs result rows.
 func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conversation) agentapp.SubmitRequest {
 	t.Helper()
-	var target int64
+	var target objectids.ParticipantID
 	for _, p := range c.Participants {
 		if p.EntityName == "application" {
-			target = int64(p.ID)
+			target = p.ID
 		}
 	}
 	appID, ok := objectids.Param[objectids.ApplicationID](f.app.ID)
@@ -149,10 +149,10 @@ func (f editorLifecycleFixture) submitRequest(t *testing.T, c conversations.Conv
 	input.UserInput = []byte(`"fixture request"`)
 	input.ExecutionGeneration = proto.String(question)
 	return agentapp.SubmitRequest{
-		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "1"},
+		Identity:       executionapp.AdmissionIdentity{TenantID: editorProject, ResourceProjectID: editorProject, ProjectionProjectID: editorProject, ActorID: "00000000-0000-0000-0000-000000000001"},
 		IdempotencyKey: question, CapabilityID: executiondomain.AgentApplicationCapability,
 		ClientStreamID: c.UUID, ClientMessageID: response, SIOEvent: "chat_predict", Input: input,
-		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: 1, ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
+		CurrentTurn: &agentapp.CurrentApplicationTurn{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: c.UUID, TargetParticipantID: target, ApplicationID: appID, ApplicationVersionID: versionID, QuestionID: question, QuestionItemID: item, ResponseMessageID: response, QuestionMeta: []byte(`{}`), UserInput: "fixture request"},
 	}
 }
 
@@ -200,30 +200,30 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 	t.Run("atomic_scope_immutable_identity_and_saved_version", func(t *testing.T) {
 		f := newEditorLifecycleFixture(t, pool)
 		c := f.create(t, f.first.ID)
-		if c.CreatedBy != "1" || c.Source != "editor_test" || c.IsPrivate == nil || !*c.IsPrivate || c.Meta["is_hidden"] != true || len(c.Participants) != 3 {
+		if c.CreatedBy != "00000000-0000-0000-0000-000000000001" || c.Source != "editor_test" || c.IsPrivate == nil || !*c.IsPrivate || c.Meta["is_hidden"] != true || len(c.Participants) != 3 {
 			t.Fatalf("invalid atomic scope: %+v", c)
 		}
 		before := editorLifecycleSnapshot(t, pool)
-		bads := []conversations.Conversation{f.candidate("999999999"), f.candidate(f.first.ID), f.candidate(f.first.ID), f.candidate(f.first.ID)}
-		bads[1].Participants[0].EntityMeta["project_id"] = "2"
-		bads[2].Meta = map[string]any{"editor_test": map[string]any{"actor_id": "999"}}
-		bads[3].Participants = append(bads[3].Participants, conversations.Participant{EntityName: "user", EntityMeta: map[string]any{"id": "999"}})
+		bads := []conversations.Conversation{f.candidate(objectids.V4FromTestNumber[objectids.ApplicationVersionID](999999999).String()), f.candidate(f.first.ID), f.candidate(f.first.ID), f.candidate(f.first.ID)}
+		bads[1].Participants[0].EntityMeta["project_id"] = objectids.V4FromTestNumber[objectids.ProjectID](2).String()
+		bads[2].Meta = map[string]any{"editor_test": map[string]any{"actor_id": objectids.UserIDFromTestNumber(999).String()}}
+		bads[3].Participants = append(bads[3].Participants, conversations.Participant{EntityName: "user", EntityMeta: map[string]any{"id": "00000000-0000-0000-0000-000000000999"}})
 		for i, bad := range bads {
-			if _, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, bad); err == nil {
+			if _, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, bad); err == nil {
 				t.Errorf("invalid scope %d admitted", i)
 			}
 			if after := editorLifecycleSnapshot(t, pool); after != before {
 				t.Fatalf("invalid scope %d changed durable rows", i)
 			}
 		}
-		if _, err := f.repo.Update(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, conversations.Conversation{Meta: map[string]any{"steps_limit": 7}}); err != nil {
+		if _, err := f.repo.Update(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, conversations.Conversation{Meta: map[string]any{"steps_limit": 7}}); err != nil {
 			t.Fatal(err)
 		}
 		stored, err := f.repo.Get(t.Context(), editorProject, c.ID)
 		if err != nil || !reflect.DeepEqual(stored.Meta["editor_test"], c.Meta["editor_test"]) || stored.Meta["is_hidden"] != true {
 			t.Fatal("generic update replaced immutable scope")
 		}
-		target := strconv.Itoa(c.Participants[0].ID)
+		target := c.Participants[0].ID.String()
 		if err := f.repo.UpdateEntitySettings(t.Context(), editorProject, c.ID, target, map[string]any{"version_id": f.second.ID}); err == nil {
 			t.Fatal("saved version changed")
 		}
@@ -237,7 +237,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		}
 		for _, scope := range []conversations.Conversation{c, savedSecond} {
 			request := f.submitRequest(t, scope)
-			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: 1, ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
+			target, err := resolver.ResolveCurrentApplication(t.Context(), agentapp.CurrentApplicationStartRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(1), ConversationUUID: scope.UUID, TargetParticipantID: request.CurrentTurn.TargetParticipantID, QuestionID: request.CurrentTurn.QuestionID, UserInput: "fixture request"})
 			if err != nil || target.ApplicationVersionID != request.CurrentTurn.ApplicationVersionID {
 				t.Fatalf("saved version isolation target=%+v err=%v", target, err)
 			}
@@ -257,7 +257,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		before := editorLifecycleSnapshot(t, pool)
 		c := f.candidate(f.first.ID)
 		c.Meta = map[string]any{"editor_test_fault": "participant-mapping"}
-		if _, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, c); err == nil {
+		if _, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, c); err == nil {
 			t.Fatal("fixture fault did not fail initial participant write")
 		}
 		if after := editorLifecycleSnapshot(t, pool); after != before {
@@ -267,13 +267,13 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 	t.Run("normal_list_excludes_persisted_test_scope", func(t *testing.T) {
 		f := newEditorLifecycleFixture(t, pool)
 		c := f.create(t, f.first.ID)
-		ordinary, err := f.repo.Create(editorLifecycleContext(t.Context(), "1"), editorProject, conversations.Conversation{Name: f.prefix + "-ordinary"})
+		ordinary, err := f.repo.Create(editorLifecycleContext(t.Context(), 1), editorProject, conversations.Conversation{Name: f.prefix + "-ordinary"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		before := editorLifecycleSnapshot(t, pool)
 		for _, query := range []string{"?limit=100", "?limit=100&mine=true", "?limit=100&source=editor_test"} {
-			response := editorLifecycleHTTP(t, f, "1", query, "", false)
+			response := editorLifecycleHTTP(t, f, 1, query, "", false)
 			if response.Code != 200 {
 				t.Fatalf("list %s: %d %s", query, response.Code, response.Body.String())
 			}
@@ -284,7 +284,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 				t.Fatal("ordinary list lost normal conversation")
 			}
 		}
-		response := editorLifecycleHTTP(t, f, "1", "?limit=100&hidden=only&source=editor_test&entity_name=application&entity_meta_id="+f.app.ID, "", false)
+		response := editorLifecycleHTTP(t, f, 1, "?limit=100&hidden=only&source=editor_test&entity_name=application&entity_meta_id="+f.app.ID, "", false)
 		if response.Code != 200 || !strings.Contains(response.Body.String(), c.Name) {
 			t.Fatalf("Test-specific History missing: %d %s", response.Code, response.Body.String())
 		}
@@ -391,11 +391,11 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 			f.persistTerminal(t, request, outcome, false)
 		}
 		before := editorLifecycleSnapshot(t, pool)
-		first, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
+		first, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, 0)
 		if err != nil {
 			t.Fatalf("read actual 50-row history: %v", err)
 		}
-		second, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.UUID, 50, 50)
+		second, err := NewConversationsRepo(pool).EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.UUID, 50, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -412,16 +412,16 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 				t.Fatal("restore changed original input reference")
 			}
 		}
-		again, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
+		again, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, 0)
 		if err != nil || !reflect.DeepEqual(first, again) {
 			t.Fatal("unchanged durable projection is nondeterministic")
 		}
-		empty, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, count)
+		empty, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, count)
 		if err != nil || len(empty.Rows) != 0 || empty.HasMore {
 			t.Fatal("offset past history wrapped or produced a row")
 		}
 		for _, bounds := range [][2]int{{0, 0}, {51, 0}, {50, -1}, {50, 10001}} {
-			if _, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, bounds[0], bounds[1]); apiStatus(err) != 400 {
+			if _, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, bounds[0], bounds[1]); apiStatus(err) != 400 {
 				t.Fatalf("invalid bounds accepted: %v", bounds)
 			}
 		}
@@ -467,7 +467,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 		read := func(t *testing.T) conversations.EditorTestRun {
 			t.Helper()
 			before := editorLifecycleSnapshot(t, pool)
-			response := editorLifecycleHTTP(t, f, "1", "?editor_test_runs=true", c.UUID, true)
+			response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true", c.UUID, true)
 			if response.Code != http.StatusOK {
 				t.Fatalf("restore read: %d %s", response.Code, response.Body.String())
 			}
@@ -499,7 +499,7 @@ func TestEditorLifecyclePostgres(t *testing.T) {
 				// The read projection uses the metadata key; it does not authorize this fixture receipt.
 				tag, err := pool.Exec(t.Context(), `UPDATE `+editorSchema+`.chat_message_group SET is_streaming=$2,task_id=$3,
 meta=meta || jsonb_build_object('execution_generation',$4::text,'node_recovery_required_v1',jsonb_build_object('fixture','code-recovery-pause'))
-WHERE uuid=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID, test.generation)
+WHERE id=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID, test.generation)
 				if err != nil || tag.RowsAffected() != 1 {
 					t.Fatalf("set exact response fixture: rows=%d err=%v", tag.RowsAffected(), err)
 				}
@@ -516,7 +516,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, test.streaming, test.executionID,
 		t.Run("parked_fanout", func(t *testing.T) {
 			tag, err := pool.Exec(t.Context(), `UPDATE `+editorSchema+`.chat_message_group SET is_streaming=FALSE,task_id=$2,
 meta=(meta - 'node_recovery_required_v1') || jsonb_build_object('execution_generation',$3::text,'fanout_parked_v1',jsonb_build_object('open',1))
-WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.CurrentTurn.QuestionID)
+WHERE id=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.CurrentTurn.QuestionID)
 			if err != nil || tag.RowsAffected() != 1 {
 				t.Fatalf("set parked response fixture: rows=%d err=%v", tag.RowsAffected(), err)
 			}
@@ -536,7 +536,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curr
 		}
 		f.persistTerminal(t, request, outcome, true)
 		before := editorLifecycleSnapshot(t, pool)
-		response := editorLifecycleHTTP(t, f, "1", "?editor_test_runs=true&runs_limit=50&messages_limit=50", c.UUID, true)
+		response := editorLifecycleHTTP(t, f, 1, "?editor_test_runs=true&runs_limit=50&messages_limit=50", c.UUID, true)
 		if response.Code != 200 {
 			t.Fatalf("restore read: %d %s", response.Code, response.Body.String())
 		}
@@ -554,7 +554,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curr
 		if run.Phase != "PAUSED" || !run.CanControl || run.ResponseMessageID != request.ClientMessageID || run.QuestionID != request.CurrentTurn.QuestionID || run.ExecutionID != outcome.ExecutionID || run.EventsURL != "" || !strings.Contains(response.Body.String(), "original-decision") {
 			t.Fatalf("restore changed original paused identities: %+v", run)
 		}
-		denied := editorLifecycleHTTP(t, f, "2", "?editor_test_runs=true", c.ID, true)
+		denied := editorLifecycleHTTP(t, f, 2, "?editor_test_runs=true", c.ID, true)
 		if denied.Code != 404 && denied.Code != 403 {
 			t.Fatalf("foreign actor read private scope: %d", denied.Code)
 		}
@@ -565,7 +565,7 @@ WHERE uuid=$1::uuid`, request.ClientMessageID, outcome.ExecutionID, request.Curr
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: 2, ResponseMessageID: run.ResponseMessageID})
+		_, err = cancelRepo.CancelCurrentAgent(t.Context(), agentapp.CurrentAgentCancelRequest{ProjectID: editorProjectID, ActorUserID: objectids.UserIDFromTestNumber(2), ResponseMessageID: run.ResponseMessageID})
 		if !errors.Is(err, agentapp.ErrCurrentAgentCancelNotAllowed) {
 			t.Fatalf("foreign Stop allowed: %v", err)
 		}

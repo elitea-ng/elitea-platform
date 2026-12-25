@@ -41,7 +41,7 @@ func insertCurrentSocialFeedbackSQL() string {
 		project_id,
 		created_at
 	)
-	SELECT $1::int, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC'
+	SELECT $1::uuid, $2::varchar, $3::text, $4::int, $5::varchar, $6::uuid, now() AT TIME ZONE 'UTC'
 	WHERE ` + projectaccess.Membership(6, 1) + `
 		AND ` + projectaccess.ProjectExists(6) + `
 	RETURNING id`
@@ -58,8 +58,8 @@ type FeedbackPage struct {
 // FeedbackRow is one listed feedback. The json tags are both the keys the
 // listing statement aggregates and the keys of the HTTP response.
 type FeedbackRow struct {
-	ID          int64                `json:"id"`
-	UserID      int64                `json:"user_id"`
+	ID          objectids.ObjectID   `json:"id"`
+	UserID      objectids.UserID     `json:"user_id"`
 	ProjectID   *objectids.ProjectID `json:"project_id"`
 	Referrer    *string              `json:"referrer"`
 	Description string               `json:"description"`
@@ -86,7 +86,7 @@ const listCurrentSocialFeedbackSQL = `
 		SELECT %s AS allowed
 	), visible AS (
 		SELECT f.id, f.user_id, f.project_id, f.referrer, f.description,
-			f.rating, f.user_agent, f.created_at
+			f.rating, f.user_agent, f.created_at, f.seq
 		FROM centry.social_feedbacks f, access
 		WHERE access.allowed AND (
 			(f.project_id = $1 AND (NOT $3::boolean OR f.user_id = $2))
@@ -102,12 +102,14 @@ const listCurrentSocialFeedbackSQL = `
 		), '[]'::json)::text`
 
 // listCurrentSocialFeedbackOrders are the constant ORDER BY clauses by sort
-// key. The statement is built at call time (see insertCurrentSocialFeedbackSQL).
+// key. The sort by id is the order the rows were written in (seq): a GUID has
+// none. seq is not in FeedbackRow, so it is never sent.
+// The statement is built at call time (see insertCurrentSocialFeedbackSQL).
 var listCurrentSocialFeedbackOrders = map[string]string{
-	"id":              "id ASC",
-	"id desc":         "id DESC",
-	"created_at":      "created_at ASC, id ASC",
-	"created_at desc": "created_at DESC, id DESC",
+	"id":              "seq ASC",
+	"id desc":         "seq DESC",
+	"created_at":      "created_at ASC, seq ASC",
+	"created_at desc": "created_at DESC, seq DESC",
 }
 
 func feedbackListQuery(page FeedbackPage) (string, bool) {
@@ -150,21 +152,21 @@ func newCurrentSocialFeedbacksRepository(
 
 func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 	ctx context.Context,
-	userID int64,
+	userID objectids.UserID,
 	projectID objectids.ProjectID,
 	description string,
 	rating int,
 	referrer *string,
 	userAgent string,
-) (int64, error) {
-	if ctx == nil || userID <= 0 || !projectID.Valid() || rating < 0 || rating > 5 {
-		return 0, errors.New("invalid current social feedback")
+) (objectids.ObjectID, error) {
+	if ctx == nil || !userID.Valid() || !projectID.Valid() || rating < 0 || rating > 5 {
+		return objectids.ObjectID{}, errors.New("invalid current social feedback")
 	}
 	if err := ctx.Err(); err != nil {
-		return 0, err
+		return objectids.ObjectID{}, err
 	}
 
-	var id int64
+	var id objectids.ObjectID
 	if err := repository.store.QueryRow(
 		ctx,
 		insertCurrentSocialFeedbackSQL(),
@@ -176,12 +178,12 @@ func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 		projectID,
 	).Scan(&id); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrSocialFeedbackForbidden
+			return objectids.ObjectID{}, ErrSocialFeedbackForbidden
 		}
-		return 0, fmt.Errorf("insert current social feedback: %w", err)
+		return objectids.ObjectID{}, fmt.Errorf("insert current social feedback: %w", err)
 	}
-	if id <= 0 {
-		return 0, errors.New("insert current social feedback returned an invalid ID")
+	if !id.Valid() {
+		return objectids.ObjectID{}, errors.New("insert current social feedback returned an invalid ID")
 	}
 	return id, nil
 }
@@ -192,13 +194,13 @@ func (repository *CurrentSocialFeedbacksRepository) CreateCurrentFeedback(
 // gets ErrSocialFeedbackForbidden.
 func (repository *CurrentSocialFeedbacksRepository) ListCurrentFeedback(
 	ctx context.Context,
-	callerID int64,
+	callerID objectids.UserID,
 	projectID objectids.ProjectID,
 	ownOnly bool,
 	page FeedbackPage,
 ) (FeedbackList, error) {
 	query, sortOK := feedbackListQuery(page)
-	if ctx == nil || callerID <= 0 || !projectID.Valid() || !sortOK ||
+	if ctx == nil || !callerID.Valid() || !projectID.Valid() || !sortOK ||
 		page.Limit < 1 || page.Limit > MaxFeedbackPageLimit ||
 		page.Offset < 0 || page.Offset > MaxFeedbackPageOffset {
 		return FeedbackList{}, errors.New("invalid current social feedback list")

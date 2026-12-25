@@ -36,6 +36,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -47,7 +48,7 @@ const SealedCredentialsPath = "/access/sealed_credentials"
 
 // BoundAccount is the account a sealed credential signs in as.
 type BoundAccount struct {
-	ID    int64
+	ID    objectids.UserID
 	Name  string
 	Email string
 	// Reserved: the reserved break-glass account (an unbound credential).
@@ -68,7 +69,7 @@ type ListedSealedCredential struct {
 // SealedCredentialLister reads the list and records the read.
 // *PostgresSealedCredentials is the production one.
 type SealedCredentialLister interface {
-	ListSealedCredentials(ctx context.Context, actorUserID int64) ([]ListedSealedCredential, error)
+	ListSealedCredentials(ctx context.Context, actorUserID objectids.UserID) ([]ListedSealedCredential, error)
 }
 
 // PostgresSealedCredentials lists the credentials of
@@ -86,7 +87,7 @@ func NewPostgresSealedCredentials(pool *pgxpool.Pool, appender securityaudit.App
 }
 
 // ListSealedCredentials implements SealedCredentialLister.
-func (p *PostgresSealedCredentials) ListSealedCredentials(ctx context.Context, actorUserID int64) ([]ListedSealedCredential, error) {
+func (p *PostgresSealedCredentials) ListSealedCredentials(ctx context.Context, actorUserID objectids.UserID) ([]ListedSealedCredential, error) {
 	var listed []ListedSealedCredential
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		credentials, err := registry.ListSealedCredentials(ctx, tx, p.appender, registry.SealedList{
@@ -113,18 +114,18 @@ func (p *PostgresSealedCredentials) ListSealedCredentials(ctx context.Context, a
 }
 
 // boundAccounts reads the accounts the credentials are bound to, by id.
-func boundAccounts(ctx context.Context, tx pgx.Tx, credentials []registry.SealedCredential) (map[int64]BoundAccount, error) {
-	ids := make([]int64, 0, len(credentials))
+func boundAccounts(ctx context.Context, tx pgx.Tx, credentials []registry.SealedCredential) (map[objectids.UserID]BoundAccount, error) {
+	ids := make([]objectids.UserID, 0, len(credentials))
 	for _, credential := range credentials {
 		ids = append(ids, credential.UserID)
 	}
-	accounts := map[int64]BoundAccount{}
+	accounts := map[objectids.UserID]BoundAccount{}
 	if len(ids) == 0 {
 		return accounts, nil
 	}
 	rows, err := tx.Query(ctx, `
 SELECT id, COALESCE(name, ''), COALESCE(email, '')
-FROM public.auth_core__user WHERE id = ANY($1::bigint[])`, ids)
+FROM public.auth_core__user WHERE id = ANY($1::uuid[])`, objectids.PGs(ids))
 	if err != nil {
 		return nil, fmt.Errorf("read the bound accounts: %w", err)
 	}
@@ -192,9 +193,9 @@ type sealedCredentialBody struct {
 }
 
 type boundAccountBody struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
+	ID    objectids.UserID `json:"id"`
+	Name  string           `json:"name"`
+	Email string           `json:"email"`
 }
 
 func optionalTime(t time.Time) *time.Time {
@@ -220,7 +221,7 @@ func (h *SealedCredentialsHandler) List(w http.ResponseWriter, r *http.Request) 
 	// owning account (none reaches here past the token rule, which refuses
 	// every token) is refused rather than served under an empty record.
 	actor, ok := user.OwningUserID()
-	if !ok || actor <= 0 {
+	if !ok || !actor.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "authentication required")
 		return
 	}

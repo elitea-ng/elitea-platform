@@ -69,7 +69,7 @@ kubectl -n <ns> exec deploy/elitea-main -- \
 
 # At the super_admin level, for 90 days, as two halves for two custodians
 kubectl -n <ns> exec deploy/elitea-main -- \
-  /elitea-main break-glass issue --user 42 --level super_admin --expires 90d --split --label "split pair 1"
+  /elitea-main break-glass issue --user 2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d --level super_admin --expires 90d --split --label "split pair 1"
 
 # Unbound, for an envelope: the reserved account, a ticket and a custodian label
 kubectl -n <ns> exec deploy/elitea-main -- \

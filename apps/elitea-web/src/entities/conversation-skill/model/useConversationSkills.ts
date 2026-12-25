@@ -102,7 +102,7 @@ export function useConversationSkillMutations(projectId: string | undefined, con
       onSuccess: refresh,
     }),
     unpin: useMutation({
-      mutationFn: (pinId: number) => unpinConversationSkill(projectId ?? '', conversationId ?? '', pinId),
+      mutationFn: (pinId: string) => unpinConversationSkill(projectId ?? '', conversationId ?? '', pinId),
       onSuccess: refresh,
     }),
   };

@@ -52,7 +52,7 @@ SET is_streaming = FALSE,
         'hitl_interrupt', ($2::jsonb -> 0),
         'hitl_interrupts', $2::jsonb
     )
-WHERE uuid = $1`, responseMessageID,
+WHERE id = $1`, responseMessageID,
 		`[{"interrupt_id":"interrupt-governed-1","available_actions":["approve","reject"]}]`); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ WHERE uuid = $1`, responseMessageID,
 	}
 	const reason = "This agent's access to a toolkit was revoked while it waited for your decision, so the step did not run."
 	settled, err := repository.SettleGovernedRefusal(t.Context(), agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		Code:              "credential_grant_missing", Reason: reason,
 	})
@@ -86,7 +86,7 @@ WHERE execution_id = $1 AND generation = 1`, executionID).Scan(&desiredState); e
 	var streaming bool
 	var rawMeta []byte
 	if err := pool.QueryRow(t.Context(), `
-SELECT is_streaming, meta FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`, responseMessageID).Scan(&streaming, &rawMeta); err != nil {
+SELECT is_streaming, meta FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, responseMessageID).Scan(&streaming, &rawMeta); err != nil {
 		t.Fatalf("the refused turn's answer is gone: %v", err)
 	}
 	var meta map[string]any
@@ -105,7 +105,7 @@ SELECT is_streaming, meta FROM p_00000000000000000000000000000001.chat_message_g
 	}
 	var questions int
 	if err := pool.QueryRow(t.Context(), `
-SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&questions); err != nil {
+SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1`, mustCurrentPGUUID(t, questionID)).Scan(&questions); err != nil {
 		t.Fatal(err)
 	}
 	if questions != 1 {
@@ -114,7 +114,7 @@ SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE
 
 	// Another actor finds nothing it may settle.
 	settled, err = repository.SettleGovernedRefusal(t.Context(), agentexecutionapp.GovernedRefusalSettlement{
-		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 99,
+		ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(99),
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 		Code:              "credential_grant_missing", Reason: reason,
 	})

@@ -33,7 +33,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -50,7 +49,7 @@ const maxStartBody = 4 << 10
 type Flow interface {
 	Start(ctx context.Context, r provideroauth.StartRequest) (provideroauth.StartResult, error)
 	Callback(ctx context.Context, r provideroauth.CallbackRequest, authorize provideroauth.Authorize) (provideroauth.CallbackResult, error)
-	RecordRefusal(ctx context.Context, userID int64, provider, reason string) error
+	RecordRefusal(ctx context.Context, userID objectids.UserID, provider, reason string) error
 }
 
 // AuthorizationReferences opens the authorization_reference of an
@@ -58,7 +57,7 @@ type Flow interface {
 // the authenticated user in the tenant project the body names. Any error
 // is a reference that is not the caller's to use.
 type AuthorizationReferences interface {
-	Open(reference string, tenantProjectID objectids.ProjectID, userID int64) (provideroauth.AuthorizationRequirement, error)
+	Open(reference string, tenantProjectID objectids.ProjectID, userID objectids.UserID) (provideroauth.AuthorizationRequirement, error)
 }
 
 // Handler serves the consent routes.
@@ -159,8 +158,8 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	userID, err := strconv.ParseInt(user.UserID, 10, 64)
-	if err != nil || userID <= 0 {
+	userID, ok := objectids.Param[objectids.UserID](user.UserID)
+	if !ok {
 		writeError(w, http.StatusForbidden, "the caller has no resolved user id")
 		return
 	}
@@ -259,23 +258,23 @@ func (h *Handler) Callback(resolver auth.PermissionResolver, mode string) http.H
 			return
 		}
 		query := r.URL.Query()
-		authorize := func(ctx context.Context, tenantProject objectids.ProjectID) (int64, error) {
+		authorize := func(ctx context.Context, tenantProject objectids.ProjectID) (objectids.UserID, error) {
 			if resolver == nil {
-				return 0, errNotPermitted
+				return objectids.UserID{}, errNotPermitted
 			}
 			resolution, err := resolver.ResolvePermissions(ctx, user, mode, tenantProject.String())
 			if errors.Is(err, auth.ErrPermissionDenied) {
-				return 0, errNotPermitted
+				return objectids.UserID{}, errNotPermitted
 			}
 			if err != nil {
-				return 0, err
+				return objectids.UserID{}, err
 			}
 			for _, p := range resolution.Permissions {
 				if p == credentialgrant.PermissionUse {
 					return resolution.UserID, nil
 				}
 			}
-			return 0, errNotPermitted
+			return objectids.UserID{}, errNotPermitted
 		}
 		result, err := h.flow.Callback(r.Context(), provideroauth.CallbackRequest{
 			Provider: name, State: query.Get("state"), Code: query.Get("code"), ProviderError: query.Get("error"),
@@ -341,8 +340,8 @@ func (h *Handler) Callback(resolver auth.PermissionResolver, mode string) http.H
 // refusal audits a refused callback. The answer does not wait on it: the
 // state is already consumed and nothing was written.
 func (h *Handler) refusal(ctx context.Context, user auth.User, provider, reason string) {
-	userID, err := strconv.ParseInt(user.UserID, 10, 64)
-	if err != nil || userID <= 0 {
+	userID, ok := objectids.Param[objectids.UserID](user.UserID)
+	if !ok {
 		return
 	}
 	if h.flow == nil {

@@ -19,24 +19,25 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 const LIST_PATH_RE = /\/api\/v2\/notifications\/notifications\/prompt_lib\/[0-9a-f-]{36}/;
 
 interface MockRow {
-  readonly id: number;
+  readonly id: string;
   readonly event_type: string;
   readonly created_at: string;
   readonly is_seen: boolean;
   readonly meta: { readonly message: string };
 }
 
-function makeRows(count: number, startId: number): MockRow[] {
+function makeRows(count: number, firstNumber: number): MockRow[] {
   return Array.from({ length: count }, (_, i) => ({
-    id: startId + i,
+    id: testGuid(firstNumber + i),
     event_type: 'generic',
     created_at: new Date(Date.now() - i * 1000).toISOString(),
     is_seen: false,
-    meta: { message: `autotest_ scroll row ${startId + i}` },
+    meta: { message: `autotest_ scroll row ${firstNumber + i}` },
   }));
 }
 

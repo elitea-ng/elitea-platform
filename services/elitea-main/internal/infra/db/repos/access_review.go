@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 )
@@ -39,7 +40,7 @@ type AccessReviewQuery struct {
 
 // AccessReviewAudit is the audit_events row of one access review export.
 type AccessReviewAudit struct {
-	UserID int64
+	UserID objectids.UserID
 	Actor  string
 	Format string
 	Sets   []string
@@ -55,9 +56,9 @@ type AccessReviewAudit struct {
 }
 
 const accessReviewHoldersSQL = `
-SELECT account.id::bigint, COALESCE(account.name, account.email, ''), COALESCE(account.email, ''),
+SELECT account.id, COALESCE(account.name, account.email, ''), COALESCE(account.email, ''),
        account.suspended IS NOT TRUE, role.name,
-       latest.occurred_at, latest.actor_user_id::bigint, actor.email, latest.source
+       latest.occurred_at, latest.actor_user_id, actor.email, latest.source
 FROM public.auth_core__user_role AS assignment
 JOIN public.auth_core__role AS role ON role.id = assignment.role_id AND role.mode = 'administration'
 JOIN public.auth_core__user AS account ON account.id = assignment.user_id
@@ -66,32 +67,32 @@ LEFT JOIN LATERAL (
     FROM elitea_auth.admin_role_grants AS grant_row
     WHERE grant_row.user_id = assignment.user_id AND grant_row.role_name = role.name
       AND grant_row.role_mode = role.mode AND grant_row.action = 'granted'
-    ORDER BY grant_row.occurred_at DESC, grant_row.id DESC
+    ORDER BY grant_row.occurred_at DESC, grant_row.seq DESC
     LIMIT 1) AS latest ON true
 LEFT JOIN public.auth_core__user AS actor ON actor.id = latest.actor_user_id
-ORDER BY account.id, role.name`
+ORDER BY account.seq, role.name`
 
 // $1 from, $2 to (infinity for an open end).
 const accessReviewHistorySQL = `
-SELECT grant_row.id, grant_row.occurred_at, grant_row.user_id::bigint, account.name, account.email,
+SELECT grant_row.id, grant_row.occurred_at, grant_row.user_id, account.name, account.email,
        grant_row.role_name, grant_row.role_mode, grant_row.action,
-       grant_row.actor_user_id::bigint, actor.email, grant_row.source, grant_row.source_ref
+       grant_row.actor_user_id, actor.email, grant_row.source, grant_row.source_ref
 FROM elitea_auth.admin_role_grants AS grant_row
 LEFT JOIN public.auth_core__user AS account ON account.id = grant_row.user_id
 LEFT JOIN public.auth_core__user AS actor ON actor.id = grant_row.actor_user_id
 WHERE grant_row.occurred_at >= $1 AND grant_row.occurred_at < $2
-ORDER BY grant_row.occurred_at, grant_row.id`
+ORDER BY grant_row.occurred_at, grant_row.seq`
 
 // A row with uuid NULL is a native device session anchor, not a personal
 // access token (shared 0265), as in the Access listing.
 const accessReviewTokensSQL = `
-SELECT token.id::bigint, token.name, account.id::bigint, COALESCE(account.name, account.email, ''),
+SELECT token.id, token.name, account.id, COALESCE(account.name, account.email, ''),
        COALESCE(account.email, ''), account.suspended IS TRUE,
        token.admin_access, token.admin_scopes, token.expires
 FROM public.auth_core__token AS token
 JOIN public.auth_core__user AS account ON account.id = token.user_id
 WHERE token.uuid IS NOT NULL AND token.admin_access = 'scoped'
-ORDER BY account.id, token.id`
+ORDER BY account.seq, token.seq`
 
 // An elevation belongs to the period when its life overlaps it: from the
 // request to the end; or, for a started elevation that was never closed, to
@@ -285,7 +286,7 @@ func (s *Entitlements) RecordAccessReview(ctx context.Context, record AccessRevi
 	// The person is the user id; no email is stored (ADR-0058 E11.1b). A
 	// caller with no user id is named by its label.
 	var user, label any
-	if record.UserID > 0 {
+	if record.UserID.Valid() {
 		user = record.UserID
 	} else {
 		label = nullableText(truncateEvidence(audit.NonPersonLabel(record.Actor), 256))
@@ -298,7 +299,7 @@ func (s *Entitlements) RecordAccessReview(ctx context.Context, record AccessRevi
 	}
 	if _, err := s.pool.Exec(ctx, `
 INSERT INTO centry.audit_events
-    (timestamp, user_id, actor_label, event_type, action, http_method, http_route, status_code, duration_ms,
+    (timestamp, user_guid, actor_label, event_type, action, http_method, http_route, status_code, duration_ms,
      is_error, entity_type, entity_name, acting_roles, credential_kind)
 VALUES (clock_timestamp(), $1, $2, 'api', $3, 'GET', $4, 200, 0, false, 'access_review', $5, $6, $7)`,
 		user, label, truncateEvidence(action, 512),

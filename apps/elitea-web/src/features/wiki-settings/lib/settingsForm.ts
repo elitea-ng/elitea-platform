@@ -18,7 +18,6 @@
  * work — see ENGINE_FALLBACK_* below for what it costs when it does not.
  */
 import {
-  getCodeToolkitReference,
   getConfiguredRepoIdentity,
   readArtifactSource,
   type ToolkitSettings,
@@ -162,6 +161,14 @@ const TWO_SOURCES =
   'The settings name both a repository source and an artifact folder. A wiki has one ' +
   'source: remove code_toolkit and the repository fields, or remove artifact_configuration.';
 
+/** Every key that names a code toolkit. */
+const CODE_TOOLKIT_KEYS = [
+  'code_toolkit',
+  'toolkit_configuration_code_toolkit',
+  'code_repository',
+  'toolkit_configuration_code_repository',
+] as const;
+
 /**
  * Does the document name a repository source BESIDE the folder?
  *
@@ -172,7 +179,9 @@ const TWO_SOURCES =
  * entity's key list.
  */
 function namesRepositorySource(settings: ToolkitSettings): boolean {
-  if (getCodeToolkitReference(settings) !== null) return true;
+  // Any value counts, one that is no toolkit id (an old number) included: the server still sees the field.
+  const fields = settings as Record<string, unknown>;
+  if (CODE_TOOLKIT_KEYS.some((key) => (fields[key] ?? '') !== '')) return true;
   const withoutFolder = Object.fromEntries(
     Object.entries(settings).filter(([key]) => !key.endsWith(ARTIFACT_SOURCE_FIELD)),
   );
@@ -212,15 +221,12 @@ function modelHints(settings: ToolkitSettings): SettingsHint[] {
  *
  * The list is here rather than in the entity because it exists for one job:
  * writing a folder source into a draft that already named a repository. It is
- * derived from `getCodeToolkitReference` and `getRepositoryFromSettings` —
+ * derived from CODE_TOOLKIT_KEYS and `getRepositoryFromSettings` —
  * the ADO organization and project are NOT in it, because neither yields an
  * identity without one of the four repository names.
  */
 const REPOSITORY_SOURCE_KEYS = [
-  'code_toolkit',
-  'toolkit_configuration_code_toolkit',
-  'code_repository',
-  'toolkit_configuration_code_repository',
+  ...CODE_TOOLKIT_KEYS,
   'github_repository',
   'toolkit_configuration_github_repository',
   'repository',

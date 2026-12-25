@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	scope "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executionchildscope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/jackc/pgx/v5"
@@ -195,7 +196,7 @@ func TestPostgresCaptureOfASavedChildWaitsAndChecksItsClaimAgain(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = first.Rollback(context.WithoutCancel(t.Context())) }()
-			if _, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, pn(1), 11, captureApplication, captureVersion, version.source); err != nil {
+			if _, err := captureMainSourceReference(t.Context(), pgxExecutor{queryer: first}, pn(1), objectids.UserIDFromTestNumber(11), captureApplication, captureVersion, version.source); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)

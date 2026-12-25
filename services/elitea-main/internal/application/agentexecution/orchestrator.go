@@ -118,7 +118,7 @@ func (b *RootBudget) Clone() *RootBudget {
 
 // Stage1CapabilityReader resolves actor-visible capabilities for an Orchestrator turn.
 type Stage1CapabilityReader interface {
-	ListActorVisibleCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID int64) ([]CapabilityEntry, error)
+	ListActorVisibleCapabilities(ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID) ([]CapabilityEntry, error)
 }
 
 // WithOrchestratorCapabilities configures Stage 1 capability resolution on the start service.
@@ -227,7 +227,7 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 // actor, so on a mandated run whose holder is someone else neither offers
 // any: the index and list_skills never disagree about whose skills a turn
 // sees. Known gap: such a run gets no skills rather than the holder's.
-func orchestratorSkillsAllowed(ctx context.Context, actorUserID int64) bool {
+func orchestratorSkillsAllowed(ctx context.Context, actorUserID objectids.UserID) bool {
 	person, ok := cataloguePerson(ctx, actorUserID)
 	return ok && person == actorUserID
 }
@@ -246,7 +246,7 @@ func catalogueCapabilities(entries []CapabilityEntry, catalogueAllowed bool) []C
 // SearchCapabilitiesRequest filters project capabilities for Stage 1 overflow.
 type SearchCapabilitiesRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Query       string
 	Kinds       []string
 	Tags        []string
@@ -262,7 +262,7 @@ type SearchCapabilitiesOutcome struct {
 // DescribeCapabilityRequest asks for Stage 2 invocation metadata of one capability.
 type DescribeCapabilityRequest struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	Kind        string
 	ID          objectids.ObjectID
 	VersionID   objectids.ObjectID
@@ -283,7 +283,7 @@ type DescribeCapabilityOutcome struct {
 // AdmitDelegatedLaunchRequest validates a Stage 3 capability launch.
 type AdmitDelegatedLaunchRequest struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ParentExecutionID string
 	ParentGeneration  uint64
 	Kind              string
@@ -337,7 +337,7 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if s == nil || s.backend == nil {
 		return SearchCapabilitiesOutcome{}, ErrCapabilityNotFound
 	}
-	if !req.ProjectID.Valid() || req.ActorUserID <= 0 {
+	if !req.ProjectID.Valid() || !req.ActorUserID.Valid() {
 		return SearchCapabilitiesOutcome{}, ErrCapabilityNotFound
 	}
 	limit := req.Limit
@@ -381,7 +381,7 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 ) (DescribeCapabilityOutcome, error) {
 	// A skill is described by list_skills, under the catalogue's rules (see
 	// SearchCapabilities).
-	if s == nil || s.backend == nil || !req.ProjectID.Valid() || req.ActorUserID <= 0 || !req.ID.Valid() ||
+	if s == nil || s.backend == nil || !req.ProjectID.Valid() || !req.ActorUserID.Valid() || !req.ID.Valid() ||
 		!validCapabilityKind(req.Kind) || req.Kind == "skill" {
 		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
 	}
@@ -407,7 +407,7 @@ func (s *OrchestratorCapabilityService) AdmitDelegatedLaunch(
 	ctx context.Context,
 	req AdmitDelegatedLaunchRequest,
 ) (AdmitDelegatedLaunchOutcome, error) {
-	if s == nil || s.backend == nil || !req.ProjectID.Valid() || req.ActorUserID <= 0 || !req.ID.Valid() {
+	if s == nil || s.backend == nil || !req.ProjectID.Valid() || !req.ActorUserID.Valid() || !req.ID.Valid() {
 		return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
 	}
 	if req.Kind != "agent" && req.Kind != "pipeline" {

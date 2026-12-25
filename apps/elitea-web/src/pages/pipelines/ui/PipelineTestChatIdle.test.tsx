@@ -17,6 +17,7 @@ import { resetConfigForTests } from "@/shared/config/get-config";
 import { server } from "@/test/setup";
 
 import { renderPipelinesRoute } from "../__tests__/testRouter";
+import { guid } from "@/test/guid";
 import { resetPipelineTestConversationsForTests } from "../lib/usePipelineTestConversation";
 import { PipelineTestChat } from "./PipelineTestChat";
 
@@ -27,14 +28,14 @@ const IDENTITY = {
   versionId: '00000007-0000-4000-8001-000000000000',
   agentType: "pipeline",
 };
-const USER = { id: "6", name: "Test user" };
+const USER = { id: "00000006-0000-4000-8001-000000000000", name: "Test user" };
 const globals = globalThis as unknown as Record<string, unknown>;
 let streams: TestEventSourceRegistry;
 let scrollIntoView: PropertyDescriptor | undefined;
 
 function context(index: number): Record<string, unknown> {
   return {
-    id: String(500 + index),
+    id: guid(500 + index),
     uuid: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
     name: "Saved pipeline",
     source: "editor_test",
@@ -43,16 +44,16 @@ function context(index: number): Record<string, unknown> {
       is_hidden: true,
       editor_test: {
         revision: 1,
-        actor_id: "6",
+        actor_id: "00000006-0000-4000-8001-000000000000",
         project_id: '00000009-0000-4000-8001-000000000000',
         application_id: '00000042-0000-4000-8001-000000000000',
         application_version_id: '00000007-0000-4000-8001-000000000000',
       },
     },
     participants: [
-      { id: "900", entity_name: "user", entity_meta: { id: "6" } },
+      { id: "00000900-0000-4000-8001-000000000000", entity_name: "user", entity_meta: { id: "00000006-0000-4000-8001-000000000000" } },
       {
-        id: String(900 + index),
+        id: guid(900 + index),
         entity_name: "application",
         entity_meta: { id: "00000042-0000-4000-8001-000000000000", project_id: '00000009-0000-4000-8001-000000000000' },
         entity_settings: { version_id: '00000007-0000-4000-8001-000000000000', agent_type: "pipeline" },
@@ -85,7 +86,7 @@ function installRoutes(pending?: Promise<void>, participantPending?: Promise<voi
         return HttpResponse.json({
           task_id: `run-${admitted.length}`,
           response_message_id: "20000000-0000-4000-8000-000000000001",
-          events_url: `/api/v2/executions/9/run-${admitted.length}/events`,
+          events_url: `/api/v2/executions/00000009-0000-4000-8001-000000000000/run-${admitted.length}/events`,
         });
       },
     ),
@@ -223,7 +224,7 @@ describe("idle editor Test context", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
     expect(routes.admitted[0]?.body).toMatchObject({
-      project_id: '00000009-0000-4000-8001-000000000000', participant_id: 901,
+      project_id: '00000009-0000-4000-8001-000000000000', participant_id: '00000901-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"], payload: { user_input: question },
     });
     expect(routes.created[0]?.["participants"]).toMatchObject([
@@ -299,7 +300,7 @@ describe("idle editor Test context", () => {
     expect(routes.admitted[0]?.body).toMatchObject({
       project_id: '00000009-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"],
-      participant_id: 901,
+      participant_id: '00000901-0000-4000-8001-000000000000',
       payload: { user_input: question },
     });
     expect(routes.admitted[0]?.url.searchParams.get("execution_contract")).toBe("agent.execute.application.v1");
@@ -341,7 +342,7 @@ describe("idle editor Test context", () => {
     expect(routes.admitted[0]?.body).toMatchObject({
       project_id: '00000009-0000-4000-8001-000000000000',
       conversation_uuid: context(1)["uuid"],
-      participant_id: 901,
+      participant_id: '00000901-0000-4000-8001-000000000000',
     });
     expect(routes.admitted[0]?.url.searchParams.get("execution_contract")).toBe(
       "agent.execute.application.v1",
@@ -388,7 +389,7 @@ describe("idle editor Test context", () => {
     await waitFor(() => expect(routes.admitted).toHaveLength(1));
     expect(routes.admitted[0]?.body).toMatchObject({
       conversation_uuid: context(2)["uuid"],
-      participant_id: 902,
+      participant_id: '00000902-0000-4000-8001-000000000000',
     });
     await waitFor(() => expect(streams.getOpen()).toHaveLength(1));
     expect(routes.created).toHaveLength(2);

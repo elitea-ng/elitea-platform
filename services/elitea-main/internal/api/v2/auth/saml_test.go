@@ -33,6 +33,7 @@ import (
 	saml2 "github.com/russellhaering/gosaml2"
 	"github.com/russellhaering/gosaml2/types"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/identityproviders"
 )
@@ -436,7 +437,7 @@ func newACSRig(t *testing.T) *acsRig {
 	}
 	rig.handler = samlCookieHandler(t, true).WithSessionManager(manager)
 	rig.handler.provision = func(context.Context, *samlRuntime, string, string, string) (string, error) {
-		return "7", nil
+		return objectids.UserIDFromTestNumber(7).String(), nil
 	}
 	return rig
 }
@@ -502,7 +503,7 @@ func TestAForceAuthnSAMLSignInWithAStaleAuthnInstantIsRefused(t *testing.T) {
 	provisioned := false
 	rig.handler.provision = func(context.Context, *samlRuntime, string, string, string) (string, error) {
 		provisioned = true
-		return "7", nil
+		return objectids.UserIDFromTestNumber(7).String(), nil
 	}
 	instant := time.Now().Add(-2 * time.Hour)
 	rig.instant = &instant

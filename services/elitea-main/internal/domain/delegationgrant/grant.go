@@ -79,7 +79,7 @@ type Edge struct {
 
 // Grant is one delegation grant.
 type Grant struct {
-	ID              int64
+	ID              objectids.ObjectID
 	ProjectID       objectids.ProjectID
 	Edge            Edge
 	CalleeVersionID objectids.ApplicationVersionID
@@ -96,12 +96,12 @@ type Grant struct {
 	// A governed grant needs it too, through the governed rule.
 	SecondApproverRequired bool
 	Origin                 Origin
-	ProposedBy             *int64
-	ApprovedBy             *int64
+	ProposedBy             *objectids.UserID
+	ApprovedBy             *objectids.UserID
 	ApprovedAt             *time.Time
-	RevokedBy              *int64
+	RevokedBy              *objectids.UserID
 	RevokedAt              *time.Time
-	SupersededBy           *int64
+	SupersededBy           *objectids.ObjectID
 	// Drift is what the callee holds now that the grant does not cover, on a
 	// stale grant; nil otherwise.
 	Drift     *Drift
@@ -169,7 +169,7 @@ func CanTransition(from, to State) bool {
 // the governed profile an editor of the caller may approve their own grant.
 // A governed grant with no recorded proposer cannot be approved by anyone
 // (the table's CHECK says the same).
-func CheckApprover(governed bool, proposer *int64, approver int64) error {
+func CheckApprover(governed bool, proposer *objectids.UserID, approver objectids.UserID) error {
 	if !governed {
 		return nil
 	}
@@ -186,7 +186,7 @@ func CheckApprover(governed bool, proposer *int64, approver int64) error {
 // records none. A grant with no person on record at all is not blocked: no
 // second person could ever be named for it, and making it unapprovable would
 // hold the edge for good. The governed rule (CheckApprover) is unchanged.
-func CheckSecondApprover(proposer *int64, approver int64) error {
+func CheckSecondApprover(proposer *objectids.UserID, approver objectids.UserID) error {
 	if proposer != nil && *proposer == approver {
 		return ErrSecondApproverRequired
 	}

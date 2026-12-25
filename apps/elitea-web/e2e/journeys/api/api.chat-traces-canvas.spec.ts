@@ -71,6 +71,7 @@ import {
 } from '../../fixtures/api';
 import { attachToolkitToVersion } from '../../fixtures/exportImport';
 import { STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 import type { GithubToolkitFixture } from '../../fixtures/api';
 
@@ -213,7 +214,7 @@ test('the trace listing refuses a filter it cannot honour', async ({ request }) 
 test('a trace step that does not exist is a clean not-found, and the owning group is required', async ({
   request,
 }) => {
-  const missing = await request.get(`${TRACE_PATH}/2000000000?message_group_id=1`);
+  const missing = await request.get(`${TRACE_PATH}/${testGuid(2_000_000_000)}?message_group_id=${testGuid(1)}`);
   expect(
     missing.status(),
     `a missing step answered ${missing.status()}: ${(await missing.text()).slice(0, 200)}`,
@@ -222,7 +223,7 @@ test('a trace step that does not exist is a clean not-found, and the owning grou
     'no such trace step',
   );
 
-  const unscoped = await request.get(`${TRACE_PATH}/2000000000`);
+  const unscoped = await request.get(`${TRACE_PATH}/${testGuid(2_000_000_000)}`);
   expect(
     unscoped.status(),
     'a step id with no owning group was served; that id would address every trace in the project',
@@ -243,8 +244,8 @@ test('the canvas route hides unknown and missing message groups before range val
 }) => {
   const inverted = await request.post(CANVASES_PATH, {
     data: {
-      message_group_id: 999_999_999,
-      message_item_id: 999_999_999,
+      message_group_id: testGuid(999_999_999),
+      message_item_id: testGuid(999_999_999),
       name: autotestName('canvas'),
       canvas_type: 'code',
       canvas_content_starts_at: 10,
@@ -259,8 +260,8 @@ test('the canvas route hides unknown and missing message groups before range val
 
   const unknownMessage = await request.post(CANVASES_PATH, {
     data: {
-      message_group_id: 999_999_999,
-      message_item_id: 999_999_999,
+      message_group_id: testGuid(999_999_999),
+      message_item_id: testGuid(999_999_999),
       name: autotestName('canvas'),
       canvas_type: 'code',
       canvas_content_starts_at: 0,
@@ -275,7 +276,7 @@ test('the canvas route hides unknown and missing message groups before range val
 
   const missingGroup = await request.post(CANVASES_PATH, {
     data: {
-      message_item_id: 999_999_999,
+      message_item_id: testGuid(999_999_999),
       name: autotestName('canvas'),
       canvas_content_starts_at: 0,
       canvas_content_ends_at: 5,

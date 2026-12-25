@@ -9,7 +9,6 @@ package configurations_test
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -32,12 +31,12 @@ func TestGlobalProviderRouteChangesDeriveOneSignalEach(t *testing.T) {
 		t.Fatalf("POST = %d: %s", created.Code, created.Body.String())
 	}
 	var row struct {
-		ID int `json:"id"`
+		ID objectids.ConfigurationID `json:"id"`
 	}
-	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == 0 {
+	if err := json.Unmarshal(created.Body.Bytes(), &row); err != nil || row.ID == (objectids.ConfigurationID{}) {
 		t.Fatalf("decode the created provider %s: %v", created.Body.String(), err)
 	}
-	path := "/gateway/providers/" + strconv.Itoa(row.ID)
+	path := "/gateway/providers/" + row.ID.String()
 	// Changing the base URL.
 	if recorder := adminProviderDo(t, router, http.MethodPut, path,
 		map[string]any{"data": map[string]any{"api_base": "http://moved.autotest.invalid/v1"}}); recorder.Code != http.StatusOK {
@@ -59,7 +58,7 @@ func TestGlobalProviderRouteChangesDeriveOneSignalEach(t *testing.T) {
 		if s.Type != securitysignal.TypeLLMRouteChanged || s.Severity != securitysignal.SeverityHigh || s.ProjectID != objectids.ProjectIDFromTestNumber(0) {
 			t.Errorf("signal %+v", s)
 		}
-		if s.Actor.Type != "user" || s.Actor.ID == "7" {
+		if s.Actor.Type != "user" || s.Actor.ID == "00000000-0000-0000-0000-000000000007" {
 			t.Errorf("actor %+v, want a subject surrogate", s.Actor)
 		}
 	}

@@ -1,8 +1,8 @@
 /**
- * Skills routes: the redirect of a skill id written where the tab belongs. The public-project check
- * that used to sit here (SkillsGuard, PERM-058) is
- * `routes/-ui/PublicProjectGuards.tsx`'s `SkillsPublicProjectGuard`, so it
- * reads the server's public project like every other check.
+ * Skills routes: the redirect of a skill id written where the tab belongs. The
+ * former public-project redirect guard (`SkillsGuard`, PERM-058) was removed;
+ * access is governed by backend RBAC (`models.applications.skills.list` and the
+ * skills route checks).
  */
 import { isObjectId } from '@elitea/client-core/ids';
 import { redirect } from '@tanstack/react-router';

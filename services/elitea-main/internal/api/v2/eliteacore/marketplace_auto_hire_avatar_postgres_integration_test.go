@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
@@ -41,7 +42,7 @@ UPDATE elitea_marketplace.listing_versions
 	// which is what the wizard's hire does with the caller.
 	readable := func(ctx context.Context, owner string) bool {
 		user, ok := auth.UserFromContext(ctx)
-		return ok && user.ID == "11" && owner == projectOf(9).String()
+		return ok && user.ID == objectids.UserIDFromTestNumber(11).String() && owner == projectOf(9).String()
 	}
 	j.store.WithListingHirer(eliteacore.NewHandler(j.pool,
 		eliteacore.WithPublishGovernor(j.lifecycle),
@@ -49,11 +50,11 @@ UPDATE elitea_marketplace.listing_versions
 		eliteacore.WithObjectStore(media),
 		eliteacore.WithMediaSourceReadable(readable)))
 
-	for i, user := range []int{11, 12, 13} {
+	for i, user := range []objectids.UserID{objectids.UserIDFromTestNumber(11), objectids.UserIDFromTestNumber(12), objectids.UserIDFromTestNumber(13)} {
 		j.hire(4+i%2, app(uint64(700+i)), j.v2)
 		status, body := j.post(user, 4+i%2, "marketplace_feedback", map[string]any{"rating": []int{5, 4, 4}[i], "version_id": j.v2, "body": "Fine."})
 		if status != http.StatusCreated {
-			t.Fatalf("review by %d = %d %v", user, status, body)
+			t.Fatalf("review by %s = %d %v", user, status, body)
 		}
 	}
 	j.setPolicy(j.person, func(p *agentworkforce.Policy) { p.AutoHireEnabled = true })

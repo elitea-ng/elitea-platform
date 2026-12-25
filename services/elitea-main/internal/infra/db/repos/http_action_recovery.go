@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -41,7 +40,7 @@ type httpRecoveryRecord struct {
 	receiptSHA                                                                          *string
 	tenant                                                                              string
 	project, projection                                                                 objectids.ProjectID
-	actorID                                                                             int64
+	actorID                                                                             objectids.UserID
 	// Revision 2: the Worker's canonical inputs and the rule as read in Begin.
 	inputs, ruleWire []byte
 	inputsDigest     *string
@@ -108,15 +107,15 @@ func (p *HTTPActionRecoveryProofProvider) readCommitted(ctx context.Context, tx 
 		return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
 	}
 	if actorText != "" {
-		parsedActor, parseErr := strconv.ParseInt(actorText, 10, 64)
-		if parseErr != nil || parsedActor <= 0 {
+		parsedActor, parseErr := objectids.ParseUserID(actorText)
+		if parseErr != nil || !parsedActor.Valid() {
 			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
 		}
 		record.actorID = parsedActor
 	}
 	var savedOwner *scope.OwningDefinition
 	if record.savedScopeID != nil || record.savedScopeRevision != nil || record.savedScopeDigest != nil || record.savedGraphThread != nil {
-		if p.scopes == nil || record.savedScopeID == nil || record.savedScopeRevision == nil || record.savedScopeDigest == nil || record.savedGraphThread == nil || *record.savedScopeRevision != 1 || *record.savedGraphThread != journal.GraphThread || record.actorID <= 0 {
+		if p.scopes == nil || record.savedScopeID == nil || record.savedScopeRevision == nil || record.savedScopeDigest == nil || record.savedGraphThread == nil || *record.savedScopeRevision != 1 || *record.savedGraphThread != journal.GraphThread || !record.actorID.Valid() {
 			return httpRecoveryRecord{}, recovery.OwnerProof{}, app.ErrUnauthorized
 		}
 		ref := scope.Reference{ScopeID: *record.savedScopeID, Revision: uint64(*record.savedScopeRevision), DigestSHA256: *record.savedScopeDigest}

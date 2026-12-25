@@ -62,8 +62,8 @@ func monitoringHolds(text string) (string, bool) {
 type monitoringFixture struct {
 	t       *testing.T
 	pool    *pgxpool.Pool
-	agent   int
-	users   map[int]int // user id -> participant id
+	agent   objectids.ParticipantID
+	users   map[int]objectids.ParticipantID // user id -> participant id
 	granted time.Time
 }
 
@@ -80,11 +80,11 @@ func newMonitoringPool(t *testing.T) *pgxpool.Pool {
 
 func newMonitoringFixture(t *testing.T) *monitoringFixture {
 	t.Helper()
-	f := &monitoringFixture{t: t, pool: newMonitoringPool(t), users: map[int]int{}}
+	f := &monitoringFixture{t: t, pool: newMonitoringPool(t), users: map[int]objectids.ParticipantID{}}
 	f.granted = time.Now().Add(-time.Hour)
 	f.agent = f.participant("application", fmt.Sprintf(`{"id": %q, "project_id": %q}`, objectids.ApplicationIDFromTestNumber(3).String(), objectids.V4FromTestNumber[objectids.ProjectID](1).String()))
 	for _, user := range []int{7, 8, 9, 10} {
-		f.users[user] = f.participant("user", fmt.Sprintf(`{"id": %d}`, user))
+		f.users[user] = f.participant("user", fmt.Sprintf(`{"id": %q}`, objectids.UserIDFromTestNumber(uint64(user))))
 	}
 	return f
 }
@@ -103,9 +103,9 @@ func (f *monitoringFixture) scan(into any, sql string, args ...any) {
 	}
 }
 
-func (f *monitoringFixture) participant(kind, meta string) int {
-	var id int
-	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta)
+func (f *monitoringFixture) participant(kind, meta string) objectids.ParticipantID {
+	var id objectids.ParticipantID
+	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, kind, meta)
 	return id
 }
@@ -114,8 +114,8 @@ VALUES (gen_random_uuid(), $1, $2::jsonb) RETURNING id`, kind, meta)
 func (f *monitoringFixture) conversation(user int, source string) objectids.ConversationID {
 	var id objectids.ConversationID
 	f.scan(&id, `INSERT INTO p_00000000000040008000000000000001.chat_conversations (name, author_id, is_private, source, created_at)
-VALUES ('c', $1, TRUE, $2, now() AT TIME ZONE 'UTC') RETURNING id`, user, source)
-	for _, participant := range []int{f.agent, f.users[user]} {
+VALUES ('c', $1, TRUE, $2, now() AT TIME ZONE 'UTC') RETURNING id`, objectids.UserIDFromTestNumber(uint64(user)), source)
+	for _, participant := range []objectids.ParticipantID{f.agent, f.users[user]} {
 		f.exec(`INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
 VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, id, participant)
 	}
@@ -142,9 +142,9 @@ func versionArg(version any) any {
 	return version
 }
 
-func (f *monitoringFixture) text(group int, kind, content string, order int) {
-	var item int
-	f.scan(&item, `INSERT INTO p_00000000000040008000000000000001.chat_message_items (uuid, item_type, order_index, message_group_id, created_at)
+func (f *monitoringFixture) text(group objectids.MessageID, kind, content string, order int) {
+	var item objectids.ObjectID
+	f.scan(&item, `INSERT INTO p_00000000000040008000000000000001.chat_message_items (id, item_type, order_index, message_group_id, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, kind, order, group)
 	if kind == "text_message" {
 		f.exec(`INSERT INTO p_00000000000040008000000000000001.chat_messages_text (id, content) VALUES ($1, $2)`, item, content)
@@ -155,15 +155,15 @@ VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC') RETURNING id`, 
 }
 
 // turn writes a question group and its response group.
-func (f *monitoringFixture) turn(spec monitoringTurn) (question, response int) {
+func (f *monitoringFixture) turn(spec monitoringTurn) (question, response objectids.MessageID) {
 	f.t.Helper()
-	f.scan(&question, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, sent_to_id, is_streaming, created_at)
+	f.scan(&question, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, sent_to_id, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, $3, FALSE, (now() AT TIME ZONE 'UTC') - make_interval(mins => $4 + 1)) RETURNING id`,
 		f.users[spec.user], spec.conversation, f.agent, spec.agoMinutes)
 	f.text(question, "text_message", spec.question, 0)
-	f.scan(&response, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming,
+	f.scan(&response, `INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, reply_to_id, is_streaming,
         created_at, answering_version_id, answering_release_id, meta)
-VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::bigint,
+VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_interval(mins => $5), $6::uuid, $7::uuid,
         jsonb_build_object('is_error', $8::boolean)) RETURNING id`,
 		f.agent, spec.conversation, question, spec.streaming, spec.agoMinutes, versionArg(spec.version), spec.release, spec.isError)
 	if !spec.isError {
@@ -179,7 +179,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4, (now() AT TIME ZONE 'UTC') - make_int
 func (f *monitoringFixture) consent() agentmonitoring.Consent {
 	return agentmonitoring.Consent{
 		PlatformEnabled: true, PlatformEnabledSince: f.granted.Add(-24 * time.Hour),
-		ID: 4, Granted: true, GrantedAt: f.granted,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](4), Granted: true, GrantedAt: f.granted,
 	}
 }
 
@@ -200,7 +200,7 @@ func (f *monitoringFixture) read(consent agentmonitoring.Consent, version int64,
 	}
 	reader := agentmonitoring.NewReader(tx, log)
 	sample, err := reader.Read(ctx, consent, agentmonitoring.Request{
-		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), RunID: 21, Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
+		ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(uint64(version)), RunID: objectids.ObjectIDFromTestNumber(21), Now: time.Now(), Caps: agentmonitoring.DefaultCaps(),
 	})
 	return sample, reader, err
 }
@@ -244,7 +244,7 @@ func TestTurnReaderReadsOnlyEligibleTurnsOfTheAnsweringVersion(t *testing.T) {
 			t.Fatalf("turn %+v should not have been read", turn)
 		}
 		if turn.AnsweringVersionID != objectids.ApplicationVersionIDFromTestNumber(9) {
-			t.Fatalf("version = %d", turn.AnsweringVersionID)
+			t.Fatalf("version = %s", turn.AnsweringVersionID)
 		}
 		if turn.Error {
 			errorTurns++
@@ -297,7 +297,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := NewMonitoringRuns(f.pool)
-	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: 4, CreatedBy: 7})
+	runID, err := store.CreateRun(t.Context(), projectOneV4Text, MonitoringRunStart{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(9), Mode: "history", Trigger: "on_demand", ConsentID: objectids.V4FromTestNumber[objectids.ObjectID](4), CreatedBy: objectids.UserIDFromTestNumber(7)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestSeededValuesNeverReachTheJudgeTheStoredRowsOrTheLog(t *testing.T) {
 	scorer := agentmonitoring.NewScorer(judge)
 	var results []agentmonitoring.TurnResult
 	for _, turn := range sample.Turns {
-		result, err := scorer.Score(t.Context(), agentmonitoring.Dimension{ID: 2, Name: "Helpfulness", Rubric: "Helps?"}, turn)
+		result, err := scorer.Score(t.Context(), agentmonitoring.Dimension{ID: objectids.ObjectIDFromTestNumber(2), Name: "Helpfulness", Rubric: "Helps?"}, turn)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -381,9 +381,9 @@ WHERE table_schema = 'p_00000000000040008000000000000001' AND table_name IN ('mo
 // Story 0: the admission records the version that answers the turn.
 func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	f := newTurnFixture(t)
-	answering := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
+	answering := func(response string) (version *objectids.ApplicationVersionID, release *objectids.ReleaseID) {
 		f.t.Helper()
-		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
+		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response)
 		return version, release
 	}
 
@@ -400,7 +400,7 @@ func TestAdmissionRecordsTheAnsweringVersion(t *testing.T) {
 	}
 
 	// A regeneration records the version that gives the new answer.
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, f.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, f.response)
 	if err := f.regenerate(); err != nil {
 		t.Fatal(err)
 	}
@@ -425,18 +425,18 @@ func TestAdmissionRecordsTheAnsweringRelease(t *testing.T) {
 	f := newTurnFixture(t)
 	for _, id := range []uint64{40, 42} {
 		f.exec(`INSERT INTO p_00000000000000000000000000000001.application_versions (id, application_id, name, status, author_id, llm_settings, agent_type, created_at)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published', 7, '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id), fmt.Sprintf("published-%d", id))
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published', '00000000-0000-0000-0000-000000000007', '{"model_name":"test"}'::jsonb, 'agent', now() AT TIME ZONE 'UTC')`, objectids.ApplicationVersionIDFromTestNumber(id), fmt.Sprintf("published-%d", id))
 	}
-	pair := func(response string) (version *objectids.ApplicationVersionID, release *int64) {
+	pair := func(response string) (version *objectids.ApplicationVersionID, release *objectids.ReleaseID) {
 		f.t.Helper()
-		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, response)
+		f.scan2(&version, &release, `SELECT answering_version_id, answering_release_id FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, response)
 		return version, release
 	}
 	f.answeredLater()
 	ids := f.newTurnIDs()
 	// The turn names the draft version 41; the release runs the version row 40.
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: ids.question,
-		Release: &agentexecutionapp.ReleaseRun{ID: 501, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)},
+		Release: &agentexecutionapp.ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](501), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(40)},
 		CurrentTurn: &agentexecutionapp.CurrentApplicationTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, ApplicationID: objectids.ApplicationIDFromTestNumber(1), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
@@ -445,14 +445,14 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 		}}, ids.response, ids.question, true); err != nil {
 		t.Fatal(err)
 	}
-	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(40) || release == nil || *release != 501 {
+	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(40) || release == nil || *release != objectids.V4FromTestNumber[objectids.ReleaseID](501) {
 		t.Fatalf("release turn: version %v, release %v", version, release)
 	}
 
-	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE uuid = $1::uuid`, ids.response)
+	f.exec(`UPDATE p_00000000000000000000000000000001.chat_message_group SET is_streaming = FALSE WHERE id = $1::uuid`, ids.response)
 	generation := f.uuid()
 	if _, err := f.submit(agentexecutionapp.SubmitRequest{IdempotencyKey: generation,
-		Release: &agentexecutionapp.ReleaseRun{ID: 502, ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},
+		Release: &agentexecutionapp.ReleaseRun{ID: objectids.V4FromTestNumber[objectids.ReleaseID](502), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(42)},
 		CurrentRegenerateTurn: &agentexecutionapp.CurrentRegenerateTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: interruptAsker, ConversationUUID: f.conversation,
 			TargetParticipantID: f.application, Kind: agentexecutionapp.CurrentRegenerationApplication,
@@ -461,7 +461,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', $2::text, 'published',
 		}}, ids.response, generation, true); err != nil {
 		t.Fatal(err)
 	}
-	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(42) || release == nil || *release != 502 {
+	if version, release := pair(ids.response); version == nil || *version != objectids.ApplicationVersionIDFromTestNumber(42) || release == nil || *release != objectids.V4FromTestNumber[objectids.ReleaseID](502) {
 		t.Fatalf("regenerated release turn: version %v, release %v", version, release)
 	}
 }

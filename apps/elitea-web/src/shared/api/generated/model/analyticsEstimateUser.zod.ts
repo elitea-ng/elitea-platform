@@ -43,7 +43,7 @@
 import * as zod from "zod";
 
 export const AnalyticsEstimateUser = zod.object({
-  user_id: zod.int(),
+  user_id: zod.uuid(),
   email: zod
     .string()
     .describe(

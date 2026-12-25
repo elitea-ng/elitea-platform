@@ -71,7 +71,7 @@ func TestCurrentModelCatalogServiceOrchestratesProjectPublicAndDefaults(t *testi
 		section CurrentModelSection,
 	) (CurrentModelCatalogDefaults, error) {
 		if projectID != objectids.ProjectIDFromTestNumber(7) || publicProjectID != objectids.ProjectIDFromTestNumber(1) || section != CurrentModelSectionEmbedding {
-			t.Fatalf("defaults request=(%d,%d,%q)", projectID, publicProjectID, section)
+			t.Fatalf("defaults request=(%s,%s,%q)", projectID, publicProjectID, section)
 		}
 		return CurrentModelCatalogDefaults{Model: CurrentModelDefaultSources{
 			Public: CurrentModelDefault{Name: "public", ProjectID: objectids.ProjectIDFromTestNumber(1).String()},

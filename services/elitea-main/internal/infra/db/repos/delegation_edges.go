@@ -69,7 +69,7 @@ type DelegationEdgeOptions struct {
 	// Legacy flags the grants as written by the migration.
 	Legacy bool
 	// Actor is the proposer of a sync's grants. A migration has none.
-	Actor int64
+	Actor objectids.UserID
 	// Notify tells the editors of each calling agent, once.
 	Notify bool
 	// Marker, when set, makes the run happen once per project: it is skipped
@@ -129,7 +129,7 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID
 	if err != nil {
 		return result, err
 	}
-	if options.Origin == "" || (options.Origin != dg.OriginMigration && options.Actor <= 0) {
+	if options.Origin == "" || (options.Origin != dg.OriginMigration && !options.Actor.Valid()) {
 		return result, fmt.Errorf("%w: a sync names its proposer", dg.ErrInvalid)
 	}
 	var present bool
@@ -172,7 +172,7 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID
 	type proposal struct {
 		pair     edgePair
 		callee   dg.Callee
-		proposer int64
+		proposer objectids.UserID
 	}
 	var proposals []proposal
 	for _, pair := range pairs {
@@ -194,7 +194,7 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID
 			if err != nil {
 				return result, err
 			}
-			if author > 0 {
+			if author.Valid() {
 				proposer = author
 			}
 		}
@@ -204,10 +204,10 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID
 			// made the edge, and maker-checker keys on the proposer.
 			// A failed read leaves the edge unattributed, which skips it: no
 			// grant is written, so none can be approved by the wrong person.
-			if author, err := e.lastAuthor(ctx, schema, pair.caller); err == nil && author > 0 {
+			if author, err := e.lastAuthor(ctx, schema, pair.caller); err == nil && author.Valid() {
 				proposer = author
 			}
-			if proposer <= 0 {
+			if !proposer.Valid() {
 				result.Unattributed++
 				continue
 			}
@@ -237,7 +237,7 @@ func (e *DelegationEdges) Run(ctx context.Context, projectID objectids.ProjectID
 				CalleeVersionID: p.callee.VersionID, Requested: p.callee.Set,
 				Origin: options.Origin, Legacy: options.Legacy, Governed: governed,
 			}
-			if p.proposer > 0 {
+			if p.proposer.Valid() {
 				proposer := p.proposer
 				input.ProposedBy = &proposer
 			}
@@ -493,7 +493,7 @@ func (e *DelegationEdges) exceeding(ctx context.Context, projectID objectids.Pro
 
 // lastAuthor is the person who last wrote a version of the caller, the proposer
 // of a governed legacy grant: the maker whose approval another person checks.
-func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID objectids.ApplicationID) (int64, error) {
+func (e *DelegationEdges) lastAuthor(ctx context.Context, schema string, callerID objectids.ApplicationID) (objectids.UserID, error) {
 	return lastAuthorOf(ctx, e.grants.pool, schema, callerID)
 }
 
@@ -525,13 +525,13 @@ func (e *DelegationEdges) notifyCallers(ctx context.Context, tx pgx.Tx, schema s
 			"caller_application_id": caller,
 			"count":                 len(group),
 		}
-		ids := make([]int64, 0, len(group))
+		ids := make([]objectids.ObjectID, 0, len(group))
 		for _, grant := range group {
 			ids = append(ids, grant.ID)
 		}
 		meta["grant_ids"] = ids
 		for _, person := range people {
-			key := fmt.Sprintf("delegation-legacy-%s-%s-%d-%d", projectID, caller, group[0].ID, person)
+			key := fmt.Sprintf("delegation-legacy-%s-%s-%s-%s", projectID, caller, group[0].ID, person)
 			if err := marketplace.Notify(ctx, tx, key, projectID, person, NotifyLegacyPending, meta); err != nil {
 				return 0, err
 			}

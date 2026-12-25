@@ -22,7 +22,7 @@ import (
 func TestPostgresLocalTurnFloorRoutesAndSequencesAgents(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
-	const user int64 = 4531
+	var user = objectids.UserIDFromTestNumber(4531)
 
 	var conversationID objectids.ConversationID
 	var conversationUUID string
@@ -32,18 +32,18 @@ VALUES (gen_random_uuid(), 'two agents', $1, 'local_work', now() AT TIME ZONE 'U
 RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	ids := map[string]int64{}
+	ids := map[string]objectids.ParticipantID{}
 	for _, participant := range []struct {
 		key, entity, meta, settings string
 	}{
-		{"user", "user", `{"id": 4531}`, `{}`},
+		{"user", "user", `{"id": "00000000-0000-0000-0000-000000004531"}`, `{}`},
 		{"coder", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Coder"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"reviewer", "application", `{"id": "00000000-0000-0000-0000-000000000007", "project_id": "00000000-0000-0000-0000-000000000001", "name": "Reviewer"}`, `{"version_id": "00000000-0000-0000-0000-000000000008", "executor": "cloud"}`},
 		{"dummy", "dummy", `{}`, `{}`},
 	} {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -65,7 +65,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 		floor.Agents[1] != (localturn.FloorAgent{ParticipantID: reviewer, Name: "Reviewer", Executor: "cloud", ApplicationID: objectids.ApplicationIDFromTestNumber(7)}) {
 		t.Fatalf("floor agents = %+v", floor.Agents)
 	}
-	if _, err := readLocalTurnFloor(ctx, pool, "p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), user+1, conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := readLocalTurnFloor(ctx, pool, "p_00000000000000000000000000000001", objectids.ProjectIDFromTestNumber(1), objectids.UserIDFromTestNumber(987651), conversationUUID); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("a stranger's floor read = %v, want ErrNotFound", err)
 	}
 
@@ -79,8 +79,8 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 		t.Fatal(err)
 	}
 	service.WithFloor()
-	credential := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
-	request := func(question string, participant int64) localturn.StartRequest {
+	credential := localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"}
+	request := func(question string, participant objectids.ParticipantID) localturn.StartRequest {
 		return localturn.StartRequest{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: user, TokenID: credential.TokenID, NativeClientID: credential.NativeClientID,
 			ConversationUUID: conversationUUID, QuestionID: question, UserInput: "Review the change", ParticipantID: participant,
@@ -100,19 +100,19 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 
 	// Two agents and no address, no lead, no target: the person picks.
 	const first = "a1a1a1a1-0000-4000-8000-000000000001"
-	if _, err := service.Start(ctx, request(first, 0)); !errors.Is(err, localturn.ErrAgentTargetRequired) {
+	if _, err := service.Start(ctx, request(first, objectids.ParticipantID{})); !errors.Is(err, localturn.ErrAgentTargetRequired) {
 		t.Fatalf("unaddressed start = %v, want ErrAgentTargetRequired", err)
 	}
 
 	// Addressed to both: the composer's target (Coder) first, then Reviewer.
 	addressed := request(first, coder)
-	addressed.AddressedTo = []int64{reviewer, coder}
+	addressed.AddressedTo = []objectids.ParticipantID{reviewer, coder}
 	started, err := service.Start(ctx, addressed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if started.ParticipantID != coder || started.Executor != "local" || started.Floor == nil ||
-		!slices.Equal(started.Floor.Targets, []int64{coder, reviewer}) || started.Floor.Position != 0 ||
+		!slices.Equal(started.Floor.Targets, []objectids.ParticipantID{coder, reviewer}) || started.Floor.Position != 0 ||
 		started.Floor.QuestionID != first {
 		t.Fatalf("first start = %+v floor %+v", started, started.Floor)
 	}
@@ -168,7 +168,7 @@ VALUES ($1, $2, $3::jsonb, now() AT TIME ZONE 'UTC')`, conversationID, id, parti
 	// One question, addressed to both agents; two answers replying to it,
 	// the reviewer's after the coder's and marked as run in the cloud.
 	var questions int
-	var addressees []int32
+	var addressees []objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 SELECT count(*) OVER (), addressed_to
 FROM p_00000000000000000000000000000001.chat_message_group WHERE conversation_id = $1 AND author_participant_id = $2
@@ -176,20 +176,20 @@ LIMIT 1`,
 		conversationID, ids["user"]).Scan(&questions, &addressees); err != nil {
 		t.Fatal(err)
 	}
-	if questions != 1 || !slices.Equal(addressees, []int32{int32(coder), int32(reviewer)}) {
+	if questions != 1 || !slices.Equal(addressees, []objectids.ParticipantID{coder, reviewer}) {
 		t.Fatalf("questions = %d addressed_to %v", questions, addressees)
 	}
 	rows, err := pool.Query(ctx, `
-SELECT answer.author_participant_id, answer.meta ->> 'executed_by', COALESCE(answer.meta ->> 'agent_executor', ''), question.uuid::text
+SELECT answer.author_participant_id, answer.meta ->> 'executed_by', COALESCE(answer.meta ->> 'agent_executor', ''), question.id::text
 FROM p_00000000000000000000000000000001.chat_message_group AS answer
 JOIN p_00000000000000000000000000000001.chat_message_group AS question ON question.id = answer.reply_to_id
 WHERE answer.conversation_id = $1 AND answer.author_participant_id <> $2
-ORDER BY answer.created_at, answer.id`, conversationID, ids["user"])
+ORDER BY answer.created_at, answer.seq`, conversationID, ids["user"])
 	if err != nil {
 		t.Fatal(err)
 	}
 	type answer struct {
-		author     int64
+		author     objectids.ParticipantID
 		executedBy string
 		executor   string
 		question   string
@@ -211,12 +211,12 @@ ORDER BY answer.created_at, answer.id`, conversationID, ids["user"])
 	// A newer person's message supersedes the older one's remaining agents.
 	const second = "b2b2b2b2-0000-4000-8000-000000000001"
 	fresh := request(second, reviewer)
-	fresh.AddressedTo = []int64{reviewer, coder}
+	fresh.AddressedTo = []objectids.ParticipantID{reviewer, coder}
 	freshStarted, err := service.Start(ctx, fresh)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if freshStarted.ParticipantID != reviewer || !slices.Equal(freshStarted.Floor.Targets, []int64{reviewer, coder}) {
+	if freshStarted.ParticipantID != reviewer || !slices.Equal(freshStarted.Floor.Targets, []objectids.ParticipantID{reviewer, coder}) {
 		t.Fatalf("second message = %+v", freshStarted.Floor)
 	}
 	stale := request("a1a1a1a1-0000-4000-8000-000000000005", reviewer)
@@ -233,7 +233,7 @@ UPDATE p_00000000000000000000000000000001.chat_participants SET entity_meta = '{
 		t.Fatal(err)
 	}
 	foreign := request("c3c3c3c3-0000-4000-8000-000000000001", reviewer)
-	foreign.AddressedTo = []int64{reviewer}
+	foreign.AddressedTo = []objectids.ParticipantID{reviewer}
 	if _, err := service.Start(ctx, foreign); !errors.Is(err, localturn.ErrParticipant) {
 		t.Fatalf("a catalogue cloud agent = %v, want ErrParticipant", err)
 	}

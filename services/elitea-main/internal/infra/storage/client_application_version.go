@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"math"
 	"regexp"
 	"sort"
 	"strconv"
@@ -154,7 +153,7 @@ func NewClientApplicationVersionService(
 func (service *ClientApplicationVersionService) Resolve(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	applicationID objectids.ApplicationID,
 	versionID objectids.ApplicationVersionID,
 ) (ClientApplicationVersion, error) {
@@ -164,7 +163,7 @@ func (service *ClientApplicationVersionService) Resolve(
 	if err := ctx.Err(); err != nil {
 		return ClientApplicationVersion{}, err
 	}
-	if !projectID.Valid() || actorID <= 0 || actorID > math.MaxInt32 {
+	if !projectID.Valid() || !actorID.Valid() {
 		return ClientApplicationVersion{}, ErrContentNotFound
 	}
 	record, frozen, err := freezeSavedApplicationVersion(

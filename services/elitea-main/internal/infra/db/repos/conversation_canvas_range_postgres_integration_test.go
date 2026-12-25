@@ -67,8 +67,8 @@ func TestCreateCanvasRefusesASelectionOutsideTheMessage(t *testing.T) {
 			}()
 
 			canvas, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-				"message_group_id":         groupID,
-				"message_item_id":          itemID,
+				"message_group_id":         groupID.String(),
+				"message_item_id":          itemID.String(),
 				"name":                     "out of range",
 				"canvas_type":              "code",
 				"canvas_content_starts_at": testCase.startsAt,
@@ -101,8 +101,8 @@ func TestCreateCanvasRefusesASelectionOutsideTheMessage(t *testing.T) {
 	// …and a selection that IS inside the message still works, so the guard
 	// refuses the range and not the route.
 	if _, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id":         groupID,
-		"message_item_id":          itemID,
+		"message_group_id":         groupID.String(),
+		"message_item_id":          itemID.String(),
 		"name":                     "in range",
 		"canvas_type":              "code",
 		"canvas_content_starts_at": 7,
@@ -126,7 +126,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 	repo := NewConversationsRepo(pool)
 
 	_, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id": groupID, "message_item_id": itemID,
+		"message_group_id": groupID.String(), "message_item_id": itemID.String(),
 		"name": "too big", "canvas_type": "document", "code_language": "document",
 		"canvas_content_starts_at": 0, "canvas_content_ends_at": len(seeded),
 	})
@@ -145,7 +145,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 	// A selection at the cap is accepted, and an oversized EDIT of it is
 	// refused without a new version.
 	created, err := repo.CreateCanvas(ctx, "00000000-0000-0000-0000-000000000001", map[string]any{
-		"message_group_id": groupID, "message_item_id": itemID,
+		"message_group_id": groupID.String(), "message_item_id": itemID.String(),
 		"name": "at the cap", "canvas_type": "code",
 		"canvas_content_starts_at": 1, "canvas_content_ends_at": len(seeded),
 	})
@@ -165,7 +165,7 @@ func TestCanvasWritesRefuseTextAboveTheCapWithoutChangingAnything(t *testing.T) 
 SELECT (SELECT count(*) FROM p_00000000000000000000000000000001.chat_canvas_versions WHERE canvas_item_id = canvas.id), canvas.name
 FROM p_00000000000000000000000000000001.chat_messages_canvas AS canvas
 JOIN p_00000000000000000000000000000001.chat_message_items AS item ON item.id = canvas.id
-WHERE item.uuid::text = $1`, canvasUUID).Scan(&versions, &name); err != nil {
+WHERE item.id::text = $1`, canvasUUID).Scan(&versions, &name); err != nil {
 		t.Fatal(err)
 	}
 	if versions != 1 || name != "at the cap" {

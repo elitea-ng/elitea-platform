@@ -8,7 +8,7 @@
  * evidenced shape exists for its contents.
  */
 export interface Tag {
-  readonly id: number;
+  readonly id: string;
   readonly name: string;
   readonly data: unknown;
 }

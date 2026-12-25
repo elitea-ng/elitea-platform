@@ -672,7 +672,7 @@ type RouterConfig struct {
 	// (safety.Gate.Notify). Agent lifecycle governance calls it after a
 	// recertification resumed a certification suspension. Nil: the
 	// gate's snapshot age applies.
-	SuspensionChanged func(id int64)
+	SuspensionChanged func(id objectids.ObjectID)
 	// CatalogueGoverned is the process's credential governance profile
 	// (ADR-0039): when governed, the connector catalogue (ADR-0044 decision
 	// 1, #1501) is approved_only whatever the platform section says.
@@ -2755,12 +2755,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	var delegationHook v2core.DelegationGrantHook
 	// driftTrigger asks for a drift check of a project after a write that can
 	// change a callee agent (story S4); nil without the grant store.
-	var driftTrigger func(projectID objectids.ProjectID, actorID int64)
+	var driftTrigger func(projectID objectids.ProjectID, actorID objectids.UserID)
 	var delegationReview admin.DelegationReviewSource
 	if delegation := composeDelegationGrants(cfg, agentLifecycle, permissionResolver); delegation != nil {
 		delegationHook = delegation.store
 		delegationReview = adminDelegationReview{queue: delegation.store, scan: delegation.edges}
-		driftTrigger = func(projectID objectids.ProjectID, actorID int64) {
+		driftTrigger = func(projectID objectids.ProjectID, actorID objectids.UserID) {
 			delegation.trigger.ProjectChangedBy(projectID, actorID)
 		}
 		if cfg.DelegationMigrationEnabled {
@@ -2967,7 +2967,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		// The SCIM tree is opt-in per client: the `entitlement_export`
 		// section lists who may read it, read on every request.
 		pool := cfg.Pool
-		entitlementClients = func(ctx context.Context) ([]int64, error) {
+		entitlementClients = func(ctx context.Context) ([]objectids.ScimClientID, error) {
 			settings, err := platformconfig.LoadEntitlementExportSettings(ctx, pool)
 			return settings.SCIMClientIDs, err
 		}
@@ -3508,7 +3508,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 							return platformconfig.LoadBreakGlassSettings(ctx, pool)
 						}
 					}
-					historyHolds = func(ctx context.Context, userID int64, permission string) (bool, error) {
+					historyHolds = func(ctx context.Context, userID objectids.UserID, permission string) (bool, error) {
 						return adminaccess.HoldsStandingPermission(ctx, pool, userID, permission)
 					}
 				}

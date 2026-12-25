@@ -24,11 +24,11 @@ func guardrailCalls(svc *credentialService) int {
 // fetched it, and the next request calls elitea-main again. Another row of the
 // same owner stays cached (issue #3515).
 func TestApplyCredentialChange_RowEventDropsTheRow(t *testing.T) {
-	svc := &credentialService{keys: map[string]string{"42": "sk-old", "43": "sk-other"}}
+	svc := &credentialService{keys: map[string]string{"00000000-0000-4000-8000-000000000042": "sk-old", "00000000-0000-4000-8000-000000000043": "sk-other"}}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	until := time.Now().Add(time.Minute)
-	changed := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "42"}
-	other := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "43"}
+	changed := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "00000000-0000-4000-8000-000000000042"}
+	other := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "00000000-0000-4000-8000-000000000043"}
 	for _, project := range []int64{7, 8} {
 		p := guid(project)
 		if _, err := r.ResolveCredentials(callCtx(p, testGrant(t, project, until)), []CredentialRef{changed, other}); err != nil {
@@ -39,10 +39,10 @@ func TestApplyCredentialChange_RowEventDropsTheRow(t *testing.T) {
 		t.Fatalf("calls = %d, want 2", got)
 	}
 
-	if n := r.ApplyCredentialChange(natsconn.CredentialChange{OwnerProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: "42"}); n != 2 {
+	if n := r.ApplyCredentialChange(natsconn.CredentialChange{OwnerProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: "00000000-0000-4000-8000-000000000042"}); n != 2 {
 		t.Fatalf("dropped %d entries, want the row's 2 copies", n)
 	}
-	svc.set(func(s *credentialService) { s.keys["42"] = "sk-new" })
+	svc.set(func(s *credentialService) { s.keys["00000000-0000-4000-8000-000000000042"] = "sk-new" })
 	got, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, until)), []CredentialRef{changed, other})
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestApplyCredentialChange_RowEventDropsTheRow(t *testing.T) {
 		t.Fatalf("api key = %q, want the changed secret", key)
 	}
 	calls := svc.calls()
-	if len(calls) != 3 || len(calls[2].GetCredentials()) != 1 || calls[2].GetCredentials()[0].GetConfigurationId() != "42" {
+	if len(calls) != 3 || len(calls[2].GetCredentials()) != 1 || calls[2].GetCredentials()[0].GetConfigurationId() != "00000000-0000-4000-8000-000000000042" {
 		t.Fatalf("the next request asked for %v, want only the changed row", calls[len(calls)-1].GetCredentials())
 	}
 }
@@ -59,13 +59,13 @@ func TestApplyCredentialChange_RowEventDropsTheRow(t *testing.T) {
 // A vault event drops every row of its owner and keeps the rows of other
 // owners.
 func TestApplyCredentialChange_VaultEventDropsTheOwnersRows(t *testing.T) {
-	svc := &credentialService{keys: map[string]string{"42": "a", "43": "b", "44": "c"}}
+	svc := &credentialService{keys: map[string]string{"00000000-0000-4000-8000-000000000042": "a", "00000000-0000-4000-8000-000000000043": "b", "44": "c"}}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	r.publicProjectID = objectids.ProjectIDFromTestNumber(1)
 	until := time.Now().Add(time.Minute)
 	refs := []CredentialRef{
-		{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "42"},
-		{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "43"},
+		{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "00000000-0000-4000-8000-000000000042"},
+		{OwnerProjectID: "00000000-0000-0000-0000-000000000007", ConfigurationID: "00000000-0000-4000-8000-000000000043"},
 		{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "44"},
 	}
 	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, until)), refs); err != nil {
@@ -122,10 +122,10 @@ func TestApplyCredentialChange_PublicVaultDropsGuardrailSecrets(t *testing.T) {
 
 // A flush drops every entry; a nil resolver is safe.
 func TestFlushCredentialCache(t *testing.T) {
-	svc := &credentialService{keys: map[string]string{"42": "a"}}
+	svc := &credentialService{keys: map[string]string{"00000000-0000-4000-8000-000000000042": "a"}}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	grant := testGrant(t, 7, time.Now().Add(time.Minute))
-	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), []CredentialRef{{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "42"}}); err != nil {
+	if _, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", grant), []CredentialRef{{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "00000000-0000-4000-8000-000000000042"}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.ResolveGuardrailSecret(callCtx("00000000-0000-0000-0000-000000000007", grant), GuardrailSecretRequest{
@@ -146,20 +146,20 @@ func TestFlushCredentialCache(t *testing.T) {
 // is not undone by that fetch: the fetch answers its own call, but caches
 // nothing, so the next request asks elitea-main again.
 func TestApplyCredentialChange_InFlightFetchDoesNotCacheTheOldSecret(t *testing.T) {
-	svc := &credentialService{keys: map[string]string{"42": "sk-old"}}
+	svc := &credentialService{keys: map[string]string{"00000000-0000-4000-8000-000000000042": "sk-old"}}
 	r := newRemote(t, startCredentialService(t, svc), DefaultCredentialCacheTTL, nil)
 	svc.during = func() {
 		// The row changed and was announced after elitea-main read it for
 		// this call.
-		r.ApplyCredentialChange(natsconn.CredentialChange{OwnerProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: "42"})
+		r.ApplyCredentialChange(natsconn.CredentialChange{OwnerProjectID: objectids.ProjectIDFromTestNumber(1), ConfigurationID: "00000000-0000-4000-8000-000000000042"})
 	}
-	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "42"}
+	ref := CredentialRef{OwnerProjectID: "00000000-0000-0000-0000-000000000001", ConfigurationID: "00000000-0000-4000-8000-000000000042"}
 	until := time.Now().Add(time.Minute)
 	got, err := r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, until)), []CredentialRef{ref})
 	if err != nil || got[ref].Material[materialAPIKey] != "sk-old" {
 		t.Fatalf("in-flight call = %v, %v; want its own answer", got, err)
 	}
-	svc.set(func(s *credentialService) { s.during, s.keys["42"] = nil, "sk-new" })
+	svc.set(func(s *credentialService) { s.during, s.keys["00000000-0000-4000-8000-000000000042"] = nil, "sk-new" })
 	got, err = r.ResolveCredentials(callCtx("00000000-0000-0000-0000-000000000007", testGrant(t, 7, until)), []CredentialRef{ref})
 	if err != nil || got[ref].Material[materialAPIKey] != "sk-new" {
 		t.Fatalf("next call = %v, %v; want the new secret from elitea-main", got, err)

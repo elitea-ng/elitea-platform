@@ -46,7 +46,7 @@ export const GroupsListResponse = zod
   .object({
     items: zod.array(
       zod.object({
-        id: zod.int(),
+        id: zod.uuid(),
         name: zod.string(),
       }),
     ),

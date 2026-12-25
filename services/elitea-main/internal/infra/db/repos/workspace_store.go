@@ -84,7 +84,7 @@ func (r *WorkspaceStoreRepository) EnsureWorkspaceBucket(ctx context.Context, pr
 			}
 			name += "-" + hex.EncodeToString(suffix[:])
 		}
-		var id int64
+		var id objectids.BucketID
 		err := r.pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 VALUES ($1, $2, 'Workspace store', 'workspace')
@@ -126,7 +126,7 @@ func (r *WorkspaceStoreRepository) WorkspaceBucketIncludingDeleted(ctx context.C
 	err := r.pool.QueryRow(ctx, `
 SELECT id, name FROM elitea_storage.buckets
 WHERE project_id = $1 AND bucket_type = 'workspace'
-ORDER BY (deleted_at IS NULL) DESC, id DESC LIMIT 1`, projectID).Scan(&bucket.ID, &bucket.Name)
+ORDER BY (deleted_at IS NULL) DESC, seq DESC LIMIT 1`, projectID).Scan(&bucket.ID, &bucket.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return workspacestore.WorkspaceBucket{}, false, nil
 	}
@@ -359,7 +359,7 @@ func (r *WorkspaceStoreRepository) Publish(ctx context.Context, record workspace
 	var (
 		state       string
 		epoch       int64
-		owner       int64
+		owner       objectids.UserID
 		running     *string
 		response    *string
 		hasUpstream bool
@@ -911,7 +911,7 @@ func StampCloudTurnAnswer(ctx context.Context, tx pgx.Tx, projectID objectids.Pr
 		stamp["workspace_commit"] = commit
 	}
 	encoded, _ := json.Marshal(stamp)
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = meta || $2::jsonb WHERE uuid = $1::uuid`, schema),
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_message_group SET meta = meta || $2::jsonb WHERE id = $1::uuid`, schema),
 		responseMessageID, string(encoded)); err != nil {
 		return fmt.Errorf("workspace store: stamp cloud turn answer: %w", err)
 	}

@@ -51,8 +51,8 @@ describe('replacePathParams', () => {
     );
   });
 
-  it('coerces numeric param values to strings', () => {
-    expect(replacePathParams('/items/:id', { id: 42 })).toBe('/items/42');
+  it('coerces a number param value to text', () => {
+    expect(replacePathParams('/items/:page', { page: 42 })).toBe('/items/42');
   });
 
   it('leaves unmatched :key tokens untouched', () => {

@@ -11,7 +11,7 @@ import (
 
 type fakeJournal struct {
 	jobs      []Job
-	entries   map[int64]Entry
+	entries   map[objectids.ObjectID]Entry
 	completed []Job
 	failed    []Job
 	class     string
@@ -26,8 +26,8 @@ func (j *fakeJournal) Claim(context.Context, int, time.Duration) ([]Job, error) 
 	return jobs, nil
 }
 
-func (j *fakeJournal) Entries(_ context.Context, _ objectids.ProjectID, ids []int64) (map[int64]Entry, error) {
-	found := map[int64]Entry{}
+func (j *fakeJournal) Entries(_ context.Context, _ objectids.ProjectID, ids []objectids.ObjectID) (map[objectids.ObjectID]Entry, error) {
+	found := map[objectids.ObjectID]Entry{}
 	for _, id := range ids {
 		if entry, ok := j.entries[id]; ok {
 			found[id] = entry
@@ -82,7 +82,7 @@ type fakeStore struct {
 	upserts   map[objectids.ApplicationID][]Point // by agent
 	space     Space
 	token     string
-	deleted   map[objectids.ApplicationID][]int64 // by agent
+	deleted   map[objectids.ApplicationID][]objectids.ObjectID // by agent
 	hits      []Hit
 	upsertErr error
 	deleteErr error
@@ -105,12 +105,12 @@ func (s *fakeStore) SearchAgentMemory(context.Context, string, objectids.Project
 	return s.hits, s.searchErr
 }
 
-func (s *fakeStore) DeleteAgentMemoryEntries(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, ids []int64) error {
+func (s *fakeStore) DeleteAgentMemoryEntries(_ context.Context, _ objectids.ProjectID, applicationID objectids.ApplicationID, ids []objectids.ObjectID) error {
 	if s.deleteErr != nil {
 		return s.deleteErr
 	}
 	if s.deleted == nil {
-		s.deleted = map[objectids.ApplicationID][]int64{}
+		s.deleted = map[objectids.ApplicationID][]objectids.ObjectID{}
 	}
 	s.deleted[applicationID] = append(s.deleted[applicationID], ids...)
 	return nil
@@ -136,15 +136,15 @@ func newService(t *testing.T, journal *fakeJournal, embedder Embedder, store *fa
 func TestRunOnceEmbedsActiveEntriesAndRemovesTheRest(t *testing.T) {
 	journal := &fakeJournal{
 		jobs: []Job{
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 2, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 3, ApplicationID: objectids.ApplicationIDFromTestNumber(11), Generation: 4, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(11), Generation: 4, Attempts: 1},
 		},
 		// Entry 2 was archived or deleted since the row was written: gone from
 		// the active set.
-		entries: map[int64]Entry{
-			1: {ID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 2},
-			3: {ID: 3, ApplicationID: objectids.ApplicationIDFromTestNumber(11), Kind: "episode", Content: "three", Version: 1},
+		entries: map[objectids.ObjectID]Entry{
+			objectids.ObjectIDFromTestNumber(1): {ID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 2},
+			objectids.ObjectIDFromTestNumber(3): {ID: objectids.ObjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(11), Kind: "episode", Content: "three", Version: 1},
 		},
 	}
 	store := &fakeStore{}
@@ -153,10 +153,10 @@ func TestRunOnceEmbedsActiveEntriesAndRemovesTheRest(t *testing.T) {
 	if err != nil || closed != 3 {
 		t.Fatalf("closed %d, err %v", closed, err)
 	}
-	if got := store.deleted[objectids.ApplicationIDFromTestNumber(10)]; len(got) != 1 || got[0] != 2 {
+	if got := store.deleted[objectids.ApplicationIDFromTestNumber(10)]; len(got) != 1 || got[0] != objectids.ObjectIDFromTestNumber(2) {
 		t.Fatalf("removals: %v", store.deleted)
 	}
-	if len(store.upserts[objectids.ApplicationIDFromTestNumber(10)]) != 1 || store.upserts[objectids.ApplicationIDFromTestNumber(10)][0].EntryID != 1 || store.upserts[objectids.ApplicationIDFromTestNumber(10)][0].Version != 2 {
+	if len(store.upserts[objectids.ApplicationIDFromTestNumber(10)]) != 1 || store.upserts[objectids.ApplicationIDFromTestNumber(10)][0].EntryID != objectids.ObjectIDFromTestNumber(1) || store.upserts[objectids.ApplicationIDFromTestNumber(10)][0].Version != 2 {
 		t.Fatalf("agent 10 points: %+v", store.upserts[objectids.ApplicationIDFromTestNumber(10)])
 	}
 	if len(store.upserts[objectids.ApplicationIDFromTestNumber(11)]) != 1 || store.upserts[objectids.ApplicationIDFromTestNumber(11)][0].Text != "three" {
@@ -165,11 +165,11 @@ func TestRunOnceEmbedsActiveEntriesAndRemovesTheRest(t *testing.T) {
 	if store.space.ModelSlug != "text-embedding-3-small" || store.space.Dimension != 3 || store.token != "tok-agent_memory" {
 		t.Fatalf("space %+v token %q", store.space, store.token)
 	}
-	ids := []int64{}
+	ids := []objectids.ObjectID{}
 	for _, job := range journal.completed {
 		ids = append(ids, job.EntryID)
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 	if len(ids) != 3 || len(journal.failed) != 0 {
 		t.Fatalf("completed %v failed %v", ids, journal.failed)
 	}
@@ -178,10 +178,10 @@ func TestRunOnceEmbedsActiveEntriesAndRemovesTheRest(t *testing.T) {
 func TestAnEmbeddingOutageKeepsTheRowButNeverBlocksARemoval(t *testing.T) {
 	journal := &fakeJournal{
 		jobs: []Job{
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 3},
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 2, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 3},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
 		},
-		entries: map[int64]Entry{1: {ID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 1}},
+		entries: map[objectids.ObjectID]Entry{objectids.ObjectIDFromTestNumber(1): {ID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 1}},
 	}
 	store := &fakeStore{}
 	service, _ := newService(t, journal, &fakeEmbedder{err: errors.New("model down")}, store)
@@ -190,11 +190,11 @@ func TestAnEmbeddingOutageKeepsTheRowButNeverBlocksARemoval(t *testing.T) {
 		t.Fatal("the outage was not reported")
 	}
 	// The removal of entry 2 needs no embedding: it went through.
-	if closed != 1 || len(store.deleted[objectids.ApplicationIDFromTestNumber(10)]) != 1 || store.deleted[objectids.ApplicationIDFromTestNumber(10)][0] != 2 {
+	if closed != 1 || len(store.deleted[objectids.ApplicationIDFromTestNumber(10)]) != 1 || store.deleted[objectids.ApplicationIDFromTestNumber(10)][0] != objectids.ObjectIDFromTestNumber(2) {
 		t.Fatalf("closed %d, deleted %v", closed, store.deleted)
 	}
 	// The embedding of entry 1 is retried later, with its backoff.
-	if len(journal.failed) != 1 || journal.failed[0].EntryID != 1 || journal.backoff != Backoff(3) {
+	if len(journal.failed) != 1 || journal.failed[0].EntryID != objectids.ObjectIDFromTestNumber(1) || journal.backoff != Backoff(3) {
 		t.Fatalf("failed %v backoff %v", journal.failed, journal.backoff)
 	}
 	if len(store.upserts) != 0 {
@@ -205,10 +205,10 @@ func TestAnEmbeddingOutageKeepsTheRowButNeverBlocksARemoval(t *testing.T) {
 func TestAVectorOutageKeepsEveryRow(t *testing.T) {
 	journal := &fakeJournal{
 		jobs: []Job{
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 2, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
 		},
-		entries: map[int64]Entry{1: {ID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 1}},
+		entries: map[objectids.ObjectID]Entry{objectids.ObjectIDFromTestNumber(1): {ID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 1}},
 	}
 	store := &fakeStore{upsertErr: errors.New("down"), deleteErr: errors.New("down")}
 	service, _ := newService(t, journal, &fakeEmbedder{}, store)
@@ -219,11 +219,11 @@ func TestAVectorOutageKeepsEveryRow(t *testing.T) {
 }
 
 func TestRankReturnsSimilarityByEntryAndFallsBackOnAnOutage(t *testing.T) {
-	store := &fakeStore{hits: []Hit{{EntryID: 5, Score: 0.8}, {EntryID: 6, Score: 0.2}}}
+	store := &fakeStore{hits: []Hit{{EntryID: objectids.ObjectIDFromTestNumber(5), Score: 0.8}, {EntryID: objectids.ObjectIDFromTestNumber(6), Score: 0.2}}}
 	embedder := &fakeEmbedder{}
 	service, tokens := newService(t, &fakeJournal{}, embedder, store)
 	ranked, err := service.Rank(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(10), "  when is the deploy ")
-	if err != nil || ranked[5] != 0.8 || ranked[6] != 0.2 || len(ranked) != 2 {
+	if err != nil || ranked[objectids.ObjectIDFromTestNumber(5)] != 0.8 || ranked[objectids.ObjectIDFromTestNumber(6)] != 0.2 || len(ranked) != 2 {
 		t.Fatalf("ranked %v err %v", ranked, err)
 	}
 	if _, err := service.Rank(context.Background(), objectids.ProjectIDFromTestNumber(7), objectids.ApplicationIDFromTestNumber(10), "again"); err != nil || tokens.minted != 1 {
@@ -307,14 +307,14 @@ func (e *pickyEmbedder) Embed(_ context.Context, _ objectids.ProjectID, inputs [
 func TestOneRefusedEntryDoesNotHoldBackItsNeighbours(t *testing.T) {
 	journal := &fakeJournal{
 		jobs: []Job{
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 2, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
-			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 3, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
+			{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1},
 		},
-		entries: map[int64]Entry{
-			1: {ID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "good one", Version: 1},
-			2: {ID: 2, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "poison", Version: 1},
-			3: {ID: 3, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "good two", Version: 1},
+		entries: map[objectids.ObjectID]Entry{
+			objectids.ObjectIDFromTestNumber(1): {ID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "good one", Version: 1},
+			objectids.ObjectIDFromTestNumber(2): {ID: objectids.ObjectIDFromTestNumber(2), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "poison", Version: 1},
+			objectids.ObjectIDFromTestNumber(3): {ID: objectids.ObjectIDFromTestNumber(3), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "good two", Version: 1},
 		},
 	}
 	store := &fakeStore{}
@@ -326,7 +326,7 @@ func TestOneRefusedEntryDoesNotHoldBackItsNeighbours(t *testing.T) {
 	if len(store.upserts[objectids.ApplicationIDFromTestNumber(10)]) != 2 {
 		t.Fatalf("the neighbours were not written: %+v", store.upserts[objectids.ApplicationIDFromTestNumber(10)])
 	}
-	if len(journal.failed) != 1 || journal.failed[0].EntryID != 2 {
+	if len(journal.failed) != 1 || journal.failed[0].EntryID != objectids.ObjectIDFromTestNumber(2) {
 		t.Fatalf("only the refused entry should wait: %v", journal.failed)
 	}
 }
@@ -334,8 +334,8 @@ func TestOneRefusedEntryDoesNotHoldBackItsNeighbours(t *testing.T) {
 func TestAProjectScopedFailureNeverOpensTheBreakerAndParksItsRows(t *testing.T) {
 	embedder := &fakeEmbedder{err: ErrNoEmbeddingModel}
 	journal := &fakeJournal{
-		jobs:    []Job{{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1}},
-		entries: map[int64]Entry{1: {ID: 1, ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 1}},
+		jobs:    []Job{{ProjectID: objectids.ProjectIDFromTestNumber(7), EntryID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Generation: 1, Attempts: 1}},
+		entries: map[objectids.ObjectID]Entry{objectids.ObjectIDFromTestNumber(1): {ID: objectids.ObjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(10), Kind: "fact", Content: "one", Version: 1}},
 	}
 	service, _ := newService(t, journal, embedder, &fakeStore{})
 	// Project 7 has no model: its own recall fails, but another project's recall

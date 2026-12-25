@@ -44,6 +44,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 
 	"github.com/jackc/pgx/v5"
@@ -51,6 +52,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	dbschema "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/schema"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 )
@@ -68,7 +70,7 @@ func TestDefaultModeGrantMakesAProjectMemberResolveNonEmpty(t *testing.T) {
 	pool := newGrantPool(t)
 	seedFreshDatabaseShape(t, pool)
 	resolver := legacyrbac.NewPostgresResolver(pool)
-	member := auth.User{ID: "1", UserID: "1"}
+	member := auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}
 
 	before, err := resolver.ResolvePermissions(context.Background(), member, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
@@ -107,12 +109,12 @@ func TestDefaultModeGrantGivesANonMemberNothing(t *testing.T) {
 
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	if _, err := pool.Exec(context.Background(),
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (2, 'out@example.com', 'Out')`); err != nil {
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000002', 'out@example.com', 'Out')`); err != nil {
 		t.Fatal(err)
 	}
 
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "2", UserID: "2"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(2).String(), UserID: objectids.UserIDFromTestNumber(2).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,13 +134,13 @@ func TestDefaultModeGrantIsInertForAProjectWithItsOwnGrants(t *testing.T) {
 
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission)
-VALUES ('00000000-0000-0000-0000-000000000001', 10, 'models.something.else')`); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000010', 'models.something.else')`); err != nil {
 		t.Fatal(err)
 	}
 
 	resolver := legacyrbac.NewPostgresResolver(pool)
 	resolution, err := resolver.ResolvePermissions(
-		context.Background(), auth.User{ID: "1", UserID: "1"}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
+		context.Background(), auth.User{ID: objectids.UserIDFromTestNumber(1).String(), UserID: objectids.UserIDFromTestNumber(1).String()}, auth.PermissionModeDefault, "00000000-0000-0000-0000-000000000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,12 +160,12 @@ func seedFreshDatabaseShape(t *testing.T, pool *pgxpool.Pool) {
 	ctx := context.Background()
 	for _, statement := range []string{
 		`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success)
-			VALUES ('00000000-0000-0000-0000-000000000001', 'team', 1, '{}', true)`,
-		`INSERT INTO public.auth_core__user (id, email, name) VALUES (1, 'ada@example.com', 'Ada')`,
+			VALUES ('00000000-0000-0000-0000-000000000001', 'team', '00000000-0000-0000-0000-000000000001', '{}', true)`,
+		`INSERT INTO public.auth_core__user (id, email, name) VALUES ('00000000-0000-0000-0000-000000000001', 'ada@example.com', 'Ada')`,
 		`INSERT INTO public.auth_core__role (id, name, mode) VALUES
-			(1, 'admin', 'default'), (2, 'editor', 'default'), (3, 'viewer', 'default')`,
-		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (10, '00000000-0000-0000-0000-000000000001', 'editor')`,
-		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', 1, 10)`,
+			('00000000-0000-0000-0000-000000000001', 'admin', 'default'), ('00000000-0000-0000-0000-000000000002', 'editor', 'default'), ('00000000-0000-0000-0000-000000000003', 'viewer', 'default')`,
+		`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000001', 'editor')`,
+		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000010')`,
 	} {
 		if _, err := pool.Exec(ctx, statement); err != nil {
 			t.Fatalf("seed %q: %v", statement, err)
@@ -251,6 +253,10 @@ func newGrantPool(t *testing.T) *pgxpool.Pool {
 	}
 	if _, err := pool.Exec(ctx, string(ledger)); err != nil {
 		t.Fatalf("apply the elevation ledger migration: %v", err)
+	}
+	// The migration file is of before the switch: the person becomes a GUID.
+	if err := dbtest.RetypeIdentityColumns(ctx, pool); err != nil {
+		t.Fatalf("convert the elevation ledger: %v", err)
 	}
 	return pool
 }

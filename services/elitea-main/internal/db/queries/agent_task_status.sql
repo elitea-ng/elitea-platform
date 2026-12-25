@@ -22,7 +22,7 @@ JOIN chat_participants AS question_author
   ON question_author.id = question.author_participant_id
  AND question_author.entity_name = 'user'
 JOIN elitea_runtime.agent_execution_jobs AS binding
-  ON binding.client_message_id = response.uuid::text
+  ON binding.client_message_id = response.id::text
  AND binding.execution_id = response.task_id
  AND binding.client_execution_generation
      = response.meta ->> 'execution_generation'
@@ -30,7 +30,7 @@ JOIN elitea_runtime.execution_jobs AS job
   ON job.execution_id = binding.execution_id
  AND job.generation = binding.generation
  AND job.capability_id = binding.capability_id
-WHERE response.uuid = sqlc.arg(response_message_id)::uuid
+WHERE response.id = sqlc.arg(response_message_id)::uuid
   AND job.tenant_id = job.resource_project_id::text
   AND job.resource_project_id = sqlc.arg(project_id)
   AND job.projection_project_id = sqlc.arg(project_id)
@@ -39,10 +39,10 @@ WHERE response.uuid = sqlc.arg(response_message_id)::uuid
       'agent.execute.adhoc.v1'
   )
   AND (
-      conversation.author_id = sqlc.arg(actor_user_id)::bigint
+      conversation.author_id = sqlc.arg(actor_user_id)::uuid
       OR (
-          question_author.entity_meta ->> 'id' ~ '^[1-9][0-9]*$'
+          question_author.entity_meta ->> 'id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           AND question_author.entity_meta ->> 'id'
-              = sqlc.arg(actor_user_id)::bigint::text
+              = sqlc.arg(actor_user_id)::uuid::text
       )
   );

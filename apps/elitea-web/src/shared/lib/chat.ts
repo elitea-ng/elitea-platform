@@ -29,7 +29,7 @@ export interface RawParticipantLike {
   readonly participantType?: string;
   readonly model_name?: string;
   readonly integration_uid?: string;
-  readonly id?: string | number;
+  readonly id?: string;
   readonly project_id?: ProjectId;
 }
 
@@ -52,7 +52,7 @@ export function getRawParticipantUniqueId(participant?: RawParticipantLike | nul
 }
 
 export interface ConversationLike {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly isPlayback?: unknown;
 }
 
@@ -68,7 +68,7 @@ export function areTheSameConversations(
 }
 
 export interface FolderLike {
-  readonly id?: string | number;
+  readonly id?: string;
 }
 
 export function areTheSameFolders(folder1?: FolderLike | null, folder2?: FolderLike | null): boolean {

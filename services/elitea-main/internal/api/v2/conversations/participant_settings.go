@@ -70,14 +70,6 @@ func participantVersion(raw any) (*objectids.ApplicationVersionID, error) {
 	return &id, nil
 }
 
-func participantPositiveID(raw any) (int64, error) {
-	value, err := participantInteger(raw)
-	if err != nil || value <= 0 {
-		return 0, fmt.Errorf("invalid ID")
-	}
-	return value, nil
-}
-
 func participantInteger(raw any) (int64, error) {
 	text := ""
 	switch value := raw.(type) {
@@ -205,9 +197,8 @@ func (p Participant) Validate() error {
 		}
 		return nil
 	case "user":
-		_, err := participantPositiveID(p.EntityMeta["id"])
-		if err != nil {
-			return fmt.Errorf("user participant requires a positive id")
+		if _, ok := participantUser(p.EntityMeta["id"]); !ok {
+			return fmt.Errorf("user participant requires the GUID of the user")
 		}
 	case "llm":
 		name, ok := p.EntityMeta["model_name"].(string)

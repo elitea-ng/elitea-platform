@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/agentmonitoring"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -30,7 +30,7 @@ const (
 // (ids are message groups, a question and the response that answers it). The
 // score and the references stay. A project without the monitoring tables has
 // nothing to erase. ids is the bind value of ANY($1): a []objectids.ConversationID
-// for "conversation_id", the message group numbers for "id".
+// for "conversation_id", a []objectids.MessageID for "id".
 func eraseMonitoringText(ctx context.Context, tx pgx.Tx, projectID, groupColumn string, ids any) error {
 	s := schema(projectID)
 	var present bool
@@ -45,8 +45,7 @@ func eraseMonitoringText(ctx context.Context, tx pgx.Tx, projectID, groupColumn 
 	case "conversation_id":
 		where = `conversation_id = ANY($1)`
 	case "id":
-		where = fmt.Sprintf(`(question_group_uuid IN (SELECT uuid FROM %[1]s.chat_message_group WHERE id = ANY($1))
-		   OR response_group_uuid IN (SELECT uuid FROM %[1]s.chat_message_group WHERE id = ANY($1)))`, s)
+		where = `(question_group_uuid = ANY($1) OR response_group_uuid = ANY($1))`
 	default:
 		return fmt.Errorf("monitoring evidence: %q is not a source column", groupColumn)
 	}
@@ -145,7 +144,7 @@ func (m *MonitoringEvidence) heldClause(ctx context.Context, s string) (string, 
 // except the results of runs made under the consent keepConsentID. It returns
 // the number of rows erased. Held rows are erased by a later pass, once the
 // hold is released.
-func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID int64) (int, error) {
+func (m *MonitoringEvidence) EraseText(ctx context.Context, projectID objectids.ProjectID, keepConsentID objectids.ObjectID) (int, error) {
 	s, err := tenantschema.Quote(projectID.String())
 	if err != nil {
 		return 0, err
@@ -188,10 +187,10 @@ WHERE r.created_at < $2 AND NOT (%[2]s)`, s, held), projectID, cutoff)
 func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunReadEvent) error {
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionHistoryRead, Effect: securityaudit.EffectAllow,
-		Reasons:      []string{"mode:" + e.Mode, "consent:" + strconv.FormatInt(e.ConsentID, 10)},
-		PrincipalRef: "user:" + strconv.FormatInt(e.Actor, 10),
+		Reasons:      []string{"mode:" + e.Mode, "consent:" + e.ConsentID.String()},
+		PrincipalRef: userref.Ref(e.Actor),
 		ResourceType: "monitoring_run",
-		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
+		ResourceID:   "monitoring_run:" + e.RunID.String(),
 	}.InProject(uuid.UUID(e.ProjectID)))
 }
 
@@ -200,10 +199,10 @@ func (m *MonitoringEvidence) RunRead(ctx context.Context, e agentmonitoring.RunR
 func (m *MonitoringEvidence) TurnViewed(ctx context.Context, e agentmonitoring.TurnViewEvent) error {
 	return m.append(ctx, securityaudit.SecurityEvent{
 		Type: securityaudit.TypeEvidenceRead, Action: ActionTurnViewed, Effect: securityaudit.EffectAllow,
-		Reasons:      []string{"run:" + strconv.FormatInt(e.RunID, 10), "conversation:" + e.ConversationUUID},
-		PrincipalRef: "user:" + strconv.FormatInt(e.Viewer, 10),
+		Reasons:      []string{"run:" + e.RunID.String(), "conversation:" + e.ConversationUUID},
+		PrincipalRef: userref.Ref(e.Viewer),
 		ResourceType: "monitoring_turn",
-		ResourceID:   "monitoring_run:" + strconv.FormatInt(e.RunID, 10),
+		ResourceID:   "monitoring_run:" + e.RunID.String(),
 	}.InProject(uuid.UUID(e.ProjectID)))
 }
 

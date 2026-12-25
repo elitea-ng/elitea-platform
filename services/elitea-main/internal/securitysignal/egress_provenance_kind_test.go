@@ -7,6 +7,8 @@ package securitysignal
 import (
 	"errors"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func egressInput() Input {
@@ -41,7 +43,7 @@ func TestEgressProvenanceKindIsRefusedWithContentFields(t *testing.T) {
 		"mcp_server":       func(p *InputProvenance) { p.MCPServer = "srv" },
 		"document_id":      func(p *InputProvenance) { p.DocumentID = "812" },
 		"source_record_id": func(p *InputProvenance) { p.SourceRecordID = "812" },
-		"author":           func(p *InputProvenance) { p.AuthorUserID = 7 },
+		"author":           func(p *InputProvenance) { p.AuthorUserID = objectids.UserIDFromTestNumber(7) },
 		"self_supplied":    func(p *InputProvenance) { p.SelfSupplied = &yes },
 		"digest": func(p *InputProvenance) {
 			p.Digest = "cd1:" + "5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f"

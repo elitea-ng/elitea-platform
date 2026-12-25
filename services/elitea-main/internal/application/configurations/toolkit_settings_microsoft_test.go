@@ -31,7 +31,7 @@ func TestCurrentToolkitSettingsResolverWithholdsMicrosoftSecretsFromTheWorker(t 
 			result, err := resolver.Resolve(context.Background(), CurrentToolkitSettingsRequest{
 				ToolkitType: "root",
 				Settings:    map[string]any{"credential": map[string]any{"elitea_title": "t", "private": false}},
-				ProjectID:   objectids.ProjectIDFromTestNumber(7), UserID: 42, Mode: mode,
+				ProjectID:   objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(42), Mode: mode,
 			})
 			if err != nil {
 				t.Fatalf("%s %s: %v", mode, configType, err)

@@ -266,7 +266,7 @@ func TestImageAdmission_RefusesAtTheMemberCeiling(t *testing.T) {
 	router.imgResp = imageResponse(1)
 	h := newTestHandler(router, nil, nil, WithBudgetGate(gate, &imageCalc{unit: estimate, priced: true}))
 
-	rec, _ := serveImage(t, h, `{"model":"openai/dall-e-3","prompt":"p"}`, map[string]string{headerUserID: "7"})
+	rec, _ := serveImage(t, h, `{"model":"openai/dall-e-3","prompt":"p"}`, map[string]string{headerUserID: uid(7)})
 	assertBudgetRefusal(t, rec, budgetCodeMember, budgetScopeFieldMember)
 	if router.imageCalled() {
 		t.Fatal("the provider was called after a member refusal")

@@ -44,7 +44,7 @@ func (e *TooSoonError) Error() string { return "external wait: checked too recen
 // Selector names a response and the person who acts on its waits.
 type Selector struct {
 	ProjectID         objectids.ProjectID
-	ActorUserID       int64
+	ActorUserID       objectids.UserID
 	ResponseMessageID string
 }
 
@@ -53,7 +53,7 @@ type WaitDetail struct {
 	WaitID           string
 	ProjectID        objectids.ProjectID
 	ApplicationID    objectids.ApplicationID
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	ConversationUUID string
 	ResponseID       string
 	State            string
@@ -78,7 +78,7 @@ type WaitDetail struct {
 	Summary        []byte
 	// ResumedBy and ResumedByUserID say who decided a decided wait.
 	ResumedBy       externalwait.ResumedBy
-	ResumedByUserID int64
+	ResumedByUserID objectids.UserID
 	// CanContinue is true for the people who may answer the run's cards.
 	CanContinue bool
 }

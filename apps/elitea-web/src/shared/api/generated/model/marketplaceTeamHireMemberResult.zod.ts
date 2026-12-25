@@ -58,7 +58,7 @@ export const MarketplaceTeamHireMemberResult = zod
       .describe(
         "A change request of kind `hire` waits for a person to enable this member's tools.",
       ),
-    change_request_id: zod.string().optional(),
+    change_request_id: zod.uuid().optional(),
     unbound: zod
       .array(zod.string())
       .describe(

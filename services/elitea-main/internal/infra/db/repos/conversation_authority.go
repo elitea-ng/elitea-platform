@@ -51,9 +51,8 @@ func (r *ConversationsRepo) authorizeChatResource(
 	if err != nil {
 		return err
 	}
-	// A conversation is named by its GUID only (ADR-0068). A message and a canvas
-	// keep their number and their uuid: both name the row, and the route may
-	// carry either.
+	// A conversation, a message and a canvas are named by their GUID only
+	// (ADR-0068).
 	var identity string
 	var ok bool
 	if kind == "conversation" {

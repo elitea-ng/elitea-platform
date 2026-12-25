@@ -27,7 +27,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -104,7 +103,7 @@ type Expander struct {
 // row to find it would be a second query for a value already in hand.
 func (e Expander) Expand(
 	ctx context.Context,
-	project objectids.ProjectID, user int32, ownerID, sourceID objectids.ToolkitID,
+	project objectids.ProjectID, user objectids.UserID, ownerID, sourceID objectids.ToolkitID,
 ) (source map[string]any, ownerSettings map[string]any, err error) {
 	if e.Toolkits == nil || e.Settings == nil {
 		return nil, nil, ErrSourceUnavailable
@@ -137,7 +136,7 @@ func (e Expander) Expand(
 // already read the rows (a recorded grant's sources) expands them without
 // reading them again.
 func (e Expander) expandRow(
-	ctx context.Context, project objectids.ProjectID, user int32, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
+	ctx context.Context, project objectids.ProjectID, user objectids.UserID, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
 ) (map[string]any, error) {
 	if e.Settings == nil {
 		return nil, ErrSourceUnavailable
@@ -213,15 +212,15 @@ type SourceRewriter struct {
 func (rw SourceRewriter) Rewrite(
 	ctx context.Context,
 	body io.Reader,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 ) ([]byte, Grant, error) {
 	envelope, err := Read(body)
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	user, userOK := NarrowRowID(userID)
+	user, userOK := userID, userID.Valid()
 	if !projectID.Valid() || !userOK {
-		return nil, Grant{}, fmt.Errorf("%w: project %s user %d is out of range",
+		return nil, Grant{}, fmt.Errorf("%w: project %s user %s is not an id",
 			ErrSourceRefused, projectID, userID)
 	}
 	// The client chooses WHICH of its own project's toolkits it is invoking;
@@ -308,7 +307,7 @@ func allowed(list []string, toolkitType string) bool {
 // credential to be read. ErrSourceRefused and ErrEgressRefused are the
 // refusals.
 func (e Expander) Admit(
-	ctx context.Context, project objectids.ProjectID, user int32, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
+	ctx context.Context, project objectids.ProjectID, user objectids.UserID, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
 ) error {
 	_, err := e.admitRow(ctx, project, user, sourceID, sourceRow)
 	return err
@@ -317,7 +316,7 @@ func (e Expander) Admit(
 // admitRow runs the type check and the sealed host check and answers the
 // request the claim-mode read is made with.
 func (e Expander) admitRow(
-	ctx context.Context, project objectids.ProjectID, user int32, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
+	ctx context.Context, project objectids.ProjectID, user objectids.UserID, sourceID objectids.ToolkitID, sourceRow repos.CurrentToolkit,
 ) (configurationapp.CurrentToolkitSettingsRequest, error) {
 	var request configurationapp.CurrentToolkitSettingsRequest
 	if e.Settings == nil {
@@ -405,28 +404,6 @@ func RowIDOf[T ~[16]byte](value any) (T, bool) {
 		return T{}, false
 	}
 	return objectids.Param[T](text)
-}
-
-// ConfigurationIDOf reads the id of a configuration out of decoded JSON, which
-// carries integers as json.Number (the toolkit repository keeps them out of
-// float64 on purpose). Configurations are still numbers.
-func ConfigurationIDOf(value any) (int32, bool) {
-	var parsed int64
-	var err error
-	switch typed := value.(type) {
-	case json.Number:
-		parsed, err = typed.Int64()
-	case float64:
-		parsed = int64(typed)
-	case string:
-		parsed, err = strconv.ParseInt(strings.TrimSpace(typed), 10, 64)
-	default:
-		return 0, false
-	}
-	if err != nil {
-		return 0, false
-	}
-	return NarrowRowID(parsed)
 }
 
 func firstPresent(values ...json.RawMessage) json.RawMessage {

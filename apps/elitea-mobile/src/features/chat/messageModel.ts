@@ -9,7 +9,7 @@ import { CAP_REACHED_CODE, capReachedNotice, kindOfFailureCode } from '@/feature
 import { storedDelegationNotices } from '@/features/chat/delegationNotices';
 import { storedSubAgents } from '@/features/chat/subAgentLanes';
 import { projectInstructionsOf, ranInFullAuto, ranOutsideSandbox, type ProjectInstructionsRecord } from '@/features/localWork/model';
-import { parseObjectId, type ObjectId } from '@/api/ids';
+import { isObjectId, parseObjectId, type ObjectId } from '@/api/ids';
 
 /**
  * Persisted conversation history → what the thread renders.
@@ -28,11 +28,11 @@ export type ChatRole = 'user' | 'assistant';
 export interface ChatMessage {
   /** Stable key: the group uuid, else `g<id>`. */
   key: string;
-  groupId: number | null;
+  groupId: ObjectId | null;
   uuid: string | null;
   role: ChatRole;
   /** The author's participant row id (who answered), when known. */
-  authorParticipantId: number | null;
+  authorParticipantId: ObjectId | null;
   /**
    * The signed-in user wrote it (drawn as "me"). False for another person in
    * a shared conversation, and for every assistant message.
@@ -52,7 +52,7 @@ export interface ChatMessage {
   /** Why the answer failed (`meta.is_error`), else null. A failed turn is stored with no text. */
   error: string | null;
   /** The group this one answers (`reply_to_id`): an answer's question. */
-  replyToGroupId: number | null;
+  replyToGroupId: ObjectId | null;
   /**
    * The run that wrote this answer (`meta.execution_generation`): the
    * question's id for the first answer, the `regeneration_id` after a
@@ -66,7 +66,7 @@ export interface ChatMessage {
   /** The author's persona `role`, when its soul sets one. */
   authorRole?: string | null;
   /** Participant ids the message is addressed to (`addressed_to`, contract 1.38); empty for everyone. */
-  addressedTo?: number[];
+  addressedTo?: ObjectId[];
   /** Client contract 1.48: the temporary sub-agents a cloud answer started (`meta.subagents_v1`). */
   subAgents?: CloudSubAgentLane[];
   /** Client contract 1.60: the refused or narrowed delegations of a cloud answer (`meta.delegation_notices_v1`). */
@@ -143,7 +143,7 @@ export function attachmentOf(item: Record<string, unknown>): ChatAttachment | nu
   const declared = asString(details.attachment_type);
   const kind = declared === 'image' || inlineDataUrl !== null || /\.(png|jpe?g|gif|webp|heic|heif)$/i.test(storedName) ? 'image' : 'document';
   return {
-    key: String(asInt(item.id) ?? asInt(details.id) ?? filepath),
+    key: asId(item.id) ?? asId(details.id) ?? filepath,
     name,
     filepath,
     storedName,
@@ -157,11 +157,7 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 const asString = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 const asInt = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) ? v : null);
-/**
- * An id inside a participant's free-form `entity_meta` / `entity_settings`:
- * the server keeps what the create sent, and an agent's id from the agents
- * list arrives as a digit string ("2"), so both forms are read.
- */
+/** An id of a loosely typed payload: a GUID in lower case, or null for anything else. */
 const asId = (v: unknown): ObjectId | null => parseObjectId(v);
 
 export function participantName(participant: Participant | undefined): string | null {
@@ -181,10 +177,9 @@ export function participantName(participant: Participant | undefined): string | 
 }
 
 /** A user participant's USER id (`entity_meta.id`), never the participant row id. */
-export function participantUserId(participant: Participant | undefined): number | null {
+export function participantUserId(participant: Participant | undefined): ObjectId | null {
   if (participant?.entity_name !== 'user') return null;
-  const id = asInt(asRecord(participant.entity_meta)?.id);
-  return id !== null && id > 0 ? id : null;
+  return asId(asRecord(participant.entity_meta)?.id);
 }
 
 /**
@@ -213,7 +208,7 @@ export function participantIconPath(participant: Participant | undefined): strin
 /** Who "me" is, for deciding which user messages are mine. */
 export interface SelfContext {
   /** The signed-in user's USER id ("who am I"), when known. */
-  selfUserId: number | null;
+  selfUserId: ObjectId | null;
 }
 
 export function roleOf(participant: Participant | undefined): ChatRole {
@@ -318,9 +313,10 @@ export function toChatMessages(
   self: SelfContext = { selfUserId: null },
 ): ChatMessage[] {
   if (!detail) return [];
-  const participants = new Map<number, Participant>();
+  const participants = new Map<ObjectId, Participant>();
   for (const p of Array.isArray(detail.participants) ? detail.participants : []) {
-    if (asInt(p?.id) !== null) participants.set(p.id, p);
+    const id = asId(p?.id);
+    if (id !== null) participants.set(id, p);
   }
   const people = [...participants.values()].filter((p) => p.entity_name === 'user').length;
   const groups = Array.isArray(detail.message_groups) ? detail.message_groups : [];
@@ -328,10 +324,10 @@ export function toChatMessages(
   for (const raw of groups) {
     const group = asRecord(raw);
     if (!group) continue;
-    const groupId = asInt(group.id);
+    const groupId = asId(group.id);
     const uuid = asString(group.uuid);
     if (groupId === null && !uuid) continue;
-    const author = participants.get(asInt(group.author_participant_id) ?? -1);
+    const author = participants.get(asId(group.author_participant_id) ?? '');
     const { text, unsupported, attachments } = groupText(group);
     const role = roleOf(author);
     const who = role === 'user' ? authorship(author, people, self) : { mine: false, named: true };
@@ -340,7 +336,7 @@ export function toChatMessages(
       groupId,
       uuid,
       role,
-      authorParticipantId: asInt(group.author_participant_id),
+      authorParticipantId: asId(group.author_participant_id),
       mine: who.mine,
       author: who.named ? participantName(author) : null,
       text,
@@ -349,7 +345,7 @@ export function toChatMessages(
       hasUnsupportedItems: unsupported,
       attachments,
       error: groupError(group),
-      replyToGroupId: asInt(group.reply_to_id),
+      replyToGroupId: asId(group.reply_to_id),
       generation: asString((asRecord(group.meta) ?? asRecord(group.metadata))?.execution_generation),
       executedBy: asString((asRecord(group.meta) ?? asRecord(group.metadata))?.executed_by),
       messageClass: classifyMessage({
@@ -361,9 +357,7 @@ export function toChatMessages(
         kindOfParticipant: (id) => participantKindOf(participants.get(id)?.kind),
       }),
       authorRole: role === 'assistant' ? (author?.persona?.role?.trim() || null) : null,
-      addressedTo: (Array.isArray(group.addressed_to) ? group.addressed_to : []).filter(
-        (id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0,
-      ),
+      addressedTo: (Array.isArray(group.addressed_to) ? group.addressed_to : []).flatMap((id) => asId(id) ?? []),
       ...subAgentsOf(role, group),
       ...delegationNoticesOf(role, group),
       ...skippedOf(role, group),
@@ -373,14 +367,15 @@ export function toChatMessages(
       ...projectInstructionsField(role, asRecord(group.meta) ?? asRecord(group.metadata)),
     });
   }
-  // Oldest first; equal or missing times keep the server's id order.
+  // Oldest first. The server answers newest first, so of two messages with one time (or none) the
+  // one it sent later is the older one.
   return messages
     .map((m, index) => ({ m, index }))
     .sort((a, b) => {
       const ta = a.m.createdAt ?? 0;
       const tb = b.m.createdAt ?? 0;
       if (ta !== tb) return ta - tb;
-      return (a.m.groupId ?? a.index) - (b.m.groupId ?? b.index);
+      return b.index - a.index;
     })
     .map(({ m }) => m);
 }
@@ -391,10 +386,10 @@ export function toChatMessages(
  * that last answered, then the first), not by this.
  */
 export function agentParticipant(detail: Pick<ConversationDetail, 'participants'> | undefined):
-  | { ok: true; participantId: number; name: string | null }
+  | { ok: true; participantId: ObjectId; name: string | null }
   | { ok: false; reason: 'none' | 'several' } {
   const agents = (Array.isArray(detail?.participants) ? detail.participants : []).filter(
-    (p) => p?.entity_name === 'application' && asInt(p.id) !== null && p.id > 0,
+    (p) => p?.entity_name === 'application' && isObjectId(p.id),
   );
   if (agents.length === 0) return { ok: false, reason: 'none' };
   if (agents.length > 1) return { ok: false, reason: 'several' };
@@ -403,7 +398,7 @@ export function agentParticipant(detail: Pick<ConversationDetail, 'participants'
 
 /** An agent (or pipeline) participant a send can address. */
 export interface AgentOption {
-  participantId: number;
+  participantId: ObjectId;
   name: string | null;
   /** The application id (`entity_meta.id`). */
   agentId: ObjectId | null;
@@ -418,7 +413,7 @@ const AGENT_KINDS = new Set(['application', 'pipeline']);
 /** The conversation's agents and pipelines, in participant order. */
 export function agentOptions(detail: Pick<ConversationDetail, 'participants'> | undefined): AgentOption[] {
   return (Array.isArray(detail?.participants) ? detail.participants : [])
-    .filter((p) => p && AGENT_KINDS.has(p.entity_name) && asInt(p.id) !== null && p.id > 0)
+    .filter((p) => p && AGENT_KINDS.has(p.entity_name) && isObjectId(p.id))
     .map((p) => {
       const meta = asRecord(p.entity_meta);
       const agentId = asId(meta?.id);
@@ -439,7 +434,7 @@ export type ChatTarget =
   | {
       ok: true;
       kind: 'agent';
-      participantId: number;
+      participantId: ObjectId;
       name: string | null;
       agent: AgentOption;
       /** Every agent the user may address instead (the "To:" chip, when more than one). */
@@ -455,8 +450,8 @@ export type ChatTarget =
   | {
       ok: true;
       kind: 'model';
-      /** The conversation's `dummy` (model) participant, or 0 when it has none. */
-      participantId: number;
+      /** The conversation's `dummy` (model) participant, or null when it has none. */
+      participantId: ObjectId | null;
       name: string | null;
       /** The model saved on that participant; null means "the project's default". */
       model: { name: string; projectId: ObjectId | null } | null;
@@ -515,11 +510,11 @@ export function agentsCanJoin(detail: Pick<ConversationDetail, 'participants'> |
 
 export interface TargetChoice {
   /** The agent the user picked ("To:" chip or "#"), when still attached. */
-  targetParticipantId?: number | null;
+  targetParticipantId?: ObjectId | null;
   /** The participant that wrote the newest answer. */
-  lastAnsweredBy?: number | null;
-  /** The conversation's lead (`floorOf(meta)`, 0 or absent: no lead). */
-  leadParticipantId?: number | null;
+  lastAnsweredBy?: ObjectId | null;
+  /** The conversation's lead (`floorOf(meta)`, absent: no lead). */
+  leadParticipantId?: ObjectId | null;
 }
 
 /**
@@ -555,7 +550,7 @@ export function chatTarget(detail: Pick<ConversationDetail, 'participants'> | un
     };
   }
   const others = participants.filter((p) => p.entity_name !== 'user' && p.entity_name !== 'toolkit');
-  if (others.some((p) => p.entity_name !== 'dummy' || asInt(p.id) === null || p.id <= 0)) {
+  if (others.some((p) => p.entity_name !== 'dummy' || !isObjectId(p.id))) {
     return { ok: false, reason: 'none' };
   }
   if (others.length > 1) return { ok: false, reason: 'several' };
@@ -563,7 +558,7 @@ export function chatTarget(detail: Pick<ConversationDetail, 'participants'> | un
   return {
     ok: true,
     kind: 'model',
-    participantId: dummy?.id ?? 0,
+    participantId: dummy?.id ?? null,
     name: participantName(dummy),
     model: savedModel(dummy),
   };

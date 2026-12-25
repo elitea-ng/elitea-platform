@@ -41,7 +41,7 @@ export interface RouteForm {
   readonly recipientKind: RecipientKind;
   readonly permission: string;
   readonly roles: readonly string[];
-  readonly userIds: readonly number[];
+  readonly userIds: readonly string[];
   readonly channels: readonly string[];
   readonly rateCap: string;
 }

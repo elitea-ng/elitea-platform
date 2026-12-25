@@ -31,6 +31,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
@@ -170,7 +171,7 @@ func TestTheRouterNamesAMalformedCookie(t *testing.T) {
 func TestTheRouterNamesARevokedSession(t *testing.T) {
 	router, manager := refusalRouter(t)
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 11, Email: "member@autotest.local", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(11), Email: "member@autotest.local", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -190,7 +191,7 @@ func TestTheRouterNamesARevokedSession(t *testing.T) {
 func TestTheRouterNamesAnUnknownSession(t *testing.T) {
 	router, manager := refusalRouter(t)
 	value, err := manager.Create(context.Background(), browsersession.NewSession{
-		UserID: 11, Email: "member@autotest.local", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(11), Email: "member@autotest.local", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)

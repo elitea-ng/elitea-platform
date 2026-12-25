@@ -1,11 +1,11 @@
 -- name: CurrentNotificationHighWater :one
-SELECT COALESCE(MAX(id), 0)::bigint AS cursor
+SELECT COALESCE(MAX(seq), 0)::bigint AS cursor
 FROM centry.notifications
 WHERE user_id = sqlc.arg(user_id);
 
 -- name: ListCurrentNotificationEventsAfter :many
 SELECT id,
-       uuid::text AS uuid,
+       seq,
        is_seen,
        project_id,
        user_id,
@@ -15,6 +15,6 @@ SELECT id,
        updated_at
 FROM centry.notifications
 WHERE user_id = sqlc.arg(user_id)
-  AND id > sqlc.arg(after_cursor)
-ORDER BY id
+  AND seq > sqlc.arg(after_cursor)::bigint
+ORDER BY seq
 LIMIT sqlc.arg(page_limit);

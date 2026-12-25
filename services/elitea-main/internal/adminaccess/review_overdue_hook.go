@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -29,7 +30,7 @@ import (
 type ReviewOverdueRaise struct {
 	ElevationID uuid.UUID
 	// UserID is the person elevated.
-	UserID int64
+	UserID objectids.UserID
 	Level  string
 	Path   string
 	// At is the reconciler's time of the raise.

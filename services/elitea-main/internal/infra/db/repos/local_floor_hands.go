@@ -18,7 +18,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,7 +42,7 @@ const newestLocalMessageSQL = `NOT EXISTS (
 
 // localHandingTurn is the calling turn of a hand_floor call.
 type localHandingTurn struct {
-	participant  int64
+	participant  objectids.ParticipantID
 	conversation string
 	question     string
 }
@@ -68,7 +67,7 @@ SELECT target_participant_id, executor, conversation_uuid::text, floor_question_
        committed_at IS NOT NULL, expires_at <= clock_timestamp(), token_id, native_client_id
 FROM elitea_runtime.local_turn_executions
 WHERE execution_id = $1 AND project_id = $2 AND actor_id = $3
-FOR UPDATE`, scope.ExecutionID, scope.ProjectID, strconv.FormatInt(scope.ActorUserID, 10)).
+FOR UPDATE`, scope.ExecutionID, scope.ProjectID, scope.ActorUserID.String()).
 		Scan(&turn.participant, &executor, &turn.conversation, &floorOf, &committed, &expired,
 			&credential.TokenID, &credential.NativeClientID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -118,9 +117,9 @@ func (r *LocalTurnsRepo) HandLocalFloor(
 		if err != nil {
 			return err
 		}
-		actor := strconv.FormatInt(scope.ActorUserID, 10)
+		actor := scope.ActorUserID.String()
 		var (
-			targets []int32
+			targets []objectids.ParticipantID
 			stopped string
 			newest  bool
 		)
@@ -160,7 +159,7 @@ FOR UPDATE OF first`, scope.ProjectID, actor, turn.question, turn.conversation).
 // readLocalHandView builds the guard's input: the routed targets, the
 // message's hand-offs not skipped, and its committed consults.
 func readLocalHandView(
-	ctx context.Context, tx pgx.Tx, schema string, scope localturn.HandScope, turn localHandingTurn, targets []int32,
+	ctx context.Context, tx pgx.Tx, schema string, scope localturn.HandScope, turn localHandingTurn, targets []objectids.ParticipantID,
 ) (localturn.HandView, error) {
 	floor, err := readLocalTurnFloor(ctx, tx, schema, scope.ProjectID, scope.ActorUserID, turn.conversation)
 	if err != nil {
@@ -175,9 +174,9 @@ func readLocalHandView(
 	if !member || len(targets) == 0 {
 		return localturn.HandView{}, localturn.ErrFloorTurn
 	}
-	view.Exchange.First = int64(targets[0])
+	view.Exchange.First = targets[0]
 	for _, to := range targets[1:] {
-		view.Exchange.Turns = append(view.Exchange.Turns, turntaking.Turn{To: int64(to)})
+		view.Exchange.Turns = append(view.Exchange.Turns, turntaking.Turn{To: to})
 	}
 	pairs := func(query string, args ...any) ([]turntaking.Turn, error) {
 		rows, err := tx.Query(ctx, query, args...)
@@ -185,7 +184,7 @@ func readLocalHandView(
 			return nil, fmt.Errorf("local hand-off: read the exchange: %w", err)
 		}
 		return pgx.CollectRows(rows, func(row pgx.CollectableRow) (turntaking.Turn, error) {
-			var from, to int64
+			var from, to objectids.ParticipantID
 			err := row.Scan(&from, &to)
 			return turntaking.Turn{From: from, To: to}, err
 		})
@@ -199,12 +198,12 @@ ORDER BY ord`, scope.ProjectID, turn.question)
 	}
 	view.Exchange.Turns = append(view.Exchange.Turns, hands...)
 	view.Exchange.Consults, err = pairs(fmt.Sprintf(`
-SELECT message.author_participant_id, COALESCE(message.addressed_to[1], 0)
+SELECT message.author_participant_id, COALESCE(message.addressed_to[1], '00000000-0000-0000-0000-000000000000'::uuid)
 FROM %[1]s.chat_message_group AS message
 JOIN %[1]s.chat_conversations AS conversation ON conversation.id = message.conversation_id
 WHERE conversation.id = $1::uuid AND message.cause = 'delegation' AND message.reply_to_id IS NULL
   AND message.meta -> '%[2]s' ->> 'question_id' = $2
-ORDER BY message.id`, schema, localturn.ConsultMetaKey), turn.conversation, turn.question)
+ORDER BY message.seq`, schema, localturn.ConsultMetaKey), turn.conversation, turn.question)
 	if err != nil {
 		return localturn.HandView{}, err
 	}
@@ -266,14 +265,14 @@ RETURNING id::text`, scope.ProjectID, turn.conversation, turn.question, scope.Ex
 
 // SkipLocalFloorHands implements localturn.HandStore.
 func (r *LocalTurnsRepo) SkipLocalFloorHands(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, questionID string, handIDs []string, code string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, questionID string, handIDs []string, code string,
 ) ([]string, error) {
 	var owned bool
 	if err := r.pool.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM elitea_runtime.local_turn_executions
                WHERE project_id = $1 AND actor_id = $2 AND question_id = $3::uuid
                  AND floor_question_id = question_id)`,
-		projectID, strconv.FormatInt(actorUserID, 10), questionID).Scan(&owned); err != nil {
+		projectID, actorUserID.String(), questionID).Scan(&owned); err != nil {
 		return nil, fmt.Errorf("local hand-off: read the message: %w", err)
 	}
 	if !owned {
@@ -303,11 +302,11 @@ RETURNING id::text`, projectID, questionID, handIDs, code)
 // the message is the conversation's newest. The hand-off row stays locked
 // until the start's transaction ends.
 func admitLocalHand(
-	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID int64,
+	ctx context.Context, tx pgx.Tx, record localturn.StartRecord, actor string, targetID objectids.ParticipantID,
 ) (localTurnFloorFields, error) {
 	var (
 		hand            localturn.HandOff
-		to              int64
+		to              objectids.ParticipantID
 		status          string
 		startedQuestion string
 		committed       bool
@@ -345,7 +344,7 @@ FOR UPDATE OF hand`, record.FloorTurn.HandID, record.ProjectID, actor, record.Fl
 	if err != nil {
 		return localTurnFloorFields{}, err
 	}
-	return localTurnFloorFields{targets: []int32{}, hand: &hand}, nil
+	return localTurnFloorFields{targets: []objectids.ParticipantID{}, hand: &hand}, nil
 }
 
 // startLocalHand moves the admitted hand-off QUEUED -> STARTED for the new
@@ -379,7 +378,7 @@ WHERE project_id = $1 AND conversation_uuid = $2::uuid AND question_id <> $3::uu
 
 // localHandOf is the hand-off a turn started, read at its commit.
 type localHandOf struct {
-	from     int64
+	from     objectids.ParticipantID
 	message  string
 	question string
 }
@@ -404,26 +403,26 @@ WHERE started_execution_id = $1`, executionID).Scan(&hand.from, &hand.message, &
 func insertLocalHandQuestion(
 	ctx context.Context, tx pgx.Tx, schema string, target localTurnTarget, questionID string,
 	meta []byte, hand *localHandOf,
-) (int64, time.Time, error) {
+) (objectids.MessageID, time.Time, error) {
 	var (
-		group int64
+		group objectids.MessageID
 		at    time.Time
 	)
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at,
+    (id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming, created_at,
      addressed_to, visibility, cause)
 VALUES ($1::uuid, $2, $3, $4, $5::jsonb, FALSE, GREATEST(
     clock_timestamp() AT TIME ZONE 'UTC',
     (SELECT max(created_at) + interval '1 millisecond'
-     FROM %[1]s.chat_message_group WHERE conversation_id = $3)), ARRAY[$4::integer], 'side', 'agent_mention')
+     FROM %[1]s.chat_message_group WHERE conversation_id = $3)), ARRAY[$4::uuid], 'side', 'agent_mention')
 RETURNING id, created_at`, schema),
 		questionID, hand.from, target.conversationID, target.targetID, string(meta)).Scan(&group, &at)
 	if err != nil {
-		return 0, time.Time{}, localTurnWriteError("insert the hand-off", err)
+		return objectids.MessageID{}, time.Time{}, localTurnWriteError("insert the hand-off", err)
 	}
 	if err := insertLocalTurnText(ctx, tx, schema, group, hand.message); err != nil {
-		return 0, time.Time{}, err
+		return objectids.MessageID{}, time.Time{}, err
 	}
 	return group, at, nil
 }
@@ -492,18 +491,18 @@ SELECT EXISTS (
 
 // insertLocalSideMessage writes one consult side message and its text.
 func insertLocalSideMessage(
-	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, author, to int64, replyTo *int64,
+	ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, from, to objectids.ParticipantID, replyTo *objectids.MessageID,
 	meta []byte, at time.Time, text string,
-) (int64, error) {
-	var group int64
+) (objectids.MessageID, error) {
+	var group objectids.MessageID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at,
+    (id, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at,
      addressed_to, visibility, cause)
-VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::jsonb, FALSE, $6::timestamp, ARRAY[$3::integer], 'side', 'delegation')
-RETURNING id`, schema), author, conversationID, to, replyTo, string(meta), at).Scan(&group)
+VALUES (gen_random_uuid(), $1, $2, $3, $4, $5::jsonb, FALSE, $6::timestamp, ARRAY[$3::uuid], 'side', 'delegation')
+RETURNING id`, schema), from, conversationID, to, replyTo, string(meta), at).Scan(&group)
 	if err != nil {
-		return 0, localTurnWriteError("insert a consult", err)
+		return objectids.MessageID{}, localTurnWriteError("insert a consult", err)
 	}
 	if text == "" {
 		return group, nil

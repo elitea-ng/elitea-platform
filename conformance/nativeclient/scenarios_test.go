@@ -141,7 +141,6 @@ func (s *suite) chatBody(prompt, questionID string) map[string]any {
 	return map[string]any{
 		"project_id":        s.projectID,
 		"conversation_uuid": s.conversationUUID,
-		"participant_id":    0,
 		"question_id":       questionID,
 		"interaction_uuid":  newUUID(),
 		"payload":           map[string]any{"user_input": prompt},

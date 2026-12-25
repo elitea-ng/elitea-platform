@@ -375,13 +375,13 @@ func postStatusOKConfiguration(
 func putStatusOKConfiguration(
 	t *testing.T,
 	router http.Handler,
-	projectID, configurationID int,
+	projectID int, configurationID objectids.ConfigurationID,
 	body map[string]any,
 ) map[string]any {
 	t.Helper()
 	return callStatusOKConfiguration(
 		t, router, http.MethodPut,
-		fmt.Sprintf("/api/v2/configurations/configuration/%s/%d", projectOf(projectID), configurationID),
+		fmt.Sprintf("/api/v2/configurations/configuration/%s/%s", projectOf(projectID), configurationID),
 		body, http.StatusOK,
 	)
 }
@@ -422,9 +422,9 @@ func storedStatusOK(t *testing.T, ctx context.Context, pool *pgxpool.Pool, proje
 	return statusOK
 }
 
-func storedConfigurationID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, projectID int, title string) int {
+func storedConfigurationID(t *testing.T, ctx context.Context, pool *pgxpool.Pool, projectID int, title string) objectids.ConfigurationID {
 	t.Helper()
-	var id int
+	var id objectids.ConfigurationID
 	query := fmt.Sprintf(`SELECT id FROM %s.configuration WHERE elitea_title = $1`, schemaOfProject(projectID))
 	if err := pool.QueryRow(ctx, query, title).Scan(&id); err != nil {
 		t.Fatalf("read the stored id of %s: %v", title, err)

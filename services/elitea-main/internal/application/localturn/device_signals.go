@@ -77,7 +77,7 @@ type DeviceStep struct {
 // it.
 type DeviceCommit struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ExecutionID string
 	// SignalContract is the commit's signal contract (at least
 	// SignalContractOutcomeKinds: a commit below it never reaches the hook).

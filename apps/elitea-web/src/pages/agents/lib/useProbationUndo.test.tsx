@@ -34,18 +34,18 @@ describe('useProbationUndo (#2091)', () => {
     let undone = '';
     server.use(
       http.get(ACTIONS_URL, () =>
-        HttpResponse.json({ rows: [{ id: 41, application_id: '00000007-0000-4000-8001-000000000000', kind: 'auto_hire', status: 'applied' }], total: 1 }),
+        HttpResponse.json({ rows: [{ id: '00000041-0000-4000-8001-000000000000', application_id: '00000007-0000-4000-8001-000000000000', kind: 'auto_hire', status: 'applied' }], total: 1 }),
       ),
       http.post('*/elitea_core/agent_workforce/prompt_lib/:projectId/automatic_actions/:actionId/undo', ({ params }) => {
         undone = String(params['actionId']);
-        return HttpResponse.json({ id: 41, status: 'undone' });
+        return HttpResponse.json({ id: '00000041-0000-4000-8001-000000000000', status: 'undone' });
       }),
     );
     const { result } = renderHook(() => useProbationUndo('00000003-0000-4000-8001-000000000000', [hired, own]), { wrapper });
     await waitFor(() => expect(result.current(hired)).toBeDefined());
     expect(result.current(own)).toBeUndefined();
     result.current(hired)?.();
-    await waitFor(() => expect(undone).toBe('41'));
+    await waitFor(() => expect(undone).toBe('00000041-0000-4000-8001-000000000000'));
   });
 
   it('offers nothing when the person may not read the automatic actions (403)', async () => {

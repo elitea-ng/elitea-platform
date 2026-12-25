@@ -55,7 +55,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	}
 
 	if _, err := NewRetentionPolicyRepo(pool).CreateHold(t.Context(), retention.Hold{
-		Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), Reason: "matter", CreatedBy: 1,
+		Scope: retention.HoldProject, ProjectID: ptrID(objectids.ProjectIDFromTestNumber(1)), Reason: "matter", CreatedBy: objectids.UserIDFromTestNumber(1),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	}
 	outcome, err := repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
 		ProjectID:         objectids.ProjectIDFromTestNumber(1),
-		ActorUserID:       11,
+		ActorUserID:       objectids.UserIDFromTestNumber(11),
 		ResponseMessageID: uuid.UUID(responseMessageID.Bytes).String(),
 	})
 	if err != nil || outcome.Deleted || outcome.Replay {
@@ -75,7 +75,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 
 	var questions int
 	if err := pool.QueryRow(t.Context(),
-		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, questionID).Scan(&questions); err != nil {
+		`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, questionID).Scan(&questions); err != nil {
 		t.Fatal(err)
 	}
 	if questions != 1 {
@@ -85,7 +85,7 @@ func TestPostgresCurrentAgentStopBeforeOutputKeepsTheQuestionUnderALegalHold(t *
 	var isError *bool
 	if err := pool.QueryRow(t.Context(), `
 SELECT is_streaming, (meta ->> 'is_error')::boolean
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`, responseID).Scan(&streaming, &isError); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`, responseID).Scan(&streaming, &isError); err != nil {
 		t.Fatalf("the empty answer is gone: %v", err)
 	}
 	if streaming || isError == nil || *isError {

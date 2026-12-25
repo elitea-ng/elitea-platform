@@ -30,8 +30,8 @@
 // channel under SubjectRoot. A Redis-style "prefix:*" catch-all maps to the
 // NATS multi-token wildcard ("gateway.events.prefix.>").
 //
-// Project ids are positive integers by the time a channel is built
-// (legacyrbac refuses anything else before the SSE handler runs), so no
+// A project id is a parsed GUID by the time a channel is built (legacyrbac
+// refuses anything else before the SSE handler runs), so no
 // caller-controlled '.', '*' or '>' reaches a subject.
 //
 // # Delivery

@@ -9,7 +9,6 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -56,8 +55,8 @@ func (h *Handler) ApplyMarketplaceTx(ctx context.Context, tx pgx.Tx, apply agent
 		// approved re-approves the edges.
 		return nil
 	}
-	if len(approvers) == 0 && apply.ActorID > 0 {
-		proposer, approvers = apply.ActorID, []int64{apply.ActorID}
+	if len(approvers) == 0 && apply.ActorID.Valid() {
+		proposer, approvers = apply.ActorID, []objectids.UserID{apply.ActorID}
 	}
 	return h.reconcileComposition(ctx, tx, repos.CompositionApproval{
 		ProjectID: apply.ProjectID, RootApplicationID: apply.ApplicationID, Origin: origin,
@@ -174,7 +173,7 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY created_at, id
 		slog.WarnContext(ctx, "marketplace apply: the avatar could not be copied", "application_id", apply.ApplicationID, "error", avatarErr)
 	}
 	meta[marketplace.MetaOriginKind] = marketplace.OriginInstalled
-	meta[marketplace.MetaOriginListingID] = strconv.FormatInt(target.ListingID, 10)
+	meta[marketplace.MetaOriginListingID] = target.ListingID.String()
 	meta[marketplace.MetaOriginVersionID] = target.VersionID.String()
 	meta[marketplace.MetaOriginDigest] = hex.EncodeToString(target.Digest[:])
 	meta[marketplace.MetaOriginVersionName] = target.Name
@@ -216,8 +215,8 @@ UPDATE %s.applications SET description = $2, updated_at = now() AT TIME ZONE 'UT
 		return err
 	}
 	author := apply.ActorID
-	if author <= 0 {
-		author = 1
+	if !author.Valid() {
+		return errors.New("marketplace apply: the request names no person to write the agent")
 	}
 	if err := installNested(ctx, tx, schema, owner.ID(), author, baseVersion, node); err != nil {
 		return fmt.Errorf("marketplace apply: write the nested agents: %w", err)
@@ -292,7 +291,7 @@ func writeTags(ctx context.Context, q relationQuerier, schema string, versionID 
 		return fmt.Errorf("marketplace apply: clear the tags: %w", err)
 	}
 	for _, tag := range tags {
-		var tagID int64
+		var tagID objectids.ObjectID
 		if err := q.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.tags (name, data) VALUES ($1, '{}'::jsonb)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`, schema), tag).Scan(&tagID); err != nil {

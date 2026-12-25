@@ -20,20 +20,20 @@ import (
 // floor, while "To: <lead> (lead)" sat above the composer (issue 3049).
 func leadAdhocRequest() CurrentAdhocStartRequest {
 	return CurrentAdhocStartRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		ConversationUUID: "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:       "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		UserInput:        "hello team!",
 		InteractionUUID:  "31df012a-300d-4722-9be2-521d987c63a8",
 		LLMSettings:      json.RawMessage(`{"model_name":"picked-for-the-plain-model"}`),
-		MentionedUserIDs: []int64{5},
+		MentionedUserIDs: []objectids.UserID{objectids.UserIDFromTestNumber(5)},
 		TriggerOrigin:    executiondomain.TriggerOriginManual,
 	}
 }
 
 func leadFloor() *floorStoreStub {
 	store := twoAgentFloor()
-	store.floor.Settings = turntaking.Settings{Policy: turntaking.PolicyLead, Lead: 22}
+	store.floor.Settings = turntaking.Settings{Policy: turntaking.PolicyLead, Lead: objectids.ParticipantIDFromTestNumber(22)}
 	return store
 }
 
@@ -86,11 +86,11 @@ func TestAdhocStartWithoutTargetGoesToTheLead(t *testing.T) {
 	submitted := admissions.requests[0]
 	// The lead's own agent version answers; the model chat's llm_settings
 	// (the plain model's selector) do not reach it.
-	if submitted.CurrentTurn == nil || submitted.CurrentTurn.TargetParticipantID != 22 ||
+	if submitted.CurrentTurn == nil || submitted.CurrentTurn.TargetParticipantID != objectids.ParticipantIDFromTestNumber(22) ||
 		submitted.CurrentTurn.ApplicationID != objectids.ApplicationIDFromTestNumber(31) || submitted.CurrentTurn.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(41) {
 		t.Fatalf("turn = %+v, want the lead 22 as an agent turn", submitted.CurrentTurn)
 	}
-	if submitted.Floor == nil || submitted.Floor.Exchange == nil || submitted.Floor.Exchange.FirstParticipantID != 22 {
+	if submitted.Floor == nil || submitted.Floor.Exchange == nil || submitted.Floor.Exchange.FirstParticipantID != objectids.ParticipantIDFromTestNumber(22) {
 		t.Fatalf("floor = %+v", submitted.Floor)
 	}
 }
@@ -131,7 +131,7 @@ func TestAdhocStartWithoutTargetAndNoLeadIsRefused(t *testing.T) {
 // A lead that left the conversation does not strand the message on it.
 func TestAdhocStartWithADepartedLeadIsRefused(t *testing.T) {
 	store := twoAgentFloor()
-	store.floor.Settings = turntaking.Settings{Policy: turntaking.PolicyLead, Lead: 99}
+	store.floor.Settings = turntaking.Settings{Policy: turntaking.PolicyLead, Lead: objectids.ParticipantIDFromTestNumber(99)}
 	service, admissions := leadStartService(t, store, &adhocRefusal{})
 	_, err := service.StartCurrentAdhoc(context.Background(), leadAdhocRequest())
 	if !errors.Is(err, ErrAgentTargetRequired) || len(admissions.requests) != 0 {

@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
@@ -256,7 +257,9 @@ func completedSignIn(t *testing.T, target string) repeatFixture {
 	manager, _ := newTestSessions(t)
 	handler.WithSessionManager(manager)
 	handler.provision = provisionAnswer(nil)
-	handler.provision = func(context.Context, string, string) (string, error) { return "7", nil }
+	handler.provision = func(context.Context, string, string) (string, error) {
+		return objectids.UserIDFromTestNumber(7).String(), nil
+	}
 	jar := newJar()
 	attempt := startSignIn(t, handler, jar, target)
 	first := finishSignIn(t, provider, handler, jar, attempt)
@@ -353,7 +356,7 @@ func TestARepeatedCallbackWithAnOldOrFutureMarkIsRefused(t *testing.T) {
 func TestARepeatedCallbackWithAnotherPersonsSessionIsRefused(t *testing.T) {
 	f := completedSignIn(t, "/projects/7")
 	other, err := f.handler.sessions.Create(context.Background(), browsersession.NewSession{
-		UserID: 8, Email: "other@example.test", Provider: browsersession.ProviderOIDC,
+		UserID: objectids.UserIDFromTestNumber(8), Email: "other@example.test", Provider: browsersession.ProviderOIDC,
 	})
 	if err != nil {
 		t.Fatal(err)

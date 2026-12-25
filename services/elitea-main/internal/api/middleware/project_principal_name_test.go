@@ -32,7 +32,7 @@ var (
 // for a project. The user id is not any of the project ids above.
 func nameRequest(name string) *http.Request {
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
-	user := auth.User{ID: "11", UserID: "11", TokenID: "900", Name: name, AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(11).String(), UserID: objectids.UserIDFromTestNumber(11).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: name, AuthType: "token"}
 	return withTokenProvenance(req, user)
 }
 
@@ -84,8 +84,8 @@ func TestPrincipalName_ForeignProjectIsRefused(t *testing.T) {
 	if len(queries.calls) != 1 {
 		t.Fatalf("membership queries = %d, want 1", len(queries.calls))
 	}
-	if queries.calls[0].UserID != 11 || queries.calls[0].ProjectID != namedForeignProject {
-		t.Errorf("membership asked for user %d project %s, want user 11 project %s",
+	if *queries.calls[0].UserID != (objectids.UserIDFromTestNumber(11)) || queries.calls[0].ProjectID != namedForeignProject {
+		t.Errorf("membership asked for user %s project %s, want user 11 project %s",
 			queries.calls[0].UserID, queries.calls[0].ProjectID, namedForeignProject)
 	}
 }
@@ -150,7 +150,7 @@ func TestPrincipalName_UnresolvedOwnerIsRefused(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/llm/v1/chat/completions", nil)
 	// AuthType "token" with no UserID: OwningUserID refuses to answer.
-	user := auth.User{ID: "900", TokenID: "900", Name: systemProjectUserName(pid(9999)), AuthType: "token"}
+	user := auth.User{ID: objectids.TokenIDFromTestNumber(900).String(), TokenID: objectids.TokenIDFromTestNumber(900).String(), Name: systemProjectUserName(pid(9999)), AuthType: "token"}
 	req = withTokenProvenance(req, user)
 
 	_, seen, _ := runNamed(NewProjectMembershipWith(queries), resolver, req)

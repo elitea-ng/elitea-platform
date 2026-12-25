@@ -188,7 +188,7 @@ async function addParticipants(
 /** The `user` + `dummy` pair an ad-hoc conversation needs before it can answer. */
 function adhocParticipantBodies(userId: string): readonly Record<string, unknown>[] {
   return [
-    { entity_name: 'user', entity_meta: { id: Number(userId) } },
+    { entity_name: 'user', entity_meta: { id: userId } },
     {
       entity_name: 'dummy',
       entity_meta: { name: MOCK_MODEL },
@@ -219,7 +219,7 @@ async function startTurn(
   const body: Record<string, unknown> = {
     project_id: input.projectId,
     conversation_uuid: input.conversation.uuid,
-    participant_id: Number(input.participantId),
+    participant_id: input.participantId,
     question_id: randomUUID(),
     interaction_uuid: randomUUID(),
     payload: { user_input: input.prompt },

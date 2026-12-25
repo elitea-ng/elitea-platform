@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -20,7 +19,7 @@ type internalProjectContextExecutor interface {
 	Execute(
 		context.Context,
 		objectids.ProjectID,
-		int64,
+		objectids.UserID,
 		internalProjectContextOperation,
 		map[string]any,
 	) (internalApplicationExecution, error)
@@ -40,21 +39,21 @@ func newHandlerInternalProjectContextExecutor(handler internalProjectContextHand
 func (executor *handlerInternalProjectContextExecutor) Execute(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int64,
+	actorID objectids.UserID,
 	operation internalProjectContextOperation,
 	arguments map[string]any,
 ) (internalApplicationExecution, error) {
 	if executor == nil || executor.handler == nil {
 		return internalApplicationExecution{}, errors.New("internal project context executor is unavailable")
 	}
-	if ctx == nil || !projectID.Valid() || actorID <= 0 {
+	if ctx == nil || !projectID.Valid() || !actorID.Valid() {
 		return internalApplicationExecution{}, errors.New("internal project context request is invalid")
 	}
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
 
-	actor := strconv.FormatInt(actorID, 10)
+	actor := actorID.String()
 	ctx = auth.ContextWithUser(ctx, auth.User{ID: actor, UserID: actor})
 	params := map[string]string{"projectID": projectID.String()}
 

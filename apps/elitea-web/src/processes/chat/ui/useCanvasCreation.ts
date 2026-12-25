@@ -43,6 +43,7 @@ import { useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 
+import { sameId } from '@elitea/client-core/ids';
 import { conversationApi } from '@/entities/conversation';
 import { useCreateCanvasMutation } from '@/entities/canvas';
 import type { AnswerCanvasSelection, CanvasEditPayload } from '@/features/chat-messages';
@@ -54,14 +55,14 @@ import { canvasRefusalMessage } from './useCanvasEditing';
 
 /** One stored item, read defensively off the details payload. */
 interface StoredItem {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly item_type?: string;
   readonly item_details?: unknown;
 }
 
 /** One stored group, read defensively off the details payload. */
 interface StoredGroup {
-  readonly id?: string | number;
+  readonly id?: string;
   readonly uuid?: string;
   readonly message_items?: readonly StoredItem[];
 }
@@ -83,12 +84,12 @@ function itemText(item: StoredItem): string {
  * the words it actually contains, and the id only breaks a tie between two
  * items that both contain them.
  */
-export function findSelectedItem(group: StoredGroup, selectedText: string, preferredId: number | undefined): StoredItem | undefined {
+export function findSelectedItem(group: StoredGroup, selectedText: string, preferredId: string | undefined): StoredItem | undefined {
   const needle = selectedText.trim();
   const candidates = (group.message_items ?? []).filter(
     (item) => item.item_type === 'text_message' && needle !== '' && itemText(item).includes(needle),
   );
-  return candidates.find((item) => Number(item.id) === preferredId) ?? candidates[0];
+  return candidates.find((item) => sameId(item.id, preferredId)) ?? candidates[0];
 }
 
 /** The group the transcript named, matched on either spelling of its identity. */
@@ -145,6 +146,19 @@ function openCreatedIfAsked(
   if (payload !== undefined) onOpenCreated(payload);
 }
 
+/** Where the selection is stored: its message group, its item and the bytes of the item's text. */
+function placeOfSelection(
+  groups: readonly StoredGroup[],
+  selection: AnswerCanvasSelection,
+): { readonly groupId: string; readonly itemId: string; readonly range: NonNullable<ReturnType<typeof canvasByteRange>> } | undefined {
+  const group = findGroup(groups, selection.messageGroupUuid);
+  if (group?.id === undefined) return undefined;
+  const item = findSelectedItem(group, selection.selectedText, selection.messageItemId);
+  if (item?.id === undefined) return undefined;
+  const range = canvasByteRange(itemText(item), selection.selectedText);
+  return range === undefined ? undefined : { groupId: group.id, itemId: item.id, range };
+}
+
 export interface UseCanvasCreationOptions {
   /**
    * Opens the editor on a canvas this hook just created, for a selection that
@@ -177,13 +191,9 @@ export function useCanvasCreation(options: UseCanvasCreationOptions = {}): UseCa
         sort_order: 'asc',
       });
       const groups = (details['message_groups'] ?? []) as readonly StoredGroup[];
-      const group = findGroup(groups, selection.messageGroupUuid);
-      if (group === undefined) return;
-
-      const item = findSelectedItem(group, selection.selectedText, selection.messageItemId);
-      if (item === undefined) return;
-      const range = canvasByteRange(itemText(item), selection.selectedText);
-      if (range === undefined) return;
+      const place = placeOfSelection(groups, selection);
+      if (place === undefined) return;
+      const { range } = place;
 
       // Issue #879: a carved-out range that reads as PROSE becomes a
       // `document` canvas (rich-text, Markdown round-trip) rather than a
@@ -196,8 +206,8 @@ export function useCanvasCreation(options: UseCanvasCreationOptions = {}): UseCa
 
       const created = await createCanvas({
         projectId,
-        message_group_id: Number(group.id),
-        message_item_id: Number(item.id),
+        message_group_id: place.groupId,
+        message_item_id: place.itemId,
         // The name the block's own title renders, and the one the editor's
         // header derives from the language — the reference's own string for a
         // canvas whose document is prose or code rather than a table or a

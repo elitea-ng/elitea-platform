@@ -277,7 +277,7 @@ func TestATenantProvisionedAfterTheMigrationGrantsTheAppRole(t *testing.T) {
 	// here; the schema step is. It needs a committed project row.
 	var projectID objectids.ProjectID
 	if err := d.app.QueryRow(ctx, `
-INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test', 1, false) RETURNING id`).Scan(&projectID); err != nil {
+INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test', '00000000-0000-0000-0000-000000000001', false) RETURNING id`).Scan(&projectID); err != nil {
 		t.Fatalf("insert the project row as the app role: %v", err)
 	}
 	recorder := audit.NewPostgresRecorder(d.app, nil)
@@ -328,7 +328,7 @@ SELECT count(*) FROM centry.audit_events WHERE strpos(coalesce(entity_name, '') 
 	plain := projectprovisioning.New(d.app, migrate.New(d.app, platformmigrations.Files), nil)
 	var second objectids.ProjectID
 	if err := d.app.QueryRow(ctx, `
-INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test 2', 1, false) RETURNING id`).Scan(&second); err != nil {
+INSERT INTO centry.project (name, owner_id, create_success) VALUES ('roles test 2', '00000000-0000-0000-0000-000000000001', false) RETURNING id`).Scan(&second); err != nil {
 		t.Fatalf("insert the second project row: %v", err)
 	}
 	if err := plain.ProvisionTenantSchema(ctx, second); err == nil {

@@ -18,35 +18,34 @@ import type { ProjectId } from '@elitea/client-core/ids';
 
 /** `message_group.message_items[]` entries (lines 39, 115, 291, 299). */
 export interface MessageItemWire {
-  readonly id: number;
+  readonly id: string;
+  /** The place of the item in its message. */
+  readonly order_index?: number;
   readonly item_details?: { readonly content?: string };
 }
 
 /**
  * A `users` array entry (lines 47, 53-62, 67-68, 72). `id` is the
- * chat_participants row id; the Go participants payload serialises it as a
- * NUMBER while socket-era payloads carried strings, so both spellings are
- * wire truth and every lookup against it compares through `String(...)`.
+ * id of the participant in this conversation (a GUID).
  */
 export interface MessageAuthorWire {
-  readonly id: string | number;
+  readonly id: string;
   readonly meta?: { readonly user_name?: string; readonly user_avatar?: string };
-  readonly entity_meta?: { readonly email?: string; readonly id?: string | number };
+  readonly entity_meta?: { readonly email?: string; readonly id?: string };
 }
 
 /**
  * A `participants` array entry (lines 48, 74-78, 128-129, 205).
  *
  * `entity_meta` carries the AUTH USER id (`entity_meta.id`), which is a
- * different number from `id` (the chat_participants ROW id) — measured on the
- * live stack, participant row `1` carries `entity_meta.id: 6`. It is declared
+ * different id from `id` (the participant's own). It is declared
  * here because the conversation-details payload serves it on every
  * participant and this app already relies on that: `convertMessagesToChatHistory`
  * and `useSyncChatMessage`'s `filterUserParticipants` both hand the SAME
  * participant objects to `normaliseUserMessage` as its `users:
  * MessageAuthorWire[]` argument, whose `userOptionalFields` reads
- * `entity_meta.id` off them. Same optionality and same `string | number`
- * union as `MessageAuthorWire` above, for the same reason.
+ * `entity_meta.id` off them. Same optionality
+ * as `MessageAuthorWire` above, for the same reason.
  */
 export interface MessageParticipantWire {
   readonly id: string;
@@ -58,7 +57,7 @@ export interface MessageParticipantWire {
     readonly name?: string;
     readonly icon_meta?: unknown;
   };
-  readonly entity_meta?: { readonly email?: string; readonly id?: string | number; readonly name?: string; readonly model_name?: string };
+  readonly entity_meta?: { readonly email?: string; readonly id?: string; readonly name?: string; readonly model_name?: string };
   /** The agent version's icon (`{url, name}`), copied when the agent was added. */
   readonly entity_settings?: { readonly icon_meta?: unknown };
   /** Client contract 1.38: `human`, `agent`, `ephemeral_agent` or `system`; absent for an attachment. */
@@ -91,8 +90,8 @@ export interface ThinkingStepWire {
    * columns are detail-only, so a restored step carries its row identity and
    * the modal fetches `text`/`thinking` on open. A live step never has it.
    */
-  readonly trace_step_id?: number;
-  readonly trace_message_group_id?: number;
+  readonly trace_step_id?: string;
+  readonly trace_message_group_id?: string;
   readonly has_thinking?: boolean;
   readonly thinking?: unknown;
   readonly message?: {
@@ -122,8 +121,8 @@ export interface ThinkingStepWire {
 export interface ToolCallStepWire {
   readonly tool_name?: string;
   /** See `ThinkingStepWire.trace_step_id` — the same restored-row identity. */
-  readonly trace_step_id?: number;
-  readonly trace_message_group_id?: number;
+  readonly trace_step_id?: string;
+  readonly trace_message_group_id?: string;
   readonly name?: string;
   readonly toolkit_name?: string;
   readonly toolkit_type?: string;
@@ -304,30 +303,30 @@ export interface MessageGroupMetaWire {
  */
 export interface MessageGroupWire {
   readonly persisted_trace?: unknown;
-  readonly id: string | number;
+  readonly id: string;
   readonly uuid: string;
   /**
    * The author's chat_participants row id. The Go transcript endpoint
    * (`GET /elitea_core/messages/...`) serialises it as a NUMBER; the
    * message-groups shape carried strings. Absent = the row states no author.
    */
-  readonly author_participant_id?: string | number;
+  readonly author_participant_id?: string;
   readonly content: string;
   readonly message_items?: readonly MessageItemWire[];
   readonly created_at: string;
   readonly updated_at?: string;
-  readonly reply_to_id?: string | number;
-  readonly question_id?: string | number;
+  readonly reply_to_id?: string;
+  readonly question_id?: string;
   readonly task_id?: string;
   readonly is_streaming?: boolean;
-  readonly sent_to_id?: string | number;
+  readonly sent_to_id?: string;
   readonly sent_to?: { readonly entity_name?: string };
   readonly likes?: number;
   readonly meta?: MessageGroupMetaWire;
   /** Client contract 1.38 (ADR-0050 decision 7): what the author is. Absent on a row written before it. */
   readonly author_kind?: string;
   /** Client contract 1.38: participant ids the message is addressed to; empty is everyone. */
-  readonly addressed_to?: readonly number[];
+  readonly addressed_to?: readonly string[];
   /** Client contract 1.38: `all`, or `side` for agent-to-agent talk. */
   readonly visibility?: string;
   /** Client contract 1.38: `human_message`, `agent_mention`, `heartbeat`, `delegation` or `system`. */

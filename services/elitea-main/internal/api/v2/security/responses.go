@@ -20,13 +20,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"math"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
@@ -42,7 +41,7 @@ const (
 // ResponseStore lists and ends the responses (*ResponseService).
 type ResponseStore interface {
 	List(ctx context.Context, activeOnly bool) ([]response.View, error)
-	End(ctx context.Context, id, operatorID int64) (response.Response, error)
+	End(ctx context.Context, id objectids.ObjectID, operatorID objectids.UserID) (response.Response, error)
 }
 
 // ResponseService is the production ResponseStore: the list reads the
@@ -63,18 +62,18 @@ func (s *ResponseService) List(ctx context.Context, activeOnly bool) ([]response
 }
 
 // End ends one response early.
-func (s *ResponseService) End(ctx context.Context, id, operatorID int64) (response.Response, error) {
+func (s *ResponseService) End(ctx context.Context, id objectids.ObjectID, operatorID objectids.UserID) (response.Response, error) {
 	return s.Engine.End(ctx, id, operatorID)
 }
 
 // ResponseView is one response (v2.yaml SecuritySignalResponse).
 type ResponseView struct {
-	ID       int64  `json:"id"`
-	Kind     string `json:"kind"`
-	State    string `json:"state"`
-	Cause    string `json:"cause"`
-	RuleID   string `json:"rule_id,omitempty"`
-	SignalID string `json:"signal_id"`
+	ID       objectids.ObjectID `json:"id"`
+	Kind     string             `json:"kind"`
+	State    string             `json:"state"`
+	Cause    string             `json:"cause"`
+	RuleID   string             `json:"rule_id,omitempty"`
+	SignalID string             `json:"signal_id"`
 	// Subject is the restricted person's subject surrogate; null once the
 	// account is erased.
 	Subject        *string    `json:"subject"`
@@ -173,12 +172,12 @@ func (h *ResponsesHandler) End(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	operator, ok := principal.OwningUserID()
-	if !ok || operator > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "ending a response needs a signed-in user")
 		return
 	}
-	id, err := strconv.ParseInt(chi.URLParam(r, "response_id"), 10, 64)
-	if err != nil || id <= 0 {
+	id, ok := objectids.Param[objectids.ObjectID](chi.URLParam(r, "response_id"))
+	if !ok {
 		apierr.WriteStatus(w, http.StatusNotFound, "security signal response not found")
 		return
 	}
@@ -195,9 +194,8 @@ func (h *ResponsesHandler) End(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not end the security signal response")
 		return
 	}
-	responseID := ended.ID
 	audit.Annotate(r.Context(), audit.Annotation{
-		Action: "security_signal_response.ended", EntityType: "security_signal_response", EntityID: &responseID,
+		Action: "security_signal_response.ended", EntityType: "security_signal_response", EntityGUID: audit.GUID(ended.ID),
 		EntityName: ended.Kind + " ended_by:" + ended.EndedBy,
 	})
 	view := response.View{

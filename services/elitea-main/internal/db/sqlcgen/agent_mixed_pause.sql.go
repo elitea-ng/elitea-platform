@@ -7,6 +7,8 @@ package sqlcgen
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const finalizeCurrentAgentMixedPause = `-- name: FinalizeCurrentAgentMixedPause :execrows
@@ -24,17 +26,17 @@ SET is_streaming = FALSE,
         THEN jsonb_build_object('skipped_capabilities', $6::jsonb)
         ELSE '{}'::jsonb END,
     updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE id = $7::bigint
+WHERE id = $7::uuid
 `
 
 type FinalizeCurrentAgentMixedPauseParams struct {
-	ThreadID              string `db:"thread_id" json:"thread_id"`
-	HitlInterrupt         []byte `db:"hitl_interrupt" json:"hitl_interrupt"`
-	HitlInterrupts        []byte `db:"hitl_interrupts" json:"hitl_interrupts"`
-	AuthorizationRequests []byte `db:"authorization_requests" json:"authorization_requests"`
-	InvokedSkills         []byte `db:"invoked_skills" json:"invoked_skills"`
-	SkippedCapabilities   []byte `db:"skipped_capabilities" json:"skipped_capabilities"`
-	MessageGroupID        int64  `db:"message_group_id" json:"message_group_id"`
+	ThreadID              string      `db:"thread_id" json:"thread_id"`
+	HitlInterrupt         []byte      `db:"hitl_interrupt" json:"hitl_interrupt"`
+	HitlInterrupts        []byte      `db:"hitl_interrupts" json:"hitl_interrupts"`
+	AuthorizationRequests []byte      `db:"authorization_requests" json:"authorization_requests"`
+	InvokedSkills         []byte      `db:"invoked_skills" json:"invoked_skills"`
+	SkippedCapabilities   []byte      `db:"skipped_capabilities" json:"skipped_capabilities"`
+	MessageGroupID        pgtype.UUID `db:"message_group_id" json:"message_group_id"`
 }
 
 func (q *Queries) FinalizeCurrentAgentMixedPause(ctx context.Context, arg FinalizeCurrentAgentMixedPauseParams) (int64, error) {

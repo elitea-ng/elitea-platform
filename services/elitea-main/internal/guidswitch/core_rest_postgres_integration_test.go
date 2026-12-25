@@ -62,7 +62,8 @@ INSERT INTO elitea_lifecycle.agent_workforce_proposals (project_id, kind, source
 -- A decision of moderation names a key of the catalogue, and a mention an agent.
 INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at) VALUES
   (gen_random_uuid(), false, 1, 1, '{"entity_id": "github", "issue_type": "x", "project_id": 1}', 'moderation_approved', now(), now()),
-  (gen_random_uuid(), false, 1, 1, '{"application_id": 2, "project_id": 1}', 'chat_mention', now(), now());
+  (gen_random_uuid(), false, 1, 1, '{"application_id": 2, "project_id": 1, "sender_user_id": 1, "sender": {"id": 1, "name": "A"}}', 'chat_mention', now(), now()),
+  (gen_random_uuid(), false, 1, 1, '{"project_id": 1, "sender_user_id": 990001, "sender": {"id": 990001, "name": "Gone"}}', 'chat_mention_gone', now(), now());
 
 -- The keys of a credential that names a toolkit.
 INSERT INTO elitea_runtime.external_condition_targets (provider, host, repository, sha, credential_key, project_id, toolkit_id, next_poll_at) VALUES
@@ -142,6 +143,7 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	seedChild(t, pool)
 	guid := func(sql string, args ...any) string { return scalar[string](t, pool, sql, args...) }
 	project1 := guid(`SELECT uuid::text FROM centry.project WHERE id = 1`)
+	user1 := guid(`SELECT uuid::text FROM public.auth_core__user WHERE id = 1`)
 	app1p1, app2p1 := guid(`SELECT uuid::text FROM p_1.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_1.applications WHERE id = 2`)
 	twinApp, twinAppVersion := guid(`SELECT uuid::text FROM p_2.applications WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.application_versions WHERE id = 1`)
 	twinSkill, twinSkillVersion := guid(`SELECT uuid::text FROM p_2.skills WHERE id = 1`), guid(`SELECT uuid::text FROM p_2.skill_versions WHERE id = 1`)
@@ -151,51 +153,54 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	hiredVersion := guid(`SELECT uuid::text FROM p_1.application_versions WHERE id = 2`)
 	group1 := guid(`SELECT uuid::text FROM p_1.chat_message_group WHERE conversation_id = 1`)
 
+	listings := column(t, pool, `SELECT uuid::text FROM elitea_marketplace.listings ORDER BY id`)
+
 	// The public project is not named: it is the one that holds the twins.
 	options := runCore(t, pool, 0)
 
 	// The entity of a listing is read by the kind of the row, in the project that
 	// has it: the twin in the public project, the source in the source project, a
 	// team in the shared schema.
-	require.Equal(t, []string{twinApp, twinSkill}, column(t, pool, `SELECT entity_id::text FROM elitea_marketplace.listings WHERE entity_id IS NOT NULL ORDER BY id`))
-	require.Equal(t, []string{app1p1, skill1p1, team1}, column(t, pool, `SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE id <= 3 ORDER BY id`))
+	require.Equal(t, []string{twinApp, twinSkill}, column(t, pool, `SELECT entity_id::text FROM elitea_marketplace.listings WHERE entity_id IS NOT NULL ORDER BY seq`))
+	require.Equal(t, []string{app1p1, skill1p1, team1}, column(t, pool, `SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE seq <= 3 ORDER BY seq`))
 	// The listing of a source that is gone stays, and so does its install: the
 	// source has a GUID that no object has.
-	gone := guid(`SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE id = 4`)
+	gone := guid(`SELECT source_entity_id::text FROM elitea_marketplace.listings WHERE seq = 4`)
 	require.NotContains(t, []string{app1p1, app2p1, twinApp}, gone)
-	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id = 4`))
+	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id = $1::uuid`, listings[3]))
 
 	// A version of an agent or skill keeps the GUID it had. A version of a team
 	// has a GUID of its own, one for each counter, and the counter is kept.
-	versions := column(t, pool, `SELECT version_id::text FROM elitea_marketplace.listing_versions ORDER BY listing_id, COALESCE(version_number, 0)`)
+	versions := column(t, pool, `SELECT v.version_id::text FROM elitea_marketplace.listing_versions v JOIN elitea_marketplace.listings l ON l.id = v.listing_id ORDER BY l.seq, COALESCE(v.version_number, 0)`)
 	require.Len(t, versions, 5)
 	require.Equal(t, twinAppVersion, versions[0], "the number 1 is also an agent version of project 1; the public project decides")
 	require.Equal(t, twinSkillVersion, versions[1])
 	require.NotEqual(t, versions[2], versions[3], "each counter of a team has its own GUID")
 	require.NotContains(t, []string{twinAppVersion, twinSkillVersion}, versions[2])
-	require.Equal(t, []string{"1", "2"}, column(t, pool, `SELECT version_number::text FROM elitea_marketplace.listing_versions WHERE listing_id = 3 ORDER BY version_number`))
-	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id <> 3 AND version_number IS NOT NULL`))
+	require.Equal(t, []string{"1", "2"}, column(t, pool, `SELECT version_number::text FROM elitea_marketplace.listing_versions WHERE listing_id = $1::uuid ORDER BY version_number`, listings[2]))
+	require.Zero(t, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_versions WHERE listing_id <> $1::uuid AND version_number IS NOT NULL`, listings[2]))
 
 	p1 := schemaOf(t, project1)
 	// The metadata of a chat names its objects by GUID, and the kind of the participant decides what an id is.
 	require.JSONEq(t, fmt.Sprintf(`{"is_hidden": true, "heartbeat_application_id": %q,
 	  "single_participant": {"entity_name": "application", "entity_meta": {"id": %[1]q, "project_id": %[2]q},
 	                         "entity_settings": {"version_id": %[3]q, "llm_settings": {"model_project_id": %[2]q}}},
-	  "editor_test": {"project_id": %[2]q, "application_id": %[4]q, "application_version_id": %[3]q, "actor_id": "1"},
-	  "forked_from": {"conversation_id": %[5]q, "message_id": 3}}`, app2p1, project1, hiredVersion, app1p1, chat1),
+	  "editor_test": {"project_id": %[2]q, "application_id": %[4]q, "application_version_id": %[3]q, "actor_id": %[6]q},
+	  "forked_from": {"conversation_id": %[5]q, "message_id": 3}}`, app2p1, project1, hiredVersion, app1p1, chat1, user1),
 		guid(`SELECT meta::text FROM `+p1+`.chat_conversations WHERE name <> 'toolkit chat'`))
 	require.JSONEq(t, fmt.Sprintf(`{"single_participant": {"entity_name": "toolkit", "entity_meta": {"id": %q, "project_id": %q}}}`, tool1p1, project1),
 		guid(`SELECT meta::text FROM `+p1+`.chat_conversations WHERE name = 'toolkit chat'`))
-	require.JSONEq(t, fmt.Sprintf(`{"user_id": 1, "project_id": %q}`, project1), guid(`SELECT context_data::text FROM `+p1+`.chat_messages_context`))
+	require.JSONEq(t, fmt.Sprintf(`{"user_id": %q, "project_id": %q}`, user1, project1), guid(`SELECT context_data::text FROM `+p1+`.chat_messages_context`))
 
 	// The toolkits of a narrowing, and the listing version of a hire in its evidence.
 	require.JSONEq(t, fmt.Sprintf(`{"remove_toolkit_ids": [%q]}`, tool1p1), guid(`SELECT narrowing::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'demote'`), "toolkit 99 does not exist")
 	require.JSONEq(t, fmt.Sprintf(`{"narrowing": {"remove_toolkit_ids": [%q]}}`, tool1p1), guid(`SELECT applied::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'demote'`))
-	require.JSONEq(t, fmt.Sprintf(`{"listing_id": 1, "version_id": %q}`, twinAppVersion), guid(`SELECT evidence::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'hire_listing'`), "the listing version keeps the GUID of its twin; the listing keeps its number")
+	require.JSONEq(t, fmt.Sprintf(`{"listing_id": %q, "version_id": %q}`, listings[0], twinAppVersion), guid(`SELECT evidence::text FROM elitea_lifecycle.agent_workforce_proposals WHERE kind = 'hire_listing'`), "the listing version keeps the GUID of its twin, and the listing has the GUID of its row")
 
 	// Installs, reviews and signals follow the version. An installed team finds its
 	// listing version, and the version number is the one people saw.
 	require.Equal(t, []string{app2p1, skill1p1, team2}, column(t, pool, `SELECT entity_id::text FROM elitea_marketplace.installs ORDER BY entity_kind`))
+	require.Equal(t, []string{listings[0], listings[1], listings[2]}, column(t, pool, `SELECT listing_id::text FROM elitea_marketplace.installs ORDER BY entity_kind`))
 	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.installs i JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id)`))
 	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_feedback f JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id)`))
 	require.Equal(t, 2, scalar[int](t, pool, `SELECT v.version_number FROM elitea_marketplace.installs i JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id) WHERE i.entity_kind = 'team'`))
@@ -203,16 +208,22 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
 	require.Equal(t, 1, scalar[int](t, pool, `SELECT count(*) FROM elitea_marketplace.listing_signals_daily s JOIN elitea_marketplace.listing_versions v USING (listing_id, version_id)`))
 	// The version that a conversation pinned, and the origin of a hired agent.
 	require.Equal(t, twinSkillVersion, guid(`SELECT listing_version_id::text FROM `+schemaOf(t, project1)+`.conversation_skills`))
+	require.Equal(t, listings[1], guid(`SELECT listing_id::text FROM `+schemaOf(t, project1)+`.conversation_skills`))
+	require.Equal(t, listings[0], guid(`SELECT meta ->> 'origin_listing_id' FROM `+schemaOf(t, project1)+`.application_versions WHERE id = $1`, hiredVersion))
 	require.Equal(t, twinAppVersion, guid(`SELECT meta ->> 'origin_version_id' FROM `+schemaOf(t, project1)+`.application_versions WHERE id = $1`, hiredVersion))
 
 	// The key of a catalogue is not an id. A mention names an agent.
 	require.Equal(t, "github", guid(`SELECT meta ->> 'entity_id' FROM centry.notifications WHERE event_type = 'moderation_approved'`))
 	require.Equal(t, project1, guid(`SELECT meta ->> 'project_id' FROM centry.notifications WHERE event_type = 'moderation_approved'`))
 	require.Equal(t, app2p1, guid(`SELECT meta ->> 'application_id' FROM centry.notifications WHERE event_type = 'chat_mention'`))
-	// The rows of the real catalogue hold a suspended webhook's note as well as the two of this test.
-	require.Equal(t, 3, scalar[int](t, pool, `SELECT count(*) FROM centry.notifications WHERE project_id = $1::uuid`, project1),
+	// The sender of a mention is the GUID of the account; a sender whose account
+	// is gone, whom only a legal hold still names, keeps the number.
+	require.Equal(t, user1+" "+user1, guid(`SELECT (meta ->> 'sender_user_id') || ' ' || (meta #>> '{sender,id}') FROM centry.notifications WHERE event_type = 'chat_mention'`))
+	require.Equal(t, "990001 990001", guid(`SELECT (meta ->> 'sender_user_id') || ' ' || (meta #>> '{sender,id}') FROM centry.notifications WHERE event_type = 'chat_mention_gone'`))
+	// The rows of the real catalogue hold a suspended webhook's note as well as the three of this test.
+	require.Equal(t, 4, scalar[int](t, pool, `SELECT count(*) FROM centry.notifications WHERE project_id = $1::uuid`, project1),
 		"the notifications of the project (project, event, meta): %v",
-		column(t, pool, `SELECT project_id::text || ' ' || event_type || ' ' || meta::text FROM centry.notifications ORDER BY event_type, uuid`))
+		column(t, pool, `SELECT project_id::text || ' ' || event_type || ' ' || meta::text FROM centry.notifications ORDER BY event_type, seq`))
 
 	// A key of a toolkit, a run of a project that is gone, a child of the code platform.
 	key := "toolkit:" + project1 + ":" + tool1p1
@@ -252,11 +263,9 @@ func TestSwitchOfTheMarketplaceAndTheRestOfTheCore(t *testing.T) {
  VALUES ('admin_audit:1', 'e', 's', 'r', 1, jsonb_build_object('tenant', jsonb_build_object('project_id', '`+project1+`')))`)
 	require.Equal(t, project1, guid(`SELECT project_id::text FROM elitea_runtime.audit_export_dead_letters WHERE source_ref = 'admin_audit:1'`))
 	// The deletion of a message group and of a chat writes a tombstone, with ids that are GUIDs.
-	groupNumber := scalar[int](t, pool, `SELECT id FROM `+schema+`.chat_message_group WHERE conversation_id = '`+chat1+`'`)
 	exec(t, pool, `DELETE FROM `+schema+`.chat_message_group WHERE conversation_id = '`+chat1+`'`)
 	require.Equal(t, group1, guid(`SELECT entity_id::text FROM `+schema+`.chat_sync_tombstones WHERE kind = 'message_group'`))
-	// The number of the group stays beside its uuid: the clients delete a message by it.
-	require.Equal(t, groupNumber, scalar[int](t, pool, `SELECT group_id FROM `+schema+`.chat_sync_tombstones WHERE kind = 'message_group'`))
+	require.Equal(t, group1, guid(`SELECT group_id::text FROM `+schema+`.chat_sync_tombstones WHERE kind = 'message_group'`))
 	exec(t, pool, `DELETE FROM `+schema+`.chat_conversations WHERE id = '`+chat1+`'`)
 	require.Equal(t, chat1, guid(`SELECT entity_uuid::text FROM `+schema+`.chat_sync_tombstones WHERE kind = 'conversation' AND entity_id = '`+chat1+`'`))
 

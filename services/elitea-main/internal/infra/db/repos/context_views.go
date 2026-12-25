@@ -64,17 +64,17 @@ type ContextViewCompaction struct {
 
 // ContextView is the recorded view of one answer.
 type ContextView struct {
-	MessageID           string                 `json:"message_id"`
-	ReaderParticipantID int64                  `json:"reader_participant_id"`
-	ReaderName          *string                `json:"reader_name"`
-	History             string                 `json:"history"`
-	IncludeSideTalk     string                 `json:"include_side_talk"`
-	ParticipantHistory  *string                `json:"participant_history"`
-	WindowTokens        int64                  `json:"window_tokens"`
-	Digest              string                 `json:"digest"`
-	RecordedAt          time.Time              `json:"recorded_at"`
-	Entries             []ContextViewEntry     `json:"entries"`
-	Compaction          *ContextViewCompaction `json:"compaction"`
+	MessageID           string                  `json:"message_id"`
+	ReaderParticipantID objectids.ParticipantID `json:"reader_participant_id"`
+	ReaderName          *string                 `json:"reader_name"`
+	History             string                  `json:"history"`
+	IncludeSideTalk     string                  `json:"include_side_talk"`
+	ParticipantHistory  *string                 `json:"participant_history"`
+	WindowTokens        int64                   `json:"window_tokens"`
+	Digest              string                  `json:"digest"`
+	RecordedAt          time.Time               `json:"recorded_at"`
+	Entries             []ContextViewEntry      `json:"entries"`
+	Compaction          *ContextViewCompaction  `json:"compaction"`
 }
 
 // MessageContextView answers the view recorded for the answer messageUUID.
@@ -104,9 +104,9 @@ func (s *ContextViews) MessageContextView(ctx context.Context, projectID, messag
 	var conversationID objectids.ConversationID
 	var compaction []byte
 	var storedEntries []byte
-	var frameID *int64
+	var frameID *objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-SELECT response.uuid::text, view.reader_participant_id,
+SELECT response.id::text, view.reader_participant_id,
        NULLIF(COALESCE(reader.meta->>'name', reader.meta->>'user_name', ''), ''),
        view.history, view.include_side_talk, view.participant_history,
        view.window_tokens, view.digest, view.created_at, response.conversation_id,
@@ -119,7 +119,7 @@ SELECT response.uuid::text, view.reader_participant_id,
             THEN response.meta->'runtime_context'->'measurement' END,
        view.entries, view.frame_id
 FROM %[1]s.chat_message_context_views view
-JOIN %[1]s.chat_message_group response ON response.uuid = view.message_group_uuid
+JOIN %[1]s.chat_message_group response ON response.id = view.message_group_uuid
 LEFT JOIN %[1]s.chat_participants reader ON reader.id = view.reader_participant_id
 WHERE view.message_group_uuid = $1::uuid
   AND response.author_participant_id = view.reader_participant_id`, tenant),
@@ -157,9 +157,9 @@ SELECT entry.message_id, NULLIF(entry.reason, ''),
        COALESCE(message.author_kind, author.kind), message.created_at
 FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS entry(message_id, reason, position)
 LEFT JOIN %[1]s.chat_message_group message
-       -- Compare as uuid so the unique index on chat_message_group.uuid is
+       -- Compare as uuid so the primary key of chat_message_group is
        -- used; an entry id that is not a uuid labels nothing.
-       ON message.uuid = CASE WHEN entry.message_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+       ON message.id = CASE WHEN entry.message_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
                               THEN entry.message_id::uuid END
       AND message.conversation_id = $3
 LEFT JOIN %[1]s.chat_participants author ON author.id = message.author_participant_id

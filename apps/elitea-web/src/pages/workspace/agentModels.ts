@@ -41,7 +41,7 @@ export type HandedAgentModels = ReadonlyArray<readonly [AgentId, PendingChoice]>
 
 /** One turn as the kept choices read it: its agent (from `floor`) and the model it ran on. */
 export interface TurnModelRecord {
-  readonly participantId?: number | undefined;
+  readonly participantId?: string | undefined;
   readonly model?: TurnModel | undefined;
 }
 

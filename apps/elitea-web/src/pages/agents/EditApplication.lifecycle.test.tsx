@@ -103,7 +103,7 @@ beforeEach(() => {
         application_id: '00000042-0000-4000-8001-000000000000',
         application_name: 'My Agent',
         business_owner_id: null,
-        technical_owner_id: 4,
+        technical_owner_id: '00000004-0000-4000-8001-000000000000',
         risk_tier: 'low',
         intended_use: '',
         out_of_scope_use: '',

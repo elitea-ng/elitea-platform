@@ -88,9 +88,9 @@ function RunHistoryTraceBody({
   const steps = matchingSteps(listing?.rows, editorTestRun);
   const detailQuery = useGetMessageTrace(
     projectId,
-    selectedStep?.id ?? 0,
+    selectedStep?.id ?? "",
     {
-      message_group_id: selectedStep?.message_group_id ?? 0,
+      message_group_id: selectedStep?.message_group_id ?? "",
       ...identityParams(editorTestRun),
     },
     { query: { enabled: selectedStep !== undefined } },

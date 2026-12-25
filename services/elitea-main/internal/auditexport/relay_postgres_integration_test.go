@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -87,6 +88,7 @@ func newPreSwitchExportPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newExportPoolFrom(t, preSwitchExportTemplate)
 	retypeExportProjectColumns(t, pool)
+	retypeWindowIDs(t, pool)
 	return pool
 }
 
@@ -105,6 +107,7 @@ func retypeExportProjectColumns(t *testing.T, pool *pgxpool.Pool) {
 		{"audit_export_dead_letters", "project_id", "bigint", "uuid"},
 		{"run_step_heads", "project_id", "bigint", "uuid"},
 		{"security_signal_windows", "project_id", "bigint", "uuid"},
+		{"security_signal_subjects", "user_id", "bigint", "uuid"},
 	} {
 		if c.table == "security_signal_windows" {
 			// The checks of the number go with it.
@@ -122,6 +125,12 @@ END $$`); err != nil {
 				t.Fatalf("let the window project be empty: %v", err)
 			}
 		}
+		if c.table == "security_signal_subjects" {
+			// The check on the number goes, and no person has a surrogate yet.
+			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.security_signal_subjects DROP CONSTRAINT IF EXISTS security_signal_subjects_user_id_check`); err != nil {
+				t.Fatalf("drop the number check of the subjects: %v", err)
+			}
+		}
 		if c.table == "run_step_heads" {
 			// The column has a check on the number, and no head is kept.
 			if _, err := pool.Exec(ctx, `ALTER TABLE elitea_runtime.run_step_heads DROP CONSTRAINT IF EXISTS run_step_heads_project_id_check`); err != nil {
@@ -137,6 +146,35 @@ DO $$ BEGIN
 END $$`, c.table, c.column, map[string]string{"bigint": "bigint", "bigint[]": "ARRAY"}[c.from], c.to)); err != nil {
 			t.Fatalf("retype %s.%s: %v", c.table, c.column, err)
 		}
+	}
+}
+
+// retypeWindowIDs gives the windows and the references that name them the ids
+// of this release (GUIDs): a window is read back by its id, and the number a
+// catalog before the switch holds does not read as one. The tables of such a
+// catalog are empty or hold nothing a test reads.
+func retypeWindowIDs(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := pool.Exec(ctx, `
+DO $$ DECLARE c record; BEGIN
+  FOR c IN SELECT conrelid::regclass AS tbl, conname FROM pg_constraint
+            WHERE contype = 'f' AND confrelid = 'elitea_runtime.security_signal_windows'::regclass LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', c.tbl, c.conname);
+  END LOOP;
+  IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'elitea_runtime'
+        AND table_name = 'security_signal_windows' AND column_name = 'id') = 'bigint' THEN
+    ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN id DROP DEFAULT;
+    ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN id TYPE uuid USING gen_random_uuid();
+    ALTER TABLE elitea_runtime.security_signal_windows ALTER COLUMN id SET DEFAULT gen_random_uuid();
+  END IF;
+  IF (SELECT data_type FROM information_schema.columns WHERE table_schema = 'elitea_runtime'
+        AND table_name = 'security_signal_references' AND column_name = 'window_id') = 'bigint' THEN
+    ALTER TABLE elitea_runtime.security_signal_references ALTER COLUMN window_id TYPE uuid USING NULL;
+  END IF;
+END $$`); err != nil {
+		t.Fatalf("retype the window ids: %v", err)
 	}
 }
 
@@ -501,9 +539,9 @@ VALUES (clock_timestamp(), 'api', 'POST /b', false, '{}', 'system', false) RETUR
 func TestAuditEventsRelayExportsTheCurrentEmailOfTheActor(t *testing.T) {
 	pool := newExportPool(t)
 	ctx := context.Background()
-	account := func(email string) int64 {
+	account := func(email string) objectids.UserID {
 		t.Helper()
-		var id int64
+		var id objectids.UserID
 		if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
 			email).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -515,7 +553,7 @@ func TestAuditEventsRelayExportsTheCurrentEmailOfTheActor(t *testing.T) {
 		t.Helper()
 		var id int64
 		if err := pool.QueryRow(ctx, `
-INSERT INTO centry.audit_events (timestamp, user_id, user_email, event_type, action, is_error)
+INSERT INTO centry.audit_events (timestamp, user_guid, user_email, event_type, action, is_error)
 VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID, stored).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
@@ -537,9 +575,9 @@ VALUES (clock_timestamp(), $1, $2, 'api', 'PUT /x', false) RETURNING id`, userID
 	sink := &flakySink{}
 	relay := newRelay(t, pool, sink, func(c *AuditEventsConfig) { c.FromBeginning = true })
 	want := map[string]Actor{
-		ref(liveLegacy): {Type: "user", ID: strconv.FormatInt(live, 10), Email: "live.current@example.com"},
-		ref(liveRow):    {Type: "user", ID: strconv.FormatInt(live, 10), Email: "live.current@example.com"},
-		ref(goneRow):    {Type: "user", ID: strconv.FormatInt(gone, 10)},
+		ref(liveLegacy): {Type: "user", ID: live.String(), Email: "live.current@example.com"},
+		ref(liveRow):    {Type: "user", ID: live.String(), Email: "live.current@example.com"},
+		ref(goneRow):    {Type: "user", ID: gone.String()},
 		ref(labelRow):   {Type: "unknown", ID: "unknown", Email: "scim:directory-sync"},
 	}
 	deadline := time.Now().Add(20 * time.Second)
@@ -833,7 +871,7 @@ func TestSecurityAuditRowStaysPendingUntilTheSinkAccepts(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		err := pgx.BeginFunc(context.Background(), pool, func(tx pgx.Tx) error {
 			return appender.Append(context.Background(), tx, securityaudit.SecurityEvent{
-				Type: securityaudit.TypeGrantChanged, TenantProjectID: 42, Action: "grant.revoke", PrincipalRef: "user:7",
+				Type: securityaudit.TypeGrantChanged, TenantProjectID: 42, Action: "grant.revoke", PrincipalRef: "user:00000000-0000-0000-0000-000000000007",
 			})
 		})
 		if err != nil {
@@ -934,7 +972,7 @@ const insertRunStepSQL = `
 INSERT INTO elitea_runtime.run_steps (run_id, seq, step_id, generation, project_id, kind, actor, started_at, ended_at,
                                       inputs_digest, inputs_size, inputs_original_size, inputs_media_type, inputs_object_key,
                                       prev_hash, hash)
-VALUES ('run-x', $1, gen_random_uuid(), 1, 3, 'tool_call', 'user:7', clock_timestamp(), clock_timestamp(),
+VALUES ('run-x', $1, gen_random_uuid(), 1, 3, 'tool_call', 'user:00000000-0000-0000-0000-000000000007', clock_timestamp(), clock_timestamp(),
         decode(repeat('ab', 32), 'hex'), 4, 4, 'application/json', '3/runs/run-x/s/inputs',
         decode(repeat('00', 32), 'hex'), decode(repeat('11', 32), 'hex'))
 RETURNING id`

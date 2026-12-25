@@ -8,7 +8,7 @@ export type ToolRefKind = 'toolkit' | 'application';
 
 export interface PickerToolAuthor {
   /** A user id: users keep number ids. */
-  readonly id?: number | string | undefined;
+  readonly id?: string | undefined;
   readonly name?: string | undefined;
   readonly email?: string | undefined;
 }
@@ -38,7 +38,7 @@ export interface PickerToolEntry {
   } | undefined;
   readonly settings?: PickerToolSettings | undefined;
   readonly author?: PickerToolAuthor | undefined;
-  readonly author_id?: number | string | undefined;
+  readonly author_id?: string | undefined;
   readonly variables?: readonly { readonly name: string; readonly value: string }[] | undefined;
   readonly version_details?: {
     /** The contract serves it as a numeric string; read it with `toObjectId`. */

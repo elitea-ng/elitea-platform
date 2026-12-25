@@ -53,7 +53,7 @@ func contentKeys(t *testing.T, current string, ids ...string) *CodePlatformConte
 	return ring
 }
 func contentBinding() domain.ContentBinding {
-	return domain.ContentBinding{Job: domain.Job{TenantID: "tenant-a", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: strings.Repeat("4", 64), ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 9, MaxCalls: 4, MaxTotalBytes: 1048576}, Sequence: 1, Operation: "secret_read", Resource: [32]byte{5}, Request: [32]byte{6}}
+	return domain.ContentBinding{Job: domain.Job{TenantID: "tenant-a", ExecutionID: "0123456789abcdef0123456789abcdef", OriginalGeneration: 1, Activation: [32]byte{1}, PreparedRequest: [32]byte{2}, Policy: [32]byte{3}, RuntimeID: strings.Repeat("4", 64), ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(9), MaxCalls: 4, MaxTotalBytes: 1048576}, Sequence: 1, Operation: "secret_read", Resource: [32]byte{5}, Request: [32]byte{6}}
 }
 func TestCodeContentKeyringRejectsMalformedDuplicateAndUnknownKeys(t *testing.T) {
 	key := base64.RawURLEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32))
@@ -130,7 +130,7 @@ func TestCodeContentRefusesTamperingCrossOwnerAndCallSubstitution(t *testing.T) 
 	}
 	ref, _ := codeContentRef(binding.Job, reference)
 	original := append([]byte(nil), store.objects[ref]...)
-	changes := []func(*domain.ContentBinding){func(b *domain.ContentBinding) { b.Job.TenantID = "tenant-b" }, func(b *domain.ContentBinding) { b.Job.ActorID++ }, func(b *domain.ContentBinding) { b.Job.OriginalGeneration++ }, func(b *domain.ContentBinding) { b.Job.RuntimeID = strings.Repeat("9", 64) }, func(b *domain.ContentBinding) { b.Job.Activation[0]++ }, func(b *domain.ContentBinding) { b.Job.PreparedRequest[0]++ }, func(b *domain.ContentBinding) { b.Job.Policy[0]++ }, func(b *domain.ContentBinding) { b.Sequence++ }, func(b *domain.ContentBinding) { b.Operation = "toolkit_call" }, func(b *domain.ContentBinding) { b.Resource[0]++ }, func(b *domain.ContentBinding) { b.Request[0]++ }}
+	changes := []func(*domain.ContentBinding){func(b *domain.ContentBinding) { b.Job.TenantID = "tenant-b" }, func(b *domain.ContentBinding) { b.Job.ActorID = objectids.UserIDFromTestNumber(987651) }, func(b *domain.ContentBinding) { b.Job.OriginalGeneration++ }, func(b *domain.ContentBinding) { b.Job.RuntimeID = strings.Repeat("9", 64) }, func(b *domain.ContentBinding) { b.Job.Activation[0]++ }, func(b *domain.ContentBinding) { b.Job.PreparedRequest[0]++ }, func(b *domain.ContentBinding) { b.Job.Policy[0]++ }, func(b *domain.ContentBinding) { b.Sequence++ }, func(b *domain.ContentBinding) { b.Operation = "toolkit_call" }, func(b *domain.ContentBinding) { b.Resource[0]++ }, func(b *domain.ContentBinding) { b.Request[0]++ }}
 	for i, change := range changes {
 		candidate := binding
 		change(&candidate)

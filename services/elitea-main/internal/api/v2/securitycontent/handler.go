@@ -26,7 +26,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"io"
 	"log/slog"
-	"math"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -45,7 +44,7 @@ const ProjectPath = "/security_content/prompt_lib/{projectID}"
 // Store reads and writes a project's switch.
 type Store interface {
 	Read(ctx context.Context, projectID objectids.ProjectID) (signalconfig.ProjectContent, error)
-	Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error)
+	Set(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled bool) (signalconfig.ProjectContent, error)
 }
 
 // Handler serves the route pair. A nil Store answers 503.
@@ -83,7 +82,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 	// refused with 403, not 401: its credential is valid, and a 401 would
 	// tell a client to sign in again.
 	actorID, ok := principal.OwningUserID()
-	if !ok || actorID > math.MaxInt32 {
+	if !ok {
 		apierr.WriteStatus(w, http.StatusForbidden, "the change needs a person as its author, not a token")
 		return
 	}
@@ -151,7 +150,7 @@ func (s PostgresStore) Read(ctx context.Context, projectID objectids.ProjectID) 
 
 // Set implements Store: one transaction for the row, its audit event and
 // the signal.
-func (s PostgresStore) Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled bool) (signalconfig.ProjectContent, error) {
+func (s PostgresStore) Set(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled bool) (signalconfig.ProjectContent, error) {
 	var out signalconfig.ProjectContent
 	err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		var err error

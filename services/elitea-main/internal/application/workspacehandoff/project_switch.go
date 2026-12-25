@@ -20,7 +20,7 @@ type ProjectSwitchStore interface {
 	// when enabled is nil, as a configuration mutation whose actor is
 	// actorID (the user making the change). It answers ErrProjectNotFound for
 	// a project with no tenant schema.
-	SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) error
+	SetCloudExecutorProjectEnabled(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled *bool) error
 }
 
 // Where a project's switch value comes from.
@@ -90,7 +90,7 @@ func (s *ProjectSwitchService) State(ctx context.Context, projectID objectids.Pr
 // behalf of actorID and answers the new state. Turning it on while the
 // platform is off is refused with ErrProjectSwitchPlatformOff; off and unset
 // are always accepted.
-func (s *ProjectSwitchService) Set(ctx context.Context, projectID objectids.ProjectID, actorID int64, enabled *bool) (ProjectSwitchState, error) {
+func (s *ProjectSwitchService) Set(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, enabled *bool) (ProjectSwitchState, error) {
 	if enabled != nil && *enabled {
 		ceiling, err := s.platform.CloudExecutorSettings(ctx)
 		if err != nil {

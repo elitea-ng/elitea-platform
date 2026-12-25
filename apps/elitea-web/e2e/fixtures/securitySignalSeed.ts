@@ -128,6 +128,6 @@ export async function settleSeededNotifications(request: APIRequestContext): Pro
 async function personalProjectId(request: APIRequestContext): Promise<string | undefined> {
   const answer = await request.get(`${BASE_URL}/api/v2/social/author/`).catch(() => undefined);
   if (!answer?.ok()) return undefined;
-  const id = ((await answer.json()) as { personal_project_id?: string | number | null }).personal_project_id;
+  const id = ((await answer.json()) as { personal_project_id?: string | null }).personal_project_id;
   return id === undefined || id === null || id === '' ? undefined : String(id);
 }

@@ -38,7 +38,7 @@ INSERT INTO %[1]s.skill_trust (skill_id, revision, publisher_project_id, trusted
 SELECT sv.skill_id,
        encode(sha256(convert_to(COALESCE(sv.instructions, ''), 'UTF8')), 'hex'),
        CASE WHEN sv.meta ->> 'parent_project_id' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (sv.meta ->> 'parent_project_id')::uuid END,
-       $3::integer, 'user'
+       $3::uuid, 'user'
 FROM %[1]s.skill_versions sv
 WHERE sv.skill_id = $1 AND sv.name = 'base'
   AND COALESCE(sv.meta ->> 'parent_project_id', '') <> ''

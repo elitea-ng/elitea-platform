@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"maps"
 	"math"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
@@ -30,9 +29,9 @@ import (
 // one transaction.
 type CurrentAdhocTurn struct {
 	ProjectID           objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	QuestionItemID      string
 	ResponseMessageID   string
@@ -46,7 +45,7 @@ type CurrentAdhocTurn struct {
 }
 
 func (turn CurrentAdhocTurn) Validate() error {
-	if !turn.ProjectID.Valid() || turn.ActorUserID <= 0 || turn.TargetParticipantID <= 0 ||
+	if !turn.ProjectID.Valid() || !turn.ActorUserID.Valid() || turn.TargetParticipantID.IsZero() ||
 		!validUUID(turn.ConversationUUID) || !validUUID(turn.QuestionID) ||
 		!validUUID(turn.QuestionItemID) || !validUUID(turn.ResponseMessageID) ||
 		!validCurrentAgentText(turn.UserInput, maxCurrentAgentUserInputBytes) ||
@@ -69,7 +68,7 @@ func (turn *CurrentAdhocTurn) Clone() *CurrentAdhocTurn {
 }
 
 type CurrentAdhocTarget struct {
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	LLMSettings         json.RawMessage
 	Instructions        string
 	Tools               json.RawMessage
@@ -98,9 +97,9 @@ type CurrentAdhocResolver interface {
 
 type CurrentAdhocStartRequest struct {
 	ProjectID           objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
-	TargetParticipantID int64
+	TargetParticipantID objectids.ParticipantID
 	QuestionID          string
 	UserInput           string
 	InteractionUUID     string
@@ -123,7 +122,7 @@ type CurrentAdhocStartRequest struct {
 	// exactly as on CurrentApplicationStartRequest (#977). A model chat used
 	// to drop them silently: the route parsed the list and never passed it
 	// on, so a colleague tagged in a model chat was never told.
-	MentionedUserIDs []int64
+	MentionedUserIDs []objectids.UserID
 	MentionsEveryone bool
 	// Unattended and UnattendedContinuation are as on
 	// CurrentApplicationStartRequest (ADR-0045).
@@ -152,7 +151,7 @@ func (request CurrentAdhocStartRequest) mentionRequest() CurrentApplicationStart
 }
 
 func (request CurrentAdhocStartRequest) Validate() error {
-	if !request.ProjectID.Valid() || request.ActorUserID <= 0 || request.TargetParticipantID < 0 ||
+	if !request.ProjectID.Valid() || !request.ActorUserID.Valid() ||
 		(request.OrchestratorEnabled && request.OrchestratorExplicitlyDisabled) ||
 		!request.TriggerOrigin.Valid() ||
 		!validUUID(request.ConversationUUID) || !validUUID(request.QuestionID) ||
@@ -176,7 +175,7 @@ func (service *CurrentApplicationStartService) StartCurrentAdhoc(
 			slog.String("operation", "Admitting adhoc model execution turn"),
 			slog.String("project_id", request.ProjectID.String()),
 			slog.String("conversation_uuid", request.ConversationUUID),
-			slog.Int64("target_participant_id", request.TargetParticipantID),
+			slog.String("target_participant_id", request.TargetParticipantID.String()),
 			slog.String("question_id", request.QuestionID),
 		)
 	}
@@ -193,12 +192,12 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if service.adhocResolver == nil {
 		return CurrentApplicationStartOutcome{}, UnsupportedStartRefused(RefusalAdhocUnavailable)
 	}
-	if request.TargetParticipantID == 0 && request.OrchestratorEnabled {
+	if request.TargetParticipantID.IsZero() && request.OrchestratorEnabled {
 		lead, leadErr := service.adhocLead(ctx, request)
 		if leadErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
 		}
-		if lead > 0 {
+		if lead.Valid() {
 			return service.StartCurrentApplication(ctx, request.leadStart(lead))
 		}
 	}
@@ -212,7 +211,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		if leadErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("read the conversation floor: %w", leadErr)
 		}
-		if lead > 0 {
+		if lead.Valid() {
 			return service.StartCurrentApplication(ctx, request.leadStart(lead))
 		}
 		if !request.OrchestratorExplicitlyDisabled {
@@ -229,8 +228,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("resolve current ad-hoc target: %w", err)
 	}
-	if request.ActorUserID > math.MaxInt32 ||
-		target.TargetParticipantID <= 0 || target.TargetParticipantID > math.MaxInt32 ||
+	if target.TargetParticipantID.IsZero() ||
 		!validJSONObject(target.LLMSettings) || !validJSONArray(target.Tools) ||
 		!validJSONArray(target.ChatHistory) || !validJSONObject(target.ConversationMeta) {
 		return CurrentApplicationStartOutcome{}, UnsupportedStartRefused(RefusalTargetInvalid)
@@ -259,7 +257,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	frozen, contextSettings, err := service.freezeVersionWithContext(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: request.ProjectID, ActorUserID: int32(request.ActorUserID),
+			ProjectID: request.ProjectID, ActorUserID: request.ActorUserID,
 			VersionDetails: snapshot,
 			InternalTools:  currentAdhocConversationInternalTools(target.ConversationMeta),
 		},
@@ -353,7 +351,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		questionMeta = markContinuedAutomatically(questionMeta)
 	}
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(request.ActorUserID, 10)
+	actorID := request.ActorUserID.String()
 	outcome, err := service.admissions.Submit(ctx, SubmitRequest{
 		Unattended: chain,
 		Identity: executionapp.AdmissionIdentity{

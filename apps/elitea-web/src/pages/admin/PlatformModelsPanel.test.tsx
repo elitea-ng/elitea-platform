@@ -37,7 +37,7 @@ const MODEL_TYPES = [
 ];
 
 const GPT4O = {
-  id: 11,
+  id: '00000011-0000-4000-8001-000000000000',
   uuid: 'uuid-11',
   elitea_title: 'gpt-4o',
   type: 'llm_model',
@@ -82,7 +82,7 @@ function useProjects(rows: readonly { id: string; name: string }[]): void {
       HttpResponse.json({
         rows: rows.map((row) => ({
           ...row,
-          owner_id: 1,
+          owner_id: '00000001-0000-4000-8001-000000000000',
           owner_name: 'owner',
           admin_names: [],
           status: 'active',
@@ -110,7 +110,7 @@ function captureCreates(bodies: unknown[]): void {
   server.use(
     http.post('*/admin/gateway/platform_models', async ({ request }) => {
       bodies.push(await request.json());
-      return HttpResponse.json({ id: 12 }, { status: 201 });
+      return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
     }),
   );
 }
@@ -239,7 +239,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.post('*/admin/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 12 }, { status: 201 });
+        return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -276,7 +276,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.post('*/admin/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 12 }, { status: 201 });
+        return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -324,7 +324,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -372,7 +372,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -416,7 +416,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -470,7 +470,7 @@ describe('PlatformModelsPanel', () => {
     server.use(
       http.post('*/admin/gateway/platform_models', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 12 }, { status: 201 });
+        return HttpResponse.json({ id: '00000012-0000-4000-8001-000000000000' }, { status: 201 });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -530,7 +530,7 @@ describe('PlatformModelsPanel — deletion', () => {
 
     await confirmDangerousAction(userEvent.setup(), 'gpt-4o', { code: 'correction' });
     await waitFor(() => {
-      expect(deletes).toEqual(['11']);
+      expect(deletes).toEqual(['00000011-0000-4000-8001-000000000000']);
     });
     expect(codes).toEqual(['correction']);
   });
@@ -552,7 +552,7 @@ describe('PlatformModelsPanel — deletion', () => {
     const impact = await screen.findByTestId('platform-models-delete-default-impact');
     expect(impact).toHaveTextContent('platform default');
     expect(impact).toHaveTextContent('own default of 3 projects');
-    expect(reads).toEqual(['11']);
+    expect(reads).toEqual(['00000011-0000-4000-8001-000000000000']);
   });
 
   it('says the impact is unknown when the count fails', async () => {
@@ -690,7 +690,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -716,7 +716,7 @@ describe('PlatformModelsPanel — who the model is available to', () => {
     server.use(
       http.put('*/admin/gateway/platform_models/:id', async ({ request }) => {
         bodies.push(await request.json());
-        return HttpResponse.json({ id: 11 });
+        return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000' });
       }),
     );
     renderAdminRoute(<PlatformModelsPanel />);
@@ -736,13 +736,13 @@ describe('PlatformModelsPanel — who the model is available to', () => {
 
   it('reports each grant on the row', async () => {
     useModels([
-      { ...GPT4O, id: 1, elitea_title: 'to-all', share_scope: 'all' },
-      { ...GPT4O, id: 2, elitea_title: 'to-none', share_scope: 'none' },
-      { ...GPT4O, id: 3, elitea_title: 'to-two', share_scope: 'projects', shared_with: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] },
+      { ...GPT4O, id: '00000001-0000-4000-8001-000000000000', elitea_title: 'to-all', share_scope: 'all' },
+      { ...GPT4O, id: '00000002-0000-4000-8001-000000000000', elitea_title: 'to-none', share_scope: 'none' },
+      { ...GPT4O, id: '00000003-0000-4000-8001-000000000000', elitea_title: 'to-two', share_scope: 'projects', shared_with: ['00000001-0000-4000-8001-000000000000', '00000002-0000-4000-8001-000000000000'] },
       // A server that predates the field sends neither. Every such model is
       // offered to every project, so the chip must say so — a blank there reads
       // as "granted to nobody" for the whole deployment.
-      { ...GPT4O, id: 4, elitea_title: 'legacy' },
+      { ...GPT4O, id: '00000004-0000-4000-8001-000000000000', elitea_title: 'legacy' },
     ]);
     renderAdminRoute(<PlatformModelsPanel />);
 

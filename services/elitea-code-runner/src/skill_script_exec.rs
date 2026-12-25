@@ -31,6 +31,7 @@ const MAX_STDERR_SUMMARY_BYTES: usize = 2048;
 const MAX_STDIN_BYTES: usize = 64 * 1024;
 const MAX_WHEELS_BUNDLE_JSON_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_WHEELS_BUNDLE_FILES: usize = 4096;
+const MAX_WHEELS_REQUIREMENTS: usize = 128;
 const MAX_WHEELS_BUNDLE_BYTES: u64 = 256 * 1024 * 1024;
 const SKILL_WHEELS_RUNTIME: &str = "cpython-3.12-skill-wheels";
 
@@ -73,11 +74,13 @@ pub(crate) fn run_from_request(request: &serde_json::Value) -> Result<SkillScrip
     let needs_wheels = spec.dependency_bundle_sha256.is_some() || req_bundle_sha.is_some();
     let wheels_dir = if needs_wheels {
         let dir = Path::new(WORKSPACE_WHEELS_DIR);
-        if !dir.is_dir() {
-            return Err(
-                "dependency_bundle_sha256 specified but /workspace/wheels is missing".to_owned(),
-            );
+        let dir_meta = std::fs::symlink_metadata(dir).map_err(|_| {
+            "dependency_bundle_sha256 specified but /workspace/wheels is missing".to_owned()
+        })?;
+        if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+            return Err("wheels directory must be a non-symlink directory".to_owned());
         }
+        assert_wheels_dir_readonly(dir)?;
         Some(dir)
     } else {
         None
@@ -374,12 +377,44 @@ struct ResolvedWheelPackage {
     wheel_sha256: String,
 }
 
+#[cfg(target_os = "linux")]
+pub(crate) fn assert_wheels_dir_readonly(path: &Path) -> Result<(), String> {
+    let fd = rustix::fs::open(
+        path,
+        rustix::fs::OFlags::RDONLY
+            | rustix::fs::OFlags::NOFOLLOW
+            | rustix::fs::OFlags::DIRECTORY
+            | rustix::fs::OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    )
+    .map_err(|err| format!("failed to open wheels dir for mount check: {err}"))?;
+    let vfs =
+        rustix::fs::fstatvfs(&fd).map_err(|err| format!("failed to statvfs wheels dir: {err}"))?;
+    if !vfs.f_flag.contains(rustix::fs::StatVfsMountFlags::RDONLY) {
+        return Err("wheels directory must be mounted read-only".to_owned());
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn assert_wheels_dir_readonly(_path: &Path) -> Result<(), String> {
+    Ok(())
+}
+
+fn deserialize_non_null_option<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WheelBundleManifest {
     dependency_bundle_sha256: String,
     files: Vec<WheelBundleFileEntry>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_non_null_option")]
     platform: Option<WheelPlatform>,
     #[serde(default)]
     resolved_packages: Option<Vec<ResolvedWheelPackage>>,
@@ -403,6 +438,24 @@ fn is_hex_sha256(value: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+fn valid_bundle_entry_path(path: &str) -> bool {
+    let segments: Vec<&str> = path.split('/').collect();
+    !(path.is_empty()
+        || path.len() > 256
+        || path == "bundle.json"
+        || path.starts_with('/')
+        || path.ends_with('/')
+        || path.contains('\\')
+        || path.bytes().any(|b| b.is_ascii_control())
+        || segments.len() > 32
+        || segments.iter().any(|seg| {
+            seg.is_empty()
+                || matches!(*seg, "." | "..")
+                || seg.starts_with('.')
+                || seg.ends_with('.')
+        }))
+}
+
 pub(crate) fn verify_wheels_bundle_dir(
     wheels_dir: &Path,
     expected_manifest_sha: Option<&str>,
@@ -422,12 +475,16 @@ pub(crate) fn verify_wheels_bundle_dir(
         .take(MAX_WHEELS_BUNDLE_JSON_BYTES + 1)
         .read_to_end(&mut bundle_bytes)
         .map_err(|e| e.to_string())?;
+    if bundle_bytes.is_empty() || bundle_bytes.len() as u64 > MAX_WHEELS_BUNDLE_JSON_BYTES {
+        return Err("wheels bundle.json size out of bounds".to_owned());
+    }
     let manifest: WheelBundleManifest = serde_json::from_slice(&bundle_bytes)
         .map_err(|_| "invalid wheels bundle.json".to_owned())?;
     if manifest.revision != 1
         || manifest.runtime != SKILL_WHEELS_RUNTIME
         || !is_hex_sha256(&manifest.dependency_bundle_sha256)
         || manifest.files.len() > MAX_WHEELS_BUNDLE_FILES
+        || manifest.requirements.len() > MAX_WHEELS_REQUIREMENTS
     {
         return Err("invalid wheels bundle metadata".to_owned());
     }
@@ -485,15 +542,7 @@ pub(crate) fn verify_wheels_bundle_dir(
     let mut total_bytes = 0_u64;
     let mut prev_path = String::new();
     for entry in &manifest.files {
-        if entry.path.is_empty()
-            || entry.path == "bundle.json"
-            || entry.path.starts_with('/')
-            || entry.path.contains('\\')
-            || entry.path.contains('\0')
-            || entry
-                .path
-                .split('/')
-                .any(|seg| seg.is_empty() || matches!(seg, "." | ".."))
+        if !valid_bundle_entry_path(&entry.path)
             || !is_hex_sha256(&entry.sha256)
             || (!prev_path.is_empty() && entry.path <= prev_path)
         {
@@ -563,12 +612,20 @@ fn walk_wheels_dir(
         }
         let mut hasher = Sha256::new();
         let mut buf = [0_u8; 32 * 1024];
+        let mut read_total = 0_u64;
         loop {
             let n = file.read(&mut buf).map_err(|e| e.to_string())?;
             if n == 0 {
                 break;
             }
+            read_total = read_total.saturating_add(n as u64);
+            if read_total > *exp_bytes {
+                return Err(format!("size mismatch on wheel file {rel}"));
+            }
             hasher.update(&buf[..n]);
+        }
+        if read_total != *exp_bytes {
+            return Err(format!("size mismatch on wheel file {rel}"));
         }
         if hex_lower(&hasher.finalize()) != *exp_sha {
             return Err(format!("SHA-256 mismatch on wheel file {rel}"));
@@ -982,5 +1039,95 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn verify_wheels_bundle_dir_rejects_null_platform_excess_reqs_and_unsafe_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let write_bundle = |wheels_dir: &Path,
+                            files: &[WheelBundleFileEntry],
+                            reqs: &[String],
+                            platform: Option<serde_json::Value>| {
+            let canonical = serde_json::to_vec(&CanonicalWheelBundle {
+                files,
+                requirements: reqs,
+                revision: 1,
+                runtime: SKILL_WHEELS_RUNTIME,
+            })
+            .unwrap();
+            let digest = sha256_hex(&canonical);
+            let mut obj = serde_json::json!({
+                "dependency_bundle_sha256": digest,
+                "files": files,
+                "requirements": reqs,
+                "revision": 1,
+                "runtime": SKILL_WHEELS_RUNTIME,
+            });
+            if let Some(val) = platform {
+                obj["platform"] = val;
+            }
+            std::fs::write(
+                wheels_dir.join("bundle.json"),
+                serde_json::to_vec(&obj).unwrap(),
+            )
+            .unwrap();
+        };
+
+        let wheels = dir.path().join("wheels");
+        std::fs::create_dir_all(wheels.join("pkg")).unwrap();
+        std::fs::write(wheels.join("pkg/__init__.py"), b"X = 1\n").unwrap();
+        let file_entry = WheelBundleFileEntry {
+            bytes: 6,
+            path: "pkg/__init__.py".to_owned(),
+            sha256: sha256_hex(b"X = 1\n"),
+        };
+
+        let reqs_128: Vec<String> = (0..128).map(|i| format!("pkg{i}")).collect();
+        let reqs_129: Vec<String> = (0..129).map(|i| format!("pkg{i}")).collect();
+        write_bundle(&wheels, std::slice::from_ref(&file_entry), &reqs_128, None);
+        assert!(verify_wheels_bundle_dir(&wheels, None).is_ok());
+
+        write_bundle(&wheels, std::slice::from_ref(&file_entry), &reqs_129, None);
+        assert_eq!(
+            verify_wheels_bundle_dir(&wheels, None).unwrap_err(),
+            "invalid wheels bundle metadata"
+        );
+
+        write_bundle(
+            &wheels,
+            std::slice::from_ref(&file_entry),
+            &["pkg".to_owned()],
+            Some(serde_json::Value::Null),
+        );
+        assert_eq!(
+            verify_wheels_bundle_dir(&wheels, None).unwrap_err(),
+            "invalid wheels bundle.json"
+        );
+
+        let deep_path = (0..33)
+            .map(|i| format!("d{i}"))
+            .collect::<Vec<_>>()
+            .join("/");
+        let long_path = format!("pkg/{}.py", "a".repeat(253));
+        for bad_path in [
+            "pkg/.hidden.py",
+            "pkg/trailing.",
+            "pkg/bad\nname.py",
+            deep_path.as_str(),
+            long_path.as_str(),
+        ] {
+            let bad_entry = WheelBundleFileEntry {
+                bytes: 0,
+                path: bad_path.to_owned(),
+                sha256: sha256_hex(b""),
+            };
+            write_bundle(&wheels, &[bad_entry], &["pkg".to_owned()], None);
+            // The path rule must be what refuses it, not a later missing-file check.
+            assert_eq!(
+                verify_wheels_bundle_dir(&wheels, None).unwrap_err(),
+                "invalid or unsorted entry in wheels bundle.json",
+                "{bad_path:?}"
+            );
+        }
     }
 }

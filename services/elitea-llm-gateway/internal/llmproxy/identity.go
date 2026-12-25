@@ -4,9 +4,11 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/signalpub"
 )
 
@@ -169,14 +171,51 @@ func verifyIdentity(h http.Header, secret []byte) (string, bool) {
 	return assembler, reason == ""
 }
 
+// errUserUnreadable marks a user id that is present and is not the canonical
+// GUID of a user.
+var errUserUnreadable = errors.New("llmproxy: the user id is not the GUID of a user")
+
+// userFromText reads the user of an identity. Empty text is a request that
+// has no user (a platform or service call): the zero id and no error. A
+// canonical GUID is that user. Any other text, an old number, upper case and
+// the nil GUID included, is errUserUnreadable: it is never read as "no user",
+// because the caller said there is one.
+func userFromText(text string) (objectids.UserID, error) {
+	if text == "" {
+		return objectids.UserID{}, nil
+	}
+	user, err := objectids.ParseUserID(text)
+	if err != nil || !user.Valid() {
+		return objectids.UserID{}, errUserUnreadable
+	}
+	return user, nil
+}
+
 // checkIdentity verifies the identity headers on h under secret: the
 // verified assembler and "" when they verify, else the reason of the refusal
 // (the closed set of signalpub.EdgeReason*, the label of the refusal's
 // security signal, ADR-0058 E2.4c): signature_missing, scheme_unsupported (a
 // value that is not sha256=, or a v1 signature next to an execution id it
-// does not cover) or signature_invalid (no secret, or no scheme matched).
+// does not cover), signature_invalid (no secret, or no scheme matched) or
+// user_id_unreadable (the signature verifies and the user header is not the
+// GUID of a user).
 // The refusal and its reason come from this one path.
 func checkIdentity(h http.Header, secret []byte) (string, string) {
+	assembler, reason := checkSignature(h, secret)
+	if reason != "" {
+		return "", reason
+	}
+	// The signature covers the user header, so a header that is not a GUID was
+	// signed by the edge as it is: refuse it, do not drop it. A request that
+	// carries no user header is a call without a user and is not refused.
+	if _, err := userFromText(h.Get(headerUserID)); err != nil {
+		return "", signalpub.EdgeReasonUserUnreadable
+	}
+	return assembler, ""
+}
+
+// checkSignature is the signature part of checkIdentity.
+func checkSignature(h http.Header, secret []byte) (string, string) {
 	got := h.Get(headerSignature)
 	switch {
 	case got == "":

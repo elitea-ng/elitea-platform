@@ -96,7 +96,7 @@ var errInvalidBody = errors.New("invalid tool-run request body")
 // the permission gate resolved.
 func DecodeRequest(
 	r *http.Request,
-	projectID objectids.ProjectID, actorUserID int64, routeToolkitID objectids.ToolkitID,
+	projectID objectids.ProjectID, actorUserID objectids.UserID, routeToolkitID objectids.ToolkitID,
 ) (toolkitcalltoolapp.RunRequest, error) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.UseNumber()

@@ -58,7 +58,7 @@ func TestTenSignalsOfOneRunAreOneMemberAndTheRuleFiresOnceListingTheRuns(t *test
 	if !slices.Contains(sig.Signal.Folded, b.EventID) || !slices.Contains(sig.Signal.Folded, cc.EventID) {
 		t.Fatalf("the derived signal does not list the contributing signals: %v", sig.Signal.Folded)
 	}
-	if sig.Actor.Type != "user" || sig.Actor.ID != surrogateOf(t, pool, 11) || sig.Actor.Role != "subject" {
+	if sig.Actor.Type != "user" || sig.Actor.ID != surrogateOf(t, pool, objectids.UserIDFromTestNumber(11)) || sig.Actor.Role != "subject" {
 		t.Fatalf("derived actor %+v, want the subject's surrogate", sig.Actor)
 	}
 	if got[0].ProjectID != objectids.ProjectIDFromTestNumber(7) || sig.Signal.Severity != securitysignal.SeverityHigh {
@@ -171,7 +171,7 @@ func TestAnUnauthenticatedClientSignalAndAnAffectedActorCountNowhere(t *testing.
 func injection(run, document string, claimed *bool, origin string) securitysignal.Input {
 	in := attack(run, detectorMedium)
 	in.Type, in.Origin = "content.prompt_injection", origin
-	in.Actor = securitysignal.InputActor{Type: "user", UserID: 11, Role: "affected"}
+	in.Actor = securitysignal.InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "affected"}
 	in.Provenance = &securitysignal.InputProvenance{Kind: "retrieval", DocumentID: document, Content: []byte("same text"), Claimed: claimed}
 	return in
 }
@@ -327,11 +327,11 @@ func TestAPersonWithheldPendingErasureIsNeverGrouped(t *testing.T) {
 	c := newClock(nine)
 	r := newReplica(t, setOf(t, runBurstRule(2)), c, nil)
 	ingest(t, pool, r, attack("a", detectorMedium))
-	surrogateOf(t, pool, 11)
+	surrogateOf(t, pool, objectids.UserIDFromTestNumber(11))
 	ctx := context.Background()
 	// The person is marked between the first and the second signal: the
 	// second is withheld by ingest, so it does not count for the subject.
-	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = 11`); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_subjects SET erasure_pending = true WHERE user_id = '00000000-0000-0000-0000-000000000011'`); err != nil {
 		t.Fatal(err)
 	}
 	ingest(t, pool, r, attack("b", detectorMedium))
@@ -402,7 +402,7 @@ func spreadRule() rules.Rule {
 
 // grant is a membership by actor of account in project; ingest names the
 // account by its surrogate (#2578).
-func grant(actor int64, project int64, account int64) securitysignal.Input {
+func grant(actor objectids.UserID, project int64, account objectids.UserID) securitysignal.Input {
 	return securitysignal.Input{
 		EventID: uuid.NewString(), Time: nine, ProjectID: objectids.ProjectIDFromTestNumber(uint64(project)),
 		Actor:        securitysignal.InputActor{Type: "user", UserID: actor, Role: "subject"},
@@ -418,8 +418,8 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 	r := newReplica(t, setOf(t, spreadRule()), c, nil)
 	// Five grants by actor 21 and five by actor 22: never added together.
 	for p := int64(1); p <= 5; p++ {
-		ingest(t, pool, r, grant(21, 100+p, 500+p))
-		ingest(t, pool, r, grant(22, 200+p, 500+p))
+		ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(21), 100+p, objectids.UserIDFromTestNumber(uint64(500+p))))
+		ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(22), 200+p, objectids.UserIDFromTestNumber(uint64(500+p))))
 	}
 	if n := len(derivedSignals(t, pool, fixtureSpread)); n != 0 {
 		t.Fatalf("five grants each by two actors fired %d", n)
@@ -428,15 +428,15 @@ func TestARuleFromAnotherPackageCountsOnTheSameCountersAndFiresOncePerActor(t *t
 	// project too: both counts reach the threshold, and the actor fires
 	// once in the window.
 	for p := int64(1); p <= 5; p++ {
-		ingest(t, pool, r, grant(21, 300+p, 600))
+		ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(21), 300+p, objectids.UserIDFromTestNumber(600)))
 	}
-	ingest(t, pool, r, grant(21, 106, 600))
+	ingest(t, pool, r, grant(objectids.UserIDFromTestNumber(21), 106, objectids.UserIDFromTestNumber(600)))
 	got := derivedSignals(t, pool, fixtureSpread)
 	if len(got) != 1 {
 		t.Fatalf("%d derived signals, want one per actor and window", len(got))
 	}
 	sig := got[0]
-	if !sig.ProjectID.IsZero() || sig.Canonical.Actor.ID != surrogateOf(t, pool, 21) || sig.Canonical.Signal.Count < 6 {
+	if !sig.ProjectID.IsZero() || sig.Canonical.Actor.ID != surrogateOf(t, pool, objectids.UserIDFromTestNumber(21)) || sig.Canonical.Signal.Count < 6 {
 		t.Fatalf("derived %+v: want the platform partition, actor 21, at least six projects", sig)
 	}
 }

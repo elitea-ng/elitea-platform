@@ -105,11 +105,11 @@ func TestGuardrailNoticesAreScopedToTheCaller(t *testing.T) {
 		router.ServeHTTP(recorder, request)
 		return recorder
 	}
-	owner := decode[NoticesResponse](t, as(auth.User{ID: "8", UserID: "8"}))
+	owner := decode[NoticesResponse](t, as(auth.User{ID: "00000000-0000-0000-0000-000000000008", UserID: "00000000-0000-0000-0000-000000000008"}))
 	if len(owner.Notices) != 1 {
 		t.Fatalf("the owner's notices = %+v", owner)
 	}
-	other := as(auth.User{ID: "9", UserID: "9"})
+	other := as(auth.User{ID: "00000000-0000-0000-0000-000000000009", UserID: "00000000-0000-0000-0000-000000000009"})
 	if got := decode[NoticesResponse](t, other); other.Code != http.StatusOK || len(got.Notices) != 0 {
 		t.Fatalf("another member read %d %s", other.Code, other.Body)
 	}

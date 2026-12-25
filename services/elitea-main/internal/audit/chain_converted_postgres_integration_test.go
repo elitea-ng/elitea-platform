@@ -141,8 +141,8 @@ SELECT centry.audit_event_canonical(e, l.partition_key, l.partition_seq), l.prev
 		if string(computed[:]) != string(storedHash) {
 			t.Fatalf("row %d: the stored hash is not ChainHash(prev, canonical); canonical %s", n+1, canonical)
 		}
-		if !strings.HasPrefix(canonical, `["elitea.audit_events.v5"`) {
-			t.Fatalf("row %d is not of the v5 form: %s", n+1, canonical)
+		if !strings.HasPrefix(canonical, `["elitea.audit_events.v6"`) {
+			t.Fatalf("row %d is not of the v6 form (a row after the upgrade holds the GUID of the person): %s", n+1, canonical)
 		}
 		if strings.Contains(canonical, `GET /one`) && !strings.Contains(canonical, `"2026-10-29T09:30:15.123456Z"`) {
 			t.Fatalf("canonical timestamp is not UTC with microseconds: %s", canonical)

@@ -15,15 +15,15 @@ import (
 // internalChatSendTarget contains only the selected participant and model input.
 // Durable admission must recheck the selection through the shared start service.
 type internalChatSendTarget struct {
-	participantID int64
+	participantID objectids.ParticipantID
 	application   bool
 	llmSettings   json.RawMessage
 }
 
 // resolveInternalChatSendTarget uses the same authorized reads as the browser.
 // It never admits work and cannot fall back after a failed admission.
-func resolveInternalChatSendTarget(ctx context.Context, projectID objectids.ProjectID, conversationUUID string, participantID int64, llmSettings json.RawMessage, conversationGet, modelsGet http.HandlerFunc) (internalChatSendTarget, error) {
-	if ctx == nil || !projectID.Valid() || participantID < 0 || conversationGet == nil {
+func resolveInternalChatSendTarget(ctx context.Context, projectID objectids.ProjectID, conversationUUID string, participantID objectids.ParticipantID, llmSettings json.RawMessage, conversationGet, modelsGet http.HandlerFunc) (internalChatSendTarget, error) {
+	if ctx == nil || !projectID.Valid() || conversationGet == nil {
 		return internalChatSendTarget{}, errors.New("invalid chat target request")
 	}
 	params := map[string]string{"projectID": projectID.String(), "conversationID": conversationUUID}
@@ -41,17 +41,17 @@ func resolveInternalChatSendTarget(ctx context.Context, projectID objectids.Proj
 	var selected *conversationsapi.Participant
 	for i := range conversation.Participants {
 		candidate := &conversation.Participants[i]
-		if (participantID > 0 && int64(candidate.ID) == participantID) || (participantID == 0 && candidate.EntityName == "dummy") {
+		if (participantID.Valid() && candidate.ID == participantID) || (participantID.IsZero() && candidate.EntityName == "dummy") {
 			if selected != nil {
 				return internalChatSendTarget{}, errors.New("ambiguous chat target")
 			}
 			selected = candidate
 		}
 	}
-	if selected == nil || selected.ID <= 0 {
+	if selected == nil || selected.ID.IsZero() {
 		return internalChatSendTarget{}, errors.New("chat participant is unavailable")
 	}
-	target := internalChatSendTarget{participantID: int64(selected.ID)}
+	target := internalChatSendTarget{participantID: selected.ID}
 	switch selected.EntityName {
 	case "application":
 		if len(llmSettings) > 0 && string(llmSettings) != "null" {

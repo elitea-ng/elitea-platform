@@ -163,7 +163,7 @@ WHERE c.claim_id = $1
 	if err != nil {
 		return conditionwait.RunContext{}, fmt.Errorf("authorize external wait: %w", err)
 	}
-	if _, err := fmt.Sscanf(actor, "%d", &run.ActorUserID); err != nil || run.ActorUserID <= 0 {
+	if _, err := fmt.Sscanf(actor, "%s", &run.ActorUserID); err != nil || !run.ActorUserID.Valid() {
 		return conditionwait.RunContext{}, ErrContentUnauthorized
 	}
 	if application != nil {

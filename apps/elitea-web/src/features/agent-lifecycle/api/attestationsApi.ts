@@ -41,7 +41,7 @@ export function useRecordAttestation(projectId: string | undefined) {
 export function useRevokeAttestation(projectId: string | undefined) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, reason }: { readonly id: number; readonly reason: string }) =>
+    mutationFn: async ({ id, reason }: { readonly id: string; readonly reason: string }) =>
       unwrapBody(await revokeAgentAttestation(projectId ?? '', id, reason === '' ? {} : { reason })) as AgentAttestation,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [...KEY, projectId] }),
   });

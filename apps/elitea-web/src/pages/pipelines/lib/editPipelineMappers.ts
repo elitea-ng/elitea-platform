@@ -1,3 +1,4 @@
+import { isObjectId } from '@elitea/client-core/ids';
 import type { ApplicationCreationInput } from '@/entities/application-form';
 import type { VersionSummary } from '@/entities/version';
 import type { ConfigurationTabProps, PipelineGraphDraft } from '@/features/pipelines';
@@ -194,7 +195,7 @@ export function toPipelineVersionSaveBody(
      * fiction on the wire.
      */
     tags: edits.tags.map((tag) => ({
-      ...(tag.id > 0 ? { id: tag.id } : {}),
+      ...(isObjectId(tag.id) ? { id: tag.id } : {}),
       name: tag.name,
       ...(tag.data === null || tag.data === undefined ? {} : { data: tag.data }),
     })),

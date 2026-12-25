@@ -15,6 +15,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { StatusChip, type StatusChipProps } from '@/shared/ui/status-chip';
+import { ShortIds } from '@/shared/ui/IdText';
 
 import { formatCost, formatCount, formatDelta, formatMs, formatPercent } from '../lib/insightsFormat';
 import type { MetricKey, MetricRow, RunComparison } from '../lib/runComparison';
@@ -168,9 +169,9 @@ function CaseNotes({ comparison }: { readonly comparison: RunComparison }): Reac
       )}
       {comparison.newlyTimedOut.length > 0 && (
         <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-newly-timed-out">
-          {t('features.agentEvaluation.insights.newlyTimedOut', 'Newly timed out: {{cases}}. Their latency is left out.', {
+          <ShortIds text={t('features.agentEvaluation.insights.newlyTimedOut', 'Newly timed out: {{cases}}. Their latency is left out.', {
             cases: comparison.newlyTimedOut.map((id) => `#${id}`).join(', '),
-          })}
+          })} />
         </Typography>
       )}
     </>
@@ -239,7 +240,7 @@ export function ComparisonCard({ comparison, noPrevious, dimensionNames }: Compa
       {comparison !== undefined && (
         <>
           <Typography variant="bodySmall" color="role.text">
-            {againstText(comparison)}
+            <ShortIds text={againstText(comparison)} />
           </Typography>
           <Typography variant="bodySmall" color="role.text" data-testid="run-comparison-cases">
             {t('features.agentEvaluation.insights.comparedOn', 'Compared on {{matched}} of {{total}} cases', {

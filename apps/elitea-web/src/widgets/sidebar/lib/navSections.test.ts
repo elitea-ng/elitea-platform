@@ -24,6 +24,7 @@ describe('visibleNavSections', () => {
   const allPermissions = new Set([
     'models.chat.folders.get',
     'models.applications.public_applications.list',
+    'models.applications.skills.list',
     'models.applications.tools.list',
     'configuration.artifacts.artifacts.view',
   ]);
@@ -37,8 +38,9 @@ describe('visibleNavSections', () => {
     expect(values).toContain('artifacts');
   });
 
-  it('hides skills when project is public', () => {
-    const result = visibleNavSections(sections, allPermissions, { isSelectedProjectPublic: true });
+  it('hides skills when models.applications.skills.list is missing', () => {
+    const withoutSkills = new Set([...allPermissions].filter((p) => p !== 'models.applications.skills.list'));
+    const result = visibleNavSections(sections, withoutSkills);
     const values = result.flatMap((s) => s.items.map((i) => i.value));
     expect(values).not.toContain('skills');
   });
@@ -46,7 +48,7 @@ describe('visibleNavSections', () => {
   it('filters items by permission — empty set hides gated items', () => {
     const result = visibleNavSections(sections, new Set());
     const values = result.flatMap((s) => s.items.map((i) => i.value));
-    expect(values).toContain('skills');
+    expect(values).not.toContain('skills');
     expect(values).toContain('applications');
     expect(values).not.toContain('agents');
     expect(values).not.toContain('pipelines');

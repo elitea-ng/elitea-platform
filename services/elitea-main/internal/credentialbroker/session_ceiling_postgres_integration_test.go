@@ -37,7 +37,7 @@ VALUES ('it-ceiling', decode(repeat('ab', 32), 'hex'), '{}'::bytea, '{}'::jsonb,
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000003', $2::uuid, decode(repeat('01', 32), 'hex'), 'dedicated_agent', 'it-ceiling', '100', '200', '200', 'active')`, id, objectids.V4FromTestNumber[objectids.ApplicationVersionID](uint64(i+1)))
+VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', '00000000-0000-4000-8000-000000000003', $2::uuid, decode(repeat('01', 32), 'hex'), 'dedicated_agent', 'it-ceiling', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`, id, objectids.V4FromTestNumber[objectids.ApplicationVersionID](uint64(i+1)))
 	}
 	grant := func(n int, bindingID, identity, audience, state, expires string) {
 		t.Helper()
@@ -52,7 +52,7 @@ VALUES ($1::uuid, '00000000-0000-4000-8000-000000000007', 'static_secret', 'pgva
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, expires_at, proposed_by, approved_by, last_transition_by)
 VALUES (gen_random_uuid(), '00000000-0000-4000-8000-000000000007', $1::uuid, '00000000-0000-4000-8000-000000000011', $2::uuid, $3::uuid, ARRAY['use'], ARRAY['jira.issue.read'],
-        $4, NULLIF($5, '')::timestamptz, '100', '200', '200')`, bindingID, reference, target, state, expires)
+        $4, NULLIF($5, '')::timestamptz, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200')`, bindingID, reference, target, state, expires)
 	}
 	grant(1, binding, "https://a.example", "api://jira-a", "active", "")
 	grant(2, binding, "https://b.example", "", "active", "2999-01-01T00:00:00Z")

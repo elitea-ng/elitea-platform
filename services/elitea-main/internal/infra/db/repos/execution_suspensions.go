@@ -301,8 +301,6 @@ func (r *ExecutionSuspensionRepository) CreateSuspensionTx(
 		return safety.Suspension{}, fmt.Errorf("take the admission fence: %w", err)
 	}
 
-	// int64 end to end: an id past the integer column is refused by the
-	// column's own cast, never narrowed into another project's id.
 	var projectID *objectids.ProjectID
 	if s.Target.Scope == safety.ScopeProject || s.Target.Scope == safety.ScopeAgent {
 		id := s.Target.ProjectID
@@ -450,14 +448,14 @@ RETURNING `+suspensionColumns, record.ID, record.ResumedBy, reason))
 // system. With no hook installed it reads nothing. Like the hook, it never
 // fails the writer: the read runs under its own savepoint, and a failed
 // read is logged and signals nothing.
-func signalSuspensionEnds(ctx context.Context, tx pgx.Tx, ids []int64, actorID int64) {
+func signalSuspensionEnds(ctx context.Context, tx pgx.Tx, ids []objectids.ObjectID, actorID objectids.UserID) {
 	if len(ids) == 0 || !safety.SignalHookInstalled() {
 		return
 	}
 	var resumed []safety.Suspension
 	if err := pgx.BeginFunc(ctx, tx, func(savepoint pgx.Tx) error {
 		rows, err := savepoint.Query(ctx, `SELECT `+suspensionColumns+`
-FROM elitea_runtime.execution_suspensions WHERE id = ANY($1::bigint[]) ORDER BY id`, ids)
+FROM elitea_runtime.execution_suspensions WHERE id = ANY($1::uuid[]) ORDER BY seq`, objectids.PGs(ids))
 		if err != nil {
 			return err
 		}
@@ -477,7 +475,7 @@ FROM elitea_runtime.execution_suspensions WHERE id = ANY($1::bigint[]) ORDER BY 
 // (resource.suspended, phase end): every writer that stamps resumed_at
 // calls it, or signalSuspensionEnds, in the stamp's transaction
 // (TestEverySuspensionResumeWriterSignalsTheEnd).
-func signalSuspensionEnd(ctx context.Context, tx pgx.Tx, s safety.Suspension, actorID int64) {
+func signalSuspensionEnd(ctx context.Context, tx pgx.Tx, s safety.Suspension, actorID objectids.UserID) {
 	safety.RunSuspensionHook(ctx, tx, safety.SuspensionChange{
 		Phase: safety.SuspensionEnd, Suspension: s, ActorID: actorID,
 	})
@@ -487,7 +485,7 @@ func signalSuspensionEnd(ctx context.Context, tx pgx.Tx, s safety.Suspension, ac
 // suspension. The row is answered as it is when another person approved
 // first, so the service treats this caller as the second person.
 func (r *ExecutionSuspensionRepository) ApproveResume(
-	ctx context.Context, id, approvedBy int64,
+	ctx context.Context, id objectids.ObjectID, approvedBy objectids.UserID,
 ) (safety.Suspension, error) {
 	approved, err := scanSuspension(r.pool.QueryRow(ctx, `
 UPDATE elitea_runtime.execution_suspensions
@@ -511,7 +509,7 @@ RETURNING `+suspensionColumns, id, approvedBy))
 }
 
 // GetSuspension reads one row.
-func (r *ExecutionSuspensionRepository) GetSuspension(ctx context.Context, id int64) (safety.Suspension, error) {
+func (r *ExecutionSuspensionRepository) GetSuspension(ctx context.Context, id objectids.ObjectID) (safety.Suspension, error) {
 	found, err := scanSuspension(r.pool.QueryRow(ctx,
 		`SELECT `+suspensionColumns+` FROM elitea_runtime.execution_suspensions WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -540,7 +538,7 @@ func (r *ExecutionSuspensionRepository) ListSuspensions(
 SELECT `+suspensionColumns+` FROM elitea_runtime.execution_suspensions
 WHERE ($1::boolean IS FALSE OR resumed_at IS NULL)
   AND ($2::uuid IS NULL OR project_id = $2::uuid)
-ORDER BY created_at DESC, id DESC
+ORDER BY created_at DESC, seq DESC
 LIMIT $3`, filter.ActiveOnly, projectID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list suspensions: %w", err)
@@ -586,7 +584,7 @@ func scanSuspension(row pgx.Row) (safety.Suspension, error) {
 		createdAt    time.Time
 		cancelled    int32
 		resumedAt    *time.Time
-		resumedBy    *int64
+		resumedBy    *objectids.UserID
 		resumeReason *string
 		detail       []byte
 	)

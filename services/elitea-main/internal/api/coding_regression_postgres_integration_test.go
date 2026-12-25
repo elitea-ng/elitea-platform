@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -109,7 +108,7 @@ type codingRig struct {
 }
 
 // pat writes a personal access token row of the person and answers its token.
-func (f *codingRig) pat(name string, adminAccess string) (token string, anchor int64) {
+func (f *codingRig) pat(name string, adminAccess string) (token string, anchor objectids.TokenID) {
 	f.t.Helper()
 	if err := f.pool.QueryRow(context.Background(),
 		`INSERT INTO public.auth_core__token (uuid, expires, user_id, name, admin_access) VALUES (NULL, NULL, $1, $2, $3) RETURNING id`,
@@ -117,9 +116,9 @@ func (f *codingRig) pat(name string, adminAccess string) (token string, anchor i
 		f.t.Fatalf("seed a personal access token: %v", err)
 	}
 	token = "pat." + name
-	id := strconv.FormatInt(f.person, 10)
+	id := f.person.String()
 	f.pats.mu.Lock()
-	f.pats.users[token] = auth.User{ID: id, UserID: id, TokenID: strconv.FormatInt(anchor, 10), AuthType: "token",
+	f.pats.users[token] = auth.User{ID: id, UserID: id, TokenID: anchor.String(), AuthType: "token",
 		CredentialKind: auth.CredentialKindToken}
 	f.pats.mu.Unlock()
 	return token, anchor
@@ -203,9 +202,9 @@ func newRegressionRig(t *testing.T) *codingRig {
 func TestPersonalAccessTokensAPIKeysAndRunTokensKeepWorkingOnBothRoutes(t *testing.T) {
 	f := newRegressionRig(t)
 	project := codingProject(codingProjectA).String()
-	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000007', 'project_7', 1, '{}', true)`)
-	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES (700, '00000000-0000-0000-0000-000000000007', 'admin')`)
-	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000007', $1, 700)`, f.person)
+	f.exec(`INSERT INTO centry.project (id, name, owner_id, keycloak_groups, create_success) VALUES ('00000000-0000-0000-0000-000000000007', 'project_7', '00000000-0000-0000-0000-000000000001', '{}', true)`)
+	f.exec(`INSERT INTO public.auth_core__project_role (id, project_id, name) VALUES ('00000000-0000-0000-0000-000000000700', '00000000-0000-0000-0000-000000000007', 'admin')`)
+	f.exec(`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ('00000000-0000-0000-0000-000000000007', $1, '00000000-0000-0000-0000-000000000700')`, f.person)
 	pat, anchor := f.pat("regression", "none")
 	run, err := f.signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1", FenceToken: bytes.Repeat([]byte{1}, 32),
@@ -214,7 +213,7 @@ func TestPersonalAccessTokensAPIKeysAndRunTokensKeepWorkingOnBothRoutes(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	person := strconv.FormatInt(f.person, 10)
+	person := f.person.String()
 	mcp := probe{group: "project MCP", method: http.MethodPost, path: "/app/00000000-0000-0000-0000-000000000007/mcp", body: adminMCPInitialize}
 	models := probe{group: "llm", method: http.MethodGet, path: "/llm/v1/models", headers: map[string]string{"X-Project-Id": project}}
 

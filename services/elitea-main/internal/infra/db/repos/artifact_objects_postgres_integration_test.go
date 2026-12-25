@@ -320,7 +320,7 @@ func TestArtifactDeleteObjectRowsRemovesByID(t *testing.T) {
 	bucket := mustCreateArtifactBucket(t, buckets, objectids.ProjectIDFromTestNumber(9111), "sweep-bucket")
 
 	past := time.Now().Add(-1 * time.Hour).UTC()
-	var ids []int64
+	var ids []objectids.ObjectID
 	for _, key := range []string{"x", "y"} {
 		row, err := objects.UpsertObject(ctx, NewObjectInput{BucketID: bucket.ID, Key: key, ByteLength: 1, MediaType: "application/octet-stream", ExpiresAt: &past})
 		if err != nil {

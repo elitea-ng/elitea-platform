@@ -275,13 +275,13 @@ export async function resolveCatalogueProjectId(request: APIRequestContext): Pro
   }
   const body = (await response.json()) as { public_project_id?: unknown };
   const id = body.public_project_id;
-  if (typeof id !== 'number' && typeof id !== 'string') {
+  if (typeof id !== 'string') {
     throw new Error(
       `resolveCatalogueProjectId: platform_settings named no public_project_id: ` +
         `${JSON.stringify(body).slice(0, 300)}`,
     );
   }
-  const value = String(id);
+  const value = id;
   if (CATALOGUE_PROJECT_ID_OVERRIDE !== undefined && CATALOGUE_PROJECT_ID_OVERRIDE !== value) {
     throw new Error(
       `resolveCatalogueProjectId: the run declares E2E_CATALOGUE_PROJECT_ID=` +
@@ -493,7 +493,7 @@ export async function addConversationParticipant(
 
 /** The conversation's own participants, as `GET .../conversation/...` embeds them. */
 export interface ConversationParticipantRow {
-  readonly id: number;
+  readonly id: string;
   readonly entity_name: string;
   readonly entity_meta?: Readonly<Record<string, unknown>>;
   /** Read-time enrichments, e.g. `version_withdrawn` (issue 3438). */
@@ -1783,7 +1783,7 @@ export interface StoredAssistantAnswerOptions {
 export async function expectStoredAssistantAnswer(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   options: StoredAssistantAnswerOptions = {},
 ): Promise<void> {
   const {
@@ -1904,7 +1904,7 @@ export interface StoredTurnRefusalOptions {
 export async function expectStoredTurnRefusal(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   options: StoredTurnRefusalOptions = {},
 ): Promise<void> {
   const {
@@ -1956,7 +1956,7 @@ export const TURN_ADMISSION_TIMEOUT_MS = 150_000;
 export async function settleStoredTurn(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   options: { readonly timeout?: number } = {},
 ): Promise<boolean> {
   const { timeout = 60_000 } = options;
@@ -2033,7 +2033,7 @@ export interface StoredTranscriptRow {
 export async function readStoredTranscript(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
 ): Promise<readonly StoredTranscriptRow[]> {
   const url =
     `${BASE_URL}/api/v2/elitea_core/messages/prompt_lib/${projectId}/${String(conversationId)}` +
@@ -2101,7 +2101,7 @@ export interface StoredAssistantAnswer {
 export async function readStoredAssistantAnswer(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
 ): Promise<StoredAssistantAnswer> {
   const response = await page.request.get(
     `${BASE_URL}/api/v2/elitea_core/messages/prompt_lib/${projectId}/${String(conversationId)}`,
@@ -2203,7 +2203,7 @@ export interface StoredMessageGroup {
 export async function readStoredMessageGroups(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   limit = 50,
 ): Promise<readonly StoredMessageGroup[]> {
   const url =
@@ -2331,7 +2331,7 @@ export async function createMcpConnection(
       `createMcpConnection: POST ${path} returned ${response.status()}: ${(await response.text()).slice(0, 300)}`,
     );
   }
-  const body = (await response.json()) as { id?: string | number; settings?: Record<string, unknown> };
+  const body = (await response.json()) as { id?: string; settings?: Record<string, unknown> };
   const id = String(body.id ?? '');
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
     throw new Error(
@@ -2428,7 +2428,7 @@ export async function createGithubToolkit(
       `createGithubToolkit: the credential POST returned ${credential.status()}: ${(await credential.text()).slice(0, 300)}`,
     );
   }
-  const credentialId = String(((await credential.json()) as { id?: string | number }).id ?? '');
+  const credentialId = String(((await credential.json()) as { id?: string }).id ?? '');
 
   const created = await request.post(
     `${BASE_URL}/api/v2/elitea_core/tools/prompt_lib/${projectId}`,
@@ -2452,7 +2452,7 @@ export async function createGithubToolkit(
       `createGithubToolkit: the toolkit POST returned ${created.status()}: ${(await created.text()).slice(0, 300)}`,
     );
   }
-  const toolkitId = String(((await created.json()) as { id?: string | number }).id ?? '');
+  const toolkitId = String(((await created.json()) as { id?: string }).id ?? '');
   if (toolkitId === '') {
     throw new Error('createGithubToolkit: the created toolkit carries no id');
   }
@@ -2528,8 +2528,8 @@ export async function readAttachedToolkits(
   const body = (await response.json()) as {
     version_details?: {
       tools?: readonly {
-        tool_id?: string | number;
-        id?: string | number;
+        tool_id?: string;
+        id?: string;
         type?: string;
         name?: string;
         config?: Record<string, unknown>;
@@ -2797,7 +2797,7 @@ export async function clearMockToolJournal(page: Page): Promise<void> {
  */
 export async function readMockLlmJournal(
   page: Page,
-  projectId?: string | number,
+  projectId?: string,
 ): Promise<readonly MockLlmJournalEntry[]> {
   const entries = await readMockJournal<MockLlmJournalEntry>(page, `${MOCK_HOST}/__journal`);
   const failure = mockLlmJournalScopeFailure({ entries, projectId, host: MOCK_HOST });
@@ -3189,7 +3189,7 @@ export async function createMockToolAgent(page: Page, label: string): Promise<Mo
             entity_meta: { id: agent.id, project_id: projectId, name: agentName },
             entity_settings: { version_id: agent.versionId },
           },
-          { entity_name: 'user', entity_meta: { id: Number(caller.id) } },
+          { entity_name: 'user', entity_meta: { id: caller.id } },
         ],
       },
     );
@@ -3316,7 +3316,7 @@ export interface StoredHitlInterrupt {
 export async function readStoredHitlInterrupt(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   timeout = 150_000,
 ): Promise<StoredHitlInterrupt> {
   let interrupt: StoredHitlInterrupt | undefined;
@@ -3371,7 +3371,7 @@ export async function readStoredHitlInterrupt(
 export async function readStoredHitlInterrupts(
   page: Page,
   projectId: string,
-  conversationId: string | number,
+  conversationId: string,
   minimum = 1,
   timeout = 150_000,
 ): Promise<readonly StoredHitlInterrupt[]> {

@@ -54,7 +54,7 @@ func attachSubAgent(
 	var toolID objectids.ToolkitID
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES (gen_random_uuid(), $1, 'application', '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), $1, 'application', '', $2::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`, name, settings).Scan(&toolID); err != nil {
 		t.Fatalf("seed the sub-agent tool row: %v", err)
 	}
@@ -82,7 +82,7 @@ func seedChildAgent(t *testing.T, pool *pgxpool.Pool, name string) (objectids.Ap
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.application_versions
 			(id, application_id, name, status, author_id, agent_type, instructions, created_at)
-		VALUES (gen_random_uuid(), $1, 'base', 'draft', 7, 'openai', 'Answer the caller.', now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), $1, 'base', 'draft', '00000000-0000-0000-0000-000000000007', 'openai', 'Answer the caller.', now() AT TIME ZONE 'UTC')
 		RETURNING id`, applicationID).Scan(&versionID); err != nil {
 		t.Fatalf("seed the child version: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestDeletingAnAgentDetachesItFromEveryParentThatUsedIt(t *testing.T) {
 	defer cancel()
 	if err := fixture.pool.QueryRow(ctx, `
 		INSERT INTO p_00000000000000000000000000000001.elitea_tools (id, name, type, description, settings, meta, owner_id, author_id, created_at)
-		VALUES (gen_random_uuid(), 'a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', 7, now() AT TIME ZONE 'UTC')
+		VALUES (gen_random_uuid(), 'a github toolkit', 'github', '', '{}'::jsonb, '{}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC')
 		RETURNING id`).Scan(&otherToolID); err != nil {
 		t.Fatalf("seed the unrelated toolkit: %v", err)
 	}

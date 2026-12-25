@@ -391,7 +391,7 @@ func (h *Handler) Generate(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := ""
 	if id, ok := user.OwningUserID(); ok {
-		userID = strconv.FormatInt(id, 10)
+		userID = id.String()
 	}
 	var req GenerateRequest
 	decoder := json.NewDecoder(io.LimitReader(r.Body, 16<<10))

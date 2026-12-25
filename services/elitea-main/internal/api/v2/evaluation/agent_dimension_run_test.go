@@ -60,10 +60,10 @@ func scopedRouter(t *testing.T) http.Handler {
 	project := aiLibraryDimension()
 	project.Tier = TierProject
 	platform := aiLibraryDimension()
-	platform.ID = "7"
+	platform.ID = oid(7)
 	platform.Name = "Platform tone"
 	platform.Tier = TierPlatform
-	library := scopedLibrary{rows: []Dimension{project, platform, agentOnlyDimension("12", 168), agentOnlyDimension("13", 94)}}
+	library := scopedLibrary{rows: []Dimension{project, platform, agentOnlyDimension(oid(12), 168), agentOnlyDimension(oid(13), 94)}}
 	return runRouter(t, repo, library, &recordingEnqueuer{})
 }
 
@@ -73,7 +73,7 @@ func TestRunStartAcceptsTheRunAgentsOwnAgentOnlyDimension(t *testing.T) {
 	t.Parallel()
 
 	response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-		`{"dataset_id":"5","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["12","3","7"]}`)
+		`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000012","00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000007"]}`)
 	if response.Code != http.StatusCreated {
 		t.Fatalf("start: %d %s", response.Code, response.Body.String())
 	}
@@ -81,12 +81,12 @@ func TestRunStartAcceptsTheRunAgentsOwnAgentOnlyDimension(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	for _, id := range []string{"12", "3", "7"} {
+	for _, id := range []string{oid(12), oid(3), oid(7)} {
 		if _, ok := created.Snapshot.Dimensions[id]; !ok {
 			t.Errorf("the snapshot does not hold dimension %s: %+v", id, created.Snapshot.Dimensions)
 		}
 	}
-	if len(created.Snapshot.Bindings) != 3 || created.Snapshot.Bindings[0].DimensionID != "12" {
+	if len(created.Snapshot.Bindings) != 3 || created.Snapshot.Bindings[0].DimensionID != oid(12) {
 		t.Errorf("bindings = %+v, want 12, 3, 7 in request order", created.Snapshot.Bindings)
 	}
 }
@@ -98,14 +98,14 @@ func TestRunStartStillRefusesAgentOnlyDimensionsOfOtherAgents(t *testing.T) {
 
 	for name, tc := range map[string]struct{ body, message string }{
 		"another agent": {
-			body:    `{"dataset_id":"5","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["13"]}`,
-			message: "dimension 13 is not in this project's library or this agent's own dimensions",
+			body:    `{"dataset_id":"00000000-0000-0000-0000-000000000005","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000013"]}`,
+			message: "dimension " + oid(13) + " is not in this project's library or this agent's own dimensions",
 		},
 		// A run with no agent has no agent dimensions, so the message does not
 		// point at them.
 		"no agent": {
-			body:    `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["12"]}`,
-			message: "dimension 12 is not in this project's library",
+			body:    `{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000012"]}`,
+			message: "dimension " + oid(12) + " is not in this project's library",
 		},
 	} {
 		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", tc.body)
@@ -127,8 +127,8 @@ func TestRunStartKeepsProjectAndPlatformDimensionsForEveryRun(t *testing.T) {
 	t.Parallel()
 
 	for name, body := range map[string]string{
-		"with agent": `{"dataset_id":"5","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3","7"]}`,
-		"no agent":   `{"dataset_id":"5","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["3","7"]}`,
+		"with agent": `{"dataset_id":"00000000-0000-0000-0000-000000000005","application_id":"00000000-0000-0000-0000-000000000168","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000007"]}`,
+		"no agent":   `{"dataset_id":"00000000-0000-0000-0000-000000000005","application_version_id":"00000000-0000-0000-0000-000000000009","dimension_ids":["00000000-0000-0000-0000-000000000003","00000000-0000-0000-0000-000000000007"]}`,
 	} {
 		response := call(t, scopedRouter(t), http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001", body)
 		if response.Code != http.StatusCreated {

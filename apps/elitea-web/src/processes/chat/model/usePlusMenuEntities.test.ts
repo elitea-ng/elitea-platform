@@ -34,10 +34,10 @@ describe('toPlusMenuItem', () => {
     });
   });
 
-  it('normalises numeric ids and preserves the row project', () => {
-    const item = { label: 'Untitled', participantType: 'toolkit' as const, isPublic: false, data: { id: 99 } };
+  it('keeps the ids and preserves the row project', () => {
+    const item = { label: 'Untitled', participantType: 'toolkit' as const, isPublic: false, data: { id: '00000099-0000-4000-8001-000000000000' } };
 
-    expect(toPlusMenuItem(item, undefined)).toEqual({ id: '99', name: 'Untitled', participantType: 'toolkit' });
+    expect(toPlusMenuItem(item, undefined)).toEqual({ id: '00000099-0000-4000-8001-000000000000', name: 'Untitled', participantType: 'toolkit' });
   });
 
   it('marks MCP rows without discarding existing metadata', () => {

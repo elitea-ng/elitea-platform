@@ -56,7 +56,7 @@ func TestAttachmentExtractionSidecarRoundTripsAndGoesStale(t *testing.T) {
 	if err != nil || found {
 		t.Fatalf("first load = found %v, err %v; want a miss", found, err)
 	}
-	if version.ObjectID <= 0 || version.ByteLength != 2048 || version.MediaType != "application/pdf" {
+	if !version.ObjectID.Valid() || version.ByteLength != 2048 || version.MediaType != "application/pdf" {
 		t.Fatalf("miss version = %+v", version)
 	}
 

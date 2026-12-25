@@ -26,7 +26,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -53,8 +52,9 @@ const (
 const AuditActionRolledBack = "application_release.rolled_back"
 
 // maxReasonLength bounds the rollback reason in characters (the column
-// CHECK). It keeps the reason whole in the audit event's entity name,
-// which the audit store clamps at 256 bytes (rollbackEntityName).
+// CHECK). The reason goes whole into the reason column of the audit event
+// (2048 bytes), not into its entity name: the name is clamped at 256 bytes
+// and two release GUIDs alone take 97 of them.
 const maxReasonLength = 200
 
 // maxRollbackBody bounds the rollback request body.
@@ -63,8 +63,8 @@ const maxRollbackBody = 8 << 10
 // Store is *repos.AgentReleases.
 type Store interface {
 	ListReleases(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID) ([]agentrelease.Release, error)
-	GetRelease(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID int64) (repos.ReleaseDetail, error)
-	Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID, actorID int64, reason string) (repos.RollbackOutcome, error)
+	GetRelease(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID) (repos.ReleaseDetail, error)
+	Rollback(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, releaseID objectids.ReleaseID, actorID objectids.UserID, reason string) (repos.RollbackOutcome, error)
 	ListRevisions(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID) ([]agentrelease.Revision, error)
 }
 
@@ -120,7 +120,7 @@ func NewHandler(store Store, options ...Option) *Handler {
 
 // ReleaseSummary is one release in a response.
 type ReleaseSummary struct {
-	ID                   int64                           `json:"id"`
+	ID                   objectids.ReleaseID             `json:"id"`
 	ApplicationID        objectids.ApplicationID         `json:"application_id"`
 	ApplicationVersionID objectids.ApplicationVersionID  `json:"application_version_id"`
 	SourceVersionID      *objectids.ApplicationVersionID `json:"source_version_id"`
@@ -128,10 +128,10 @@ type ReleaseSummary struct {
 	DefinitionDigest     string                          `json:"definition_digest"`
 	State                string                          `json:"state"`
 	IsPublishedRelease   bool                            `json:"is_published_release"`
-	PublishedBy          *int64                          `json:"published_by"`
+	PublishedBy          *objectids.UserID               `json:"published_by"`
 	CreatedAt            time.Time                       `json:"created_at"`
 	WithdrawnAt          *time.Time                      `json:"withdrawn_at"`
-	WithdrawnBy          *int64                          `json:"withdrawn_by"`
+	WithdrawnBy          *objectids.UserID               `json:"withdrawn_by"`
 }
 
 // ReleaseDetail is one release with its definition, pins and diff.
@@ -139,19 +139,19 @@ type ReleaseDetail struct {
 	ReleaseSummary
 	Definition        json.RawMessage           `json:"definition"`
 	ToolkitPins       []agentrelease.ToolkitPin `json:"toolkit_pins"`
-	PreviousReleaseID *int64                    `json:"previous_release_id"`
+	PreviousReleaseID *objectids.ReleaseID      `json:"previous_release_id"`
 	Changes           []agentrelease.Change     `json:"changes"`
 }
 
 // Revision is one draft revision in a response.
 type Revision struct {
-	ID        int64           `json:"id"`
-	Revision  int             `json:"revision"`
-	Kind      string          `json:"kind"`
-	ActorID   *int64          `json:"actor_id"`
-	CreatedAt time.Time       `json:"created_at"`
-	Snapshot  json.RawMessage `json:"snapshot"`
-	Diff      json.RawMessage `json:"diff"`
+	ID        objectids.ObjectID `json:"id"`
+	Revision  int                `json:"revision"`
+	Kind      string             `json:"kind"`
+	ActorID   *objectids.UserID  `json:"actor_id"`
+	CreatedAt time.Time          `json:"created_at"`
+	Snapshot  json.RawMessage    `json:"snapshot"`
+	Diff      json.RawMessage    `json:"diff"`
 }
 
 func positiveVersion(value objectids.ApplicationVersionID) *objectids.ApplicationVersionID {
@@ -161,8 +161,17 @@ func positiveVersion(value objectids.ApplicationVersionID) *objectids.Applicatio
 	return &value
 }
 
-func positive(value int64) *int64 {
-	if value <= 0 {
+// person is the person of a record, or nil when it names nobody.
+func person(value objectids.UserID) *objectids.UserID {
+	if !value.Valid() {
+		return nil
+	}
+	return &value
+}
+
+// optional is the id, or nil for no object.
+func optional[T interface{ Valid() bool }](value T) *T {
+	if !value.Valid() {
 		return nil
 	}
 	return &value
@@ -173,8 +182,8 @@ func summary(release agentrelease.Release) ReleaseSummary {
 		ID: release.ID, ApplicationID: release.ApplicationID, ApplicationVersionID: release.ApplicationVersionID,
 		SourceVersionID: positiveVersion(release.SourceVersionID), Name: release.Name,
 		DefinitionDigest: release.DigestHex(), State: release.State, IsPublishedRelease: release.IsHead,
-		PublishedBy: positive(release.PublishedBy), CreatedAt: release.CreatedAt,
-		WithdrawnAt: release.WithdrawnAt, WithdrawnBy: positive(release.WithdrawnBy),
+		PublishedBy: person(release.PublishedBy), CreatedAt: release.CreatedAt,
+		WithdrawnAt: release.WithdrawnAt, WithdrawnBy: person(release.WithdrawnBy),
 	}
 }
 
@@ -202,10 +211,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	releaseID, ok := pathID(w, r, "releaseID", "invalid release id")
-	if !ok {
-		return
-	}
+	releaseID := releaseParam(r)
 	detail, err := h.store.GetRelease(r.Context(), projectID, applicationID, releaseID)
 	if err != nil {
 		writeError(r.Context(), w, err)
@@ -221,7 +227,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, ReleaseDetail{
 		ReleaseSummary: summary(detail.Release), Definition: detail.Release.Definition,
-		ToolkitPins: pins, PreviousReleaseID: positive(detail.PreviousID), Changes: changes,
+		ToolkitPins: pins, PreviousReleaseID: optional(detail.PreviousID), Changes: changes,
 	})
 }
 
@@ -231,13 +237,10 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	releaseID, ok := pathID(w, r, "releaseID", "invalid release id")
-	if !ok {
-		return
-	}
+	releaseID := releaseParam(r)
 	principal, _ := auth.UserFromContext(r.Context())
 	actorID, signedIn := principal.OwningUserID()
-	if !signedIn || actorID <= 0 {
+	if !signedIn {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the rollback needs a signed-in user")
 		return
 	}
@@ -275,7 +278,8 @@ func (h *Handler) Rollback(w http.ResponseWriter, r *http.Request) {
 		Action:     AuditActionRolledBack,
 		EntityType: "application",
 		EntityGUID: audit.GUID(applicationID),
-		EntityName: rollbackEntityName(outcome.From.ID, outcome.To.ID, body.Reason),
+		EntityName: rollbackEntityName(outcome.From.ID, outcome.To.ID),
+		Reason:     body.Reason,
 		ProjectID:  &project,
 	})
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -341,7 +345,7 @@ func (h *Handler) Revisions(w http.ResponseWriter, r *http.Request) {
 	for _, revision := range revisions {
 		rows = append(rows, Revision{
 			ID: revision.ID, Revision: revision.Revision, Kind: revision.Kind,
-			ActorID: positive(revision.ActorID), CreatedAt: revision.CreatedAt,
+			ActorID: person(revision.ActorID), CreatedAt: revision.CreatedAt,
 			Snapshot: revision.Snapshot, Diff: revision.Diff,
 		})
 	}
@@ -368,13 +372,11 @@ func (h *Handler) application(w http.ResponseWriter, r *http.Request) (objectids
 	return projectID, applicationID, true
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name, message string) (int64, bool) {
-	value, err := strconv.ParseInt(chi.URLParam(r, name), 10, 32)
-	if err != nil || value <= 0 {
-		apierr.WriteStatus(w, http.StatusBadRequest, message)
-		return 0, false
-	}
-	return value, true
+// releaseParam reads the release of the path. Text that is not a GUID is the zero id, which
+// no object has, so it answers as an object that does not exist.
+func releaseParam(r *http.Request) objectids.ReleaseID {
+	id, _ := objectids.Param[objectids.ReleaseID](chi.URLParam(r, "releaseID"))
+	return id
 }
 
 func writeError(ctx context.Context, w http.ResponseWriter, err error) {
@@ -410,14 +412,10 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 }
 
 // rollbackEntityName names the rollback in the audit event: the release it
-// moved away from, the release it moved to and the operator's reason. The
-// agent is the entity of the event (EntityGUID), never part of the name. The release pointer
-// keeps only its latest move, so the event is where a rollback's reason
-// survives; the audit store clamps the name to 256 characters.
-func rollbackEntityName(fromReleaseID, toReleaseID int64, reason string) string {
-	name := "from release:" + strconv.FormatInt(fromReleaseID, 10) + " to release:" + strconv.FormatInt(toReleaseID, 10)
-	if reason != "" {
-		name += " reason: " + reason
-	}
-	return name
+// moved away from and the release it moved to. The agent is the entity of the
+// event (EntityGUID), never part of the name. The release pointer keeps only
+// its latest move, so the event is where a rollback is kept; the operator's
+// reason is the reason column of the same event.
+func rollbackEntityName(fromReleaseID, toReleaseID objectids.ReleaseID) string {
+	return "from release:" + fromReleaseID.String() + " to release:" + toReleaseID.String()
 }

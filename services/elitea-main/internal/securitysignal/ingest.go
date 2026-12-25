@@ -45,7 +45,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -121,7 +120,7 @@ func reject(reason string, err error) error { return &RejectError{Reason: reason
 // unknown, never an email).
 type InputActor struct {
 	Type   string
-	UserID int64
+	UserID objectids.UserID
 	ID     string
 	// Role is "subject", "affected" or empty.
 	Role string
@@ -147,7 +146,7 @@ type InputProvenance struct {
 	DocumentID     string
 	URLHost        string
 	SourceRecordID string
-	AuthorUserID   int64
+	AuthorUserID   objectids.UserID
 	SelfSupplied   *bool
 	Digest         string
 	Content        []byte
@@ -196,7 +195,7 @@ type Input struct {
 	// person pending erasure is withheld: the target is left out and the
 	// outcome says so; the signal is still stored. 0 when there is none; not
 	// together with Target.
-	TargetUserID int64
+	TargetUserID objectids.UserID
 	// ExecutionID is the run (correlation.correlation_id).
 	ExecutionID string
 	// ConversationID is used when the execution does not name one.
@@ -545,7 +544,7 @@ type Outcome struct {
 	Capped string
 	// WindowID is the window the signal opened (a first row) or was folded
 	// into; 0 for a summary signal and for a late signal of a closed window.
-	WindowID int64
+	WindowID objectids.ObjectID
 	// Dropped lists the values ingest dropped because they failed their
 	// grammar or matched no account (field and reason, never the value).
 	// Empty for a duplicate.
@@ -753,7 +752,7 @@ func (i *Ingester) prepare(ctx context.Context, tx pgx.Tx, in Input) (prepared, 
 		// never naming one (author.go).
 		c := *in.Provenance
 		claimed := true
-		c.Claimed, c.SourceRecordID, c.AuthorUserID, c.SelfSupplied = &claimed, "", 0, nil
+		c.Claimed, c.SourceRecordID, c.AuthorUserID, c.SelfSupplied = &claimed, "", objectids.UserID{}, nil
 		in.Provenance = &c
 	}
 	var confidence Confidence
@@ -907,10 +906,10 @@ func checkInputShape(in Input) error {
 		return bad("actor")
 	}
 	if personActor(a.Type) {
-		if a.UserID <= 0 || a.ID != "" {
+		if !a.UserID.Valid() || a.ID != "" {
 			return bad("actor (a person is named by its user id only)")
 		}
-	} else if a.UserID != 0 {
+	} else if !a.UserID.IsZero() {
 		return bad("actor.user_id (only a person has one)")
 	} else if a.ID != "" && !notAPersonsIdentity(a.Type, a.ID) {
 		return bad("actor.id")
@@ -938,7 +937,7 @@ func checkInputShape(in Input) error {
 	if in.Origin != "" && !slices.Contains(origins, in.Origin) {
 		return bad("origin")
 	}
-	if in.AccountIsTarget && (in.Target != nil || in.TargetUserID != 0) {
+	if in.AccountIsTarget && (in.Target != nil || !in.TargetUserID.IsZero()) {
 		return bad("account_is_target (no other target)")
 	}
 	if in.AccountIdentifier != "" && a.Type != "unknown" {
@@ -947,7 +946,7 @@ func checkInputShape(in Input) error {
 		return bad("account_identifier (only for an unknown actor)")
 	}
 	if p := in.Provenance; p != nil {
-		if !slices.Contains(provenanceKinds, p.Kind) || p.AuthorUserID < 0 {
+		if !slices.Contains(provenanceKinds, p.Kind) {
 			return bad("provenance")
 		}
 		if p.Kind == ProvenanceKindEgress && !strings.HasPrefix(in.Type, "egress.") {
@@ -989,9 +988,7 @@ func checkInputShape(in Input) error {
 // the subjects table issued it).
 func checkTargetShape(in Input) error {
 	switch {
-	case in.TargetUserID < 0:
-		return errors.New("target_user_id")
-	case in.TargetUserID > 0 && in.Target != nil:
+	case in.TargetUserID.Valid() && in.Target != nil:
 		return errors.New("target (a target or a target user id, not both)")
 	case in.Target != nil && personActor(in.Target.Type) && in.derived == nil:
 		return errors.New("target (a person is named by its user id only)")
@@ -1068,14 +1065,11 @@ func plainText(s string) bool {
 	return true
 }
 
-// formatID is a positive id in decimal.
-func formatID(id int64) string { return strconv.FormatInt(id, 10) }
-
 // egressProvenanceOnly reports whether an egress provenance names its
 // destination (url_host) and no content: no toolkit, MCP server, document,
 // source record, author, self_supplied, digest, content or claim.
 func egressProvenanceOnly(p *InputProvenance) bool {
 	return p.URLHost != "" && p.Toolkit == "" && p.MCPServer == "" && p.DocumentID == "" &&
-		p.SourceRecordID == "" && p.AuthorUserID == 0 && p.SelfSupplied == nil && p.Digest == "" &&
+		p.SourceRecordID == "" && p.AuthorUserID.IsZero() && p.SelfSupplied == nil && p.Digest == "" &&
 		p.Content == nil && p.Claimed == nil
 }

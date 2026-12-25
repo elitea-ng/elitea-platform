@@ -33,7 +33,7 @@ use adk_core::{Event, Llm, Toolset};
 use adk_graph::Checkpointer;
 use adk_session::SessionService;
 use async_trait::async_trait;
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, MemoryId, ProjectId, ToolkitId};
 use serde_json::{Map, Value};
 
 /// Stable, data-free classification of a host failure.
@@ -378,7 +378,7 @@ pub trait StateStore: Send + Sync {
 /// One personal memory of the turn's user in the turn's project.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MemoryEntry {
-    pub id: u64,
+    pub id: MemoryId,
     pub content: String,
 }
 
@@ -388,7 +388,7 @@ pub struct MemoryRecall {
     /// Text the runtime appends to the instructions, verbatim.
     pub instruction_text: String,
     /// The entries used, reported as `memories_used`.
-    pub used: Vec<u64>,
+    pub used: Vec<MemoryId>,
 }
 
 /// Personal memory, owned by Main: the only memory store (decision 8).
@@ -415,10 +415,10 @@ pub trait MemoryStore: Send + Sync {
     /// when the user has no memory with that id. `delete_memory` reads it
     /// before it asks, so the approval shows what would be deleted and a
     /// wrong id is answered without asking.
-    async fn get(&self, id: u64) -> Result<Option<MemoryEntry>, HostError>;
+    async fn get(&self, id: MemoryId) -> Result<Option<MemoryEntry>, HostError>;
 
     /// Delete one of the user's memories.
-    async fn delete(&self, id: u64) -> Result<(), HostError>;
+    async fn delete(&self, id: MemoryId) -> Result<(), HostError>;
 }
 
 // ---------------------------------------------------------------------------

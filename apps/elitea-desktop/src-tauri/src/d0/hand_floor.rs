@@ -20,8 +20,7 @@
 //! `workspace-runner`'s `TOOLS` (its contract test documents the
 //! exclusion), as the other host-only toolsets are.
 
-use elitea_object_ids::ProjectId;
-use std::collections::HashSet;
+use elitea_object_ids::{ParticipantId, ProjectId};
 use std::sync::Arc;
 
 use adk_core::{Tool, ToolContext, Toolset};
@@ -50,7 +49,7 @@ pub struct HandFloorContext {
     /// The person's message the exchange answers.
     pub question_id: String,
     /// The handing agent.
-    pub from: i64,
+    pub from: ParticipantId,
     pub from_name: String,
     pub exchanges: Arc<Exchanges>,
     pub events: Arc<TurnEvents>,
@@ -62,7 +61,7 @@ pub struct HandFloorContext {
 pub fn toolset(context: HandFloorContext, agents: &[FloorAgent]) -> Option<Arc<dyn Toolset>> {
     let peers: Vec<hand_floor::Peer> = agents
         .iter()
-        .filter(|agent| agent.participant_id != context.from && agent.participant_id > 0)
+        .filter(|agent| agent.participant_id != context.from && agent.participant_id.is_valid())
         .map(|agent| hand_floor::Peer {
             participant_id: agent.participant_id,
             name: agent.name.clone(),
@@ -78,11 +77,7 @@ pub fn toolset(context: HandFloorContext, agents: &[FloorAgent]) -> Option<Arc<d
     }
     let tool: Arc<dyn Tool> = Arc::new(HandFloorTool {
         description: hand_floor::describe(&peers),
-        peers: peers.iter().map(|peer| peer.participant_id).collect(),
-        names: peers
-            .iter()
-            .map(|peer| (peer.participant_id, peer.name.clone()))
-            .collect(),
+        peers,
         context,
     });
     Some(Arc::new(BasicToolset::new(
@@ -93,22 +88,21 @@ pub fn toolset(context: HandFloorContext, agents: &[FloorAgent]) -> Option<Arc<d
 
 /// What a local agent's turn is told about its team (#3080), in the turn's
 /// tail: the other agents of the thread, and to hand off or consult rather
-/// than ask the person to add agents. Empty with no other agent.
+/// than ask the person to add agents. It names each agent by the label the
+/// `hand_floor` tool of the turn takes. Empty with no other agent.
 #[must_use]
-pub fn team_note(from: i64, agents: &[FloorAgent]) -> String {
+pub fn team_note(from: ParticipantId, agents: &[FloorAgent]) -> String {
     let peers: Vec<String> = agents
         .iter()
-        .filter(|agent| agent.participant_id != from && agent.participant_id > 0)
-        .map(|agent| {
+        .filter(|agent| agent.participant_id != from && agent.participant_id.is_valid())
+        .enumerate()
+        .map(|(index, agent)| {
             let place = if agent.executor == super::api::EXECUTOR_CLOUD {
                 "cloud agent"
             } else {
                 "local agent, on this computer with this folder"
             };
-            format!(
-                "- {} ({place}), participant {}",
-                agent.name, agent.participant_id
-            )
+            format!("- {} ({place}), {}", agent.name, hand_floor::label(index))
         })
         .collect();
     if peers.is_empty() {
@@ -127,24 +121,24 @@ pub fn team_note(from: i64, agents: &[FloorAgent]) -> String {
 
 struct HandFloorTool {
     description: String,
-    peers: HashSet<i64>,
-    names: Vec<(i64, String)>,
+    /// This turn's agents, in the order of their labels.
+    peers: Vec<hand_floor::Peer>,
     context: HandFloorContext,
 }
 
 impl HandFloorTool {
-    fn name_of(&self, participant_id: i64, fallback: &str) -> String {
+    fn name_of(&self, participant_id: ParticipantId, fallback: &str) -> String {
         if !fallback.is_empty() {
             return fallback.to_owned();
         }
-        self.names
+        self.peers
             .iter()
-            .find(|(id, _)| *id == participant_id)
-            .map(|(_, name)| name.clone())
+            .find(|peer| peer.participant_id == participant_id)
+            .map(|peer| peer.name.clone())
             .unwrap_or_default()
     }
 
-    /// The body `handLocalFloor` gets: the checked arguments and the
+    /// The body `handLocalFloor` gets (ids, not labels): the checked arguments and the
     /// message's consult pairs so far (they count toward the hops).
     fn body(&self, args: &hand_floor::HandFloorArgs) -> Value {
         let mut body = json!({
@@ -214,10 +208,10 @@ impl Tool for HandFloorTool {
                 .unwrap_or(&answer.message);
             context.exchanges.stop_question(&context.question_id);
             super::floor::guard_stopped(&context.events, &answer.stopped, stop_text);
-            return Ok(raw);
+            return Ok(hand_floor::for_model(raw, &self.peers));
         }
         if answer.handed_to.is_empty() {
-            return Ok(raw);
+            return Ok(hand_floor::for_model(raw, &self.peers));
         }
         if context
             .exchanges
@@ -265,7 +259,7 @@ impl Tool for HandFloorTool {
                 "message_excerpt": super::floor::excerpt(&args.message),
             }),
         );
-        Ok(raw)
+        Ok(hand_floor::for_model(raw, &self.peers))
     }
 }
 

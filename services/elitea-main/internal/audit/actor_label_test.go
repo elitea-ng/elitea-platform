@@ -17,7 +17,7 @@ func TestNonPersonLabelKeepsOnlyNonPersonalNames(t *testing.T) {
 		"admin@corp.example": "",
 		"scim:":              "",
 		"":                   "",
-		"user:42":            "",
+		"user:00000000-0000-0000-0000-000000000042": "",
 	} {
 		if got := NonPersonLabel(in); got != want {
 			t.Errorf("NonPersonLabel(%q) = %q, want %q", in, got, want)

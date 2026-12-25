@@ -26,6 +26,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
@@ -36,10 +37,10 @@ import (
 type consoleHarness struct {
 	t       *testing.T
 	handler *Handler
-	root    int
+	root    objectids.UserID
 }
 
-func (h consoleHarness) call(principalID int, method, target string, body any) (int, map[string]any) {
+func (h consoleHarness) call(principalID objectids.UserID, method, target string, body any) (int, map[string]any) {
 	h.t.Helper()
 	id := fmt.Sprint(principalID)
 	principal := auth.User{ID: id, UserID: id, CredentialKind: auth.CredentialKindSession}
@@ -65,10 +66,10 @@ func (h consoleHarness) call(principalID int, method, target string, body any) (
 	return recorder.Code, decoded
 }
 
-func seedConsoleAccount(t *testing.T, ctx context.Context, h consoleHarness, email string, roles ...string) int {
+func seedConsoleAccount(t *testing.T, ctx context.Context, h consoleHarness, email string, roles ...string) objectids.UserID {
 	t.Helper()
 	pool := h.handler.pool
-	var id int
+	var id objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name)
 		VALUES ($1, $1) RETURNING id`, email).Scan(&id))
 	for _, role := range roles {
@@ -92,7 +93,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 		DisplayName: "LLM Managers", Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager",
 	}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{neutral, direct})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{neutral, direct})
 	require.NoError(t, err)
 
 	// An unrelated change of the neutral member's set: project_administrator
@@ -109,7 +110,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 	require.Equal(t, http.StatusOK, status, "%v", body)
 	var sources []string
 	rows, err := pool.Query(ctx, `SELECT source FROM elitea_auth.admin_role_grants
-		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted' ORDER BY id`, direct)
+		WHERE user_id = $1 AND role_name = 'llm_manager' AND action = 'granted' ORDER BY seq`, direct)
 	require.NoError(t, err)
 	for rows.Next() {
 		var source string
@@ -122,7 +123,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 	// event of its own.
 	var directEvents []consoleAccessEvent
 	for _, event := range consoleAccessEvents(t, pool) {
-		if event.Subject == fmt.Sprintf("user/%d", direct) && slices.Contains(event.Access.Fields, "direct_grant:llm_manager") {
+		if event.Subject == fmt.Sprintf("user/%s", direct) && slices.Contains(event.Access.Fields, "direct_grant:llm_manager") {
 			directEvents = append(directEvents, event)
 		}
 	}
@@ -132,7 +133,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 	require.Equal(t, "console", directEvents[0].Access.Source)
 	// The unrelated change of the neutral member writes no direct grant.
 	for _, event := range consoleAccessEvents(t, pool) {
-		if event.Subject == fmt.Sprintf("user/%d", neutral) {
+		if event.Subject == fmt.Sprintf("user/%s", neutral) {
 			require.Empty(t, event.Access.Fields, "an unrelated change records no direct grant")
 		}
 	}
@@ -141,10 +142,10 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 	// direct member only.
 	status, body = h.call(h.root, http.MethodGet, "/admin/access/roles", nil)
 	require.Equal(t, http.StatusOK, status, "%v", body)
-	roleOf := func(user int, name string) map[string]any {
+	roleOf := func(user objectids.UserID, name string) map[string]any {
 		for _, row := range body["rows"].([]any) {
 			holder := row.(map[string]any)
-			if int(holder["user_id"].(float64)) != user {
+			if holder["user_id"] != user.String() {
 				continue
 			}
 			for _, role := range holder["roles"].([]any) {
@@ -153,7 +154,7 @@ func TestAKeptGroupRoleStaysManagedAndADirectGrantSurvivesTheGroup(t *testing.T)
 				}
 			}
 		}
-		t.Fatalf("user %d holds no %s", user, name)
+		t.Fatalf("user %s holds no %s", user, name)
 		return nil
 	}
 	neutralRole := roleOf(neutral, "llm_manager")
@@ -231,12 +232,12 @@ func TestTheBindableRoleListingFollowsTheSeedAndTheCallerRules(t *testing.T) {
 // elevatedAs answers the elevated resolution for one seeded account.
 type elevatedAs struct {
 	elevatedResolver
-	userID int
+	userID objectids.UserID
 }
 
 func (e elevatedAs) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
 	resolution := e.resolution()
-	resolution.UserID = int64(e.userID)
+	resolution.UserID = e.userID
 	return resolution, nil
 }
 
@@ -253,7 +254,7 @@ func TestAnElevationCannotGrantAGroupRoleDirectly(t *testing.T) {
 		DisplayName: "LLM Managers E", Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager",
 	}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{person})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{person})
 	require.NoError(t, err)
 
 	elevation := elevatedAs{
@@ -342,7 +343,7 @@ func TestARoleWithNoHistoryReadsAsDirect(t *testing.T) {
 		DisplayName: "LLM Managers H", Mode: scimdirectory.BindingModeAdministration, RoleName: "llm_manager",
 	}, nil)
 	require.NoError(t, err)
-	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []int{older})
+	_, err = store.ReplaceGroupMembers(ctx, binding.ID, []objectids.UserID{older})
 	require.NoError(t, err)
 
 	var scimRows int
@@ -353,7 +354,7 @@ func TestARoleWithNoHistoryReadsAsDirect(t *testing.T) {
 	var alsoDirect any
 	for _, row := range body["rows"].([]any) {
 		holder := row.(map[string]any)
-		if int(holder["user_id"].(float64)) != older {
+		if holder["user_id"] != older.String() {
 			continue
 		}
 		for _, role := range holder["roles"].([]any) {

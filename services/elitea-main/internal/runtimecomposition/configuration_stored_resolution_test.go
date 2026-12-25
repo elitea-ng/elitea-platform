@@ -30,7 +30,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 	) (map[string]any, error) {
 		callOrder = append(callOrder, "unsecret")
 		if projectID != objectids.ProjectIDFromTestNumber(7) || data["api_key"] != "{{secret.key}}" {
-			t.Fatalf("project=%d data=%#v", projectID, data)
+			t.Fatalf("project=%s data=%#v", projectID, data)
 		}
 		return map[string]any{"api_key": "redeemed", "api_base": "https://api.openai.com/v1"}, nil
 	}}
@@ -44,7 +44,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 		// must travel with the request or a `private: true` reference cannot
 		// resolve.
 		if request.CurrentProjectID != objectids.ProjectIDFromTestNumber(7) || !request.Unsecret ||
-			request.UserID == nil || *request.UserID != 13 ||
+			request.UserID == nil || *request.UserID != objectids.UserIDFromTestNumber(13) ||
 			request.Payload["api_key"] != "redeemed" {
 			t.Fatalf("request=%#v", request)
 		}
@@ -52,7 +52,7 @@ func TestCurrentStoredConfigurationResolutionUnsecretsTheOwnerThenExpands(t *tes
 	}}
 
 	resolution := &CurrentStoredConfigurationResolution{expander: expander, unsecreter: unsecreter}
-	author := int32(13)
+	author := objectids.UserIDFromTestNumber(13)
 	stored := map[string]any{"api_key": "{{secret.key}}", "api_base": "https://api.openai.com/v1"}
 
 	resolved, err := resolution.ResolveStoredConfiguration(

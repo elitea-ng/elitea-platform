@@ -91,7 +91,7 @@ func (f fixedOverride) SeverityOverride(context.Context, pgx.Tx, objectids.Proje
 func validInput() Input {
 	return Input{
 		EventID: uuid.NewString(), Time: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC), ProjectID: objectids.ProjectIDFromTestNumber(uint64(7)),
-		Actor: InputActor{Type: "user", UserID: 11, Role: "affected"},
+		Actor: InputActor{Type: "user", UserID: objectids.UserIDFromTestNumber(11), Role: "affected"},
 		Type:  "content.prompt_injection", Disposition: DispositionBlocked,
 	}
 }
@@ -322,14 +322,14 @@ func TestIngestBatchCountsEverythingWhenItFails(t *testing.T) {
 
 func TestOnlyAnApplicationTargetGetsTheRunsRelease(t *testing.T) {
 	ing := NewIngester(IngesterConfig{Keys: testKeys()})
-	app, release := int64(42), int64(8)
+	app, release := int64(42), objectids.V4FromTestNumber[objectids.ReleaseID](8)
 	facts := runFacts{known: true, projectID: objectids.ProjectIDFromTestNumber(uint64(7)), applicationID: new(objectids.ApplicationIDFromTestNumber(uint64(app))), releaseID: &release}
 	for _, c := range []struct {
 		target *Target
 		want   string
 	}{
-		{nil, "8"},
-		{&Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(42).String()}, "8"},
+		{nil, release.String()},
+		{&Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(42).String()}, release.String()},
 		{&Target{Type: "toolkit", ID: "42"}, ""},
 		{&Target{Type: "application", ID: objectids.ApplicationIDFromTestNumber(43).String(), ReleaseID: "3"}, "3"},
 	} {

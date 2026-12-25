@@ -147,13 +147,13 @@ func TestMutationUpdateAppliesTheDescriptionRule(t *testing.T) {
 	service := &CurrentConfigurationMutationService{normalizer: CurrentPoVDataNormalizer{}}
 	schema := map[string]any{"properties": map[string]any{}}
 
-	normalized, err := service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, objectids.ProjectIDFromTestNumber(7), 1,
+	normalized, err := service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(1),
 		"llm_model", schema, map[string]any{"name": "m", "description": " Short "})
 	if err != nil || normalized["description"] != "Short" {
 		t.Fatalf("normalized = %v, err = %v", normalized, err)
 	}
 
-	_, err = service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, objectids.ProjectIDFromTestNumber(7), 1,
+	_, err = service.normalizeData(context.Background(), CurrentConfigurationNormalizationUpdate, objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(1),
 		"llm_model", schema, map[string]any{"name": "m", "description": strings.Repeat("x", 41)})
 	var mutationErr *CurrentConfigurationMutationError
 	if !errors.As(err, &mutationErr) || mutationErr.Field != "data.description" {

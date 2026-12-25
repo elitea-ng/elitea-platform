@@ -29,8 +29,8 @@ func TestForgedExecutionIDDoesNotHideAnActiveUser(t *testing.T) {
 
 	// User 8 owns a live schedule run and a schedule run that settled two
 	// hours ago.
-	seedOriginExecutionAs(t, pool, 1, "exec-cron-live", "schedule", "8", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "exec-cron-old", "schedule", "8", now.Add(-3*time.Hour), &settledLongAgo)
+	seedOriginExecutionAs(t, pool, 1, "exec-cron-live", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "exec-cron-old", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-3*time.Hour), &settledLongAgo)
 
 	// The run's own call.
 	plantRunCall(t, pool, 1, 8, "exec-cron-live", now, "gpt-4o", 200, 10, 10)
@@ -57,10 +57,10 @@ func TestForgedExecutionIDDoesNotHideAnActiveUser(t *testing.T) {
 	for _, user := range users {
 		byUser[user.UserID] = user
 	}
-	require.Contains(t, byUser, "7", "the forger stays on the Users tab")
-	require.Contains(t, byUser, "8")
-	require.EqualValues(t, 1, byUser["7"].RunCount)
-	require.EqualValues(t, 1, byUser["8"].RunCount, "user 8's call outside the run's lifetime is theirs")
+	require.Contains(t, byUser, "00000000-0000-0000-0000-000000000007", "the forger stays on the Users tab")
+	require.Contains(t, byUser, "00000000-0000-0000-0000-000000000008")
+	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000007"].RunCount)
+	require.EqualValues(t, 1, byUser["00000000-0000-0000-0000-000000000008"].RunCount, "user 8's call outside the run's lifetime is theirs")
 }
 
 /* ── the automated bucket is a share of the KPI totals ─────────────────── */
@@ -111,13 +111,13 @@ func TestEvaluationRunRolesAddUpToTheTotal(t *testing.T) {
 	now := time.Now().UTC()
 
 	seedEvalRun(t, pool, 3, 4001, now.Add(-time.Minute))
-	plantRunCall(t, pool, 1, 7, "eval:3:case:21", now, "gpt-4o", 200, 100, 50)
-	plantRunCall(t, pool, 1, 7, "eval:3:judge:21", now, "gpt-4o", 200, 30, 5)
-	plantRunCallOnRoute(t, pool, 1, 7, "eval:3:judge:21", "/llm/v1/models", now, "gpt-4o", 200, 999, 999)
-	plantRunCallOnRoute(t, pool, 1, 7, "eval:3:case:21", "/llm/v1/messages/count_tokens", now, "gpt-4o", 200, 999, 999)
-	plantRunCall(t, pool, 1, 7, "eval:3:judge:21", now.Add(-time.Hour), "gpt-4o", 200, 999, 999)
+	plantRunCall(t, pool, 1, 7, evalCall(3, "case", 21), now, "gpt-4o", 200, 100, 50)
+	plantRunCall(t, pool, 1, 7, evalCall(3, "judge", 21), now, "gpt-4o", 200, 30, 5)
+	plantRunCallOnRoute(t, pool, 1, 7, evalCall(3, "judge", 21), "/llm/v1/models", now, "gpt-4o", 200, 999, 999)
+	plantRunCallOnRoute(t, pool, 1, 7, evalCall(3, "case", 21), "/llm/v1/messages/count_tokens", now, "gpt-4o", 200, 999, 999)
+	plantRunCall(t, pool, 1, 7, evalCall(3, "judge", 21), now.Add(-time.Hour), "gpt-4o", 200, 999, 999)
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "3")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(3))
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, 2, result.Totals.LLMCalls)
@@ -144,17 +144,17 @@ func TestEvaluationRunWithUnsignedCallsIsUnavailable(t *testing.T) {
 	// dimension_id is deliberately not a foreign key (tenant 0132).
 	_, err := pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.eval_results (run_id, dataset_case_id, dimension_id, status, native_score, normalized_score)
-VALUES (41, 21, 950, 'ok', 1, 100)`)
+VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000950', 'ok', 1, 100)`)
 	require.NoError(t, err, "seed result")
 
-	unsigned, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "41")
+	unsigned, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(41))
 	require.NoError(t, err)
 	require.False(t, unsigned.Available, "a run that scored an answer made calls; zero would be a lie")
 	require.Equal(t, analytics.UnavailableBeforeAttribution, unsigned.UnavailableReason)
 	require.Nil(t, unsigned.Totals)
 
 	// A run that scored nothing and made no call is a measured zero.
-	idle, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "42")
+	idle, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(42))
 	require.NoError(t, err)
 	require.True(t, idle.Available)
 	require.EqualValues(t, 0, idle.Totals.LLMCalls)
@@ -174,18 +174,18 @@ func TestEvaluationRunByCaseIsCapped(t *testing.T) {
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id, error_code)
-SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, 7, '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
-       'eval:51:case:' || lpad(n::text, 6, '0'), ''
+SELECT $1, '00000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', 200, 10, 'openai', 'gpt-4o', 1, 1,
+       'eval:00000000-0000-0000-0000-000000000051:case:00000000-0000-0000-0000-' || lpad(n::text, 12, '0'), ''
 FROM generate_series(1, $2) AS n`, now, cases)
 	require.NoError(t, err, "plant one call per case")
 
-	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", "51")
+	result, err := repo.GetEvaluationRunAnalytics(ctx, "00000000-0000-0000-0000-000000000001", evalID(51))
 	require.NoError(t, err)
 	require.True(t, result.Available)
 	require.EqualValues(t, cases, result.Totals.LLMCalls)
 	require.Len(t, result.ByCase, evaluationCaseRowsLimit)
 	require.True(t, result.ByCaseTruncated)
-	require.Equal(t, "000001", result.ByCase[0].CaseID)
+	require.Equal(t, evalID(1), result.ByCase[0].CaseID)
 }
 
 /* ── the evaluation estimate over a straddling window ─────────────────── */
@@ -198,7 +198,7 @@ func TestCostEstimateMarksAStraddlingEvaluationWindowPartial(t *testing.T) {
 	router := costAttributionRouter(pool, now)
 
 	seedEvalRun(t, pool, 61, 4001, now.Add(-time.Minute))
-	plantRunCall(t, pool, 1, 7, "eval:61:case:21", now, "gpt-4o", 200, 1, 1)
+	plantRunCall(t, pool, 1, 7, evalCall(61, "case", 21), now, "gpt-4o", 200, 1, 1)
 
 	// The estimate window is the last hour; the boundary is in the middle.
 	since := now.Add(-30 * time.Minute).Truncate(time.Second)
@@ -237,21 +237,21 @@ func TestExecutionAttributionVerifierAcceptsOnlyTheCallersLiveRun(t *testing.T) 
 	settledRecently := now.Add(-time.Minute)
 	settledLongAgo := now.Add(-time.Hour)
 
-	seedOriginExecutionAs(t, pool, 1, "exec-live", "schedule", "8", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "exec-just-settled", "schedule", "8", now.Add(-10*time.Minute), &settledRecently)
-	seedOriginExecutionAs(t, pool, 1, "exec-settled", "schedule", "8", now.Add(-2*time.Hour), &settledLongAgo)
+	seedOriginExecutionAs(t, pool, 1, "exec-live", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "exec-just-settled", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-10*time.Minute), &settledRecently)
+	seedOriginExecutionAs(t, pool, 1, "exec-settled", "schedule", "00000000-0000-0000-0000-000000000008", now.Add(-2*time.Hour), &settledLongAgo)
 
 	cases := []struct {
 		name, project, user, execution string
 		want                           bool
 	}{
-		{"the actor's live run", pn(1).String(), "8", "exec-live", true},
-		{"the actor's run that settled moments ago", pn(1).String(), "8", "exec-just-settled", true},
-		{"another person names the run", pn(1).String(), "7", "exec-live", false},
-		{"the run from another project", pn(2).String(), "8", "exec-live", false},
-		{"a run that settled long ago", pn(1).String(), "8", "exec-settled", false},
-		{"an id nobody minted", pn(1).String(), "8", "exec-missing", false},
-		{"an unparseable project", "x", "8", "exec-live", false},
+		{"the actor's live run", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-live", true},
+		{"the actor's run that settled moments ago", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-just-settled", true},
+		{"another person names the run", pn(1).String(), "00000000-0000-0000-0000-000000000007", "exec-live", false},
+		{"the run from another project", pn(2).String(), "00000000-0000-0000-0000-000000000008", "exec-live", false},
+		{"a run that settled long ago", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-settled", false},
+		{"an id nobody minted", pn(1).String(), "00000000-0000-0000-0000-000000000008", "exec-missing", false},
+		{"an unparseable project", "x", "00000000-0000-0000-0000-000000000008", "exec-live", false},
 	}
 	for _, tc := range cases {
 		got, err := verifier.VerifyExecution(ctx, tc.project, tc.user, "", "", tc.execution)
@@ -269,8 +269,8 @@ func TestExecutionVerifierAcceptsRecordedAttributionOnly(t *testing.T) {
 	now := time.Now().UTC()
 	allowed := NewExecutionAttributionVerifier(pool).WithLocalWorkPolicy(&localTurnPolicy{allowed: true})
 
-	seedOriginExecutionAs(t, pool, 1, "exec-call", "manual", "8", now.Add(-time.Minute), nil)
-	seedOriginExecutionAs(t, pool, 1, "exec-call-done", "manual", "8", now.Add(-2*time.Hour), ptrTime(now.Add(-time.Hour)))
+	seedOriginExecutionAs(t, pool, 1, "exec-call", "manual", "00000000-0000-0000-0000-000000000008", now.Add(-time.Minute), nil)
+	seedOriginExecutionAs(t, pool, 1, "exec-call-done", "manual", "00000000-0000-0000-0000-000000000008", now.Add(-2*time.Hour), ptrTime(now.Add(-time.Hour)))
 	_, err := pool.Exec(ctx, `
 UPDATE elitea_runtime.execution_jobs
    SET capability_id = 'toolkit.call_tool.v1',
@@ -283,12 +283,12 @@ UPDATE elitea_runtime.execution_jobs
 		verifier                *ExecutionAttributionVerifier
 		want                    bool
 	}{
-		{"recorded on a live call", pn(1).String(), "8", "turn-live", allowed, true},
-		{"another actor", pn(1).String(), "9", "turn-live", allowed, false},
-		{"another project", pn(2).String(), "8", "turn-live", allowed, false},
-		{"recorded on a settled call", pn(1).String(), "8", "turn-old", allowed, false},
-		{"never recorded", pn(1).String(), "8", "turn-other", allowed, false},
-		{"local work off", pn(1).String(), "8", "turn-live", NewExecutionAttributionVerifier(pool), false},
+		{"recorded on a live call", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-live", allowed, true},
+		{"another actor", pn(1).String(), "00000000-0000-0000-0000-000000000009", "turn-live", allowed, false},
+		{"another project", pn(2).String(), "00000000-0000-0000-0000-000000000008", "turn-live", allowed, false},
+		{"recorded on a settled call", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-old", allowed, false},
+		{"never recorded", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-other", allowed, false},
+		{"local work off", pn(1).String(), "00000000-0000-0000-0000-000000000008", "turn-live", NewExecutionAttributionVerifier(pool), false},
 	} {
 		got, err := tc.verifier.VerifyExecution(ctx, tc.project, tc.user, "", "", tc.id)
 		require.NoError(t, err, tc.name)

@@ -14,7 +14,7 @@ import { ChatParticipantsPanel } from './ChatParticipantsPanel';
 import { withInvitedPeople } from './invitedPeople';
 
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
-const INVITED = [{ id: 7, name: 'Ada Lovelace' }];
+const INVITED = [{ id: '00000007-0000-4000-8001-000000000000', name: 'Ada Lovelace' }];
 
 beforeEach(() => { configureGeneratedClient({ baseUrl: '/api/v2' }); });
 afterEach(() => { resetGeneratedClient(); });

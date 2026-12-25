@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -18,10 +17,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/savedvalue"
 )
 
-func seedProjectMember(t *testing.T, db *dbtest.Database, projectID objectids.ProjectID, userID int64) {
+func seedProjectMember(t *testing.T, db *dbtest.Database, projectID objectids.ProjectID, userID objectids.UserID) {
 	t.Helper()
 	db.CreateProject(t, projectID, "integration-project")
-	var roleID int
+	var roleID string
 	if err := db.Pool.QueryRow(t.Context(), `
 		INSERT INTO auth_core__project_role (project_id, name) VALUES ($1, 'editor')
 		ON CONFLICT (project_id, name) DO UPDATE SET name = EXCLUDED.name
@@ -43,7 +42,7 @@ func TestProjectAuthorizationAndToolkitRedaction(t *testing.T) {
 	pool := db.Pool
 	project := objectids.ProjectIDFromTestNumber(2)
 	member := db.SeedUser(t, "integration@example.test", "Integration User")
-	memberID := strconv.FormatInt(member, 10)
+	memberID := member.String()
 	seedProjectMember(t, db, project, member)
 
 	r := chi.NewRouter()

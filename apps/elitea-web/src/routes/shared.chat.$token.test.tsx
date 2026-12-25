@@ -19,6 +19,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubAuthContext } from '@/app/router-context';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { resetConfigForTests } from '@/shared/config/get-config';
+import { spacingStep } from '@/shared/ui/lib/testTheme';
+import { rulesOf } from '@/test/rulesOf';
 import { server } from '@/test/setup';
 
 import { routeTree } from '../routeTree.gen';
@@ -65,7 +67,7 @@ describe('/shared/chat/:token', () => {
           expires_at: '2030-01-01T00:00:00Z',
           messages: [
             { id: 0, author_type: 'user', author_name: 'Ada', created_at: '2026-01-01T10:00:00Z', is_error: false, items: [{ type: 'text_message', content: 'hello there' }] },
-            { id: 1, author_type: 'assistant', author_name: 'Planner', created_at: '2026-01-01T10:00:05Z', is_error: false, items: [{ type: 'text_message', content: 'hi back' }] },
+            { id: '00000001-0000-4000-8001-000000000000', author_type: 'assistant', author_name: 'Planner', created_at: '2026-01-01T10:00:05Z', is_error: false, items: [{ type: 'text_message', content: 'hi back' }] },
           ],
         }),
       ),
@@ -180,5 +182,58 @@ describe('/shared/chat/:token', () => {
     // The shell's navigation rail is the discriminator: if this route were
     // nested under `_shell`, it would be here.
     expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  // ---- spacing ----------------------------------------------------------
+
+  const parentOf = (element: HTMLElement) => element.parentElement as HTMLElement;
+  const paddingOf = (element: Element) => {
+    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(element);
+    return [paddingTop, paddingRight, paddingBottom, paddingLeft];
+  };
+  const sides = (block: number, inline: number) => [block, inline, block, inline].map(spacingStep);
+
+  it('spaces the conversation on the spacing scale', async () => {
+    server.use(
+      http.get(VIEW, () =>
+        HttpResponse.json({
+          conversation_name: 'Quarterly plan',
+          expires_at: '2030-01-01T00:00:00Z',
+          messages: [{ id: 0, author_type: 'user', author_name: 'Ada', created_at: '2026-01-01T10:00:00Z', is_error: false, items: [{ type: 'text_message', content: 'hello there' }] }],
+        }),
+      ),
+    );
+
+    mountAt('/shared/chat/tok-123');
+
+    const group = await screen.findByTestId('shared-conversation-message');
+    const header = parentOf(screen.getByText('Quarterly plan'));
+    const author = parentOf(screen.getByText('Ada'));
+    expect(getComputedStyle(header).gap).toBe(spacingStep(0.5));
+    expect(paddingOf(header)).toEqual(sides(3, 4));
+    expect(paddingOf(parentOf(group))).toEqual(sides(1.5, 4));
+    expect(getComputedStyle(group).gap).toBe(spacingStep(1));
+    // jsdom gives `0px` for the sides of this `padding`, and of `padding: 4` in the next tests: read the emitted rule.
+    expect(rulesOf(group)).toContain(`padding: ${spacingStep(1.5)} 0px;`);
+    expect(getComputedStyle(author).gap).toBe(spacingStep(1));
+    expect(paddingOf(author.nextElementSibling as Element)).toEqual(sides(1.5, 2));
+  });
+
+  it('spaces the refusal on the spacing scale', async () => {
+    server.use(http.get(VIEW, () => HttpResponse.json({ error: 'shared conversation not found' }, { status: 404 })));
+
+    mountAt('/shared/chat/wrong-token');
+    const refusal = await screen.findByTestId('shared-conversation-unavailable');
+    expect(rulesOf(refusal)).toContain(`padding: ${spacingStep(4)};`);
+    expect(getComputedStyle(screen.getByText(/^This shared conversation link/)).marginTop).toBe(spacingStep(1));
+  });
+
+  it('spaces the password card on the spacing scale', async () => {
+    server.use(http.get(VIEW, () => HttpResponse.json({ password_required: true }, { status: 401 })));
+
+    mountAt('/shared/chat/locked-token');
+    const card = parentOf(await screen.findByTestId('shared-conversation-password'));
+    expect(getComputedStyle(card).gap).toBe(spacingStep(2));
+    expect(rulesOf(card)).toContain(`padding: ${spacingStep(4)};`);
   });
 });

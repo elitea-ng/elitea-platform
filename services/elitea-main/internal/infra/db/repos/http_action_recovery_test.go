@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -32,8 +31,8 @@ func (row httpProofRow) Scan(dest ...any) error {
 	}
 	r := row.record
 	actorText := ""
-	if r.actorID > 0 {
-		actorText = strconv.FormatInt(r.actorID, 10)
+	if r.actorID.Valid() {
+		actorText = r.actorID.String()
 	}
 	values := []any{r.state, r.activation, r.effect, r.requestDigest, r.bindingDigest, r.policyDigest, r.outputBucket, r.request, r.receiptWire, r.receiptSHA, r.input, r.tenant, r.project, r.projection, actorText, r.inputs, r.ruleWire, r.inputsDigest, r.attempt, r.savedScopeID, r.savedScopeRevision, r.savedScopeDigest, r.savedGraphThread}
 	if len(dest) != len(values) {
@@ -91,7 +90,7 @@ func httpProofFixture(t *testing.T) (string, uint64, recovery.Receipt, httpRecov
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule := app.Rule{ID: 5, ProjectID: g7Project(7), Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: 9, Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
+	rule := app.Rule{ID: objectids.ObjectIDFromTestNumber(5), ProjectID: g7Project(7), Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: ruleConfiguration(9), Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
 	rule.Normalize()
 	inputs := []byte(`{"path":{"item":"i-1"}}`)
 	thread := app.RootGraphThread("tenant", g7Project(7), g7Project(7), "root-thread")
@@ -291,7 +290,7 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	rootSrc, err := scope.NewSourceWire(g7Project(7), 9, g7App(11), g7Version(12), rootRaw)
+	rootSrc, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(9), g7App(11), g7Version(12), rootRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +302,7 @@ nodes:
 		t.Fatal(err)
 	}
 	childFull := scope.FrozenDefinitionDigest(g7Project(7), g7App(31), g7Version(41), childRaw)
-	childSrc, err := scope.NewSourceWire(g7Project(7), 9, g7App(31), g7Version(41), childRaw)
+	childSrc, err := scope.NewSourceWire(g7Project(7), objectids.UserIDFromTestNumber(9), g7App(31), g7Version(41), childRaw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +330,7 @@ nodes:
 		TenantID:            "tenant",
 		ResourceProjectID:   g7Project(7),
 		ProjectionProjectID: g7Project(7),
-		ActorID:             9,
+		ActorID:             objectids.UserIDFromTestNumber(9),
 		RootInputSHA256:     scope.Digest(input),
 		Family: scope.OriginalFamily{
 			Kind:            "map_item",
@@ -364,7 +363,7 @@ nodes:
 	if err != nil {
 		t.Fatal(err)
 	}
-	rule := app.Rule{ID: 5, ProjectID: g7Project(7), Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: 9, Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
+	rule := app.Rule{ID: objectids.ObjectIDFromTestNumber(5), ProjectID: g7Project(7), Revision: 3, Name: "tracker.create_item", Origin: "https://api.example.com", PathTemplate: "/items/{item}", Method: "POST", ConfigurationID: ruleConfiguration(9), Toolkit: "tracker", Tool: "create_item", OutputBucket: "outputs", Enabled: true}
 	rule.Normalize()
 	inputs := []byte(`{"path":{"item":"i-1"}}`)
 	node := childSnap.Nodes[0]
@@ -419,7 +418,7 @@ nodes:
 		tenant:             "tenant",
 		project:            g7Project(7),
 		projection:         g7Project(7),
-		actorID:            9,
+		actorID:            objectids.UserIDFromTestNumber(9),
 		inputs:             inputs,
 		ruleWire:           rule.PolicyWire(),
 		inputsDigest:       &inputsDigest,
@@ -487,4 +486,10 @@ nodes:
 	if _, err := provider.VerifyNodeRecoveryEffect(t.Context(), tx, execution, generation, wrongNode, "resume_result"); err == nil {
 		t.Fatal("disallowed node issued saved-child recovery proof")
 	}
+}
+
+// ruleConfiguration is the configuration of a rule that has a credential.
+func ruleConfiguration(n uint64) *objectids.ConfigurationID {
+	id := objectids.ConfigurationIDFromTestNumber(n)
+	return &id
 }

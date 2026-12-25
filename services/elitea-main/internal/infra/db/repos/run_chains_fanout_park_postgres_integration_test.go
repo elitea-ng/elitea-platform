@@ -86,12 +86,12 @@ func parkChain(t *testing.T, pool *pgxpool.Pool, root, response, taskID, meta st
 	ctx := t.Context()
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		return startRunChain(ctx, tx, unattended.ChainStart{
-			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: 4711,
+			RootExecutionID: root, ProjectID: objectids.ProjectIDFromTestNumber(1), OwnerUserID: objectids.UserIDFromTestNumber(4711),
 			ConversationUUID: "8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", Origin: unattended.OriginCloud,
 			TriggerOrigin: "manual", ResponseMessageID: response,
 			Grant: unattended.Grant{
 				GrantID: uuid.NewString(), ContinueStepLimit: true, GoalCheck: true,
-				Start: &unattended.CloudStart{Contract: agentexecution.CloudStartContractApplication, ParticipantID: 7},
+				Start: &unattended.CloudStart{Contract: agentexecution.CloudStartContractApplication, ParticipantID: objectids.ParticipantIDFromTestNumber(7)},
 			},
 			Limits: unattended.Limits{MaxContinuations: 5, Deadline: time.Hour},
 		})
@@ -111,8 +111,8 @@ func writeResponse(t *testing.T, pool *pgxpool.Pool, response, taskID, meta stri
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, task_id, created_at)
-VALUES ($1::uuid, 1, '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'::uuid, $2::jsonb, $3, $4, now() AT TIME ZONE 'UTC')`, response, meta, streaming, taskID)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, task_id, created_at)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000001', '8a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'::uuid, $2::jsonb, $3, $4, now() AT TIME ZONE 'UTC')`, response, meta, streaming, taskID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -286,7 +286,7 @@ func TestPostgresRunFinishedAnnouncesAParkedRunAsWaiting(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.unattended_run_policies
     (project_id, conversation_uuid, trigger_origin, version_id, owner_user_id, on_approval_required)
-VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', 4712, 'fail')`, conversation); err != nil {
+VALUES ('00000000-0000-0000-0000-000000000001', $1::uuid, 'schedule', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000004712', 'fail')`, conversation); err != nil {
 		t.Fatal(err)
 	}
 	execution := strings.Repeat("a5", 16)
@@ -310,7 +310,7 @@ func TestClosedCardsEndTheResponsePark(t *testing.T) {
 	w := newWakeHarness(t)
 	parked := w.newResponse()
 	w.queueWake(parked)
-	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
 		t.Fatal("the fixture response is not parked")
 	}
 	newTurn := w.newResponse()
@@ -321,7 +321,7 @@ func TestClosedCardsEndTheResponsePark(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid
 AND NOT meta ? 'fanout_parked_v1' AND meta ? 'thread_id'`, parked); n != 1 {
 		t.Fatal("the superseded response still carries its park, or lost its other meta")
 	}
@@ -349,7 +349,7 @@ WHERE root_response_id = $1::uuid`, parked, strings.Repeat("d7", 16))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
+	if n := w.count(`SELECT count(*) FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid AND meta ? 'fanout_parked_v1'`, parked); n != 1 {
 		t.Fatal("closing the cards dropped the park of an admitted wake")
 	}
 }
@@ -366,7 +366,7 @@ func TestPausedReadsBothPartialIndexes(t *testing.T) {
 		var conversation objectids.ConversationID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (name, author_id, created_at)
-VALUES ('needs you '||$1::int, 7, now() AT TIME ZONE 'UTC') RETURNING id`, i).Scan(&conversation); err != nil {
+VALUES ('needs you '||$1::int, '00000000-0000-0000-0000-000000000007', now() AT TIME ZONE 'UTC') RETURNING id`, i).Scan(&conversation); err != nil {
 			t.Fatal(err)
 		}
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -374,8 +374,8 @@ VALUES ('needs you '||$1::int, 7, now() AT TIME ZONE 'UTC') RETURNING id`, i).Sc
 				return err
 			}
 			_, err := tx.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
-VALUES (gen_random_uuid(), 1, $1, $2::jsonb, FALSE, now() AT TIME ZONE 'UTC')`, conversation, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
+VALUES (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', $1, $2::jsonb, FALSE, now() AT TIME ZONE 'UTC')`, conversation, meta)
 			return err
 		}); err != nil {
 			t.Fatal(err)

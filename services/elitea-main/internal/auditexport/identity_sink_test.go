@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +21,6 @@ import (
 )
 
 const (
-	plantedUser      = int64(987654321)
 	plantedEmail     = "planted.person@example.test"
 	plantedSurrogate = "3f2b8c1e-7d4a-4e9b-a6c5-1d0e9f8a7b6c"
 	plantedDedup     = "dk1:" + "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -30,6 +28,8 @@ const (
 	plantedProvDig   = "dk1:" + "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 	agentPrincipal   = "agent:binding-77"
 )
+
+var plantedUser = objectids.UserIDFromTestNumber(987654321)
 
 var identityHookKey = SigningKey{ID: "id-1", Secret: []byte("identity-sink-secret-identity-sink-0"), Created: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)}
 
@@ -51,10 +51,10 @@ func (k fixedPseudonymKeys) PseudonymKeys(sink string) ([]keys.SymmetricKey, err
 	return nil, keys.ErrKeyMissing
 }
 
-type fixedSubjects map[int64]string
+type fixedSubjects map[objectids.UserID]string
 
-func (s fixedSubjects) Surrogates(_ context.Context, ids []int64) (map[int64]string, error) {
-	out := map[int64]string{}
+func (s fixedSubjects) Surrogates(_ context.Context, ids []objectids.UserID) (map[objectids.UserID]string, error) {
+	out := map[objectids.UserID]string{}
 	for _, id := range ids {
 		if v, ok := s[id]; ok {
 			out[id] = v
@@ -78,7 +78,7 @@ func (n namedSink) Name() string { return n.name }
 // fourSources is one event of each source naming the planted person.
 func fourSources() []Event {
 	project := objectids.ProjectIDFromTestNumber(7)
-	uid := strconv.FormatInt(plantedUser, 10)
+	uid := plantedUser.String()
 	return []Event{
 		{
 			Schema: SchemaVersion, EventID: "11111111-1111-4111-8111-111111111111", Time: "2026-12-06T10:00:00Z",
@@ -194,7 +194,7 @@ func TestPseudonymousPayloadHoldsNoUserIDAndNoEmail(t *testing.T) {
 	if len(got) != 4 {
 		t.Fatalf("received %d events, want 4", len(got))
 	}
-	for _, needle := range []string{strconv.FormatInt(plantedUser, 10), plantedEmail, plantedSurrogate, agentPrincipal} {
+	for _, needle := range []string{plantedUser.String(), plantedEmail, plantedSurrogate, agentPrincipal} {
 		if bytes.Contains(raw, []byte(needle)) {
 			t.Errorf("the pseudonymous payload holds %q", needle)
 		}
@@ -205,7 +205,7 @@ func TestPseudonymousPayloadHoldsNoUserIDAndNoEmail(t *testing.T) {
 		if err != nil || got[e.EventID] == nil {
 			t.Fatalf("%s: not received", e.Source)
 		}
-		if bytes.Contains(b, []byte(strconv.FormatInt(plantedUser, 10))) || bytes.Contains(b, []byte(plantedEmail)) {
+		if bytes.Contains(b, []byte(plantedUser.String())) || bytes.Contains(b, []byte(plantedEmail)) {
 			t.Errorf("%s: payload names the person: %s", e.Source, b)
 		}
 	}
@@ -440,26 +440,28 @@ func TestUnknownModeIsNotIdentified(t *testing.T) {
 func TestUserOfPrincipal(t *testing.T) {
 	for _, tc := range []struct {
 		ref  string
-		id   int64
+		id   objectids.UserID
 		user bool
 	}{
-		{"user:42", 42, true},
-		{"42", 42, true},
-		{"user:0", 0, false},
-		{"0", 0, false},
-		{"-5", 0, false},
-		{"user:+5", 0, false},
-		{"user:", 0, false},
-		{"", 0, false},
-		{"agent:binding-77", 0, false},
-		{"broker:elitea-main", 0, false},
-		{"system:permission_trimming", 0, false},
-		{"user:12a", 0, false},
-		{"99999999999999999999", 0, false},
+		{"user:00000000-0000-0000-0000-000000000042", objectids.UserIDFromTestNumber(42), true},
+		{"00000000-0000-0000-0000-000000000042", objectids.UserIDFromTestNumber(42), true},
+		{"42", objectids.UserID{}, false},
+		{"user:42", objectids.UserID{}, false},
+		{"user:00000000-0000-0000-0000-000000000000", objectids.UserID{}, false},
+		{"0", objectids.UserID{}, false},
+		{"-5", objectids.UserID{}, false},
+		{"user:+5", objectids.UserID{}, false},
+		{"user:", objectids.UserID{}, false},
+		{"", objectids.UserID{}, false},
+		{"agent:binding-77", objectids.UserID{}, false},
+		{"broker:elitea-main", objectids.UserID{}, false},
+		{"system:permission_trimming", objectids.UserID{}, false},
+		{"user:12a", objectids.UserID{}, false},
+		{"99999999999999999999", objectids.UserID{}, false},
 	} {
 		id, ok := UserOfPrincipal(tc.ref)
 		if id != tc.id || ok != tc.user {
-			t.Errorf("UserOfPrincipal(%q) = %d, %v; want %d, %v", tc.ref, id, ok, tc.id, tc.user)
+			t.Errorf("UserOfPrincipal(%q) = %s, %v; want %s, %v", tc.ref, id, ok, tc.id, tc.user)
 		}
 	}
 }

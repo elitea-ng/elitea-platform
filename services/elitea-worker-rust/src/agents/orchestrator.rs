@@ -32,7 +32,9 @@ use elitea_agent_runtime::toolkits::{
     ArtifactToolAuthority, FrozenToolSnapshot, IndexToolAuthority, IndexToolsWithheld,
     ToolAdmissionPolicy,
 };
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
+use elitea_object_ids::{
+    ApplicationId, ApplicationVersionId, DelegationGrantId, ProjectId, UserId,
+};
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::internal_tools::{
     AdmitDelegatedLaunchRequest, AdmitDelegatedLaunchResponse, DescribeCapabilityRequest,
@@ -75,6 +77,10 @@ pub(crate) fn is_orchestrator_child_pause_unsupported(value: &Value) -> bool {
         .and_then(Value::as_bool)
         == Some(true)
 }
+
+/// The author of the synthetic toolkit row that a launch builds. The frozen
+/// snapshot wants the GUID of a user there; nothing reads it.
+const SYNTHETIC_AUTHOR_ID: UserId = UserId::from_uuid(uuid::Uuid::from_u128(1));
 
 pub(crate) const DEFAULT_MAX_TOKENS: u64 = 1_000_000;
 pub(crate) const DEFAULT_MAX_COST_MICROS: u64 = 50_000_000;
@@ -1147,7 +1153,7 @@ struct LaunchDelegationError {
 
 #[derive(Deserialize)]
 struct AdmittedGrantRecord {
-    id: u64,
+    id: DelegationGrantId,
     caller_entity_id: ApplicationId,
     callee_entity_id: ApplicationId,
     edge_kind: String,
@@ -1485,7 +1491,7 @@ pub(crate) fn build_synthetic_capability_version_details(
             "toolkit_name": alias,
             "description": "Delegated capability",
             "agent_type": agent_type,
-            "author_id": 1_u64,
+            "author_id": SYNTHETIC_AUTHOR_ID.to_string(),
             "created_at": "2026-01-01T00:00:00Z",
             "meta": {},
             "variables": [],

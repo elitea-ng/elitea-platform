@@ -178,12 +178,12 @@ describe('buildSwitchVersionInput', () => {
     meta: { icon_meta: { url: 'icon2.png' } },
   };
 
-  it('leaves versionId undefined and the conversation id null when there is no conversation/participant yet', () => {
+  it('leaves versionId undefined and both ids null when there is no conversation/participant yet', () => {
     const input = buildSwitchVersionInput('proj-1', null, null, applicationVersionDetails);
     expect(input).toEqual({
       projectId: 'proj-1',
       conversationId: null,
-      participantId: 0,
+      participantId: null,
       activeEntitySettings: undefined,
       versionId: undefined,
       variables: [{ name: 'y', value: '2' }],
@@ -197,24 +197,23 @@ describe('buildSwitchVersionInput', () => {
     expect(input.projectId).toBe('');
   });
 
-  it('resolves numeric conversationId/participantId and a real versionId once both a conversation and a string-id participant exist', () => {
+  it('carries both ids and the version id once a conversation and a participant exist', () => {
     const conversation: ChatConversation = { id: '00000007-0000-4000-8001-000000000000', chat_history: [] };
-    const participant: Participant = { id: '9', entityName: 'application', entitySettings: { toolkitType: 'bar' } };
+    const participant: Participant = { id: '00000009-0000-4000-8001-000000000000', entityName: 'application', entitySettings: { toolkitType: 'bar' } };
 
     const input = buildSwitchVersionInput('proj-1', conversation, participant, applicationVersionDetails);
     expect(input.conversationId).toBe('00000007-0000-4000-8001-000000000000');
-    expect(input.participantId).toBe(9);
+    expect(input.participantId).toBe('00000009-0000-4000-8001-000000000000');
     expect(input.versionId).toBe('v-2');
     expect(input.activeEntitySettings).toEqual({ toolkitType: 'bar' });
   });
 
-  it('hands the conversation id on as it is and gives NaN for a participant id that is not a number', () => {
-    const conversation: ChatConversation = { id: 'not-a-number', chat_history: [] };
-    const participant: Participant = { id: 'nine', entityName: 'application' };
-    const input = buildSwitchVersionInput('proj-1', conversation, participant, applicationVersionDetails);
-    expect(input.conversationId).toBe('not-a-number');
-    // participant.id is a string ('nine'), so Number('nine') === NaN, not 0.
-    expect(input.participantId).toBeNaN();
+  it('gives no participant id for a row whose id is an old number or no GUID', () => {
+    const conversation: ChatConversation = { id: '00000007-0000-4000-8001-000000000000', chat_history: [] };
+    for (const id of ['nine', '9']) {
+      const input = buildSwitchVersionInput('proj-1', conversation, { id, entityName: 'application' }, applicationVersionDetails);
+      expect(input.participantId).toBeNull();
+    }
   });
 
   it('keeps versionId undefined when the conversation has no id yet even if the participant does', () => {

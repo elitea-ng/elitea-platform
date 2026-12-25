@@ -9,8 +9,6 @@ import (
 	"fmt"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"math"
-	"strconv"
 
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
@@ -90,8 +88,7 @@ func (s *StartService) StartScheduledIndexData(
 	request ScheduledStartRequest,
 ) (StartOutcome, error) {
 	if s == nil || s.admissions == nil || ctx == nil ||
-		request.Validate() != nil ||
-		request.AttributionActorUserID > math.MaxInt32 {
+		request.Validate() != nil {
 		return StartOutcome{}, ErrInvalidIndexStart
 	}
 	if err := ctx.Err(); err != nil {
@@ -110,7 +107,7 @@ func (s *StartService) StartScheduledIndexData(
 
 type resolvedStart struct {
 	ProjectID              objectids.ProjectID
-	AttributionActorUserID int64
+	AttributionActorUserID objectids.UserID
 	ToolkitID              objectids.ToolkitID
 	Inputs                 AuthoritativeInputs
 	IdempotencyKey         string
@@ -126,7 +123,7 @@ func (s *StartService) submitResolved(
 	request resolvedStart,
 ) (StartOutcome, error) {
 	projectID := request.ProjectID.String()
-	actorID := strconv.FormatInt(request.AttributionActorUserID, 10)
+	actorID := request.AttributionActorUserID.String()
 	outcome, err := s.admissions.Submit(ctx, SubmitRequest{
 		Identity: executionapp.AdmissionIdentity{
 			// The current platform has project-local schemas but no independent
@@ -190,7 +187,7 @@ func (s *StartService) admissionCorrelation(request StartRequest) (string, strin
 
 	material := make([]byte, 0, len(idempotencyCorrelation)+64)
 	material = appendLengthPrefixed(material, request.ProjectID.String())
-	material = appendLengthPrefixed(material, strconv.FormatInt(request.ActorUserID, 10))
+	material = appendLengthPrefixed(material, request.ActorUserID.String())
 	material = appendLengthPrefixed(material, request.ToolkitID.String())
 	material = appendLengthPrefixed(material, idempotencyCorrelation)
 	digest := sha256.Sum256(material)

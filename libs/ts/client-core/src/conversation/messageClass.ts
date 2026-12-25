@@ -6,6 +6,8 @@
  * on a participant).
  */
 
+import { idOrNone, type ParticipantId } from '../ids';
+
 /** What a participant or a message author is (client contract 1.38). */
 export const PARTICIPANT_KIND = {
   Human: 'human',
@@ -78,12 +80,12 @@ export interface ClassifiableMessage {
    * message to agents only is agent-to-agent talk even when `visibility` is
    * `all`.
    */
-  readonly kindOfParticipant?: ((id: number) => ParticipantKind | undefined) | undefined;
+  readonly kindOfParticipant?: ((id: ParticipantId) => ParticipantKind | undefined) | undefined;
 }
 
-function addressees(value: readonly unknown[] | null | undefined): number[] {
+function addressees(value: readonly unknown[] | null | undefined): ParticipantId[] {
   if (!Array.isArray(value)) return [];
-  return value.filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0);
+  return value.map(idOrNone).filter((id): id is ParticipantId => id !== undefined);
 }
 
 /** Whether every addressee is an agent (an empty list is everyone, so it is not). */

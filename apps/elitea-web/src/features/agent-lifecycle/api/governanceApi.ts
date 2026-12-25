@@ -24,7 +24,7 @@ import type {
   ReleaseGate,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
-import { type AgentId, hasId } from '@elitea/client-core/ids';
+import { hasId, type AgentId } from '@elitea/client-core/ids';
 
 /**
  * Agent lifecycle governance (ADR-0040 decisions 1 and 3, #1497): the
@@ -80,14 +80,14 @@ export function useChangeRequests(projectId: string | undefined, applicationId: 
 export function useChangeRequest(
   projectId: string | undefined,
   applicationId: AgentId | undefined,
-  changeRequestId: number | undefined,
+  changeRequestId: string | undefined,
 ) {
   return useQuery({
     queryKey: [...changeRequestsKey(projectId, applicationId), 'detail', changeRequestId],
     enabled: ready(projectId, applicationId) && changeRequestId !== undefined,
     queryFn: async () =>
       unwrapBody(
-        await getAgentChangeRequest(projectId ?? '', applicationId ?? '', changeRequestId ?? 0),
+        await getAgentChangeRequest(projectId ?? '', applicationId ?? '', changeRequestId ?? ''),
       ) as AgentChangeRequest,
   });
 }
@@ -96,13 +96,13 @@ export function useChangeRequest(
 export function useReleaseGate(
   projectId: string | undefined,
   applicationId: AgentId | undefined,
-  gateId: number | null | undefined,
+  gateId: string | null | undefined,
 ) {
   return useQuery({
     queryKey: [...KEY, 'gate', projectId, applicationId, gateId],
-    enabled: ready(projectId, applicationId) && typeof gateId === 'number',
+    enabled: ready(projectId, applicationId) && hasId(gateId),
     queryFn: async () =>
-      unwrapBody(await getReleaseGate(projectId ?? '', applicationId ?? '', gateId ?? 0)) as ReleaseGate,
+      unwrapBody(await getReleaseGate(projectId ?? '', applicationId ?? '', gateId ?? '')) as ReleaseGate,
   });
 }
 
@@ -137,11 +137,11 @@ export function useRequestChange(projectId: string | undefined, applicationId: A
 }
 
 export type ChangeRequestAction =
-  | { readonly kind: 'submit'; readonly id: number }
-  | { readonly kind: 'approve'; readonly id: number; readonly note: string }
-  | { readonly kind: 'reject'; readonly id: number; readonly reason: string }
-  | { readonly kind: 'withdraw'; readonly id: number; readonly reason: string }
-  | { readonly kind: 'override'; readonly id: number; readonly reason: string };
+  | { readonly kind: 'submit'; readonly id: string }
+  | { readonly kind: 'approve'; readonly id: string; readonly note: string }
+  | { readonly kind: 'reject'; readonly id: string; readonly reason: string }
+  | { readonly kind: 'withdraw'; readonly id: string; readonly reason: string }
+  | { readonly kind: 'override'; readonly id: string; readonly reason: string };
 
 export interface ChangeRequestActionOutcome {
   readonly changeRequest: AgentChangeRequest;

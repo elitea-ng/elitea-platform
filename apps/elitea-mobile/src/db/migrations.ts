@@ -200,8 +200,8 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
-    // Contract 2.0 (ADR-0068): the ids of projects and conversations are GUIDs, so the columns that
-    // hold them become TEXT. Every row of the cache (conversations, messages, notifications, sync
+    // Contract 2.0 (ADR-0068): the id of every object is a GUID, so the columns that hold one
+    // become TEXT. Every row of the cache (conversations, messages, notifications, sync
     // cursors) names an object by its old number, and nothing maps an old number to its GUID, so
     // the cache is dropped and the next sync fills it again: the sync cursors go with it, so the
     // first sync reads each list in full. The two queues hold sends and list actions whose bodies
@@ -239,7 +239,7 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE TABLE messages (
         project_id TEXT NOT NULL,
         conversation_id TEXT NOT NULL,
-        id INTEGER NOT NULL,
+        id TEXT NOT NULL,
         uid TEXT,
         created_ms INTEGER,
         row_json TEXT NOT NULL,
@@ -248,7 +248,7 @@ export const MIGRATIONS: readonly Migration[] = [
       );
       CREATE TABLE notifications (
         project_id TEXT NOT NULL,
-        id INTEGER NOT NULL,
+        id TEXT NOT NULL,
         uuid TEXT,
         is_seen INTEGER NOT NULL DEFAULT 0,
         created_ms INTEGER,

@@ -22,14 +22,14 @@ const NAMES_PATH = `${BASE}/httpactions/prompt_lib/:projectID/rule-names`;
 const CONFIGURATIONS_PATH = `${BASE}/configurations/configurations/:project_id`;
 
 const RULE = {
-  id: 11,
+  id: '00000011-0000-4000-8001-000000000000',
   revision: 3,
   name: 'crm.lookup',
   origin: 'https://crm.example.com',
   path_template: '/customers/{customer_id}',
   method: 'GET',
   query_names: ['expand'],
-  configuration_id: 0,
+  configuration_id: null,
   toolkit: 'crm',
   tool: 'lookup',
   replay: 'never',
@@ -66,7 +66,7 @@ function adminHandlers(calls: Calls, items: unknown[], respond?: () => Response)
     http.get(CONFIGURATIONS_PATH, ({ request }) => {
       expect(new URL(request.url).searchParams.getAll('type')).toEqual(['openapi']);
       return HttpResponse.json({
-        items: [{ id: 7, label: 'CRM key', type: 'openapi', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: false, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' }],
+        items: [{ id: '00000007-0000-4000-8001-000000000000', label: 'CRM key', type: 'openapi', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: false, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' }],
         total: 1,
         offset: 0,
         limit: 200,
@@ -122,7 +122,7 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(newCalls(), [RULE]));
     mount();
 
-    const row = await screen.findByTestId('http-action-rule-row-11');
+    const row = await screen.findByTestId('http-action-rule-row-00000011-0000-4000-8001-000000000000');
     expect(within(row).getByText('crm.lookup')).toBeInTheDocument();
     expect(within(row).getByText('GET')).toBeInTheDocument();
     expect(within(row).getByText('https://crm.example.com/customers/{customer_id}')).toBeInTheDocument();
@@ -142,7 +142,7 @@ describe('HttpActionsContent — manage', () => {
     fireEvent.mouseDown(within(dialog).getByLabelText('Method'));
     fireEvent.click(await screen.findByRole('option', { name: 'POST' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Credential'));
-    fireEvent.click(await screen.findByRole('option', { name: 'CRM key (7)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CRM key' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Replay'));
     fireEvent.click(await screen.findByRole('option', { name: 'Idempotency key' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
@@ -157,7 +157,7 @@ describe('HttpActionsContent — manage', () => {
       path_template: '/charges/{charge_id}',
       method: 'POST',
       query_names: ['currency'],
-      configuration_id: 7,
+      configuration_id: '00000007-0000-4000-8001-000000000000',
       toolkit: 'billing',
       tool: 'charge',
       replay: 'idempotency_key',
@@ -173,7 +173,7 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [RULE]));
     mount();
 
-    fireEvent.click(await screen.findByTestId('http-action-rule-edit-11'));
+    fireEvent.click(await screen.findByTestId('http-action-rule-edit-00000011-0000-4000-8001-000000000000'));
     const dialog = await screen.findByTestId('http-action-rule-form-dialog');
     expect(within(dialog).getByTestId('http-action-rule-form-name').querySelector('input')).toHaveValue('crm.lookup');
     setText(dialog, 'http-action-rule-form-tool', 'lookup_v2');
@@ -182,14 +182,14 @@ describe('HttpActionsContent — manage', () => {
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '11' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000011-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toEqual({
       name: 'crm.lookup',
       origin: 'https://crm.example.com',
       path_template: '/customers/{customer_id}',
       method: 'GET',
       query_names: ['expand'],
-      configuration_id: 0,
+      configuration_id: null,
       toolkit: 'crm',
       tool: 'lookup_v2',
       replay: 'never',
@@ -203,13 +203,13 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [RULE]));
     mount();
 
-    const toggle = await screen.findByTestId('http-action-rule-enabled-toggle-11');
+    const toggle = await screen.findByTestId('http-action-rule-enabled-toggle-00000011-0000-4000-8001-000000000000');
     fireEvent.click(within(toggle).getByRole('switch'));
 
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '11' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000011-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toMatchObject({ name: 'crm.lookup', tool: 'lookup', enabled: false, revision: 3 });
   });
 
@@ -232,7 +232,7 @@ describe('HttpActionsContent — manage', () => {
     server.use(...adminHandlers(newCalls(), [RULE], () => HttpResponse.json({ error: conflict }, { status: 409 })));
     mount();
 
-    fireEvent.click(await screen.findByTestId('http-action-rule-edit-11'));
+    fireEvent.click(await screen.findByTestId('http-action-rule-edit-00000011-0000-4000-8001-000000000000'));
     const dialog = await screen.findByTestId('http-action-rule-form-dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 

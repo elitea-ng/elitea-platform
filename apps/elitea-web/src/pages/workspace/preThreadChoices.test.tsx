@@ -69,7 +69,7 @@ beforeEach(() => {
       HttpResponse.json({ id: '00000005-0000-4000-8001-000000000000', name: 'Coder', description: '', icon: '', owner_id: '00000001-0000-4000-8001-000000000000', created_at: '2026-01-01T00:00:00Z', versions: [{ id: '00000009-0000-4000-8001-000000000000', name: 'base', status: 'published', agent_type: 'openai', created_at: '2026-01-01T00:00:00Z' }] }),
     ),
     http.get(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ rows: [], total: 0 })),
-    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: 3, name: 'Me' })),
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '00000003-0000-4000-8001-000000000000', name: 'Me' })),
     http.post(`${BASE}/elitea_core/conversations/prompt_lib/00000042-0000-4000-8001-000000000000`, () => HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', name: 'fix the build' })),
     http.post(`${BASE}/elitea_core/participants/prompt_lib/00000042-0000-4000-8001-000000000000/00000077-0000-4000-8001-000000000000`, () => HttpResponse.json([])),
   );

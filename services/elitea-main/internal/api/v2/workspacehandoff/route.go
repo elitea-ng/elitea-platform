@@ -82,7 +82,7 @@ type Handoff interface {
 	Begin(context.Context, handoffapp.BeginRequest) (handoffapp.BeginOutcome, error)
 	Complete(context.Context, handoffapp.CompleteRequest) (handoffapp.Handoff, error)
 	Reclaim(context.Context, handoffapp.ReclaimRequest) (handoffapp.Handoff, error)
-	RequestReclaim(context.Context, handoffapp.Thread, int64) error
+	RequestReclaim(context.Context, handoffapp.Thread, objectids.UserID) error
 	Release(context.Context, handoffapp.ReleaseRequest) (handoffapp.Handoff, error)
 	State(context.Context, handoffapp.Thread) (handoffapp.View, error)
 	Erase(context.Context, handoffapp.EraseRequest) (handoffapp.Handoff, error)
@@ -177,21 +177,21 @@ type handler struct {
 
 // caller answers the authenticated owning user. nativeOnly refuses every
 // credential but a native app access token (contract §2: the desktop routes).
-func caller(writer http.ResponseWriter, request *http.Request, nativeOnly bool) (auth.User, int64, bool) {
+func caller(writer http.ResponseWriter, request *http.Request, nativeOnly bool) (auth.User, objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(request.Context())
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	actor, ok := user.OwningUserID()
 	if !ok {
 		desktopwire.WriteError(writer, http.StatusUnauthorized, "unauthorized", "authentication required")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	if nativeOnly && (user.TokenID == "" || user.NativeClientID == "" || !strings.EqualFold(user.AuthType, "token")) {
 		desktopwire.WriteError(writer, http.StatusForbidden, "handoff_requires_token",
 			"This operation needs the Elitea desktop app's sign-in.")
-		return auth.User{}, 0, false
+		return auth.User{}, objectids.UserID{}, false
 	}
 	return user, actor, true
 }
@@ -612,7 +612,7 @@ func (h *handler) release(writer http.ResponseWriter, request *http.Request) {
 	})
 }
 
-func desktopCaller(actor int64) workspacestore.Caller {
+func desktopCaller(actor objectids.UserID) workspacestore.Caller {
 	return workspacestore.Caller{Writer: workspacestore.WriterDesktop, UserID: actor}
 }
 

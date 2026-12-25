@@ -72,7 +72,7 @@ func TestCurrentAgentTraceMergeUpdatesRowsByRunAndPreservesLineage(t *testing.T)
 	started := time.Date(2026, 8, 2, 12, 0, 0, 0, time.UTC)
 	oldOutput := ""
 	existing := []currentAgentTraceRow{{
-		id: 71, messageGroupID: 9, kind: "tool_call", runID: "tool-run",
+		id: objectids.ObjectIDFromTestNumber(71), messageGroupID: objectids.MessageIDFromTestNumber(9), kind: "tool_call", runID: "tool-run",
 		startedAt: &started, hasVisibleContent: true, toolName: "child-agent",
 		toolOutput: &oldOutput,
 		attrs: map[string]any{
@@ -105,7 +105,7 @@ func TestCurrentAgentTraceMergeUpdatesRowsByRunAndPreservesLineage(t *testing.T)
 		},
 	}}}
 
-	desired, err := mergeCurrentAgentTraceRows(9, existing, delta)
+	desired, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), existing, delta)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestCurrentAgentThinkingDeltaReplacesRunAndPreservesSeparateRuns(t *testing
 	if len(merged) != 2 || merged[0]["text"] != "new" || merged[1]["text"] != "other" {
 		t.Fatalf("thinking delta accumulation changed: %#v", merged)
 	}
-	rows, err := mergeCurrentAgentTraceRows(7, nil, currentAgentTraceDelta{
+	rows, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(7), nil, currentAgentTraceDelta{
 		thinkingSteps: merged,
 	})
 	if err != nil {
@@ -248,7 +248,7 @@ func TestCurrentAgentTraceReassemblesChunkedToolOutput(t *testing.T) {
 	started := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	empty := ""
 	rows := []currentAgentTraceRow{{
-		id: 71, messageGroupID: 9, kind: "tool_call", runID: "tool-run",
+		id: objectids.ObjectIDFromTestNumber(71), messageGroupID: objectids.MessageIDFromTestNumber(9), kind: "tool_call", runID: "tool-run",
 		startedAt: &started, hasVisibleContent: true, toolName: "read_file",
 		toolOutput: &empty,
 	}}
@@ -261,7 +261,7 @@ func TestCurrentAgentTraceReassemblesChunkedToolOutput(t *testing.T) {
 		if delta.outputChunk == nil || delta.outputChunk.Index != chunk.Index {
 			t.Fatalf("chunk %d did not decode as a chunk delta: %#v", chunk.Index, delta)
 		}
-		desired, err := mergeCurrentAgentTraceRows(9, rows, delta)
+		desired, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), rows, delta)
 		if err != nil {
 			t.Fatalf("merge chunk %d: %v", chunk.Index, err)
 		}
@@ -269,7 +269,7 @@ func TestCurrentAgentTraceReassemblesChunkedToolOutput(t *testing.T) {
 			t.Fatalf("a chunk created %d rows", len(desired))
 		}
 		rows = []currentAgentTraceRow{desired[0]}
-		rows[0].id = 71
+		rows[0].id = objectids.ObjectIDFromTestNumber(71)
 	}
 	if rows[0].toolOutput == nil || *rows[0].toolOutput != output {
 		t.Fatalf("the reassembled output is %d bytes, want %d",
@@ -282,7 +282,7 @@ func TestCurrentAgentTraceReassemblesChunkedToolOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	afterReplay, err := mergeCurrentAgentTraceRows(9, rows, replay)
+	afterReplay, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), rows, replay)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestCurrentAgentTraceReassemblesChunkedToolOutput(t *testing.T) {
 			},
 		}},
 	}
-	desired, err := mergeCurrentAgentTraceRows(9, rows, completion)
+	desired, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), rows, completion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestCurrentAgentTraceMarksAnIncompleteChunkedOutput(t *testing.T) {
 	started := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	empty := ""
 	rows := []currentAgentTraceRow{{
-		id: 71, messageGroupID: 9, kind: "tool_call", runID: "tool-run",
+		id: objectids.ObjectIDFromTestNumber(71), messageGroupID: objectids.MessageIDFromTestNumber(9), kind: "tool_call", runID: "tool-run",
 		startedAt: &started, hasVisibleContent: true, toolName: "read_file",
 		toolOutput: &empty,
 	}}
@@ -354,12 +354,12 @@ func TestCurrentAgentTraceMarksAnIncompleteChunkedOutput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		desired, err := mergeCurrentAgentTraceRows(9, rows, delta)
+		desired, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), rows, delta)
 		if err != nil {
 			t.Fatal(err)
 		}
 		rows = []currentAgentTraceRow{desired[0]}
-		rows[0].id = 71
+		rows[0].id = objectids.ObjectIDFromTestNumber(71)
 	}
 	completion := currentAgentTraceDelta{
 		toolCalls: []currentAgentToolCall{{
@@ -374,7 +374,7 @@ func TestCurrentAgentTraceMarksAnIncompleteChunkedOutput(t *testing.T) {
 			},
 		}},
 	}
-	desired, err := mergeCurrentAgentTraceRows(9, rows, completion)
+	desired, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), rows, completion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,11 +424,11 @@ func TestCurrentAgentTraceStripsANULFromAChunkedToolOutput(t *testing.T) {
 	started := time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)
 	empty := ""
 	rows := []currentAgentTraceRow{{
-		id: 71, messageGroupID: 9, kind: "tool_call", runID: "tool-run",
+		id: objectids.ObjectIDFromTestNumber(71), messageGroupID: objectids.MessageIDFromTestNumber(9), kind: "tool_call", runID: "tool-run",
 		startedAt: &started, hasVisibleContent: true, toolName: "read_file",
 		toolOutput: &empty,
 	}}
-	desired, err := mergeCurrentAgentTraceRows(9, rows, delta)
+	desired, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), rows, delta)
 	if err != nil {
 		t.Fatalf("merge chunk: %v", err)
 	}
@@ -473,8 +473,8 @@ func TestCurrentAgentTraceStripsANULFromAChunkedToolOutput(t *testing.T) {
 		}},
 	}
 	carried := []currentAgentTraceRow{desired[0]}
-	carried[0].id = 71
-	after, err := mergeCurrentAgentTraceRows(9, carried, completion)
+	carried[0].id = objectids.ObjectIDFromTestNumber(71)
+	after, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(9), carried, completion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -638,7 +638,7 @@ func TestCurrentAgentPausedToolCallIsNotStoredAsAnError(t *testing.T) {
 			for key, value := range tc.entry {
 				entry[key] = value
 			}
-			row, err := currentAgentToolCallToRow(9, currentAgentToolCall{key: "run-p", entry: entry})
+			row, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(9), currentAgentToolCall{key: "run-p", entry: entry})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -661,7 +661,7 @@ func TestCurrentAgentPausedToolCallIsNotStoredAsAnError(t *testing.T) {
 	}
 
 	// A real failure is still one.
-	row, err := currentAgentToolCallToRow(9, currentAgentToolCall{key: "run-e", entry: map[string]any{
+	row, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(9), currentAgentToolCall{key: "run-e", entry: map[string]any{
 		"tool_name": "read", "tool_run_id": "run-e", "finish_reason": "error", "error": "file not found",
 	}})
 	if err != nil {
@@ -703,7 +703,7 @@ func TestCurrentAgentLegacyInterruptLookalikeIsStillAnError(t *testing.T) {
 			for key, value := range entry {
 				full[key] = value
 			}
-			row, err := currentAgentToolCallToRow(9, currentAgentToolCall{key: "run-l", entry: full})
+			row, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(9), currentAgentToolCall{key: "run-l", entry: full})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -908,7 +908,7 @@ func TestCurrentAgentTraceDisplayTargetAndFanoutPersistence(t *testing.T) {
 }
 
 func TestCurrentAgentThinkingStepFlagsHasThinking(t *testing.T) {
-	finalOnly, err := currentAgentThinkingStepToRow(9, map[string]any{
+	finalOnly, err := currentAgentThinkingStepToRow(objectids.MessageIDFromTestNumber(9), map[string]any{
 		"tool_run_id": "llm-final",
 		"type":        "ChatGeneration",
 		"text":        "Final answer",
@@ -921,7 +921,7 @@ func TestCurrentAgentThinkingStepFlagsHasThinking(t *testing.T) {
 		t.Fatalf("final-only thinking_step has_thinking = %#v, want false", finalOnly.attrs["has_thinking"])
 	}
 
-	withThought, err := currentAgentThinkingStepToRow(9, map[string]any{
+	withThought, err := currentAgentThinkingStepToRow(objectids.MessageIDFromTestNumber(9), map[string]any{
 		"tool_run_id": "llm-thought",
 		"type":        "ChatGeneration",
 		"text":        "",
@@ -941,7 +941,7 @@ func TestCurrentAgentToolErrorPreservesRedactedDescription(t *testing.T) {
 Traceback (most recent call last):
   File "app.py", line 42, in run
     raise RuntimeError("boom")`
-	row, err := currentAgentToolCallToRow(9, currentAgentToolCall{
+	row, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(9), currentAgentToolCall{
 		key: "call-err-1",
 		entry: map[string]any{
 			"tool_name":        "http_fetch",
@@ -972,7 +972,7 @@ Traceback (most recent call last):
 		}
 	}
 	// Fallback when worker only populated entry["error"] without tool_output.
-	fallbackRow, err := currentAgentToolCallToRow(9, currentAgentToolCall{
+	fallbackRow, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(9), currentAgentToolCall{
 		key: "call-err-2",
 		entry: map[string]any{
 			"tool_name":        "query_db",
@@ -1035,7 +1035,7 @@ func TestCurrentAgentToolErrorRedactsBareJWTAndJSONKeyedSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := currentAgentToolCallToRow(9, currentAgentToolCall{
+	row, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(9), currentAgentToolCall{
 		key: "call-err-jwt",
 		entry: map[string]any{
 			"tool_name":        "http_fetch",
@@ -1186,7 +1186,7 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 			t.Fatalf("valid pipeline trace contracts rejected: %v", err)
 		}
 		for _, call := range delta.toolCalls {
-			row, err := currentAgentToolCallToRow(11, call)
+			row, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(11), call)
 			if err != nil {
 				t.Fatalf("row projection failed for %s: %v", call.key, err)
 			}
@@ -1251,7 +1251,7 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 	})
 
 	t.Run("thinking step preserves node_type llm across row persistence and reload", func(t *testing.T) {
-		row, err := currentAgentThinkingStepToRow(9, map[string]any{
+		row, err := currentAgentThinkingStepToRow(objectids.MessageIDFromTestNumber(9), map[string]any{
 			"tool_run_id": "llm-step-1",
 			"type":        "ChatGeneration",
 			"text":        "Answer",
@@ -1402,7 +1402,7 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 		}); err == nil {
 			t.Fatal("expected non-empty tool_output on fanout_summary_v1 to fail")
 		}
-		fsRow, err := currentAgentToolCallToRow(11, currentAgentToolCall{
+		fsRow, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(11), currentAgentToolCall{
 			key: "fanout-map-9f2c4e1a7b3d5f60",
 			entry: map[string]any{
 				"run_id":        "fanout-map-9f2c4e1a7b3d5f60",
@@ -1468,7 +1468,7 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 				"cancelled":  0,
 			},
 		}
-		existingRow, err := currentAgentToolCallToRow(11, currentAgentToolCall{
+		existingRow, err := currentAgentToolCallToRow(objectids.MessageIDFromTestNumber(11), currentAgentToolCall{
 			key: "fanout-map-9f2c4e1a7b3d5f60",
 			entry: map[string]any{
 				"run_id":          "fanout-map-9f2c4e1a7b3d5f60",
@@ -1481,7 +1481,7 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mergedRows, err := mergeCurrentAgentTraceRows(11, []currentAgentTraceRow{existingRow}, currentAgentTraceDelta{
+		mergedRows, err := mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(11), []currentAgentTraceRow{existingRow}, currentAgentTraceDelta{
 			toolCalls: []currentAgentToolCall{{
 				key: "fanout-map-9f2c4e1a7b3d5f60",
 				entry: map[string]any{

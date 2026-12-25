@@ -120,13 +120,13 @@ func ActiveElevation(alias, at string) string {
        AND %[1]s.expires_at > %[2]s)`, alias, at)
 }
 
-// RoleRows is a row set (elevation_id text, level, path, user_id bigint,
+// RoleRows is a row set (elevation_id text, level, path, user_id uuid,
 // role_name text) of the role grants in effect at the SQL time expression at.
 // Use it as a FROM item with an alias. Disabled, it is empty.
 func RoleRows(at string) string {
 	if !Enabled() {
 		return `(SELECT NULL::text AS elevation_id, NULL::text AS level, NULL::text AS path,
-        NULL::bigint AS user_id, NULL::text AS role_name WHERE false AND ` + at + `::timestamptz IS NOT NULL)`
+        NULL::uuid AS user_id, NULL::text AS role_name WHERE false AND ` + at + `::timestamptz IS NOT NULL)`
 	}
 	return `(SELECT provisional_role.elevation_id::text AS elevation_id, provisional_elevation.level AS level,
         provisional_elevation.path AS path, provisional_role.user_id AS user_id,
@@ -139,15 +139,15 @@ func RoleRows(at string) string {
       AND ` + ActiveElevation("provisional_elevation", at) + `)`
 }
 
-// MembershipRows is a row set (user_id bigint, project_id uuid,
-// project_role_id bigint) of the membership grants in effect at the SQL time
+// MembershipRows is a row set (user_id uuid, project_id uuid,
+// project_role_id uuid) of the membership grants in effect at the SQL time
 // expression at. Use it as a FROM item with an alias. Disabled, it is empty.
 //
 // It does not test the project or the person: each reader keeps its own
 // rules for those (a suspended project grants nothing, provisional or not).
 func MembershipRows(at string) string {
 	if !Enabled() {
-		return `(SELECT NULL::bigint AS user_id, NULL::uuid AS project_id, NULL::bigint AS project_role_id
+		return `(SELECT NULL::uuid AS user_id, NULL::uuid AS project_id, NULL::uuid AS project_role_id
     WHERE false AND ` + at + `::timestamptz IS NOT NULL)`
 	}
 	return `(SELECT provisional_member.user_id AS user_id, provisional_member.project_id AS project_id,

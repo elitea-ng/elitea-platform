@@ -7,7 +7,7 @@
  * were inserted for the capture (event types as the server writes them).
  */
 
-import { OTHER_PROJECT, THIRD_PROJECT } from '@/test/ids';
+import { gid, OTHER_PROJECT, THIRD_PROJECT } from '@/test/ids';
 
 export const SETTINGS_CAPTURE = { projectId: OTHER_PROJECT, teamProjectId: THIRD_PROJECT } as const;
 
@@ -16,11 +16,11 @@ export const notificationsDeltaFull = {
   "total": 3,
   "rows": [
     {
-      "id": 8,
+      "id": gid(8),
       "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
-      "user_id": 3,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "message": "Your project request was approved"
@@ -30,11 +30,11 @@ export const notificationsDeltaFull = {
       "event_type": "moderation_approved"
     },
     {
-      "id": 9,
+      "id": gid(9),
       "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
-      "user_id": 3,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "initiator_name": "Bob Elitea",
@@ -45,11 +45,11 @@ export const notificationsDeltaFull = {
       "event_type": "chat_user_mentioned"
     },
     {
-      "id": 10,
+      "id": gid(10),
       "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
       "is_seen": true,
       "project_id": OTHER_PROJECT,
-      "user_id": 3,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq"
       },
@@ -68,11 +68,11 @@ export const notificationsPage = {
   "total": 3,
   "rows": [
     {
-      "id": 10,
+      "id": gid(10),
       "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
       "is_seen": true,
       "project_id": OTHER_PROJECT,
-      "user_id": 3,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq"
       },
@@ -81,11 +81,11 @@ export const notificationsPage = {
       "event_type": "agent_finished"
     },
     {
-      "id": 9,
+      "id": gid(9),
       "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
-      "user_id": 3,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "initiator_name": "Bob Elitea",
@@ -96,11 +96,11 @@ export const notificationsPage = {
       "event_type": "chat_user_mentioned"
     },
     {
-      "id": 8,
+      "id": gid(8),
       "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
       "is_seen": false,
       "project_id": OTHER_PROJECT,
-      "user_id": 3,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq",
         "message": "Your project request was approved"
@@ -134,11 +134,11 @@ export const notificationsDeltaAfterDelete = {
   "total": 1,
   "rows": [
     {
-      "id": 10,
+      "id": gid(10),
       "uuid": "442eedb8-de48-4292-a65e-08311ae2e89a",
       "is_seen": true,
       "project_id": OTHER_PROJECT,
-      "user_id": 3,
+      "user_id": gid(3),
       "meta": {
         "source": "mobile-sq"
       },
@@ -149,13 +149,13 @@ export const notificationsDeltaAfterDelete = {
   ],
   "tombstones": [
     {
-      "id": 8,
+      "id": gid(8),
       "uuid": "af37c5aa-c26e-4149-8a03-29dbed4fc62f",
       "reason": "deleted",
       "deleted_at": "2026-10-06T23:37:01.85884Z"
     },
     {
-      "id": 9,
+      "id": gid(9),
       "uuid": "e2af3c81-a132-4188-a7a4-9217cac4fb1f",
       "reason": "deleted",
       "deleted_at": "2026-10-06T23:37:01.882039Z"
@@ -169,7 +169,7 @@ export const notificationsDeltaAfterDelete = {
 export const memoriesList = {
   "items": [
     {
-      "id": "2",
+      "id": gid(2),
       "project_id": OTHER_PROJECT,
       "content": "My team ships on Thursdays.",
       "tags": [],
@@ -178,7 +178,7 @@ export const memoriesList = {
       "updated_at": "2026-10-06T23:37:01.921215Z"
     },
     {
-      "id": "1",
+      "id": gid(1),
       "project_id": OTHER_PROJECT,
       "content": "I prefer answers in British English.",
       "tags": [
@@ -249,7 +249,7 @@ export const usageUserOwner = {
   "spend": 0,
   "spend_available": false,
   "usage_events_available": false,
-  "user_id": 8,
+  "user_id": gid(8),
   "warning_active": false,
   "warning_pct": 80
 } as const;
@@ -290,7 +290,7 @@ export const usageUserMember = {
   "scope": "user",
   "spend_available": false,
   "usage_events_available": false,
-  "user_id": 10,
+  "user_id": gid(10),
   "warning_active": false,
   "warning_pct": 80
 } as const;

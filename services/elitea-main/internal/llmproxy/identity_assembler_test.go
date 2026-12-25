@@ -16,7 +16,7 @@ import (
 
 func signedHeaders(executionID, assembler string) http.Header {
 	h := http.Header{}
-	SignIdentityHeadersWithAssembler(h, []byte(frozenSecret), pid(42).String(), "7", "tenant-a", executionID, assembler)
+	SignIdentityHeadersWithAssembler(h, []byte(frozenSecret), pid(42).String(), "00000000-0000-0000-0000-000000000007", "tenant-a", executionID, assembler)
 	return h
 }
 
@@ -71,10 +71,10 @@ func TestVerificationRules(t *testing.T) {
 		t.Fatalf("v1 with a header = %q, %v", assembler, ok)
 	}
 	// A v3 signature over an empty assembler is refused.
-	empty := identity{projectID: pid(42).String(), userID: "7", tenantID: "tenant-a", executionID: "exec-9"}
+	empty := identity{projectID: pid(42).String(), userID: "00000000-0000-0000-0000-000000000007", tenantID: "tenant-a", executionID: "exec-9"}
 	h = http.Header{}
 	h.Set(HeaderProjectID, pid(42).String())
-	h.Set(HeaderUserID, "7")
+	h.Set(HeaderUserID, "00000000-0000-0000-0000-000000000007")
 	h.Set(HeaderTenantID, "tenant-a")
 	h.Set(HeaderExecutionID, "exec-9")
 	h.Set(HeaderSignature, empty.signVersion(secret, signatureVersionV3))
@@ -105,7 +105,7 @@ func (v *engineVerifier) CallbackEngine(context.Context, string, string, string)
 
 func assemblerCtx(peers AssemblerPeers, peer string) context.Context {
 	ctx := middleware.ContextWithProject(context.Background(), middleware.ProjectContext{ProjectID: pid(42)})
-	ctx = auth.ContextWithUser(ctx, auth.User{ID: "7", TokenID: "55"})
+	ctx = auth.ContextWithUser(ctx, auth.User{ID: "00000000-0000-0000-0000-000000000007", TokenID: "00000000-0000-0000-0000-000000000055"})
 	if peer != "-" {
 		ctx = peers.Mark(ctx, peer)
 	}

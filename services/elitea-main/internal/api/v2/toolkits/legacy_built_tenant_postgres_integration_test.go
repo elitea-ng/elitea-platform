@@ -26,6 +26,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
@@ -34,7 +35,7 @@ func legacyBuiltToolkitRouter(pool *pgxpool.Pool) chi.Router {
 	router := chi.NewRouter()
 	router.Get("/toolkit_export/prompt_lib/{projectID}/{toolkitID}", handler.ExportToolkit)
 	router.Get("/index_meta/prompt_lib/{projectID}/{toolkitID}", handler.IndexMeta)
-	router.Post("/tools/prompt_lib/{projectID}", handler.Create)
+	router.With(SignedInCaller).Post("/tools/prompt_lib/{projectID}", handler.Create)
 	router.Post("/fork_toolkit/prompt_lib/{projectID}", handler.ForkToolkit)
 	return router
 }
@@ -61,7 +62,7 @@ func legacyBuiltDatabase(t *testing.T) (*pgxpool.Pool, string) {
 	db := dbtest.New(t)
 	toolkit := db.SeedToolkit(t, dbtest.DefaultProject, dbtest.ToolkitSeed{
 		Name: "legacy toolkit one", Type: "github", Description: "from the legacy runtime",
-		Settings: json.RawMessage(`{"a": 1}`), AuthorID: 7,
+		Settings: json.RawMessage(`{"a": 1}`), AuthorID: objectids.UserIDFromTestNumber(7),
 	})
 	return db.Pool, toolkit.String()
 }

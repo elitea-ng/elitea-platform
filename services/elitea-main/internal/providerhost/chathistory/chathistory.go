@@ -59,7 +59,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -276,8 +275,8 @@ func (h *History) Poll(inner run.Forwarder) run.Forwarder {
 // record writes the answer one terminal poll carried.
 func (h *History) record(ctx context.Context, observed run.Observed) {
 	project, projectOK := objectids.Param[objectids.ProjectID](observed.ProjectID)
-	user, userErr := strconv.ParseInt(observed.UserID, 10, 64)
-	if !projectOK || userErr != nil || user <= 0 {
+	user, userErr := objectids.ParseUserID(observed.UserID)
+	if !projectOK || userErr != nil || !user.Valid() {
 		return
 	}
 	answer := providerchat.Answer{

@@ -39,7 +39,7 @@ func (f *fakeStore) ProjectEnabled(context.Context, objectids.ProjectID) (bool, 
 	return true, nil
 }
 func (f *fakeStore) DueAgents(context.Context, objectids.ProjectID, time.Time, int) ([]Agent, error) {
-	return []Agent{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), OwnerUserID: 11, MandateID: "m"}}, nil
+	return []Agent{{ProjectID: objectids.ProjectIDFromTestNumber(1), ApplicationID: objectids.ApplicationIDFromTestNumber(31), OwnerUserID: objectids.UserIDFromTestNumber(11), MandateID: "m"}}, nil
 }
 func (f *fakeStore) Claim(context.Context, Agent, time.Time, time.Time) (bool, error) {
 	return !f.unclaimed, nil
@@ -69,7 +69,7 @@ func (f *fakeStore) PrepareAct(context.Context, Agent, Release, string) (ActTarg
 	if f.prepareErr != nil {
 		return ActTarget{}, f.prepareErr
 	}
-	return ActTarget{ConversationUUID: "c", ParticipantID: 21, Created: true}, nil
+	return ActTarget{ConversationUUID: "c", ParticipantID: objectids.ParticipantIDFromTestNumber(21), Created: true}, nil
 }
 func (f *fakeStore) DiscardAct(context.Context, Agent, ActTarget) { f.discarded++ }
 
@@ -87,7 +87,7 @@ type gate struct{ calls, failAt int }
 func (g *gate) Check(context.Context, safety.Subject) error {
 	g.calls++
 	if g.failAt > 0 && g.calls >= g.failAt {
-		return &safety.SuspendedError{SuspensionID: 1}
+		return &safety.SuspendedError{SuspensionID: objectids.V4FromTestNumber[objectids.ObjectID](1)}
 	}
 	return nil
 }
@@ -95,7 +95,7 @@ func (g *gate) Check(context.Context, safety.Subject) error {
 type mandates struct{}
 
 func (mandates) Admit(context.Context, string, runmandate.Target) (securitycontext.RunAuthority, error) {
-	return securitycontext.RunAuthority{MandateID: "m", SubjectUserID: 11}, nil
+	return securitycontext.RunAuthority{MandateID: "m", SubjectUserID: objectids.UserIDFromTestNumber(11)}, nil
 }
 func (mandates) Refuse(context.Context, runmandate.Target, string, error) error { return nil }
 
@@ -124,7 +124,7 @@ func run(t *testing.T, store *fakeStore, completer runbrief.Completer, g *gate, 
 }
 
 func personalRelease() Release {
-	return Release{ReleaseID: 5, VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Personal: true,
+	return Release{ReleaseID: objectids.V4FromTestNumber[objectids.ReleaseID](5), VersionID: objectids.ApplicationVersionIDFromTestNumber(42), Personal: true,
 		Meta: map[string]any{"proactivity": map[string]any{"mode": "heartbeat"}}}
 }
 
@@ -172,7 +172,7 @@ func TestActWithNoStarterDegrades(t *testing.T) {
 }
 
 func TestAnInvalidStoredBlockDoesNotWake(t *testing.T) {
-	store := &fakeStore{release: Release{ReleaseID: 5, Personal: true,
+	store := &fakeStore{release: Release{ReleaseID: objectids.V4FromTestNumber[objectids.ReleaseID](5), Personal: true,
 		Meta: map[string]any{"proactivity": map[string]any{"mode": "heartbeat", "interval": "1m"}}}}
 	run(t, store, answer{text: `{"decision":"no_op","reason":"r"}`}, &gate{}, nil)
 	if len(store.wakes) != 0 || len(store.skips) != 1 || store.skips[0] != ReasonProactivityOff {

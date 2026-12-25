@@ -65,10 +65,10 @@ func TestUserActivitySummaryRefusesWhatItCannotAnswer(t *testing.T) {
 		"no user":           {"?" + window[1:], "audit.activity_user_invalid"},
 		"user zero":         {"?user_id=0" + window, "audit.activity_user_invalid"},
 		"user not a number": {"?user_id=ana" + window, "audit.activity_user_invalid"},
-		"no window":         {"?user_id=12", "audit.activity_window_invalid"},
-		"no end":            {"?user_id=12&date_from=2026-12-01T00:00:00Z", "audit.activity_window_invalid"},
-		"reversed":          {"?user_id=12&date_from=2026-12-08T00:00:00Z&date_to=2026-12-01T00:00:00Z", "audit.activity_window_invalid"},
-		"91 days":           {"?user_id=12&date_from=2026-09-01T00:00:00Z&date_to=2026-12-01T00:00:00Z", "audit.activity_window_invalid"},
+		"no window":         {"?user_id=00000000-0000-0000-0000-000000000012", "audit.activity_window_invalid"},
+		"no end":            {"?user_id=00000000-0000-0000-0000-000000000012&date_from=2026-12-01T00:00:00Z", "audit.activity_window_invalid"},
+		"reversed":          {"?user_id=00000000-0000-0000-0000-000000000012&date_from=2026-12-08T00:00:00Z&date_to=2026-12-01T00:00:00Z", "audit.activity_window_invalid"},
+		"91 days":           {"?user_id=00000000-0000-0000-0000-000000000012&date_from=2026-09-01T00:00:00Z&date_to=2026-12-01T00:00:00Z", "audit.activity_window_invalid"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -94,7 +94,7 @@ func TestUserActivitySummaryAcceptsExactlyNinetyDays(t *testing.T) {
 	router := userActivitySummaryRouter(eliteacore.NewHandler(nil))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet,
-		userActivitySummaryPath+"?user_id=12&date_from=2026-09-02T00:00:00Z&date_to=2026-12-01T00:00:00Z", nil))
+		userActivitySummaryPath+"?user_id=00000000-0000-0000-0000-000000000012&date_from=2026-09-02T00:00:00Z&date_to=2026-12-01T00:00:00Z", nil))
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("status %d, want 200: %s", recorder.Code, recorder.Body.String())
 	}

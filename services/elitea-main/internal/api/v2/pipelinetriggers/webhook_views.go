@@ -55,7 +55,7 @@ type webhookView struct {
 	TargetKind      string                         `json:"target_kind"`
 	State           string                         `json:"state"`
 	SuspendedReason string                         `json:"suspended_reason,omitempty"`
-	OwnerID         int64                          `json:"owner_id"`
+	OwnerID         objectids.UserID               `json:"owner_id"`
 	// Address is the path a sender calls. It is not a secret.
 	Address         string `json:"address"`
 	AuthMode        string `json:"auth_mode"`
@@ -66,14 +66,14 @@ type webhookView struct {
 	AllowVariableOverrides bool     `json:"allow_variable_overrides"`
 	// OnApprovalRequired is what a run does at a step that needs an approval:
 	// the webhook's own value, else the platform default.
-	OnApprovalRequired       string     `json:"on_approval_required"`
-	CreatedBy                int64      `json:"created_by"`
-	CreatedAt                time.Time  `json:"created_at"`
-	RotatedAt                *time.Time `json:"rotated_at,omitempty"`
-	RevokedAt                *time.Time `json:"revoked_at,omitempty"`
-	LastUsedAt               *time.Time `json:"last_used_at,omitempty"`
-	LastExecutionID          string     `json:"last_execution_id,omitempty"`
-	PreviousSecretValidUntil *time.Time `json:"previous_secret_valid_until,omitempty"`
+	OnApprovalRequired       string           `json:"on_approval_required"`
+	CreatedBy                objectids.UserID `json:"created_by"`
+	CreatedAt                time.Time        `json:"created_at"`
+	RotatedAt                *time.Time       `json:"rotated_at,omitempty"`
+	RevokedAt                *time.Time       `json:"revoked_at,omitempty"`
+	LastUsedAt               *time.Time       `json:"last_used_at,omitempty"`
+	LastExecutionID          string           `json:"last_execution_id,omitempty"`
+	PreviousSecretValidUntil *time.Time       `json:"previous_secret_valid_until,omitempty"`
 	// Secret and SecretURL are set only by the routes that make a secret.
 	Secret    string `json:"secret,omitempty"`
 	SecretURL string `json:"secret_url,omitempty"`

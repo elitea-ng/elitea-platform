@@ -69,7 +69,7 @@ func TestToolkitDetailsReportsTheRuntimeIdentifierAgainstPostgres(t *testing.T) 
 				"type":       testCase.toolkitType,
 				"settings":   map[string]any{"selected_tools": []any{}},
 				"meta":       map[string]any{},
-				"_author_id": "7",
+				"_author_id": "00000000-0000-0000-0000-000000000007",
 			})
 			if err != nil {
 				t.Fatalf("CreateToolkit: %v", err)

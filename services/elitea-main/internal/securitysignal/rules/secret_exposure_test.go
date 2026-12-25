@@ -28,7 +28,7 @@ var secretAgent = objectids.ApplicationIDFromTestNumber(41)
 // checksum, high) or DetectorSecretPattern (an unvalidated pattern, low).
 func secretFinding(t *testing.T, c *clock, run string, agent objectids.ApplicationID, stage, class string) securitysignal.Input {
 	t.Helper()
-	s := gatewayBase(c, run, 0, guardrailoutcome.SignalSecret)
+	s := gatewayBase(c, run, objectids.UserID{}, guardrailoutcome.SignalSecret)
 	s.Disposition = guardrailoutcome.DispositionMasked
 	s.Detector = map[string]string{"component": guardrailoutcome.SignalComponent, "name": class, "type": guardrailoutcome.DetectorTypeSecrets}
 	s.Stage = stage

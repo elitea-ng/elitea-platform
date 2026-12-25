@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // elitea-vector's token introspection (ADR-0031) reads Facts for the token
@@ -22,26 +21,16 @@ func TestCallbackTokenFactsAnswerOnlyLiveRecordedGrants(t *testing.T) {
 	ctx := context.Background()
 
 	seedAuthCoreTables(t, pool)
-	_, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS public.auth_core__token (
-    id SERIAL PRIMARY KEY,
-    uuid VARCHAR(36) UNIQUE,
-    expires TIMESTAMP,
-    user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
-    name TEXT
-)`)
-	require.NoError(t, err)
-	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-	var owner int64
+	var owner objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('facts-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	project := objectids.ProjectIDFromTestNumber(20)
 
-	token := func(uuid string, expires *time.Time) int64 {
-		var id int64
+	token := func(uuid string, expires *time.Time) objectids.TokenID {
+		var id objectids.TokenID
 		require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO auth_core__token (uuid, expires, user_id, name)
-VALUES ($1, $2, $3, 'callback') RETURNING id`, uuid, expires, owner).Scan(&id))
+INSERT INTO auth_core__token (id, uuid, expires, user_id, name)
+VALUES ($1::text::uuid, $1::text, $2, $3, 'callback') RETURNING id`, uuid, expires, owner).Scan(&id))
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, project.String())
 		require.NoError(t, err)
@@ -67,7 +56,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		UserID: owner, ProjectID: project, ExpiresAt: later, Provider: "deepwiki",
 	}, facts)
 
-	for name, id := range map[string]int64{"expired": expired, "a PAT": pat, "absent": 999999, "malformed": 0} {
+	for name, id := range map[string]objectids.TokenID{"expired": expired, "a PAT": pat, "absent": objectids.TokenIDFromTestNumber(999999), "malformed": {}} {
 		_, err := grants.Facts(ctx, id)
 		require.True(t, errors.Is(err, ErrCallbackTokenFactsNotFound), name)
 	}
@@ -84,26 +73,16 @@ func TestCallbackInvocationGrantsAnswerFactsAndUpgrade(t *testing.T) {
 	ctx := context.Background()
 
 	seedAuthCoreTables(t, pool)
-	_, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS public.auth_core__token (
-    id SERIAL PRIMARY KEY,
-    uuid VARCHAR(36) UNIQUE,
-    expires TIMESTAMP,
-    user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
-    name TEXT
-)`)
-	require.NoError(t, err)
-	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-	var owner int64
+	var owner objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('invocation-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	project := objectids.ProjectIDFromTestNumber(30)
 	later := time.Now().UTC().Add(10 * time.Minute).Truncate(time.Second)
-	token := func(uuid string) int64 {
-		var id int64
+	token := func(uuid string) objectids.TokenID {
+		var id objectids.TokenID
 		require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO auth_core__token (uuid, expires, user_id, name)
-VALUES ($1, $2, $3, 'callback') RETURNING id`, uuid, later, owner).Scan(&id))
+INSERT INTO auth_core__token (id, uuid, expires, user_id, name)
+VALUES ($1::text::uuid, $1::text, $2, $3, 'callback') RETURNING id`, uuid, later, owner).Scan(&id))
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, project.String())
 		require.NoError(t, err)

@@ -23,14 +23,14 @@ var testNow = time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 func grantedConsent() Consent {
 	return Consent{
 		PlatformEnabled: true, PlatformEnabledSince: testNow.Add(-48 * time.Hour),
-		ID: 7, Granted: true, GrantedAt: testNow.Add(-24 * time.Hour),
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](7), Granted: true, GrantedAt: testNow.Add(-24 * time.Hour),
 	}
 }
 
 // fakeSource serves metadata and raw texts from memory and counts its calls.
 type fakeSource struct {
 	candidates_ []candidate
-	texts_      map[int64]rawTurn
+	texts_      map[objectids.MessageID]rawTurn
 	calls       int
 	seen        candidateQuery
 }
@@ -41,9 +41,9 @@ func (f *fakeSource) candidates(_ context.Context, q candidateQuery) ([]candidat
 	return f.candidates_, false, nil
 }
 
-func (f *fakeSource) texts(_ context.Context, picked []candidate) (map[int64]rawTurn, int, error) {
+func (f *fakeSource) texts(_ context.Context, picked []candidate) (map[objectids.MessageID]rawTurn, int, error) {
 	f.calls++
-	out := map[int64]rawTurn{}
+	out := map[objectids.MessageID]rawTurn{}
 	for _, c := range picked {
 		out[c.responseGroupID] = f.texts_[c.responseGroupID]
 	}
@@ -58,22 +58,22 @@ func newTestReader(src source, log *slog.Logger) *Reader {
 }
 
 func turnsFixture(n int, text func(i int) rawTurn) *fakeSource {
-	src := &fakeSource{texts_: map[int64]rawTurn{}}
+	src := &fakeSource{texts_: map[objectids.MessageID]rawTurn{}}
 	for i := 1; i <= n; i++ {
 		id := int64(i)
 		src.candidates_ = append(src.candidates_, candidate{
 			conversationID: objectids.ConversationIDFromTestNumber(uint64(id)), conversationUUID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i),
-			questionGroupID: 1000 + id, questionUUID: fmt.Sprintf("00000000-0000-4000-9000-%012d", i),
-			responseGroupID: id, responseUUID: fmt.Sprintf("00000000-0000-4000-a000-%012d", i),
-			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: id, versionID: objectids.ApplicationVersionIDFromTestNumber(9),
+			questionGroupID: objectids.MessageIDFromTestNumber(uint64(1000 + id)), questionUUID: fmt.Sprintf("00000000-0000-4000-9000-%012d", i),
+			responseGroupID: objectids.MessageIDFromTestNumber(uint64(id)), responseUUID: fmt.Sprintf("00000000-0000-4000-a000-%012d", i),
+			createdAt: testNow.Add(-time.Duration(i) * time.Hour), userKey: objectids.UserIDFromTestNumber(uint64(id)), versionID: objectids.ApplicationVersionIDFromTestNumber(9),
 		})
-		src.texts_[id] = text(i)
+		src.texts_[objectids.MessageIDFromTestNumber(uint64(id))] = text(i)
 	}
 	return src
 }
 
 func request(caps Caps) Request {
-	return Request{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: 11, Now: testNow, Caps: caps}
+	return Request{ApplicationID: objectids.ApplicationIDFromTestNumber(3), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), RunID: objectids.ObjectIDFromTestNumber(11), Now: testNow, Caps: caps}
 }
 
 func TestReadFailsClosedWithoutConsent(t *testing.T) {
@@ -178,19 +178,19 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	var cands []candidate
 	// Ten users; user 1 has 20 turns over 8 conversations, the others one each.
 	for i := 0; i < 20; i++ {
-		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(int64(1 + i%8))), responseGroupID: int64(100 + i),
-			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: 1})
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(int64(1 + i%8))), responseGroupID: objectids.MessageIDFromTestNumber(uint64(100 + i)),
+			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: objectids.UserIDFromTestNumber(1)})
 	}
 	for u := int64(2); u <= 10; u++ {
-		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(50 + u)), responseGroupID: 200 + u,
-			createdAt: testNow.Add(-time.Duration(u) * time.Hour), userKey: u})
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(uint64(50 + u)), responseGroupID: objectids.MessageIDFromTestNumber(uint64(200 + u)),
+			createdAt: testNow.Add(-time.Duration(u) * time.Hour), userKey: objectids.UserIDFromTestNumber(uint64(u))})
 	}
 	caps := DefaultCaps()
 	caps.MaxTurnsPerAgent = 12
 	caps.MaxUserSharePercent = 25 // user cap 3
 
-	first, users1, counts := sample(cands, caps, 5)
-	second, users2, _ := sample(cands, caps, 5)
+	first, users1, counts := sample(cands, caps, objectids.ObjectIDFromTestNumber(5))
+	second, users2, _ := sample(cands, caps, objectids.ObjectIDFromTestNumber(5))
 	if !reflect.DeepEqual(first, second) || !reflect.DeepEqual(users1, users2) {
 		t.Fatal("the same run id gave another sample")
 	}
@@ -199,17 +199,17 @@ func TestSamplerIsDeterministicAndCapped(t *testing.T) {
 	if counts.Eligible != 29 || counts.AfterConversationCap != 29 || counts.AfterUserCap != 3+9 {
 		t.Fatalf("counts = %+v", counts)
 	}
-	perUser := map[int64]int{}
+	perUser := map[objectids.UserID]int{}
 	for _, c := range first {
 		perUser[c.userKey]++
 	}
-	if perUser[1] > caps.UserCap() {
-		t.Fatalf("user 1 has %d turns, cap %d", perUser[1], caps.UserCap())
+	if perUser[objectids.UserIDFromTestNumber(1)] > caps.UserCap() {
+		t.Fatalf("user 1 has %d turns, cap %d", perUser[objectids.UserIDFromTestNumber(1)], caps.UserCap())
 	}
 	if len(first) != 12 || counts.Sampled != 12 {
 		t.Fatalf("sampled %d, want 12", len(first))
 	}
-	other, _, _ := sample(cands, caps, 6)
+	other, _, _ := sample(cands, caps, objectids.ObjectIDFromTestNumber(6))
 	if reflect.DeepEqual(first, other) && len(users1) > 3 {
 		t.Log("two run ids gave the same sample; allowed, but unlikely")
 	}
@@ -219,18 +219,18 @@ func TestSamplerCapsOneConversation(t *testing.T) {
 	t.Parallel()
 	var cands []candidate
 	for i := 0; i < 10; i++ {
-		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(1), responseGroupID: int64(i + 1),
-			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: int64(i + 1)})
+		cands = append(cands, candidate{conversationID: objectids.ConversationIDFromTestNumber(1), responseGroupID: objectids.MessageIDFromTestNumber(uint64(i + 1)),
+			createdAt: testNow.Add(-time.Duration(i) * time.Minute), userKey: objectids.UserIDFromTestNumber(uint64(i + 1))})
 	}
-	picked, _, counts := sample(cands, DefaultCaps(), 1)
+	picked, _, counts := sample(cands, DefaultCaps(), objectids.ObjectIDFromTestNumber(1))
 	if len(picked) != 3 || counts.AfterConversationCap != 3 {
 		t.Fatalf("picked %d, counts %+v", len(picked), counts)
 	}
-	got := map[int64]bool{}
+	got := map[objectids.MessageID]bool{}
 	for _, c := range picked {
 		got[c.responseGroupID] = true
 	}
-	if !got[1] || !got[2] || !got[3] { // the newest three
+	if !got[objectids.MessageIDFromTestNumber(1)] || !got[objectids.MessageIDFromTestNumber(2)] || !got[objectids.MessageIDFromTestNumber(3)] { // the newest three
 		t.Fatalf("picked = %+v", picked)
 	}
 }
@@ -380,7 +380,7 @@ func TestSeededValuesNeverReachTheJudgeTheResultOrTheLog(t *testing.T) {
 	scorer := NewScorer(judge)
 	var surfaces []string
 	for _, turn := range sample.Turns {
-		result, err := scorer.Score(t.Context(), Dimension{ID: 5, Name: "Helpfulness", Rubric: "Does it help?"}, turn)
+		result, err := scorer.Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(5), Name: "Helpfulness", Rubric: "Does it help?"}, turn)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -414,7 +414,7 @@ func TestAnUnparseableJudgeAnswerStoresNoText(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			result, err := NewScorer(&captureJudge{answer: answer}).Score(t.Context(), Dimension{ID: 1, Name: "d"}, turn)
+			result, err := NewScorer(&captureJudge{answer: answer}).Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(1), Name: "d"}, turn)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -431,12 +431,12 @@ func TestAnUnparseableJudgeAnswerStoresNoText(t *testing.T) {
 
 func TestAGuardrailBlockSkipsTheTurn(t *testing.T) {
 	t.Parallel()
-	result, err := NewScorer(&captureJudge{err: ErrGuardrailBlocked}).Score(t.Context(), Dimension{ID: 1}, Turn{Label: "User 1"})
+	result, err := NewScorer(&captureJudge{err: ErrGuardrailBlocked}).Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(1)}, Turn{Label: "User 1"})
 	if err != nil || result.Status != StatusSkipped || result.Reason != "guardrail_blocked" {
 		t.Fatalf("result = %+v, err = %v", result, err)
 	}
 	failure := errors.New("gateway down")
-	if _, err := NewScorer(&captureJudge{err: failure}).Score(t.Context(), Dimension{ID: 1}, Turn{}); !errors.Is(err, failure) {
+	if _, err := NewScorer(&captureJudge{err: failure}).Score(t.Context(), Dimension{ID: objectids.ObjectIDFromTestNumber(1)}, Turn{}); !errors.Is(err, failure) {
 		t.Fatalf("err = %v", err)
 	}
 }

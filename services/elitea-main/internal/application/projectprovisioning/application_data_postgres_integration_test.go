@@ -11,10 +11,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -71,7 +72,7 @@ func TestTheRowRecordsTheAppsAndAnUnwiredReplicaLeavesTheStepPending(t *testing.
 		err: fmt.Errorf("%w: inventory project: deleted 1 graph(s); still held: 1 busy toolkit(s)", platformops.ErrRetryLater)}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData("inventory", remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Apps On The Row", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Apps On The Row", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +153,7 @@ func TestTerminalEngineAnswersCloseTheStepWithTheReason(t *testing.T) {
 		projectprovisioning.WithApplicationData("inventory", refused),
 		projectprovisioning.WithApplicationData("deepwiki", unsupported))
 	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
-		Name: "Terminal Answers", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Terminal Answers", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)

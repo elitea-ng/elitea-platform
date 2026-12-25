@@ -196,18 +196,16 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	project := pn(90411)
 	otherProject := pn(90412)
 	const (
-		actor        = int64(4711)
-		blockedActor = int64(4712)
-		adminActor   = int64(4713)
-		bucketName   = "agent-artifacts"
+		bucketName = "agent-artifacts"
 	)
+	blockedActor, adminActor := objectids.UserIDFromTestNumber(4712), objectids.UserIDFromTestNumber(4713)
 
 	// The project-admin bypass reads the auth tables, which this service does
 	// not own and the migration corpus therefore does not create.
 	seedAuthCoreTables(t, pool)
 	dbtest.On(pool).CreateProject(t, project, "artifact project")
 	dbtest.On(pool).CreateProject(t, otherProject, "other artifact project")
-	ensurePinUser(t, pool, int(adminActor))
+	ensurePinUser(t, pool, adminActor)
 	seedProjectAdmin(t, pool, project, adminActor)
 
 	buckets, err := NewArtifactBucketsRepository(pool)
@@ -233,7 +231,7 @@ func TestRuntimeArtifactRoutesAgainstPostgres(t *testing.T) {
 	}
 	// The access list: one member explicitly blocked on this bucket ([] means
 	// "no access", which is NOT the same as having no row at all).
-	for _, blocked := range []int64{blockedActor, adminActor} {
+	for _, blocked := range []objectids.UserID{blockedActor, adminActor} {
 		if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_storage.bucket_permissions (project_id, user_id, bucket, permissions)
 VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
@@ -247,7 +245,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 		t.Fatalf("NewCurrentRuntimeArtifactRepository: %v", err)
 	}
 	service, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4711"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004711"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService: %v", err)
@@ -416,7 +414,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 
 	// ── THE ACCESS LIST, AND THE PROJECT SCOPE ───────────────────────────
 	blocked, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4712"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004712"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(blocked): %v", err)
@@ -459,7 +457,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// exception written against an administrator's own account does not lock
 	// them out of their own project's bucket.
 	administrator, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: project, actorID: "4713"}, source,
+		runtimeArtifactAuthorizer{projectID: project, actorID: "00000000-0000-0000-0000-000000004713"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(admin): %v", err)
@@ -473,7 +471,7 @@ VALUES ($1, $2, $3, '{}'::text[])`, project, blocked, bucketName); err != nil {
 	// The claim's project is the only one addressable: a claim for another
 	// tenant cannot read this bucket even though the NAME exists there too.
 	foreign, err := storage.NewRuntimeArtifactObjectService(
-		runtimeArtifactAuthorizer{projectID: otherProject, actorID: "4711"}, source,
+		runtimeArtifactAuthorizer{projectID: otherProject, actorID: "00000000-0000-0000-0000-000000004711"}, source,
 	)
 	if err != nil {
 		t.Fatalf("NewRuntimeArtifactObjectService(foreign): %v", err)

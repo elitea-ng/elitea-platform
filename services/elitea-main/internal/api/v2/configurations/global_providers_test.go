@@ -87,26 +87,25 @@ func scanFakeTimestamp(index int, column string, target any, value *time.Time) e
 }
 
 func (f *fakeProviderRows) Scan(targets ...any) error {
-	if len(targets) != 10 {
+	if len(targets) != 9 {
 		return errors.New("column count mismatch")
 	}
-	*(targets[0].(*int)) = 1
-	*(targets[1].(*string)) = "uuid-1"
-	*(targets[2].(*string)) = "label"
-	*(targets[3].(*string)) = "platform-openai"
-	*(targets[4].(*string)) = "open_ai"
-	*(targets[5].(*[]byte)) = f.data
-	*(targets[6].(*bool)) = true
-	*(targets[7].(*string)) = ""
+	*(targets[0].(*objectids.ConfigurationID)) = objectids.ConfigurationIDFromTestNumber(1)
+	*(targets[1].(*string)) = "label"
+	*(targets[2].(*string)) = "platform-openai"
+	*(targets[3].(*string)) = "open_ai"
+	*(targets[4].(*[]byte)) = f.data
+	*(targets[5].(*bool)) = true
+	*(targets[6].(*string)) = ""
 	created := fakeRowTimestamp
-	if err := scanFakeTimestamp(8, "created_at", targets[8], &created); err != nil {
+	if err := scanFakeTimestamp(7, "created_at", targets[7], &created); err != nil {
 		return err
 	}
 	updated := &created
 	if f.neverUpdated {
 		updated = nil
 	}
-	return scanFakeTimestamp(9, "updated_at", targets[9], updated)
+	return scanFakeTimestamp(8, "updated_at", targets[8], updated)
 }
 
 // TestASurfaceWithNoPublicProjectRefusesRatherThanGuessing.
@@ -304,7 +303,7 @@ func TestAnExplicitlyUnsharedWriteIsRefusedRatherThanOverridden(t *testing.T) {
 // without restating what it is.
 func TestAnUpdateMayOmitTheType(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	request := providerRequest(http.MethodPut, "/7", `{"elitea_title":"renamed"}`)
+	request := providerRequest(http.MethodPut, "/00000000-0000-0000-0000-000000000007", `{"elitea_title":"renamed"}`)
 
 	if _, ok := providerHandler().rewriteGlobalProviderBody(recorder, request, false); !ok {
 		t.Fatalf("a partial update was refused: %d %s", recorder.Code, recorder.Body.String())
@@ -316,7 +315,7 @@ func TestAnUpdateMayOmitTheType(t *testing.T) {
 // set and left behind on a surface that no longer admits it.
 func TestAnUpdateMayNotChangeTheTypeToANonProvider(t *testing.T) {
 	recorder := httptest.NewRecorder()
-	request := providerRequest(http.MethodPut, "/7", `{"type":"github"}`)
+	request := providerRequest(http.MethodPut, "/00000000-0000-0000-0000-000000000007", `{"type":"github"}`)
 
 	if _, ok := providerHandler().rewriteGlobalProviderBody(recorder, request, false); ok {
 		t.Error("an update retyped a platform provider to a toolkit credential")
@@ -510,8 +509,8 @@ func TestTheMountedSurfaceAnswersThePathsTheClientCalls(t *testing.T) {
 		// 404 here would be the Test-connection button on the platform
 		// credential screen failing on a deployment where everything else is
 		// correct.
-		{http.MethodPost, "/gateway/providers/4/check"},
-		{http.MethodPost, "/gateway/providers/4/revalidate"},
+		{http.MethodPost, "/gateway/providers/00000000-0000-0000-0000-000000000004/check"},
+		{http.MethodPost, "/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate"},
 	} {
 		recorder := httptest.NewRecorder()
 		root.ServeHTTP(recorder, httptest.NewRequest(probe.method, probe.path, nil))
@@ -640,7 +639,7 @@ func governanceResolver(t *testing.T, granted ...string) auth.PermissionResolver
 			t.Errorf("a CENTRAL gate resolved against project %q; this surface names no project",
 				projectID)
 		}
-		return auth.PermissionResolution{UserID: 1, Permissions: granted}, nil
+		return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: granted}, nil
 	})
 }
 
@@ -664,7 +663,7 @@ func gatedProviderRouter(t *testing.T, handler *Handler, resolver auth.Permissio
 		// Stands in for apimw.Auth. Without a user in the context every gate
 		// answers 401, and the 403 this file is about would never be reached.
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"})))
 		})
 	})
 	gate := func(names ...string) func(http.Handler) http.Handler {
@@ -692,8 +691,8 @@ func gatedProviderRouter(t *testing.T, handler *Handler, resolver auth.Permissio
 // request reached the handler.
 func TestTheStoredProviderRoutesTakeTheManageGate(t *testing.T) {
 	for _, target := range []string{
-		"/gateway/providers/4/check",
-		"/gateway/providers/4/revalidate",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/check",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate",
 	} {
 		for name, test := range map[string]struct {
 			granted []string
@@ -735,8 +734,8 @@ func TestTheStoredProviderRoutesRefuseWithNoPublicProject(t *testing.T) {
 	})
 
 	for _, target := range []string{
-		"/gateway/providers/4/check",
-		"/gateway/providers/4/revalidate",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/check",
+		"/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate",
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, target, nil))
@@ -778,8 +777,8 @@ func TestAFailedSectionReadIsNotReportedAsADeletedCredential(t *testing.T) {
 		want   int
 		field  string
 	}{
-		{"/gateway/providers/4/check", http.StatusBadRequest, "success"},
-		{"/gateway/providers/4/revalidate", http.StatusInternalServerError, "error"},
+		{"/gateway/providers/00000000-0000-0000-0000-000000000004/check", http.StatusBadRequest, "success"},
+		{"/gateway/providers/00000000-0000-0000-0000-000000000004/revalidate", http.StatusInternalServerError, "error"},
 	} {
 		recorder := httptest.NewRecorder()
 		router.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, test.target, nil))

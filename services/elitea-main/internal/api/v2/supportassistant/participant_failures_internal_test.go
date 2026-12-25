@@ -12,11 +12,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -29,7 +30,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 	t.Run("the author cannot be attached", func(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{addErr: errors.New("write refused")}
-		if _, err := handler.ensureTurnParticipants(context.Background(), settings, objectids.ConversationIDFromTestNumber(1), 11); err == nil {
+		if _, err := handler.ensureTurnParticipants(context.Background(), settings, objectids.ConversationIDFromTestNumber(1), objectids.UserIDFromTestNumber(11)); err == nil {
 			t.Fatal("a failed author attach was survived")
 		}
 	})
@@ -37,7 +38,7 @@ func TestAFailedParticipantWriteStopsTheTurn(t *testing.T) {
 	t.Run("the participants read fails", func(t *testing.T) {
 		handler := NewHandler(nil)
 		handler.chat = &fakeChatStore{listErr: errors.New("read failed")}
-		if err := handler.ensureUserParticipant(context.Background(), "7", "1", objectids.ProjectIDFromTestNumber(7), 11); err == nil {
+		if err := handler.ensureUserParticipant(context.Background(), "00000000-0000-0000-0000-000000000007", "1", objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11)); err == nil {
 			t.Fatal("a failed read reported success")
 		}
 	})
@@ -57,7 +58,7 @@ func TestAFailedRepairRefusesTheTurn(t *testing.T) {
 	handler := NewHandler(nil)
 	handler.chat = &fakeChatStore{
 		participants: []conversations.Participant{
-			{ID: 4, EntityName: applicationEntityName,
+			{ID: objectids.ParticipantIDFromTestNumber(4), EntityName: applicationEntityName,
 				EntityMeta: map[string]any{"id": agentText(31), "project_id": projectText(7)}},
 		},
 		updateErr: errors.New("update refused"),
@@ -73,7 +74,7 @@ func TestAFailedRepairRefusesTheTurn(t *testing.T) {
 func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	handler := NewHandler(nil)
 	store := &fakeChatStore{participants: []conversations.Participant{
-		{ID: 4, EntityName: applicationEntityName,
+		{ID: objectids.ParticipantIDFromTestNumber(4), EntityName: applicationEntityName,
 			EntityMeta:     map[string]any{"id": agentText(31), "project_id": projectText(7)},
 			EntitySettings: map[string]any{}},
 	}}
@@ -82,13 +83,13 @@ func TestTheRepairTargetsTheParticipantItFound(t *testing.T) {
 	id, err := handler.attachAgentParticipant(context.Background(),
 		platformconfig.SupportAssistant{ProjectID: objectids.ProjectIDFromTestNumber(7), AgentID: objectids.ApplicationIDFromTestNumber(31)}, "1",
 		agentVersion{ID: objectids.ApplicationVersionIDFromTestNumber(41), AgentType: "openai"})
-	if err != nil || id != 4 {
+	if err != nil || id != objectids.ParticipantIDFromTestNumber(4) {
 		t.Fatalf("attach = (%d, %v), want (4, nil)", id, err)
 	}
 	if len(store.added) != 0 {
 		t.Fatal("an existing participant was attached a second time")
 	}
-	if len(store.updatedIDs) != 1 || store.updatedIDs[0] != "4" {
+	if len(store.updatedIDs) != 1 || store.updatedIDs[0] != "00000000-0000-0000-0000-000000000004" {
 		t.Fatalf("the repair updated %v, want participant 4", store.updatedIDs)
 	}
 	if store.updated[0]["version_id"] != versionText(41) {

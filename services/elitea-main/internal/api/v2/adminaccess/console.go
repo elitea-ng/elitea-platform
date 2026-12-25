@@ -34,6 +34,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -66,7 +67,7 @@ type GrantingRole struct {
 // RoleReader reads administration roles. *PostgresRoles is the production one.
 type RoleReader interface {
 	// HeldRoles are the administration roles the user holds.
-	HeldRoles(ctx context.Context, userID int64) ([]Role, error)
+	HeldRoles(ctx context.Context, userID objectids.UserID) ([]Role, error)
 	// GrantingRoles are the administration roles that hold any of names.
 	GrantingRoles(ctx context.Context, names []string) ([]GrantingRole, error)
 }
@@ -85,7 +86,7 @@ type Elevation struct {
 // *PostgresElevationReader reads the ledger of R2.1 (story R3.10a, issue
 // 2541).
 type ElevationReader interface {
-	ActiveElevation(ctx context.Context, userID, sessionRef int64, now time.Time) (*Elevation, error)
+	ActiveElevation(ctx context.Context, userID objectids.UserID, sessionRef int64, now time.Time) (*Elevation, error)
 }
 
 // NoElevation is the ElevationReader of a composition without a database: no
@@ -93,7 +94,7 @@ type ElevationReader interface {
 type NoElevation struct{}
 
 // ActiveElevation answers none.
-func (NoElevation) ActiveElevation(context.Context, int64, int64, time.Time) (*Elevation, error) {
+func (NoElevation) ActiveElevation(context.Context, objectids.UserID, int64, time.Time) (*Elevation, error) {
 	return nil, nil
 }
 
@@ -276,7 +277,7 @@ func (h *Handler) Document(ctx context.Context, user auth.User) (Document, error
 		body.Areas = append(body.Areas, out)
 	}
 	body.Actions = registry.ConsoleActionsHeld(held)
-	if resolution.UserID > 0 {
+	if resolution.UserID.Valid() {
 		// The roles are the ones the resolution acted with
 		// (PermissionResolution.Roles), from the same query as the areas: a
 		// personal access token that acts with none lists none, not its

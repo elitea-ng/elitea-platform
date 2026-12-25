@@ -1,7 +1,7 @@
 /**
  * ROUTE-013 `/skills` -> index redirect to the first Skills tab
- * (`SkillsTabs = ['all']`, `common/constants.js:484`). The public-project
- * guard (PERM-058) runs on the tab route this lands on.
+ * (`SkillsTabs = ['all']`, `common/constants.js:484`). Access is governed by
+ * backend RBAC rather than a public-project route guard.
  */
 import { createFileRoute, redirect } from '@tanstack/react-router';
 

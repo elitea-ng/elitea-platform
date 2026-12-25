@@ -44,7 +44,7 @@ import * as zod from "zod";
 
 export const ReleaseGateCriterionOutcome = zod
   .object({
-    dimension_id: zod.string(),
+    dimension_id: zod.uuid(),
     kind: zod.enum(["threshold", "no_worse_than"]),
     min_score: zod.number().optional(),
     max_drop: zod.number().optional(),

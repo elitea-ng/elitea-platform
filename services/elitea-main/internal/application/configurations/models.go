@@ -35,8 +35,8 @@ type CurrentModelCatalogItem struct {
 	GatewayModelID *string `json:"gateway_model_id,omitempty"`
 	// RowID is the configuration row the item was read from. It never
 	// reaches the wire; with ProjectID it decides GatewayModelID.
-	RowID       int32   `json:"-"`
-	DisplayName *string `json:"display_name,omitempty"`
+	RowID       objectids.ConfigurationID `json:"-"`
+	DisplayName *string                   `json:"display_name,omitempty"`
 	// Description is the llm_model's optional one-line description
 	// (model_description.go). It is display text for the pickers only.
 	Description     *string             `json:"description,omitempty"`

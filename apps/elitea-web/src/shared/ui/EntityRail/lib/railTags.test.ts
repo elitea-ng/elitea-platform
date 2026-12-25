@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { sortTagsSelectedFirst, toggleTagName, type RailTag } from './railTags';
 
 const tags: readonly RailTag[] = [
-  { id: 1, name: 'alpha' },
-  { id: 2, name: 'beta' },
-  { id: 3, name: 'gamma' },
-  { id: 4, name: 'delta' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'alpha' },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'beta' },
+  { id: '00000003-0000-4000-8001-000000000000', name: 'gamma' },
+  { id: '00000004-0000-4000-8001-000000000000', name: 'delta' },
 ];
 
 describe('sortTagsSelectedFirst', () => {
@@ -35,7 +35,7 @@ describe('sortTagsSelectedFirst', () => {
   });
 
   it('resolves such a name from `extraTags` when the caller has a second cache', () => {
-    const extra: readonly RailTag[] = [{ id: 9, name: 'ghost' }];
+    const extra: readonly RailTag[] = [{ id: '00000009-0000-4000-8001-000000000000', name: 'ghost' }];
     expect(sortTagsSelectedFirst(tags, ['ghost'], extra).map((tag) => tag.name)).toEqual(['ghost', 'alpha', 'beta', 'gamma', 'delta']);
   });
 

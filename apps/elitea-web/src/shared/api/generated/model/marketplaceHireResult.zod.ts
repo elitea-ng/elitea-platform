@@ -53,7 +53,7 @@ export const MarketplaceHireResult = zod
       .describe(
         "A change request of kind `hire` waits for a person to enable the tools.",
       ),
-    change_request_id: zod.string().optional(),
+    change_request_id: zod.uuid().optional(),
   })
   .describe(
     "What the hire created (internal/api/v2/eliteacore/marketplace_hire.go).\n",

@@ -34,7 +34,7 @@ type CurrentToolkit struct {
 	Name          *string
 	Description   *string
 	Settings      any
-	AuthorID      int32
+	AuthorID      objectids.UserID
 	SharedOwnerID *objectids.ProjectID
 	SharedID      *objectids.ToolkitID
 	Meta          any
@@ -99,10 +99,10 @@ func (r *CurrentToolkitsRepository) Get(
 func (r *CurrentToolkitsRepository) GetMCPVisible(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int32,
+	actorID objectids.UserID,
 	toolkitID objectids.ToolkitID,
 ) (CurrentToolkit, error) {
-	if actorID <= 0 {
+	if !actorID.Valid() {
 		return CurrentToolkit{}, ErrInvalidCurrentToolkitRequest
 	}
 	return r.get(ctx, projectID, toolkitID, &actorID)
@@ -112,7 +112,7 @@ func (r *CurrentToolkitsRepository) get(
 	ctx context.Context,
 	projectID objectids.ProjectID,
 	toolkitID objectids.ToolkitID,
-	actorID *int32,
+	actorID *objectids.UserID,
 ) (CurrentToolkit, error) {
 	if ctx == nil || !projectID.Valid() || !toolkitID.Valid() {
 		return CurrentToolkit{}, ErrInvalidCurrentToolkitRequest
@@ -145,7 +145,7 @@ func (r *CurrentToolkitsRepository) get(
 						ctx,
 						sqlcgen.GetCurrentMCPToolkitVisibleToActorParams{
 							ToolkitID: toolkitID,
-							ActorID:   *actorID,
+							ActorID:   objectids.PG(*actorID),
 						},
 					)
 				default:

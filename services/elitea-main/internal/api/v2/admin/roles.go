@@ -56,7 +56,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"os"
@@ -64,6 +63,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
@@ -452,7 +453,7 @@ func mergePermissionCatalogue(granted, declared []string) []string {
 
 func (h *Handler) centralRoles(ctx context.Context, mode string) ([]string, error) {
 	rows, err := h.pool.Query(ctx,
-		`SELECT name FROM public.auth_core__role WHERE mode = $1 ORDER BY id`, mode)
+		`SELECT name FROM public.auth_core__role WHERE mode = $1 ORDER BY seq`, mode)
 	if err != nil {
 		return nil, fmt.Errorf("read roles: %w", err)
 	}
@@ -462,7 +463,7 @@ func (h *Handler) centralRoles(ctx context.Context, mode string) ([]string, erro
 
 func (h *Handler) projectRoles(ctx context.Context, projectID objectids.ProjectID) ([]string, error) {
 	rows, err := h.pool.Query(ctx,
-		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY id`, projectID)
+		`SELECT name FROM public.auth_core__project_role WHERE project_id = $1 ORDER BY seq`, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("read project roles: %w", err)
 	}

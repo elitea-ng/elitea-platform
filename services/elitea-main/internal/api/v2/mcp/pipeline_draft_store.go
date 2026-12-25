@@ -44,7 +44,7 @@ var (
 type PipelineDraftSession struct {
 	ID            string                          `json:"id"`
 	ProjectID     objectids.ProjectID             `json:"project_id"`
-	UserID        int64                           `json:"user_id"`
+	UserID        objectids.UserID                `json:"user_id"`
 	Revision      int                             `json:"revision"`
 	DocJSON       json.RawMessage                 `json:"doc_json"`
 	TriggerType   string                          `json:"trigger_type"`
@@ -58,9 +58,9 @@ type PipelineDraftSession struct {
 // PipelineDraftStore persists and atomically updates tenant-scoped pipeline draft sessions.
 type PipelineDraftStore interface {
 	Create(ctx context.Context, session PipelineDraftSession) (PipelineDraftSession, error)
-	Get(ctx context.Context, projectID objectids.ProjectID, userID int64, draftID string, now time.Time) (*PipelineDraftSession, error)
-	CompareAndSwap(ctx context.Context, projectID objectids.ProjectID, userID int64, draftID string, expectedRevision int, nextDoc json.RawMessage, now time.Time) (*PipelineDraftSession, error)
-	CompareAndSwapWithTarget(ctx context.Context, projectID objectids.ProjectID, userID int64, draftID string, expectedRevision int, nextDoc json.RawMessage, applicationID *objectids.ApplicationID, versionID *objectids.ApplicationVersionID, now time.Time) (*PipelineDraftSession, error)
+	Get(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, draftID string, now time.Time) (*PipelineDraftSession, error)
+	CompareAndSwap(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, draftID string, expectedRevision int, nextDoc json.RawMessage, now time.Time) (*PipelineDraftSession, error)
+	CompareAndSwapWithTarget(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, draftID string, expectedRevision int, nextDoc json.RawMessage, applicationID *objectids.ApplicationID, versionID *objectids.ApplicationVersionID, now time.Time) (*PipelineDraftSession, error)
 	SweepExpired(ctx context.Context, projectID objectids.ProjectID, now time.Time, limit int) (int64, error)
 }
 
@@ -118,7 +118,7 @@ func (m *MemoryPipelineDraftStore) Create(_ context.Context, session PipelineDra
 	return copyDraftSession(session), nil
 }
 
-func (m *MemoryPipelineDraftStore) Get(_ context.Context, projectID objectids.ProjectID, userID int64, draftID string, now time.Time) (*PipelineDraftSession, error) {
+func (m *MemoryPipelineDraftStore) Get(_ context.Context, projectID objectids.ProjectID, userID objectids.UserID, draftID string, now time.Time) (*PipelineDraftSession, error) {
 	id, ok := validDraftID(draftID)
 	if !ok {
 		return nil, ErrDraftNotFound
@@ -135,7 +135,7 @@ func (m *MemoryPipelineDraftStore) Get(_ context.Context, projectID objectids.Pr
 
 func (m *MemoryPipelineDraftStore) CompareAndSwap(
 	ctx context.Context,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
@@ -146,7 +146,7 @@ func (m *MemoryPipelineDraftStore) CompareAndSwap(
 
 func (m *MemoryPipelineDraftStore) CompareAndSwapWithTarget(
 	_ context.Context,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
@@ -261,7 +261,7 @@ RETURNING id::text, project_id, user_id, revision, doc_json, trigger_type,
 	return scanPipelineDraftSession(row)
 }
 
-func (s *PostgresPipelineDraftStore) Get(ctx context.Context, projectID objectids.ProjectID, userID int64, draftID string, now time.Time) (*PipelineDraftSession, error) {
+func (s *PostgresPipelineDraftStore) Get(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, draftID string, now time.Time) (*PipelineDraftSession, error) {
 	schema, ok := projectSchema(projectID.String())
 	if !ok {
 		return nil, errors.New("invalid project id")
@@ -291,7 +291,7 @@ WHERE id = $1::uuid
 
 func (s *PostgresPipelineDraftStore) CompareAndSwap(
 	ctx context.Context,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,
@@ -302,7 +302,7 @@ func (s *PostgresPipelineDraftStore) CompareAndSwap(
 
 func (s *PostgresPipelineDraftStore) CompareAndSwapWithTarget(
 	ctx context.Context,
-	projectID objectids.ProjectID, userID int64,
+	projectID objectids.ProjectID, userID objectids.UserID,
 	draftID string,
 	expectedRevision int,
 	nextDoc json.RawMessage,

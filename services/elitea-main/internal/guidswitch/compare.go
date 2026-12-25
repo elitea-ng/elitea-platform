@@ -118,7 +118,7 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		return nil, err
 	}
 	moving := map[string]Entry{}
-	ownTables := map[string]bool{}
+	ownTables := map[string]string{} // table -> the column that held the GUID
 	providerTables := map[string]bool{}
 	for _, e := range entries {
 		if e.FromProvider() {
@@ -139,8 +139,8 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		if e.Path == "" && e.Type != "text" && !strings.HasPrefix(e.Type, "character varying") {
 			moving[table+"."+e.Column] = e
 		}
-		if e.Column == "id" && ownTable(e) != "" {
-			ownTables[table] = true
+		if kind := ownKindOf(e); e.Column == "id" && kind != "" {
+			ownTables[table] = guidColumnOf(kind)
 		}
 	}
 	var diffs []string
@@ -157,11 +157,11 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		switch kind {
 		case "column":
 			table, column, _ := cutLast(rest, ".")
-			return ownTables[table] && column == "uuid"
+			return ownTables[table] != "" && column == ownTables[table]
 		case "constraint", "index":
 			table, _, _ := cutLast(rest, ".")
 			value := fresh[key]
-			return ownTables[table] && strings.HasSuffix(value, " columns=uuid")
+			return ownTables[table] != "" && strings.HasSuffix(value, " columns="+ownTables[table])
 		}
 		return false
 	}
@@ -215,8 +215,8 @@ func Compare(converted, fresh Signature, rawList []byte) ([]string, error) {
 		}
 		return providerTables[table] || providerOwnTable(table)
 	}
-	for key := range converted {
-		if _, ok := fresh[key]; !ok && !addedBySwitch[key] && !ofProvider(key) {
+	for key, value := range converted {
+		if _, ok := fresh[key]; !ok && !addedBySwitch[key] && !addedSeq(key, value) && !ofProvider(key) {
 			diffs = append(diffs, key+onlyInConverted)
 		}
 	}
@@ -250,6 +250,28 @@ var addedBySwitch = map[string]bool{
 	// The functions that replace the two of the approval ledger (replacedBySwitch).
 	"function " + approvalLedgerHeldName + "(p_project uuid, p_execution text, p_actor bigint)": true,
 	"function " + approvalLedgerDeletedName + "(p_project uuid)":                                true,
+}
+
+// addedSeq says whether a signature key is the internal column seq of a kind that
+// keeps its old number there. The switch adds it when no migration has made it, so
+// a database that has not run the switch does not have it. PostgreSQL 18 keeps
+// "seq is not null" as a constraint, which comes with the column.
+func addedSeq(key, value string) bool {
+	kind, name, _ := strings.Cut(key, " ")
+	table, _, _ := cutLast(name, ".")
+	if kind != "column" && (kind != "constraint" || value != "n columns=seq") {
+		return false
+	}
+	for _, k := range kindTable {
+		own := k.Table
+		if !k.Shared {
+			own = "p_*." + own
+		}
+		if k.KeepSeq && table == own && (kind == "constraint" || strings.HasSuffix(name, ".seq")) {
+			return true
+		}
+	}
+	return false
 }
 
 // replacedBySwitch are the functions that the switch drops on purpose and

@@ -156,11 +156,11 @@ function mockSignInBackend(check: () => Response | Promise<Response>) {
   server.use(
     http.post(`${BASE}/configurations/configurations/00000007-0000-4000-8001-000000000000`, async ({ request }) => {
       calls.created.push(await request.json());
-      return HttpResponse.json({ id: 11, uuid: UUID, uid: UUID, type: 'outlook' });
+      return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', uuid: UUID, uid: UUID, type: 'outlook' });
     }),
-    http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/11`, async ({ request }) => {
+    http.put(`${BASE}/configurations/configuration/00000007-0000-4000-8001-000000000000/00000011-0000-4000-8001-000000000000`, async ({ request }) => {
       calls.updated.push(await request.json());
-      return HttpResponse.json({ id: 11, uuid: UUID, uid: UUID, type: 'outlook' });
+      return HttpResponse.json({ id: '00000011-0000-4000-8001-000000000000', uuid: UUID, uid: UUID, type: 'outlook' });
     }),
     http.post(`${BASE}/microsoft_login\\:start`, () => HttpResponse.json(START)),
     http.post(`${BASE}/microsoft_login\\:redeem`, () => {
@@ -269,7 +269,7 @@ describe('Microsoft credential form — sign-in', () => {
     // A rename after the sign-in changes the label, never the stable elitea_title other domains resolve the credential by.
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'renamed-outlook' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('11'));
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('00000011-0000-4000-8001-000000000000'));
     expect(calls.created).toHaveLength(1);
     expect(calls.updated).toHaveLength(1);
     expect(calls.updated[0]).toMatchObject({ label: 'renamed-outlook', elitea_title: 'my-outlook' });

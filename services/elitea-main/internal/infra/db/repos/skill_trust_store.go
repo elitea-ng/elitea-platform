@@ -62,7 +62,7 @@ SELECT COALESCE(meta ->> 'parent_project_id', '') FROM %s.skill_versions WHERE s
 	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT revision, publisher_project_id, trusted_by, trusted_at, revoked_by, revoked_at, source
-FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
+FROM %s.skill_trust WHERE skill_id = $1 ORDER BY trusted_at, id`, schema), skillID)
 	if err != nil {
 		return skilltrust.Status{}, "", fmt.Errorf("skill trust: read history: %w", err)
 	}
@@ -71,7 +71,7 @@ FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
 	for rows.Next() {
 		var record skilltrust.Record
 		var publisherID *objectids.ProjectID
-		var trustedBy, revokedBy *int32
+		var trustedBy, revokedBy *objectids.UserID
 		var trustedAt time.Time
 		var revokedAt *time.Time
 		if err := rows.Scan(&record.Revision, &publisherID, &trustedBy, &trustedAt, &revokedBy, &revokedAt, &record.Source); err != nil {
@@ -82,11 +82,11 @@ FROM %s.skill_trust WHERE skill_id = $1 ORDER BY id`, schema), skillID)
 			record.PublisherProjectID = publisherID
 		}
 		if trustedBy != nil {
-			id := int64(*trustedBy)
+			id := *trustedBy
 			record.TrustedBy = &id
 		}
 		if revokedBy != nil {
-			id := int64(*revokedBy)
+			id := *revokedBy
 			record.RevokedBy = &id
 		}
 		if revokedAt != nil {
@@ -164,10 +164,10 @@ UPDATE %s.skill_trust SET revoked_at = now(), revoked_by = $2 WHERE skill_id = $
 	return status, int(tag.RowsAffected()), err
 }
 
-func actorOf(ctx context.Context) (int64, bool) {
+func actorOf(ctx context.Context) (objectids.UserID, bool) {
 	user, ok := auth.UserFromContext(ctx)
 	if !ok {
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return user.OwningUserID()
 }

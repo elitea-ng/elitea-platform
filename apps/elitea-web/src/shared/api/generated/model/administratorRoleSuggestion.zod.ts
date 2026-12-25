@@ -46,7 +46,7 @@ import { SuggestedNarrowRole } from "./suggestedNarrowRole.zod";
 
 export const AdministratorRoleSuggestion = zod
   .object({
-    user_id: zod.int(),
+    user_id: zod.uuid(),
     period_days: zod
       .int()
       .describe("The period of the audit rows read, in days (90)."),

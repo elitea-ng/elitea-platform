@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -291,9 +292,9 @@ func TestAddressSweepWaitsForAHoldAndErasureDoesNot(t *testing.T) {
 	ing := newTestIngester()
 	ctx := context.Background()
 
-	held := addressedInput(TypeAuthzDenied, 3301, "198.51.100.1")
+	held := addressedInput(TypeAuthzDenied, objectids.UserIDFromTestNumber(3301), "198.51.100.1")
 	ingestOne(t, pool, ing, held)
-	neighbour := addressedInput(TypeAuthzDenied, 3302, "2001:db8:5:6::/64")
+	neighbour := addressedInput(TypeAuthzDenied, objectids.UserIDFromTestNumber(3302), "2001:db8:5:6::/64")
 	neighbourRow, _ := ingestOne(t, pool, ing, neighbour)
 	backdateRows(t, pool, neighbourRow.Partition, neighbourRow.Epoch, 48)
 
@@ -310,7 +311,7 @@ func TestAddressSweepWaitsForAHoldAndErasureDoesNot(t *testing.T) {
 	}
 
 	// Erasure of the held person still nulls the clear key.
-	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, 3301) }); err != nil {
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return Delete(ctx, tx, objectids.UserIDFromTestNumber(3301)) }); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 	if k := clientKeyOf(t, pool, held.EventID); k != nil {

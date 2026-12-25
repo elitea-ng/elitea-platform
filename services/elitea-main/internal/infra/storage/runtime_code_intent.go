@@ -84,7 +84,7 @@ type OriginalCodeVisit struct {
 	TenantID                string
 	ResourceProjectID       objectids.ProjectID
 	ProjectionProjectID     objectids.ProjectID
-	ActorID                 int64
+	ActorID                 objectids.UserID
 	CurrentClaimAttempt     uint64
 	CurrentClaimID          string
 	CurrentWorkloadIdentity string

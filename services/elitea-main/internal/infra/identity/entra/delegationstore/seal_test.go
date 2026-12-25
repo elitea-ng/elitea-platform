@@ -65,7 +65,7 @@ func TestSignInCiphertextDoesNotOpenWhenAnyAADFieldChanges(t *testing.T) {
 	base := SignInAAD{
 		AssertionID:   "0192f5e2-7c3a-7b1e-8a9d-000000000001",
 		SessionDigest: SessionDigest("session-a"),
-		UserID:        42,
+		UserID:        objectids.UserIDFromTestNumber(42),
 		TenantID:      "aaaaaaaa-0000-4000-8000-000000000001",
 		ObjectID:      "cccccccc-0000-4000-8000-000000000003",
 		Audience:      "11111111-1111-1111-1111-111111111111",
@@ -75,7 +75,7 @@ func TestSignInCiphertextDoesNotOpenWhenAnyAADFieldChanges(t *testing.T) {
 	mutations := map[string]func(a *SignInAAD){
 		"assertion_id": func(a *SignInAAD) { a.AssertionID = "0192f5e2-7c3a-7b1e-8a9d-0000000000ff" },
 		"session":      func(a *SignInAAD) { a.SessionDigest = SessionDigest("session-b") },
-		"user_id":      func(a *SignInAAD) { a.UserID = 43 },
+		"user_id":      func(a *SignInAAD) { a.UserID = objectids.UserIDFromTestNumber(43) },
 		"tid":          func(a *SignInAAD) { a.TenantID = "bbbbbbbb-0000-4000-8000-000000000002" },
 		"oid":          func(a *SignInAAD) { a.ObjectID = "dddddddd-0000-4000-8000-000000000004" },
 		"audience":     func(a *SignInAAD) { a.Audience = "other" },

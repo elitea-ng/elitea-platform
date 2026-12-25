@@ -17,3 +17,11 @@ func mustProject(text string) objectids.ProjectID {
 	}
 	return id
 }
+
+// uid is the user id of a test number (the zero id for 0).
+func uid(n uint64) objectids.UserID {
+	if n == 0 {
+		return objectids.UserID{}
+	}
+	return objectids.UserIDFromTestNumber(n)
+}

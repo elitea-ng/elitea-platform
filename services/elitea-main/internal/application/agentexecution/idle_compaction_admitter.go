@@ -223,7 +223,7 @@ func (a *IdleCompactionAdmitter) populateSummaryRevalidation(ctx context.Context
 	}
 	target.ModelCatalog = &catalog
 	target.PublicProjectID = a.publicProjectID
-	if a.userDefaults != nil && target.UserDefaultSummary == nil && target.Turn.ActorUserID > 0 {
+	if a.userDefaults != nil && target.UserDefaultSummary == nil && target.Turn.ActorUserID.Valid() {
 		userDefaults, err := a.userDefaults.DefaultSummaryLLMSettings(ctx, target.Turn.ActorUserID)
 		if err != nil {
 			return err

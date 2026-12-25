@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/google/uuid"
 )
 
@@ -24,8 +25,8 @@ func sampleEvent() SecurityEvent {
 		Action:               "credential.use",
 		Effect:               EffectDeny,
 		Reasons:              []string{"grant.missing", "epoch.stale"},
-		PrincipalRef:         "user:7",
-		ActorChain:           []string{"agent:binding-1", "user:7"},
+		PrincipalRef:         "user:00000000-0000-0000-0000-000000000007",
+		ActorChain:           []string{"agent:binding-1", "user:00000000-0000-0000-0000-000000000007"},
 		ActorFidelity:        FidelityConfiguredAct,
 		CallingApplicationID: "client-abc",
 		AuthenticationRef:    "pat:991",
@@ -254,7 +255,7 @@ func jsonbLike(t *testing.T, canonical []byte) []byte {
 // sampleAccessEvent is a role assignment as the admin routes append it.
 func sampleAccessEvent() SecurityEvent {
 	event := NewAdminAccessChanged(AdminAccessChanged{
-		ActorUserID: 7,
+		ActorUserID: objectids.UserIDFromTestNumber(7),
 		SubjectType: "user",
 		SubjectID:   "42",
 		Change: AccessChange{
@@ -308,7 +309,7 @@ func TestAdminAccessChangedCanonicalCarriesTheSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	if decoded.Subject != "user/42" || decoded.Data.Action != "admin.access.role_assignment" ||
-		decoded.Data.PrincipalRef != "user:7" {
+		decoded.Data.PrincipalRef != "user:00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("decoded = %+v", decoded)
 	}
 	access := decoded.Data.Access

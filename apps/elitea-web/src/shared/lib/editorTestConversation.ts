@@ -9,17 +9,15 @@
  * conversation's own project.
  */
 
-/** A GUID (project, agent, version) or a positive whole number (the user). */
-const IDENTITY_PART = /^(?:[1-9][0-9]*|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+import { isObjectId } from '@elitea/client-core/ids';
 
 /**
  * A stable key for one test subject, or `undefined` while any part is missing
- * or is neither a GUID nor, for the user, a positive whole number (the shape Main's `editor_test`
- * identity check accepts). Callers pass the parts in a fixed order, for
+ * or is not a GUID (the shape Main's `editor_test` identity check accepts). Callers pass the parts in a fixed order, for
  * example user, project, application, version.
  */
 export function editorTestIdentityKey(parts: readonly (string | undefined)[]): string | undefined {
-  return parts.every((part) => part !== undefined && IDENTITY_PART.test(part)) ? parts.join(':') : undefined;
+  return parts.every((part) => isObjectId(part)) ? parts.join(':') : undefined;
 }
 
 export interface ApplicationParticipantInput {

@@ -49,9 +49,9 @@ export const VersionToolkitError = zod.object({
       "connection_error when the provider rejected the credential; value_error when the credential, or a secret it names, does not resolve.\n",
     ),
   loc: zod
-    .array(zod.union([zod.string(), zod.int()]))
+    .array(zod.string())
     .describe(
-      '["tools", <tool id>, "__root__"]. The second item is the attached toolkit\'s id (an integer); the other two are strings.\n',
+      '["tools", <toolkit GUID>, "__root__"]. The second item is the attached toolkit\'s id.\n',
     ),
   msg: zod
     .string()

@@ -69,6 +69,7 @@ var mediaTenantColumns = []mediaColumn{
 	{"", "chat_participants", "entity_meta"},
 	{"", "chat_message_group", "meta"},
 	{"", "chat_message_items", "meta"},
+	{"", "chat_message_trace_step", "attrs"},
 	{"", "chat_messages_text", "content"},
 	{"", "chat_messages_attachment", "content"},
 }

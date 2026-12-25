@@ -10,11 +10,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -26,7 +27,7 @@ import (
 // titleVerdicts answers each credential reference by its title.
 type titleVerdicts map[string]configurations.ToolkitCredentialVerdict
 
-func (v titleVerdicts) CheckToolkitCredentialReference(_ context.Context, _ objectids.ProjectID, _ *int32, _ string, reference map[string]any) configurations.ToolkitCredentialVerdict {
+func (v titleVerdicts) CheckToolkitCredentialReference(_ context.Context, _ objectids.ProjectID, _ *objectids.UserID, _ string, reference map[string]any) configurations.ToolkitCredentialVerdict {
 	title, _ := reference["elitea_title"].(string)
 	return v[title]
 }
@@ -48,7 +49,7 @@ func TestVersionValidatorReportsTheToolkitWhoseCredentialFails(t *testing.T) {
 		var toolID objectids.ToolkitID
 		if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.elitea_tools (name, type, settings, owner_id, author_id, description, meta, created_at)
-VALUES ($1, $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', 1, 'seeded', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, name, toolType, settings).Scan(&toolID); err != nil {
+VALUES ($1, $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'seeded', '{}'::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, name, toolType, settings).Scan(&toolID); err != nil {
 			t.Fatalf("seed toolkit %s: %v", name, err)
 		}
 		if _, err := pool.Exec(ctx, `

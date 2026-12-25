@@ -20,7 +20,7 @@ import (
 // from the display label.
 func TestConfigurationJSONCarriesEliteaTitleAndName(t *testing.T) {
 	payload, err := json.Marshal(Configuration{
-		ID: 11, ProjectID: objectids.ProjectIDFromTestNumber(7), Label: "My Prod Key", Name: "internal-key-v1",
+		ID: objectids.ConfigurationIDFromTestNumber(11), ProjectID: objectids.ProjectIDFromTestNumber(7), Label: "My Prod Key", Name: "internal-key-v1",
 		Type: "github", Section: "credentials",
 	})
 	if err != nil {
@@ -43,7 +43,7 @@ func TestConfigurationJSONCarriesEliteaTitleAndName(t *testing.T) {
 // must not recurse.
 func TestConfigurationListItemsCarryEliteaTitle(t *testing.T) {
 	payload, err := json.Marshal(ListResponse{
-		Items: []Configuration{{ID: 1, Name: "first"}, {ID: 2, Name: "second"}},
+		Items: []Configuration{{ID: objectids.ConfigurationIDFromTestNumber(1), Name: "first"}, {ID: objectids.ConfigurationIDFromTestNumber(2), Name: "second"}},
 		Total: 2,
 	})
 	if err != nil {

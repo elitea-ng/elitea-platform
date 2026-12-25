@@ -22,8 +22,9 @@ var flightProject = objectids.ProjectIDFromTestNumber(7)
 
 const (
 	flightThread = "0b6f9a52-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
-	flightOwner  = int64(11)
 )
+
+var flightOwner = objectids.UserIDFromTestNumber(11)
 
 // flightRepo is the publish half of the repository. The other methods are
 // not called by Publish; the embedded nil interface panics if one is.
@@ -40,7 +41,7 @@ type flightRepo struct {
 }
 
 func (r *flightRepo) WorkspaceBucket(context.Context, objectids.ProjectID) (workspacestore.WorkspaceBucket, bool, error) {
-	return workspacestore.WorkspaceBucket{ID: 1, Name: storage.WorkspaceBucketName}, true, nil
+	return workspacestore.WorkspaceBucket{ID: objectids.V4FromTestNumber[objectids.BucketID](1), Name: storage.WorkspaceBucketName}, true, nil
 }
 
 func (r *flightRepo) PublishPrecheck(context.Context, workspacestore.Thread, string) (workspacestore.PublishPrecheck, error) {

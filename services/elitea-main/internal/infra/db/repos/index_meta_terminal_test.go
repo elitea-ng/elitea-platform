@@ -21,7 +21,7 @@ func TestCurrentIndexMetaTerminalBindingUsesFrozenAdmissionEvidence(t *testing.T
 	frozen := []byte(`{"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"pgvector_configuration":{"__elitea_frozen_configuration_v1":true}}}`)
 	store := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{
 		objectids.ProjectIDFromTestNumber(7),
-		"13",
+		"00000000-0000-0000-0000-000000000013",
 		objectids.ToolkitIDFromTestNumber(19),
 		"Docs",
 		"meta-1",
@@ -38,7 +38,7 @@ func TestCurrentIndexMetaTerminalBindingUsesFrozenAdmissionEvidence(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	if binding.ResourceProjectID != objectids.ProjectIDFromTestNumber(7) || binding.ActorUserID != 13 ||
+	if binding.ResourceProjectID != objectids.ProjectIDFromTestNumber(7) || binding.ActorUserID != objectids.UserIDFromTestNumber(13) ||
 		binding.ToolkitID != objectids.ToolkitIDFromTestNumber(19) || binding.IndexName != "Docs" ||
 		binding.MetaID != "meta-1" || binding.ExecutionID != "execution-1" ||
 		binding.Generation != 3 || binding.IndexGeneration != 8 ||

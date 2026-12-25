@@ -383,7 +383,7 @@ fn agent_pipeline_request(
             "type": "application",
             "name": "release-agent",
             "description": "Summarizes one release.",
-            "author_id": 11,
+            "author_id": "00000000-0000-0000-0000-000000000011",
             "settings": {"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
             "meta": {},
             "created_at": "2026-08-21T10:00:00Z",
@@ -1138,7 +1138,7 @@ fn saved_application_tool_with_id(
         "type": "application",
         "name": alias,
         "description": "Resolve one release name.",
-        "author_id": 11,
+        "author_id": "00000000-0000-0000-0000-000000000011",
         "settings": {
             "application_id": ApplicationId::from_test_number(application_number),
             "application_version_id": ApplicationVersionId::from_test_number(version_number)

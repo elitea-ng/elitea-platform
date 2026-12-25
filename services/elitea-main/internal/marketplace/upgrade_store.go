@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 
@@ -18,10 +17,10 @@ import (
 // moved, so the next update diffs from there. A fork made before forks recorded
 // their origin gets the record here, as its first one. schema is the quoted
 // tenant schema.
-func MoveFork(ctx context.Context, db DB, schema string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version StoredVersion, actor int64) error {
+func MoveFork(ctx context.Context, db DB, schema string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, version StoredVersion, actor objectids.UserID) error {
 	origin, err := json.Marshal(map[string]any{
 		MetaOriginKind:        OriginForked,
-		MetaOriginListingID:   strconv.FormatInt(version.ListingID, 10),
+		MetaOriginListingID:   version.ListingID.String(),
 		MetaOriginVersionID:   version.VersionID.String(),
 		MetaOriginDigest:      hex.EncodeToString(version.Digest[:]),
 		MetaOriginVersionName: version.Name,
@@ -66,7 +65,7 @@ WHERE project_id = $1 AND entity_kind = 'agent' AND entity_id = $2 AND mode = 'i
 }
 
 // LoadVersionInfo reads one listing version as the upgrade plan shows it.
-func LoadVersionInfo(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (Version, error) {
+func LoadVersionInfo(ctx context.Context, db DB, listingID objectids.ListingID, versionID objectids.ObjectID) (Version, error) {
 	var (
 		v       Version
 		digest  []byte
@@ -90,7 +89,7 @@ FROM elitea_marketplace.listing_versions WHERE listing_id = $1 AND version_id = 
 }
 
 // RatingOf is the listing's rating, as the plan's feedback summary shows it.
-func RatingOf(ctx context.Context, db DB, listingID int64) (avg *float64, count int, err error) {
+func RatingOf(ctx context.Context, db DB, listingID objectids.ListingID) (avg *float64, count int, err error) {
 	err = db.QueryRow(ctx, `SELECT rating_avg::float8, rating_count FROM elitea_marketplace.listings WHERE id = $1`, listingID).
 		Scan(&avg, &count)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -111,7 +110,7 @@ func Newer(a, b Version) bool {
 }
 
 // StateOf reads the stored state of a version and whether it was withdrawn.
-func StateOf(ctx context.Context, db DB, listingID int64, versionID objectids.ObjectID) (state, reason string, err error) {
+func StateOf(ctx context.Context, db DB, listingID objectids.ListingID, versionID objectids.ObjectID) (state, reason string, err error) {
 	err = db.QueryRow(ctx, `
 SELECT state, state_reason FROM elitea_marketplace.listing_versions WHERE listing_id = $1 AND version_id = $2`,
 		listingID, versionID).Scan(&state, &reason)

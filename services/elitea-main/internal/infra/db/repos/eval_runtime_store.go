@@ -70,15 +70,15 @@ func evalSchemaOf(projectID objectids.ProjectID) (string, error) {
 // mapping, and the agent's participant and its mapping, whose
 // `entity_settings.version_id` pins the version the run scores.
 func (s *EvalRuntimeStore) PrepareConversation(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string,
-) (string, int64, error) {
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID, name string,
+) (string, objectids.ParticipantID, error) {
 	schema, err := evalSchemaOf(projectID)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return "", 0, fmt.Errorf("begin: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -87,7 +87,7 @@ func (s *EvalRuntimeStore) PrepareConversation(
 	}
 	meta, err := json.Marshal(map[string]any{"conversation_type": EvalConversationSource, "is_hidden": true})
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	var conversationID objectids.ConversationID
 	var conversationUUID string
@@ -96,59 +96,59 @@ INSERT INTO %s.chat_conversations (name, is_private, author_id, meta, source, cr
 VALUES ($1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, schema), name, actorUserID, string(meta), EvalConversationSource,
 	).Scan(&conversationID, &conversationUUID); err != nil {
-		return "", 0, fmt.Errorf("create conversation: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("create conversation: %w", err)
 	}
 
 	authorMeta, _ := json.Marshal(map[string]any{"id": actorUserID})
 	authorID, err := evalFindOrCreateParticipant(ctx, tx, schema, evalUserEntityName, authorMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := evalMapParticipant(ctx, tx, schema, conversationID, authorID, []byte(`{}`)); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	agentMeta, _ := json.Marshal(map[string]any{"id": applicationID, "project_id": projectID})
 	agentID, err := evalFindOrCreateParticipant(ctx, tx, schema, evalApplicationEntityName, agentMeta)
 	if err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	// The version is pinned on the MAPPING, which belongs to this conversation;
 	// the participant is shared across conversations.
 	settings, _ := json.Marshal(map[string]any{"version_id": versionID})
 	if err := evalMapParticipant(ctx, tx, schema, conversationID, agentID, settings); err != nil {
-		return "", 0, err
+		return "", objectids.ParticipantID{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return "", 0, fmt.Errorf("commit: %w", err)
+		return "", objectids.ParticipantID{}, fmt.Errorf("commit: %w", err)
 	}
 	return conversationUUID, agentID, nil
 }
 
-func evalFindOrCreateParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta []byte) (int64, error) {
-	var id int64
+func evalFindOrCreateParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta []byte) (objectids.ParticipantID, error) {
+	var id objectids.ParticipantID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
 WHERE entity_name = $1::text
   AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
   AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
-ORDER BY id
+ORDER BY seq
 LIMIT 1`, schema), entityName, entityMeta).Scan(&id)
 	if err == nil {
 		return id, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("look up %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("look up %s participant: %w", entityName, err)
 	}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, entityMeta).Scan(&id); err != nil {
-		return 0, fmt.Errorf("create %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("create %s participant: %w", entityName, err)
 	}
 	return id, nil
 }
 
-func evalMapParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings []byte) error {
+func evalMapParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings []byte) error {
 	// ON CONFLICT names the columns, not the constraint: its generated name
 	// differs between a ledgered tenant and the bootstrap schema.
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
@@ -227,14 +227,14 @@ SELECT response.is_streaming,
        response.meta ? 'authorization_requests',
        COALESCE(response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE((
-           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.id)
+           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.seq)
            FROM %[1]s.chat_message_items AS item
            JOIN %[1]s.chat_messages_text AS item_text ON item_text.id = item.id
            WHERE item.message_group_id = response.id
              AND item.item_type = 'text_message'
        ), '')
 FROM %[1]s.chat_message_group AS response
-WHERE response.uuid = $1::uuid`, schema), responseMessageID).Scan(
+WHERE response.id = $1::uuid`, schema), responseMessageID).Scan(
 		&streaming, &turn.Failed, &turn.Failure, &turn.FailureCode, &hitl, &auth, &ol, &turn.Text)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

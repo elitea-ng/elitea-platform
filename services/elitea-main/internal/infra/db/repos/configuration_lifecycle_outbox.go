@@ -179,9 +179,10 @@ func mapCurrentConfigurationLifecycleEvent(
 ) (configurationapp.CurrentConfigurationLifecycleEvent, currentConfigurationLifecycleIdentity, bool) {
 	operation := configurationapp.CurrentConfigurationLifecycleOperation(row.Operation)
 	resourceProjectID, resourceProjectOK := objectids.FromPG[objectids.ProjectID](row.ResourceProjectID)
+	actorID, actorOK := objectids.FromPG[objectids.UserID](row.ActorID)
 	if !validCurrentPersistenceUUID(row.EventID, true) || !resourceProjectOK || !resourceProjectID.Valid() ||
 		!validCurrentPersistenceUUID(row.ConfigurationUuid, false) || row.Revision <= 0 ||
-		!validCurrentConfigurationLifecycleOperationForStore(operation) || row.ActorID <= 0 ||
+		!validCurrentConfigurationLifecycleOperationForStore(operation) || !actorOK || !actorID.Valid() ||
 		len(row.SanitizedSnapshot) < 2 || len(row.SanitizedSnapshot) > maxCurrentLifecycleSnapshotBytes ||
 		len(row.SnapshotDigest) != 32 || row.AttemptCount <= 0 ||
 		row.AttemptCount > configurationapp.MaxCurrentConfigurationLifecycleAttempts ||
@@ -197,7 +198,7 @@ func mapCurrentConfigurationLifecycleEvent(
 		ConfigurationUUID: row.ConfigurationUuid,
 		Revision:          row.Revision,
 		Operation:         operation,
-		ActorID:           row.ActorID,
+		ActorID:           actorID,
 		Snapshot:          append([]byte(nil), row.SanitizedSnapshot...),
 		SnapshotDigest:    digest,
 		AttemptCount:      int(row.AttemptCount),

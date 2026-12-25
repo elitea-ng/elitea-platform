@@ -332,8 +332,8 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
     // 3) F5 reload lazy State tab hydration + fanout_summary_v1 container folding with max_concurrency=1
     configureGeneratedClient({ baseUrl: '/api/v2' });
     server.use(
-      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/808', () =>
-        HttpResponse.json({ id: 808, message_group_id: 12, kind: 'tool_call', tool_inputs: {}, tool_output: '{"hydratedKey":"yes"}', text: null, thinking: null }),
+      http.get('*/elitea_core/message_trace/prompt_lib/00000007-0000-4000-8001-000000000000/00000808-0000-4000-8001-000000000000', () =>
+        HttpResponse.json({ id: '00000808-0000-4000-8001-000000000000', message_group_id: '00000012-0000-4000-8001-000000000000', kind: 'tool_call', tool_inputs: {}, tool_output: '{"hydratedKey":"yes"}', text: null, thinking: null }),
       ),
     );
     const lazyMsg: ChatMessage = {
@@ -343,7 +343,7 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
       content: 'Running map',
       createdAt: AT,
       isPipeline: true,
-      pipelineStateMeta: { keys: ['hydratedKey'], internalKeys: [], traceStepId: 808, traceMessageGroupId: 12 },
+      pipelineStateMeta: { keys: ['hydratedKey'], internalKeys: [], traceStepId: '00000808-0000-4000-8001-000000000000', traceMessageGroupId: '00000012-0000-4000-8001-000000000000' },
       toolActions: [
         {
           id: 'map-container-1',
@@ -391,9 +391,9 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
 
   it('reconstructs persisted fanout_member (map/parallel) rows on F5 reload and unifies split Map batches into one MapReduceCard', async () => {
     const user = userEvent.setup();
-    const mapMemberRow = (id: number, callId: string, ord: number): TraceStepRow => ({
+    const mapMemberRow = (id: string, callId: string, ord: number): TraceStepRow => ({
       id,
-      message_group_id: 76,
+      message_group_id: '00000076-0000-4000-8001-000000000000',
       kind: 'tool_call',
       tool_name: 'SilverPipe',
       parent_agent_name: 'SilverPipe',
@@ -410,9 +410,9 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
         },
       },
     });
-    const parallelMemberRow = (id: number, name: string, callId: string, ord: number): TraceStepRow => ({
+    const parallelMemberRow = (id: string, name: string, callId: string, ord: number): TraceStepRow => ({
       id,
-      message_group_id: 76,
+      message_group_id: '00000076-0000-4000-8001-000000000000',
       kind: 'tool_call',
       tool_name: name,
       parent_agent_name: name,
@@ -429,16 +429,16 @@ describe('V4 Pipeline State Tree, Pure JSON Answer, MapReduceCard, Execution Tre
       },
     });
     const persistedRows: TraceStepRow[] = [
-      mapMemberRow(1, 'fo1_1', 1),
-      mapMemberRow(2, 'fo1_2', 2),
-      { id: 9, message_group_id: 76, kind: 'tool_call', tool_name: 'mid_state', started_at: AT, finished_at: AT, attrs: { node_type: 'state_modifier', pipeline_node_v1: { node_type: 'state_modifier', node_id: 'mid_state' } } },
-      mapMemberRow(3, 'fo1_3', 3),
-      parallelMemberRow(4, 'gold_js_calc', 'fo1_js', 1),
-      { id: 5, message_group_id: 76, kind: 'tool_call', tool_name: 'gold_js_calc', parent_agent_name: 'gold_js_calc', parent_agent_call_id: 'fo1_js', started_at: AT, finished_at: AT, attrs: { node_type: 'code', language: 'javascript', parent_agent_path: [{ name: 'gold_js_calc', call_id: 'fo1_js', sibling_ordinal: 1 }], code_result_v1: { node_id: 'gold_js_calc', ok: true, result: { grand_total: 99 } } } },
-      parallelMemberRow(6, 'w3a-saved-analyst', 'fo1_an', 2),
+      mapMemberRow('00000001-0000-4000-8001-000000000000', 'fo1_1', 1),
+      mapMemberRow('00000002-0000-4000-8001-000000000000', 'fo1_2', 2),
+      { id: '00000009-0000-4000-8001-000000000000', message_group_id: '00000076-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'mid_state', started_at: AT, finished_at: AT, attrs: { node_type: 'state_modifier', pipeline_node_v1: { node_type: 'state_modifier', node_id: 'mid_state' } } },
+      mapMemberRow('00000003-0000-4000-8001-000000000000', 'fo1_3', 3),
+      parallelMemberRow('00000004-0000-4000-8001-000000000000', 'gold_js_calc', 'fo1_js', 1),
+      { id: '00000005-0000-4000-8001-000000000000', message_group_id: '00000076-0000-4000-8001-000000000000', kind: 'tool_call', tool_name: 'gold_js_calc', parent_agent_name: 'gold_js_calc', parent_agent_call_id: 'fo1_js', started_at: AT, finished_at: AT, attrs: { node_type: 'code', language: 'javascript', parent_agent_path: [{ name: 'gold_js_calc', call_id: 'fo1_js', sibling_ordinal: 1 }], code_result_v1: { node_id: 'gold_js_calc', ok: true, result: { grand_total: 99 } } } },
+      parallelMemberRow('00000006-0000-4000-8001-000000000000', 'w3a-saved-analyst', 'fo1_an', 2),
     ];
 
-    const grouped = groupTraceStepsByMessageGroup(persistedRows).get('76')!;
+    const grouped = groupTraceStepsByMessageGroup(persistedRows).get('00000076-0000-4000-8001-000000000000')!;
     const actions = buildToolActions(grouped.thinkingSteps, grouped.toolCalls, AT, undefined, undefined);
     expect(actions.filter((a) => a.type === 'map')).toHaveLength(3);
     expect(actions.filter((a) => a.type === 'parallel')).toHaveLength(2);

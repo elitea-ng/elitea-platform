@@ -72,7 +72,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -81,6 +80,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
@@ -154,9 +154,9 @@ type WebProvider struct {
 	Sealed bool `json:"sealed"`
 	// StatusOK is the admission column of the row; false for a provider with
 	// no row.
-	StatusOK  bool   `json:"status_ok"`
-	ConfigID  int    `json:"config_id,omitempty"`
-	UpdatedAt string `json:"updated_at,omitempty"`
+	StatusOK  bool                      `json:"status_ok"`
+	ConfigID  objectids.ConfigurationID `json:"config_id,omitzero"`
+	UpdatedAt string                    `json:"updated_at,omitempty"`
 }
 
 // The listing's rows for the two providers that hold no platform key. They
@@ -183,7 +183,7 @@ const listWebProviderRowsSQL = `
 	SELECT id, type, data, status_ok, created_at, updated_at
 	  FROM %s.configuration
 	 WHERE type = ANY($1) AND shared = true
-	 ORDER BY id`
+	 ORDER BY seq`
 
 // webProviderTypes are the configuration types the surface reads and writes.
 func webProviderTypes() []string {
@@ -210,7 +210,7 @@ func (h *Handler) readWebProviders(ctx context.Context) ([]WebProvider, error) {
 	found := map[string]WebProvider{}
 	for rows.Next() {
 		var (
-			id                   int
+			id                   objectids.ConfigurationID
 			configurationType    string
 			data                 []byte
 			statusOK             bool
@@ -304,16 +304,16 @@ func (h *Handler) admitWebProviderType(w http.ResponseWriter, r *http.Request) (
 
 // platformWebProviderRow is the row the freeze reads for one type, found
 // again by the same ordering.
-func (h *Handler) platformWebProviderRow(ctx context.Context, configurationType string) (int, bool, error) {
-	var id int
+func (h *Handler) platformWebProviderRow(ctx context.Context, configurationType string) (objectids.ConfigurationID, bool, error) {
+	var id objectids.ConfigurationID
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT id FROM %s.configuration WHERE type = $1 AND shared = true ORDER BY id LIMIT 1`,
+		`SELECT id FROM %s.configuration WHERE type = $1 AND shared = true ORDER BY seq LIMIT 1`,
 		h.publicSchemaIdentifier()), configurationType).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, nil
+		return objectids.ConfigurationID{}, false, nil
 	}
 	if err != nil {
-		return 0, false, err
+		return objectids.ConfigurationID{}, false, err
 	}
 	return id, true, nil
 }
@@ -435,7 +435,7 @@ func (h *Handler) PutWebProviderKey(w http.ResponseWriter, r *http.Request) {
 // platform row and returns the buffered answer and the status the surface
 // reports on success. It returns nil when it already answered the caller.
 func (h *Handler) putWebProviderRow(
-	w http.ResponseWriter, request *http.Request, surface webProviderSurface, key string, id int, found bool,
+	w http.ResponseWriter, request *http.Request, surface webProviderSurface, key string, id objectids.ConfigurationID, found bool,
 ) (*bufferedResponse, int) {
 	// The data object holds the key alone: that is the whole row of these
 	// types, and the delegated update writes `data` whole.
@@ -443,7 +443,7 @@ func (h *Handler) putWebProviderRow(
 	status := http.StatusOK
 	operation := ""
 	if found {
-		chi.RouteContext(request.Context()).URLParams.Add("configID", strconv.Itoa(id))
+		chi.RouteContext(request.Context()).URLParams.Add("configID", id.String())
 	} else {
 		status = http.StatusCreated
 		operation = globalProviderCreated
@@ -497,7 +497,7 @@ func (h *Handler) DeleteWebProviderKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, row := range rows {
-		h.announceCredentialRow(r.Context(), h.publicProjectID, row.section, row.uuid, int(row.id))
+		h.announceCredentialRow(r.Context(), h.publicProjectID, row.section, row.id)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -505,8 +505,8 @@ func (h *Handler) DeleteWebProviderKey(w http.ResponseWriter, r *http.Request) {
 var errTooManyWebProviderRows = errors.New("too many shared rows for one web provider")
 
 type deletedWebProviderRow struct {
-	id            int32
-	section, uuid string
+	id      objectids.ConfigurationID
+	section string
 }
 
 // deleteSharedWebProviderRows deletes every shared row of one type in the
@@ -528,7 +528,7 @@ func (h *Handler) deleteSharedWebProviderRows(ctx context.Context, configuration
 		}
 		rows, err := tx.Query(ctx, fmt.Sprintf(
 			`DELETE FROM %s.configuration WHERE type = $1 AND shared = true
-			 RETURNING id, section, COALESCE(data, '{}'::jsonb), COALESCE(uuid::text, '')`, schema), configurationType)
+			 RETURNING id, section, COALESCE(data, '{}'::jsonb)`, schema), configurationType)
 		if err != nil {
 			return err
 		}
@@ -539,7 +539,7 @@ func (h *Handler) deleteSharedWebProviderRows(ctx context.Context, configuration
 		var gone []removed
 		for rows.Next() {
 			var item removed
-			if err := rows.Scan(&item.row.id, &item.row.section, &item.data, &item.row.uuid); err != nil {
+			if err := rows.Scan(&item.row.id, &item.row.section, &item.data); err != nil {
 				rows.Close()
 				return err
 			}
@@ -553,7 +553,7 @@ func (h *Handler) deleteSharedWebProviderRows(ctx context.Context, configuration
 			if err := h.purgeOrphanedHiddenSecrets(ctx, tx, schema, h.publicProjectID, hiddenSecretReferencesIn(item.data)); err != nil {
 				return err
 			}
-			if err := securityaudit.RunChangeHook(ctx, tx, strconv.Itoa(int(item.row.id))); err != nil {
+			if err := securityaudit.RunChangeHook(ctx, tx, item.row.id.String()); err != nil {
 				return err
 			}
 			deleted = append(deleted, item.row)
@@ -623,7 +623,7 @@ func (h *Handler) TestWebProviderKey(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	chi.RouteContext(request.Context()).URLParams.Add("configID", strconv.Itoa(id))
+	chi.RouteContext(request.Context()).URLParams.Add("configID", id.String())
 	delegated := newBufferedResponse()
 	h.CheckStoredConnection(delegated, request)
 

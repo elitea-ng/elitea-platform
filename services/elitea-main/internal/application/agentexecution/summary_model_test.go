@@ -34,7 +34,7 @@ func summaryFreezer(t *testing.T) (*CurrentApplicationToolSnapshotService, *curr
 
 func summaryFreezeRequest(settings map[string]any) CurrentApplicationVersionFreezeRequest {
 	return CurrentApplicationVersionFreezeRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, SummaryLLMSettings: settings,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), SummaryLLMSettings: settings,
 		VersionDetails: json.RawMessage(`{"agent_type":"agent","llm_settings":{"model_name":"model"},"tools":[],"summary_model":{"llm_settings":"forged","model_context_limits":{"context_window_tokens":999999999}}}`),
 	}
 }

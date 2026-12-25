@@ -314,7 +314,7 @@ func setupSkillsRouter(repo handler.Repository) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "41", UserID: "41"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000041", UserID: "00000000-0000-0000-0000-000000000041"})))
 		})
 	})
 	h := handler.NewHandler(repo)
@@ -1453,10 +1453,10 @@ func TestSkillSetDefaultVersion_RequiresVersionID(t *testing.T) {
 func TestSkillCreateUsesAuthenticatedAuthorAndRejectsMissingPrincipal(t *testing.T) {
 	repo := &mockSkillRepo{}
 	router := setupSkillsRouter(repo)
-	req := httptest.NewRequest(http.MethodPost, "/api/v2/projects/proj-1/skills/", strings.NewReader(`{"name":"reviewer","description":"Review rules","author_id":999}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/projects/proj-1/skills/", strings.NewReader(`{"name":"reviewer","description":"Review rules","author_id":"00000000-0000-0000-0000-000000000999"}`))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, req)
-	if response.Code != http.StatusCreated || len(repo.skills) != 1 || repo.skills[0].AuthorID != 41 {
+	if response.Code != http.StatusCreated || len(repo.skills) != 1 || repo.skills[0].AuthorID != objectids.UserIDFromTestNumber(41) {
 		t.Fatalf("create status=%d skills=%+v", response.Code, repo.skills)
 	}
 	anonymous := httptest.NewRecorder()

@@ -24,7 +24,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 	}
 
 	baseBody := func(extra string) string {
-		return `{"payload":{"user_input":"hello"` + extra + `},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":0,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","llm_settings":{"model_name":"gpt-4o","model_project_id":"00000000-0000-0000-0000-000000000007"}`
+		return `{"payload":{"user_input":"hello"` + extra + `},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":null,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","llm_settings":{"model_name":"gpt-4o","model_project_id":"00000000-0000-0000-0000-000000000007"}`
 	}
 
 	t.Run("orchestrator contract enables orchestrator on unpinned turn", func(t *testing.T) {
@@ -38,7 +38,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 			strings.NewReader(baseBody("")+`,"orchestrator":{"enabled":true}}`),
 		)
 		req.Header.Set("Content-Type", "application/json")
-		authtest.SignIn(req, "11")
+		authtest.SignIn(req, "00000000-0000-0000-0000-000000000011")
 		req.RemoteAddr = "10.0.0.8:43120"
 
 		rec := httptest.NewRecorder()
@@ -82,7 +82,7 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 		useCase := &currentStartUseCaseStub{}
 		route := newCurrentStartRoute(t, useCase, allowCurrentStartPermission())
 
-		appWithOrch := `{"payload":{"user_input":"hello"},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":21,"conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","orchestrator":{"enabled":true}}`
+		appWithOrch := `{"payload":{"user_input":"hello"},"project_id":"00000000-0000-0000-0000-000000000007","participant_id":"00000000-0000-0000-0000-000000000021","conversation_uuid":"8bc66e50-46c4-4e2c-94ec-daec6c596ac0","question_id":"ee92ccbd-3312-4c72-b20b-fddf224e7c0e","orchestrator":{"enabled":true}}`
 		rec1 := httptest.NewRecorder()
 		route.ServeHTTP(rec1, currentStartRequest(appWithOrch))
 		if rec1.Code != http.StatusUnprocessableEntity || useCase.calls != 0 {
@@ -92,10 +92,10 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 		orchAddressed := httptest.NewRequest(
 			http.MethodPost,
 			"/api/v2/elitea_core/messages/prompt_lib/00000000-0000-0000-0000-000000000007/8bc66e50-46c4-4e2c-94ec-daec6c596ac0?execution_contract="+CurrentOrchestratorStartContract,
-			strings.NewReader(baseBody("")+`,"addressed_to":[21]}`),
+			strings.NewReader(baseBody("")+`,"addressed_to":["00000000-0000-0000-0000-000000000021"]}`),
 		)
 		orchAddressed.Header.Set("Content-Type", "application/json")
-		authtest.SignIn(orchAddressed, "11")
+		authtest.SignIn(orchAddressed, "00000000-0000-0000-0000-000000000011")
 		rec2 := httptest.NewRecorder()
 		route.ServeHTTP(rec2, orchAddressed)
 		if rec2.Code != http.StatusUnprocessableEntity || useCase.adhocCalls != 0 {
@@ -152,10 +152,10 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 			return auth.PermissionResolution{}, nil
 		}
 		switch user.UserID {
-		case "11", "12":
-			return auth.PermissionResolution{UserID: 11, Permissions: []string{CurrentApplicationStartPermission}}, nil
-		case "13":
-			return auth.PermissionResolution{UserID: 13, Permissions: []string{"models.chat.conversations.list"}}, nil
+		case "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000012":
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: []string{CurrentApplicationStartPermission}}, nil
+		case "00000000-0000-0000-0000-000000000013":
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(13), Permissions: []string{"models.chat.conversations.list"}}, nil
 		default:
 			return auth.PermissionResolution{}, nil
 		}
@@ -167,9 +167,9 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		}
 		switch token {
 		case "elmrt_project7":
-			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-1"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(7), ExecutionID: "exec-1"}, nil
 		case "elmrt_project8":
-			return auth.User{ID: "11", UserID: "11"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-2"}, nil
+			return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, runtoken.Binding{ProjectID: objectids.ProjectIDFromTestNumber(8), ExecutionID: "exec-2"}, nil
 		default:
 			return auth.User{}, runtoken.Binding{}, errors.New("bad run token")
 		}
@@ -219,7 +219,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		strings.NewReader(`{"parent_execution_id":"exec-1","kind":"agent","id":"00000000-0000-0000-0000-000000000005","current_depth":1}`),
 	)
 	forgedPublicAdmit.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(forgedPublicAdmit, "11")
+	authtest.SignIn(forgedPublicAdmit, "00000000-0000-0000-0000-000000000011")
 	publicAdmitRec := httptest.NewRecorder()
 	route.ServeHTTP(publicAdmitRec, forgedPublicAdmit)
 	if publicAdmitRec.Code != http.StatusNotFound && publicAdmitRec.Code != http.StatusMethodNotAllowed {
@@ -247,10 +247,10 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 				forgedHdr  bool
 				wantStatus int
 			}{
-				{label: "owner", userID: "11", path: ep.path, wantStatus: http.StatusOK},
-				{label: "member", userID: "12", path: ep.path, wantStatus: http.StatusOK},
-				{label: "other_user_no_perm", userID: "13", path: ep.path, wantStatus: http.StatusForbidden},
-				{label: "foreign_project", userID: "11", path: strings.Replace(ep.path, "/00000000-0000-0000-0000-000000000007/", "/00000000-0000-0000-0000-000000000008/", 1), wantStatus: http.StatusForbidden},
+				{label: "owner", userID: "00000000-0000-0000-0000-000000000011", path: ep.path, wantStatus: http.StatusOK},
+				{label: "member", userID: "00000000-0000-0000-0000-000000000012", path: ep.path, wantStatus: http.StatusOK},
+				{label: "other_user_no_perm", userID: "00000000-0000-0000-0000-000000000013", path: ep.path, wantStatus: http.StatusForbidden},
+				{label: "foreign_project", userID: "00000000-0000-0000-0000-000000000011", path: strings.Replace(ep.path, "/00000000-0000-0000-0000-000000000007/", "/00000000-0000-0000-0000-000000000008/", 1), wantStatus: http.StatusForbidden},
 				{label: "unauthenticated", userID: "", path: ep.path, wantStatus: http.StatusUnauthorized},
 				{label: "forged_x_auth_header", userID: "", path: ep.path, forgedHdr: true, wantStatus: http.StatusUnauthorized},
 				{label: "run_token_same_project", bearer: "elmrt_project7", path: ep.path, wantStatus: http.StatusOK},
@@ -268,7 +268,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 						req.Header.Set("Authorization", "Bearer "+tc.bearer)
 					}
 					if tc.forgedHdr {
-						req.Header.Set("X-Auth-User-Id", "11")
+						req.Header.Set("X-Auth-User-Id", "00000000-0000-0000-0000-000000000011")
 						req.Header.Set("X-Auth-Email", "forged@example.com")
 					}
 					rec := httptest.NewRecorder()
@@ -285,7 +285,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	stub.describeErr = agentexecutionapp.ErrCapabilityNotFound
 	req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/orchestrator/capabilities/00000000-0000-0000-0000-000000000007/describe", strings.NewReader(`{"kind":"agent","id":"00000000-0000-0000-0000-000000000999"}`))
 	req.Header.Set("Content-Type", "application/json")
-	authtest.SignIn(req, "11")
+	authtest.SignIn(req, "00000000-0000-0000-0000-000000000011")
 	rec := httptest.NewRecorder()
 	route.ServeHTTP(rec, req)
 	var notFound map[string]string
@@ -304,7 +304,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 		if err != nil {
 			return auth.User{}, runtoken.Binding{}, err
 		}
-		return auth.User{ID: "11", UserID: "11"}, b, nil
+		return auth.User{ID: "00000000-0000-0000-0000-000000000011", UserID: "00000000-0000-0000-0000-000000000011"}, b, nil
 	})
 	signedAuthCfg := apimw.AuthConfig{
 		PrincipalValidator: currentStartPrincipalValidatorFunc(func(_ context.Context, user auth.User) (auth.User, error) {
@@ -319,7 +319,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	}
 	nonOrchTok, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, TokenID: 1,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(11), TokenID: objectids.V4FromTestNumber[objectids.TokenID](1),
 		Orchestrator: false,
 	})
 	if err != nil {
@@ -327,7 +327,7 @@ func TestOrchestratorCapabilitiesAuthzMatrix(t *testing.T) {
 	}
 	orchTok, err := signer.Issue(runtoken.Binding{
 		ExecutionID: "exec-1", Generation: 1, ClaimID: "claim-1",
-		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: 11, TokenID: 1,
+		FenceToken: bytes.Repeat([]byte{1}, 32), ProjectID: objectids.ProjectIDFromTestNumber(7), UserID: objectids.UserIDFromTestNumber(11), TokenID: objectids.V4FromTestNumber[objectids.TokenID](1),
 		Orchestrator: true,
 	})
 	if err != nil {

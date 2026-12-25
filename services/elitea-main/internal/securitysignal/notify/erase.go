@@ -5,6 +5,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // Erasure counts what removing deleted users changed.
@@ -22,26 +24,26 @@ const (
 UPDATE elitea_runtime.security_signal_notification_routes
    SET recipient_user_ids = ARRAY(
            SELECT t.id FROM unnest(recipient_user_ids) WITH ORDINALITY AS t(id, n)
-            WHERE t.id <> ALL($1::bigint[])
+            WHERE t.id <> ALL($1::uuid[])
             ORDER BY t.n),
        updated_at = clock_timestamp()
- WHERE recipient_user_ids && $1::bigint[]`
+ WHERE recipient_user_ids && $1::uuid[]`
 	removeUserDeliveriesSQL = `
 DELETE FROM elitea_runtime.security_signal_notification_deliveries
- WHERE recipient_user_id = ANY($1::bigint[])`
+ WHERE recipient_user_id = ANY($1::uuid[])`
 	removeUserCountersSQL = `
 DELETE FROM elitea_runtime.security_signal_notification_counters
- WHERE recipient_user_id = ANY($1::bigint[])`
+ WHERE recipient_user_id = ANY($1::uuid[])`
 	removeUserDigestsSQL = `
 DELETE FROM elitea_runtime.security_signal_notification_digests
- WHERE recipient_user_id = ANY($1::bigint[])`
+ WHERE recipient_user_id = ANY($1::uuid[])`
 )
 
 // RemoveUsers removes the user ids from every route's named recipients and
 // deletes their deliveries, counters and digests, so no row of the four
 // tables resolves to a deleted person (ADR-0058 decision 7). It runs in the account
 // delete's transaction: an error rolls the delete back.
-func RemoveUsers(ctx context.Context, db DB, userIDs []int64) (Erasure, error) {
+func RemoveUsers(ctx context.Context, db DB, userIDs []objectids.UserID) (Erasure, error) {
 	var out Erasure
 	if len(userIDs) == 0 {
 		return out, nil
@@ -71,7 +73,7 @@ func RemoveUsers(ctx context.Context, db DB, userIDs []int64) (Erasure, error) {
 type RecipientEraser struct{}
 
 // EraseRouteRecipients removes the deleted users from the routes in tx.
-func (RecipientEraser) EraseRouteRecipients(ctx context.Context, tx pgx.Tx, userIDs []int64) error {
+func (RecipientEraser) EraseRouteRecipients(ctx context.Context, tx pgx.Tx, userIDs []objectids.UserID) error {
 	_, err := RemoveUsers(ctx, tx, userIDs)
 	return err
 }

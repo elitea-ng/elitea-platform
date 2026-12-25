@@ -28,7 +28,7 @@ func TestRunStartChecksTheVersionBelongsToTheAgent(t *testing.T) {
 
 	post := func(agent, version string) (int, map[string]any) {
 		response := call(t, router, http.MethodPost, "/eval_runs/prompt_lib/00000000-0000-0000-0000-000000000001",
-			`{"dataset_id":"5","application_id":"`+agent+`","application_version_id":"`+version+`","dimension_ids":["3"]}`)
+			`{"dataset_id":"00000000-0000-0000-0000-000000000005","application_id":"`+agent+`","application_version_id":"`+version+`","dimension_ids":["00000000-0000-0000-0000-000000000003"]}`)
 		var body map[string]any
 		_ = json.Unmarshal(response.Body.Bytes(), &body)
 		return response.Code, body

@@ -4479,7 +4479,7 @@ export type getAdministratorRoleSuggestionResponse =
   | getAdministratorRoleSuggestionResponseSuccess
   | getAdministratorRoleSuggestionResponseError;
 
-export const getGetAdministratorRoleSuggestionUrl = (userId: number) => {
+export const getGetAdministratorRoleSuggestionUrl = (userId: string) => {
   return `/admin/access/roles/${userId}/suggestion`;
 };
 
@@ -4499,7 +4499,7 @@ export const getGetAdministratorRoleSuggestionUrl = (userId: number) => {
  * @summary Which narrow role would cover a person's recent actions
  */
 export const getAdministratorRoleSuggestion = async (
-  userId: number,
+  userId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAdministratorRoleSuggestionResponse> => {
   return eliteaFetch<getAdministratorRoleSuggestionResponse>(
@@ -4511,7 +4511,7 @@ export const getAdministratorRoleSuggestion = async (
   );
 };
 
-export const getGetAdministratorRoleSuggestionQueryKey = (userId: number) => {
+export const getGetAdministratorRoleSuggestionQueryKey = (userId: string) => {
   return [`/admin/access/roles/${userId}/suggestion`] as const;
 };
 
@@ -4519,7 +4519,7 @@ export const getGetAdministratorRoleSuggestionQueryOptions = <
   TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
   TError = N401Response | N403Response | ErrorResponse | N500Response,
 >(
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4563,7 +4563,7 @@ export function useGetAdministratorRoleSuggestion<
   TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
   TError = N401Response | N403Response | ErrorResponse | N500Response,
 >(
-  userId: number,
+  userId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -4590,7 +4590,7 @@ export function useGetAdministratorRoleSuggestion<
   TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
   TError = N401Response | N403Response | ErrorResponse | N500Response,
 >(
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4617,7 +4617,7 @@ export function useGetAdministratorRoleSuggestion<
   TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
   TError = N401Response | N403Response | ErrorResponse | N500Response,
 >(
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -4640,7 +4640,7 @@ export function useGetAdministratorRoleSuggestion<
   TData = Awaited<ReturnType<typeof getAdministratorRoleSuggestion>>,
   TError = N401Response | N403Response | ErrorResponse | N500Response,
 >(
-  userId: number,
+  userId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -17703,7 +17703,7 @@ export type resumeExecutionSuspensionResponse =
   | resumeExecutionSuspensionResponseSuccess
   | resumeExecutionSuspensionResponseError;
 
-export const getResumeExecutionSuspensionUrl = (suspensionId: number) => {
+export const getResumeExecutionSuspensionUrl = (suspensionId: string) => {
   return `/admin/execution_suspensions/${suspensionId}:resume`;
 };
 
@@ -17712,7 +17712,7 @@ export const getResumeExecutionSuspensionUrl = (suspensionId: number) => {
  * @summary Resume a suspension
  */
 export const resumeExecutionSuspension = async (
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<resumeExecutionSuspensionResponse> => {
@@ -17752,7 +17752,7 @@ export const resumeExecutionSuspension = async (
 };
 
 export const getResumeExecutionSuspensionQueryKey = (
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
 ) => {
   return [
@@ -17766,7 +17766,7 @@ export const getResumeExecutionSuspensionQueryOptions = <
   TData = Awaited<ReturnType<typeof resumeExecutionSuspension>>,
   TError = ErrorResponse | N401Response,
 >(
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -17817,7 +17817,7 @@ export function useResumeExecutionSuspension<
   TData = Awaited<ReturnType<typeof resumeExecutionSuspension>>,
   TError = ErrorResponse | N401Response,
 >(
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume: undefined | ExecutionSuspensionResume,
   options: {
     query: Partial<
@@ -17845,7 +17845,7 @@ export function useResumeExecutionSuspension<
   TData = Awaited<ReturnType<typeof resumeExecutionSuspension>>,
   TError = ErrorResponse | N401Response,
 >(
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -17873,7 +17873,7 @@ export function useResumeExecutionSuspension<
   TData = Awaited<ReturnType<typeof resumeExecutionSuspension>>,
   TError = ErrorResponse | N401Response,
 >(
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -17897,7 +17897,7 @@ export function useResumeExecutionSuspension<
   TData = Awaited<ReturnType<typeof resumeExecutionSuspension>>,
   TError = ErrorResponse | N401Response,
 >(
-  suspensionId: number,
+  suspensionId: string,
   executionSuspensionResume?: ExecutionSuspensionResume,
   options?: {
     query?: Partial<
@@ -19287,7 +19287,7 @@ export type endSecuritySignalResponseResponse =
   | endSecuritySignalResponseResponseSuccess
   | endSecuritySignalResponseResponseError;
 
-export const getEndSecuritySignalResponseUrl = (responseId: number) => {
+export const getEndSecuritySignalResponseUrl = (responseId: string) => {
   return `/admin/security_signal_responses/${responseId}:end`;
 };
 
@@ -19296,7 +19296,7 @@ export const getEndSecuritySignalResponseUrl = (responseId: number) => {
  * @summary End a security signal response early
  */
 export const endSecuritySignalResponse = async (
-  responseId: number,
+  responseId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<endSecuritySignalResponseResponse> => {
   return eliteaFetch<endSecuritySignalResponseResponse>(
@@ -19308,7 +19308,7 @@ export const endSecuritySignalResponse = async (
   );
 };
 
-export const getEndSecuritySignalResponseQueryKey = (responseId: number) => {
+export const getEndSecuritySignalResponseQueryKey = (responseId: string) => {
   return [
     "POST",
     `/admin/security_signal_responses/${responseId}:end`,
@@ -19319,7 +19319,7 @@ export const getEndSecuritySignalResponseQueryOptions = <
   TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  responseId: number,
+  responseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -19363,7 +19363,7 @@ export function useEndSecuritySignalResponse<
   TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  responseId: number,
+  responseId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -19390,7 +19390,7 @@ export function useEndSecuritySignalResponse<
   TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  responseId: number,
+  responseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -19417,7 +19417,7 @@ export function useEndSecuritySignalResponse<
   TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  responseId: number,
+  responseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -19440,7 +19440,7 @@ export function useEndSecuritySignalResponse<
   TData = Awaited<ReturnType<typeof endSecuritySignalResponse>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  responseId: number,
+  responseId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25161,7 +25161,7 @@ export type getSecuritySignalRouteResponseError = (
 export type getSecuritySignalRouteResponse =
   getSecuritySignalRouteResponseSuccess | getSecuritySignalRouteResponseError;
 
-export const getGetSecuritySignalRouteUrl = (routeId: number) => {
+export const getGetSecuritySignalRouteUrl = (routeId: string) => {
   return `/admin/security_signal_routes/${routeId}`;
 };
 
@@ -25170,7 +25170,7 @@ export const getGetSecuritySignalRouteUrl = (routeId: number) => {
  * @summary Read one security signal notification route
  */
 export const getSecuritySignalRoute = async (
-  routeId: number,
+  routeId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getSecuritySignalRouteResponse> => {
   return eliteaFetch<getSecuritySignalRouteResponse>(
@@ -25182,7 +25182,7 @@ export const getSecuritySignalRoute = async (
   );
 };
 
-export const getGetSecuritySignalRouteQueryKey = (routeId: number) => {
+export const getGetSecuritySignalRouteQueryKey = (routeId: string) => {
   return [`/admin/security_signal_routes/${routeId}`] as const;
 };
 
@@ -25190,7 +25190,7 @@ export const getGetSecuritySignalRouteQueryOptions = <
   TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25234,7 +25234,7 @@ export function useGetSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -25261,7 +25261,7 @@ export function useGetSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25288,7 +25288,7 @@ export function useGetSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25311,7 +25311,7 @@ export function useGetSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25396,7 +25396,7 @@ export type updateSecuritySignalRouteResponse =
   | updateSecuritySignalRouteResponseSuccess
   | updateSecuritySignalRouteResponseError;
 
-export const getUpdateSecuritySignalRouteUrl = (routeId: number) => {
+export const getUpdateSecuritySignalRouteUrl = (routeId: string) => {
   return `/admin/security_signal_routes/${routeId}`;
 };
 
@@ -25405,7 +25405,7 @@ export const getUpdateSecuritySignalRouteUrl = (routeId: number) => {
  * @summary Replace one security signal notification route
  */
 export const updateSecuritySignalRoute = async (
-  routeId: number,
+  routeId: string,
   securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateSecuritySignalRouteResponse> => {
@@ -25445,7 +25445,7 @@ export const updateSecuritySignalRoute = async (
 };
 
 export const getUpdateSecuritySignalRouteQueryKey = (
-  routeId: number,
+  routeId: string,
   securitySignalRouteWrite?: NonReadonly<SecuritySignalRouteWrite>,
 ) => {
   return [
@@ -25459,7 +25459,7 @@ export const getUpdateSecuritySignalRouteQueryOptions = <
   TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  routeId: number,
+  routeId: string,
   securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
@@ -25508,7 +25508,7 @@ export function useUpdateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  routeId: number,
+  routeId: string,
   securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options: {
     query: Partial<
@@ -25536,7 +25536,7 @@ export function useUpdateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  routeId: number,
+  routeId: string,
   securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
@@ -25564,7 +25564,7 @@ export function useUpdateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  routeId: number,
+  routeId: string,
   securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
@@ -25588,7 +25588,7 @@ export function useUpdateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  routeId: number,
+  routeId: string,
   securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
@@ -25672,7 +25672,7 @@ export type deleteSecuritySignalRouteResponse =
   | deleteSecuritySignalRouteResponseSuccess
   | deleteSecuritySignalRouteResponseError;
 
-export const getDeleteSecuritySignalRouteUrl = (routeId: number) => {
+export const getDeleteSecuritySignalRouteUrl = (routeId: string) => {
   return `/admin/security_signal_routes/${routeId}`;
 };
 
@@ -25681,7 +25681,7 @@ export const getDeleteSecuritySignalRouteUrl = (routeId: number) => {
  * @summary Delete one security signal notification route
  */
 export const deleteSecuritySignalRoute = async (
-  routeId: number,
+  routeId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteSecuritySignalRouteResponse> => {
   return eliteaFetch<deleteSecuritySignalRouteResponse>(
@@ -25693,7 +25693,7 @@ export const deleteSecuritySignalRoute = async (
   );
 };
 
-export const getDeleteSecuritySignalRouteQueryKey = (routeId: number) => {
+export const getDeleteSecuritySignalRouteQueryKey = (routeId: string) => {
   return ["DELETE", `/admin/security_signal_routes/${routeId}`] as const;
 };
 
@@ -25701,7 +25701,7 @@ export const getDeleteSecuritySignalRouteQueryOptions = <
   TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25745,7 +25745,7 @@ export function useDeleteSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -25772,7 +25772,7 @@ export function useDeleteSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25799,7 +25799,7 @@ export function useDeleteSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -25822,7 +25822,7 @@ export function useDeleteSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
   TError = N401Response | N403Response | ErrorResponse,
 >(
-  routeId: number,
+  routeId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26123,7 +26123,7 @@ export type getAdminConnectorRequestResponse =
   | getAdminConnectorRequestResponseSuccess
   | getAdminConnectorRequestResponseError;
 
-export const getGetAdminConnectorRequestUrl = (requestId: number) => {
+export const getGetAdminConnectorRequestUrl = (requestId: string) => {
   return `/admin/connector_requests/${requestId}`;
 };
 
@@ -26132,7 +26132,7 @@ export const getGetAdminConnectorRequestUrl = (requestId: number) => {
  * @summary Read a connector request
  */
 export const getAdminConnectorRequest = async (
-  requestId: number,
+  requestId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getAdminConnectorRequestResponse> => {
   return eliteaFetch<getAdminConnectorRequestResponse>(
@@ -26144,7 +26144,7 @@ export const getAdminConnectorRequest = async (
   );
 };
 
-export const getGetAdminConnectorRequestQueryKey = (requestId: number) => {
+export const getGetAdminConnectorRequestQueryKey = (requestId: string) => {
   return [`/admin/connector_requests/${requestId}`] as const;
 };
 
@@ -26152,7 +26152,7 @@ export const getGetAdminConnectorRequestQueryOptions = <
   TData = Awaited<ReturnType<typeof getAdminConnectorRequest>>,
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26196,7 +26196,7 @@ export function useGetAdminConnectorRequest<
   TData = Awaited<ReturnType<typeof getAdminConnectorRequest>>,
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
-  requestId: number,
+  requestId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -26223,7 +26223,7 @@ export function useGetAdminConnectorRequest<
   TData = Awaited<ReturnType<typeof getAdminConnectorRequest>>,
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26250,7 +26250,7 @@ export function useGetAdminConnectorRequest<
   TData = Awaited<ReturnType<typeof getAdminConnectorRequest>>,
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26273,7 +26273,7 @@ export function useGetAdminConnectorRequest<
   TData = Awaited<ReturnType<typeof getAdminConnectorRequest>>,
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -26348,7 +26348,7 @@ export type approveConnectorRequestResponseError = (
 export type approveConnectorRequestResponse =
   approveConnectorRequestResponseSuccess | approveConnectorRequestResponseError;
 
-export const getApproveConnectorRequestUrl = (requestId: number) => {
+export const getApproveConnectorRequestUrl = (requestId: string) => {
   return `/admin/connector_requests/${requestId}/approve`;
 };
 
@@ -26357,7 +26357,7 @@ export const getApproveConnectorRequestUrl = (requestId: number) => {
  * @summary Approve a connector request
  */
 export const approveConnectorRequest = async (
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<approveConnectorRequestResponse> => {
@@ -26397,7 +26397,7 @@ export const approveConnectorRequest = async (
 };
 
 export const getApproveConnectorRequestQueryKey = (
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
 ) => {
   return [
@@ -26411,7 +26411,7 @@ export const getApproveConnectorRequestQueryOptions = <
   TData = Awaited<ReturnType<typeof approveConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -26459,7 +26459,7 @@ export function useApproveConnectorRequest<
   TData = Awaited<ReturnType<typeof approveConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: undefined | ConnectorDecisionReason,
   options: {
     query: Partial<
@@ -26487,7 +26487,7 @@ export function useApproveConnectorRequest<
   TData = Awaited<ReturnType<typeof approveConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -26515,7 +26515,7 @@ export function useApproveConnectorRequest<
   TData = Awaited<ReturnType<typeof approveConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -26539,7 +26539,7 @@ export function useApproveConnectorRequest<
   TData = Awaited<ReturnType<typeof approveConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -26616,7 +26616,7 @@ export type rejectConnectorRequestResponseError = (
 export type rejectConnectorRequestResponse =
   rejectConnectorRequestResponseSuccess | rejectConnectorRequestResponseError;
 
-export const getRejectConnectorRequestUrl = (requestId: number) => {
+export const getRejectConnectorRequestUrl = (requestId: string) => {
   return `/admin/connector_requests/${requestId}/reject`;
 };
 
@@ -26625,7 +26625,7 @@ export const getRejectConnectorRequestUrl = (requestId: number) => {
  * @summary Reject a connector request
  */
 export const rejectConnectorRequest = async (
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: ConnectorDecisionReason,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<rejectConnectorRequestResponse> => {
@@ -26665,7 +26665,7 @@ export const rejectConnectorRequest = async (
 };
 
 export const getRejectConnectorRequestQueryKey = (
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
 ) => {
   return [
@@ -26679,7 +26679,7 @@ export const getRejectConnectorRequestQueryOptions = <
   TData = Awaited<ReturnType<typeof rejectConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -26727,7 +26727,7 @@ export function useRejectConnectorRequest<
   TData = Awaited<ReturnType<typeof rejectConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: ConnectorDecisionReason,
   options: {
     query: Partial<
@@ -26755,7 +26755,7 @@ export function useRejectConnectorRequest<
   TData = Awaited<ReturnType<typeof rejectConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -26783,7 +26783,7 @@ export function useRejectConnectorRequest<
   TData = Awaited<ReturnType<typeof rejectConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -26807,7 +26807,7 @@ export function useRejectConnectorRequest<
   TData = Awaited<ReturnType<typeof rejectConnectorRequest>>,
   TError = ConnectorRefusal | N401Response,
 >(
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -29437,7 +29437,7 @@ export type releaseLegalHoldResponseError = (
 export type releaseLegalHoldResponse =
   releaseLegalHoldResponseSuccess | releaseLegalHoldResponseError;
 
-export const getReleaseLegalHoldUrl = (id: number) => {
+export const getReleaseLegalHoldUrl = (id: string) => {
   return `/admin/legal_holds/${id}/release`;
 };
 
@@ -29446,7 +29446,7 @@ export const getReleaseLegalHoldUrl = (id: number) => {
  * @summary Release a legal hold
  */
 export const releaseLegalHold = async (
-  id: number,
+  id: string,
   legalHoldRelease?: LegalHoldRelease,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<releaseLegalHoldResponse> => {
@@ -29483,7 +29483,7 @@ export const releaseLegalHold = async (
 };
 
 export const getReleaseLegalHoldQueryKey = (
-  id: number,
+  id: string,
   legalHoldRelease?: LegalHoldRelease,
 ) => {
   return [
@@ -29501,7 +29501,7 @@ export const getReleaseLegalHoldQueryOptions = <
     | AdministrationForbiddenResponse
     | ErrorResponse,
 >(
-  id: number,
+  id: string,
   legalHoldRelease?: LegalHoldRelease,
   options?: {
     query?: Partial<
@@ -29553,7 +29553,7 @@ export function useReleaseLegalHold<
     | AdministrationForbiddenResponse
     | ErrorResponse,
 >(
-  id: number,
+  id: string,
   legalHoldRelease: undefined | LegalHoldRelease,
   options: {
     query: Partial<
@@ -29585,7 +29585,7 @@ export function useReleaseLegalHold<
     | AdministrationForbiddenResponse
     | ErrorResponse,
 >(
-  id: number,
+  id: string,
   legalHoldRelease?: LegalHoldRelease,
   options?: {
     query?: Partial<
@@ -29617,7 +29617,7 @@ export function useReleaseLegalHold<
     | AdministrationForbiddenResponse
     | ErrorResponse,
 >(
-  id: number,
+  id: string,
   legalHoldRelease?: LegalHoldRelease,
   options?: {
     query?: Partial<
@@ -29645,7 +29645,7 @@ export function useReleaseLegalHold<
     | AdministrationForbiddenResponse
     | ErrorResponse,
 >(
-  id: number,
+  id: string,
   legalHoldRelease?: LegalHoldRelease,
   options?: {
     query?: Partial<

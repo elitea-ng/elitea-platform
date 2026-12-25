@@ -69,7 +69,7 @@ type RequestLogRow struct {
 	ID         string               `json:"id"`
 	OccurredAt string               `json:"occurred_at"`
 	ProjectID  *objectids.ProjectID `json:"project_id"`
-	UserID     *int64               `json:"user_id"`
+	UserID     *objectids.UserID    `json:"user_id"`
 	Route      string               `json:"route"`
 	Method     string               `json:"method"`
 	Status     int                  `json:"status"`

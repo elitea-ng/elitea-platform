@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 func TestAgentModelChunksSurviveStorageAndExactReplay(t *testing.T) {
@@ -20,11 +22,11 @@ func TestAgentModelChunksSurviveStorageAndExactReplay(t *testing.T) {
 		step := map[string]any{"tool_run_id": "long-model", "text": text[offset:end], "text_chunk_v1": chunk}
 		delta := currentAgentTraceDelta{thinkingSteps: []map[string]any{step}}
 		var err error
-		rows, err = mergeCurrentAgentTraceRows(1, rows, delta)
+		rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(1), rows, delta)
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows, err = mergeCurrentAgentTraceRows(1, rows, delta)
+		rows, err = mergeCurrentAgentTraceRows(objectids.MessageIDFromTestNumber(1), rows, delta)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -7,7 +7,7 @@ import { registerTools } from "../src/tools.ts";
 import { registerAsk } from "../src/ask-tools.ts";
 import { ANSWER, CONVERSATION, PARTICIPANT, captured, chunk, finished, startElitea } from "./support/elitea.ts";
 import { json, startStub } from "./support/stub.ts";
-import { AGENT, OTHER_AGENT, PROJECT, PROJECT_LIST, TOOLKIT } from "./support/ids.ts";
+import { AGENT, OTHER_AGENT, PROJECT, PROJECT_LIST, TOOLKIT, USER } from "./support/ids.ts";
 
 type ToolDef = {
   name: string;
@@ -110,7 +110,7 @@ test("contract: a tool reports a 403 as a permission error, not a stack", async 
   delete process.env.ELITEA_ORIGIN;
   const stub = await startStub((req, res) => {
     const url = req.url.split("?")[0];
-    if (url.endsWith("/social/author")) return json(res, 200, { id: "42", personal_project_id: PROJECT });
+    if (url.endsWith("/social/author")) return json(res, 200, { id: USER, personal_project_id: PROJECT });
     if (url.endsWith(PROJECT_LIST)) return json(res, 200, [{ id: PROJECT, name: "Personal", suspended: false }]);
     return json(res, 403, { message: "no access" });
   });

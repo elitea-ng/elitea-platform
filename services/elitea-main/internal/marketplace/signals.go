@@ -54,7 +54,7 @@ func rate(part, whole int) *float64 {
 }
 
 type signalRow struct {
-	ListingID                                  int64
+	ListingID                                  objectids.ListingID
 	VersionID                                  objectids.ObjectID
 	Day                                        time.Time
 	Active, Total, Dismissed, Cohort, Retained int
@@ -97,7 +97,7 @@ SELECT i.listing_id,
             ELSE 0 END
 FROM elitea_marketplace.installs i
 LEFT JOIN cur c ON c.listing_id = i.listing_id
-WHERE ($1::bigint[] IS NULL OR i.listing_id = ANY($1::bigint[]))
+WHERE ($1::uuid[] IS NULL OR i.listing_id = ANY($1::uuid[]))
 GROUP BY GROUPING SETS ((i.listing_id, i.version_id), (i.listing_id))`
 
 // ComputeSignals writes today's rows for every listing that has a hire, and
@@ -175,7 +175,7 @@ func SignalsPass(ctx context.Context, db DB, logger *slog.Logger) (int64, error)
 // ReadSignals answers the signals of a listing and its versions: the newest
 // daily row of each, or the figures computed now when the routine has not
 // written one yet.
-func ReadSignals(ctx context.Context, db DB, listingID int64) (SignalsSet, error) {
+func ReadSignals(ctx context.Context, db DB, listingID objectids.ListingID) (SignalsSet, error) {
 	set := SignalsSet{Versions: map[string]Signals{}}
 	rows, err := db.Query(ctx, `
 SELECT DISTINCT ON (version_id) version_id, day, active_hires, hires_total, dismissed, cohort_30d, retained_30d,
@@ -213,10 +213,10 @@ ORDER BY version_id, day DESC`, listingID)
 	return liveSignals(ctx, db, listingID)
 }
 
-func liveSignals(ctx context.Context, db DB, listingID int64) (SignalsSet, error) {
+func liveSignals(ctx context.Context, db DB, listingID objectids.ListingID) (SignalsSet, error) {
 	set := SignalsSet{Versions: map[string]Signals{}}
 	set.Listing = signalRow{Day: time.Now().UTC()}.signals(true)
-	rows, err := db.Query(ctx, signalsSelect, []int64{listingID})
+	rows, err := db.Query(ctx, signalsSelect, []objectids.ListingID{listingID})
 	if err != nil {
 		return SignalsSet{}, fmt.Errorf("marketplace: compute the signals: %w", err)
 	}

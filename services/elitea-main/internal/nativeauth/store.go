@@ -7,9 +7,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -124,7 +124,7 @@ type AuthorizationRequest struct {
 
 // Authorization is one stored authorization request.
 type Authorization struct {
-	ID             int64
+	ID             objectids.ObjectID
 	BinderHash     string
 	ClientID       string
 	RedirectURI    string
@@ -232,7 +232,7 @@ func (a Authorization) BinderMatches(binder string) bool {
 }
 
 // BumpLoginRedirects counts one more sign-in bounce and returns the new count.
-func (s *Store) BumpLoginRedirects(ctx context.Context, id int64) (int, error) {
+func (s *Store) BumpLoginRedirects(ctx context.Context, id objectids.ObjectID) (int, error) {
 	var count int
 	err := s.pool.QueryRow(ctx, `
 		UPDATE elitea_auth.native_authorizations
@@ -258,7 +258,7 @@ type Decision struct {
 
 // Consent is the person's answer to a request.
 type Consent struct {
-	UserID int64
+	UserID objectids.UserID
 	Allow  bool
 	// Scopes and DeviceName are what the person approved for an `mcp`
 	// request. They replace what the client asked for. An `app` request
@@ -273,13 +273,13 @@ type Consent struct {
 
 // Decide records the user's answer to an `app` request, or to an `mcp`
 // request as it was stored.
-func (s *Store) Decide(ctx context.Context, id int64, allow bool, userID int64) (Decision, error) {
+func (s *Store) Decide(ctx context.Context, id objectids.ObjectID, allow bool, userID objectids.UserID) (Decision, error) {
 	return s.decide(ctx, id, Consent{UserID: userID, Allow: allow}, false)
 }
 
 // DecideResource records the user's answer to a request for a resource, with
 // the scopes and the session name the person chose.
-func (s *Store) DecideResource(ctx context.Context, id int64, consent Consent) (Decision, error) {
+func (s *Store) DecideResource(ctx context.Context, id objectids.ObjectID, consent Consent) (Decision, error) {
 	if consent.Allow && (len(consent.Scopes) == 0 || consent.DeviceName == "") {
 		return Decision{}, ErrInvalidTarget
 	}
@@ -288,7 +288,7 @@ func (s *Store) DecideResource(ctx context.Context, id int64, consent Consent) (
 
 // decide is atomic. Zero rows (double submit, expired request, already
 // decided, or a request of the other kind) is ErrNotPending.
-func (s *Store) decide(ctx context.Context, id int64, consent Consent, forResource bool) (Decision, error) {
+func (s *Store) decide(ctx context.Context, id objectids.ObjectID, consent Consent, forResource bool) (Decision, error) {
 	allow := consent.Allow
 	replace := forResource && allow
 	now := s.clock()
@@ -338,7 +338,7 @@ type Grant struct {
 	RefreshExpiresIn time.Duration
 	DeviceID         string
 	// The owner and device, for the audit row the handler writes.
-	UserID     int64
+	UserID     objectids.UserID
 	UserEmail  string
 	ClientID   string
 	DeviceName string
@@ -373,7 +373,7 @@ type ExchangeRequest struct {
 // ReplayInfo describes the family a replayed code revoked, or the sign-in the
 // admission to a resource refused, for the audit row.
 type ReplayInfo struct {
-	UserID     int64
+	UserID     objectids.UserID
 	ClientID   string
 	DeviceName string
 }
@@ -397,10 +397,10 @@ func (s *Store) ExchangeCode(ctx context.Context, request ExchangeRequest) (Gran
 	}
 
 	var (
-		id                                       int64
+		id                                       objectids.ObjectID
 		clientID, redirectURI, challenge, status string
 		deviceName, platform, clientVersion      string
-		userID                                   *int64
+		userID                                   *objectids.UserID
 		codeExpires                              *time.Time
 		sessionID                                *string
 		resource                                 string
@@ -550,7 +550,7 @@ func scopesColumn(scopes []string) []string {
 
 // newFamily is one device session to create.
 type newFamily struct {
-	userID                                        int64
+	userID                                        objectids.UserID
 	clientID, deviceName, platform, clientVersion string
 	// audience is nil for an `app` session.
 	audience *Resource
@@ -593,7 +593,7 @@ func (s *Store) createFamily(ctx context.Context, tx pgx.Tx, family newFamily, n
 	if family.audience != nil {
 		resource = family.audience.URI
 	}
-	var anchorID int64
+	var anchorID objectids.TokenID
 	var email string
 	err := tx.QueryRow(ctx, `
 		INSERT INTO public.auth_core__token (uuid, expires, user_id, name)
@@ -700,7 +700,7 @@ type RefreshRequest struct {
 
 // RefreshOutcome carries what the handler audits on a refusal.
 type RefreshOutcome struct {
-	UserID     int64
+	UserID     objectids.UserID
 	UserEmail  string
 	ClientID   string
 	DeviceName string
@@ -710,8 +710,8 @@ type RefreshOutcome struct {
 
 type familyRow struct {
 	id              string
-	userID          int64
-	tokenID         *int64
+	userID          objectids.UserID
+	tokenID         *objectids.TokenID
 	clientID        string
 	deviceName      string
 	platform        string
@@ -977,8 +977,8 @@ func lockFamily(ctx context.Context, tx pgx.Tx, sessionID string) (familyRow, er
 // (auth_pat.sql's DeleteTokenProjectBinding states why). Deleting the anchor is
 // what cuts off an edge-validated native principal: the principal re-check
 // reads the auth_core__token row by id and stops finding it.
-func revokeFamily(ctx context.Context, tx pgx.Tx, sessionID, reason string, revokedBy *int64) (bool, error) {
-	var anchor *int64
+func revokeFamily(ctx context.Context, tx pgx.Tx, sessionID, reason string, revokedBy *objectids.UserID) (bool, error) {
+	var anchor *objectids.TokenID
 	err := tx.QueryRow(ctx, `
 		WITH previous AS (
 		    SELECT id, token_id FROM elitea_auth.native_sessions
@@ -1023,7 +1023,7 @@ func revokeFamily(ctx context.Context, tx pgx.Tx, sessionID, reason string, revo
 // RevokedFamily describes a family /revoke revoked, for the audit row.
 type RevokedFamily struct {
 	DeviceID   string
-	UserID     int64
+	UserID     objectids.UserID
 	ClientID   string
 	DeviceName string
 }
@@ -1088,7 +1088,7 @@ func (s *Store) RevokeByToken(ctx context.Context, token, clientID string) (*Rev
 //
 // within runs in the transaction of the save, after the write: an error it
 // answers rolls the save back. created says whether the client had no row.
-func (s *Store) UpsertClient(ctx context.Context, client Client, actor int64,
+func (s *Store) UpsertClient(ctx context.Context, client Client, actor objectids.UserID,
 	within ...func(ctx context.Context, tx pgx.Tx, created bool) error,
 ) (int64, error) {
 	if client.AllowLocalhostRedirect && client.Enabled {
@@ -1167,7 +1167,7 @@ func postgresConstraint(err error) string {
 
 // DeleteClient removes a DB-layer client and revokes every live family of it
 // in the same transaction. A file entry with the same id applies again.
-func (s *Store) DeleteClient(ctx context.Context, clientID string, actor int64) (int64, error) {
+func (s *Store) DeleteClient(ctx context.Context, clientID string, actor objectids.UserID) (int64, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, unavailable("begin client delete", err)
@@ -1228,7 +1228,7 @@ func clientStateTx(ctx context.Context, tx pgx.Tx, clientID string, fileEnabled 
 	return enabled, kind, nil
 }
 
-func revokeClientFamilies(ctx context.Context, tx pgx.Tx, clientID, reason string, actor int64) (int64, error) {
+func revokeClientFamilies(ctx context.Context, tx pgx.Tx, clientID, reason string, actor objectids.UserID) (int64, error) {
 	ids, err := collectIDs(ctx, tx, `
 		SELECT id::text FROM elitea_auth.native_sessions
 		WHERE client_id = $1 AND revoked_at IS NULL
@@ -1237,8 +1237,8 @@ func revokeClientFamilies(ctx context.Context, tx pgx.Tx, clientID, reason strin
 	if err != nil {
 		return 0, err
 	}
-	var by *int64
-	if actor > 0 {
+	var by *objectids.UserID
+	if actor.Valid() {
 		by = &actor
 	}
 	var count int64
@@ -1306,6 +1306,3 @@ func (s *Store) HasDBClients(ctx context.Context) (bool, error) {
 	}
 	return exists, nil
 }
-
-// formatID is strconv.FormatInt for the principal fields.
-func formatID(id int64) string { return strconv.FormatInt(id, 10) }

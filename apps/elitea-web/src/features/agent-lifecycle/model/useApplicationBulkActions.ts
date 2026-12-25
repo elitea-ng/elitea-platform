@@ -35,7 +35,7 @@ interface ApplicationBulkActions {
 
 interface VersionDetail {
   readonly id?: string;
-  readonly tags?: readonly { readonly id?: number; readonly name?: string | null }[];
+  readonly tags?: readonly { readonly id?: string; readonly name?: string | null }[];
 }
 
 /** Runs `run` over `ids` one at a time, collecting the ids it threw on. */

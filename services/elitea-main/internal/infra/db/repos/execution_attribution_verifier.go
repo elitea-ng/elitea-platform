@@ -14,7 +14,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -153,12 +152,12 @@ func (v *ExecutionAttributionVerifier) VerifyCallbackExecution(ctx context.Conte
 	if err != nil || !project.Valid() {
 		return false, nil
 	}
-	user, err := strconv.ParseInt(userID, 10, 32)
-	if err != nil || user < 1 {
+	user, err := objectids.ParseUserID(userID)
+	if err != nil || !user.Valid() {
 		return false, nil
 	}
-	token, err := strconv.ParseInt(tokenID, 10, 32)
-	if err != nil || token < 1 || tokenUUID == "" || len(tokenUUID) > 36 {
+	token, err := objectids.ParseTokenID(tokenID)
+	if err != nil || !token.Valid() || tokenUUID == "" || len(tokenUUID) > 36 {
 		return false, nil
 	}
 	var ok bool
@@ -193,12 +192,12 @@ func (v *ExecutionAttributionVerifier) CallbackEngine(ctx context.Context, proje
 	if err != nil || !project.Valid() {
 		return "", nil
 	}
-	user, err := strconv.ParseInt(userID, 10, 32)
-	if err != nil || user < 1 {
+	user, err := objectids.ParseUserID(userID)
+	if err != nil || !user.Valid() {
 		return "", nil
 	}
-	token, err := strconv.ParseInt(tokenID, 10, 32)
-	if err != nil || token < 1 {
+	token, err := objectids.ParseTokenID(tokenID)
+	if err != nil || !token.Valid() {
 		return "", nil
 	}
 	var provider string

@@ -57,7 +57,6 @@ package signalpub
 // outside it.
 
 import (
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -171,7 +170,7 @@ func foldKey(s Signal) string {
 	b.WriteString("#p")
 	b.WriteString(s.ProjectID.String())
 	b.WriteString("#u")
-	b.WriteString(strconv.FormatInt(s.UserID, 10))
+	b.WriteString(s.UserID.String())
 	b.WriteString("#r")
 	b.WriteString(string(s.Route))
 	b.WriteString("#o")

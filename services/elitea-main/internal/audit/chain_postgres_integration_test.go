@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink/chainlinktest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
@@ -492,9 +493,9 @@ func TestARowRecordedAfterTheCutOverStoresNoEmail(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
 	recorder := NewPostgresRecorder(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	user := int64(42)
+	user := objectids.UserIDFromTestNumber(42)
 	status := int32(200)
-	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /a", UserID: &user, StatusCode: &status})
+	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /a", UserGUID: &user, StatusCode: &status})
 	recorder.Record(ctx, Event{EventType: "api", Action: "POST /scim", ActorLabel: "scim:Entra ID", StatusCode: &status,
 		CredentialKind: CredentialKindSCIM})
 	if err := recorder.Close(ctx); err != nil {
@@ -759,6 +760,8 @@ var (
 	InsertRowForTest       = insertRow
 	InsertPersonRowForTest = insertPersonRow
 	ChainV1RowsForTest     = chainV1Rows
+	MapPersonForTest       = mapPerson
+	AnaGUIDForTest         = anaGUID
 	PastTheGuardForTest    = pastTheGuard
 )
 
@@ -901,15 +904,15 @@ func TestTheRecorderWritesAnAgentsStepAndTheChainHashesIt(t *testing.T) {
 	pool := newChainPool(t, 4)
 	ctx := context.Background()
 	recorder := NewPostgresRecorder(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	user := int64(7)
+	user := objectids.UserIDFromTestNumber(7)
 	status := int32(200)
 	// A fresh database hashes positions 1 and 2 in v2 and v3 (0276 and 0336
 	// each take one position when no row has been chained), and every later
 	// row in v4.
 	for _, action := range []string{"PUT /plain", "PUT /plain-2"} {
-		recorder.Record(ctx, Event{EventType: "api", Action: action, UserID: &user, StatusCode: &status})
+		recorder.Record(ctx, Event{EventType: "api", Action: action, UserGUID: &user, StatusCode: &status})
 	}
-	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /agent", UserID: &user, StatusCode: &status,
+	recorder.Record(ctx, Event{EventType: "api", Action: "PUT /agent", UserGUID: &user, StatusCode: &status,
 		CredentialKind: CredentialKindMCP, Via: ViaMCP, MCPClient: "Example Client", Tool: "apply_plan",
 		PlanID: "plan-1", ApprovalID: "approval-1", CriticalApply: CriticalApplyConsole,
 		ConversationID: "c-1", TurnID: "t-1"})

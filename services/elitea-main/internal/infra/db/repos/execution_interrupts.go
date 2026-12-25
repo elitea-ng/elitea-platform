@@ -6,10 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"slices"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,7 +62,7 @@ func (r *ExecutionInterruptRepository) SetSignals(signals *ExecutionInterruptSig
 	r.signals = signals
 }
 
-type interruptPermissionCheck func(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, permission string) error
+type interruptPermissionCheck func(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID objectids.UserID, permission string) error
 
 func NewExecutionInterruptRepository(pool *pgxpool.Pool) (*ExecutionInterruptRepository, error) {
 	projects, err := newPostgresProjectStore(pool)
@@ -80,7 +78,7 @@ func NewExecutionInterruptRepository(pool *pgxpool.Pool) (*ExecutionInterruptRep
 
 // checkInterruptPermission resolves the actor's project permissions on the
 // caller's transaction (active user, active project, project role grants).
-func checkInterruptPermission(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID int64, permission string) error {
+func checkInterruptPermission(ctx context.Context, tx sqlExecutor, projectID objectids.ProjectID, actorID objectids.UserID, permission string) error {
 	err := checkRecoveryPermission(ctx, tx, recoveryapp.Selector{ProjectID: projectID, ActorUserID: actorID}, permission)
 	if errors.Is(err, recoveryapp.ErrNotAllowed) {
 		return domain.ErrNotAllowed
@@ -128,14 +126,14 @@ JOIN chat_conversations conversation ON conversation.id = response.conversation_
 JOIN chat_message_group question ON question.id = response.reply_to_id AND question.conversation_id = conversation.id
 JOIN chat_participants question_author ON question_author.id = question.author_participant_id
  AND question_author.entity_name = 'user'
-WHERE response.uuid = $1::uuid
+WHERE response.id = $1::uuid
  AND (conversation.author_id = $2
-      OR (question_author.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND question_author.entity_meta->>'id' = $2::bigint::text))
+      OR question_author.entity_meta->>'id' = $2::uuid::text)
  AND EXISTS (
    SELECT 1 FROM chat_participant_mapping mapping
    JOIN chat_participants participant ON participant.id = mapping.participant_id AND participant.entity_name = 'user'
    WHERE mapping.conversation_id = conversation.id
-    AND participant.entity_meta->>'id' ~ '^[1-9][0-9]{0,17}$' AND participant.entity_meta->>'id' = $2::bigint::text)`
+    AND participant.entity_meta->>'id' = $2::uuid::text)`
 
 // Raise records one card idempotently (contract §5). A byte-identical replay
 // of the card and frontier is a no-op; different bytes under the same key, a
@@ -180,7 +178,7 @@ func raiseExecutionInterrupt(ctx context.Context, tx sqlExecutor, input domain.R
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
 	}
 	var conversationID objectids.ConversationID
-	err = tx.QueryRow(ctx, `SELECT conversation_id FROM `+schema+`.chat_message_group WHERE uuid = $1::uuid FOR UPDATE`, input.RootResponseID).Scan(&conversationID)
+	err = tx.QueryRow(ctx, `SELECT conversation_id FROM `+schema+`.chat_message_group WHERE id = $1::uuid FOR UPDATE`, input.RootResponseID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.RaiseResult{}, domain.ErrInvalidRaise
 	}
@@ -308,7 +306,7 @@ LIMIT $3`, selector.ResponseMessageID, selector.ProjectID, domain.MaxOpenInterru
 			return err
 		}
 		defer rows.Close()
-		viewer := strconv.FormatInt(selector.ActorUserID, 10)
+		viewer := selector.ActorUserID.String()
 		for rows.Next() {
 			var card []byte
 			var actor string
@@ -508,7 +506,7 @@ SELECT decided.revision, bumped.decision_revision, bumped.parked_execution_id, b
 
 type interruptClaimScope struct {
 	projectID  objectids.ProjectID
-	actorID    int64
+	actorID    objectids.UserID
 	responseID string
 }
 
@@ -750,7 +748,7 @@ func closeOpenCards(ctx context.Context, tx sqlExecutor, rootResponseID string, 
 		return nil, resolvedNotice{}, fmt.Errorf("execution interrupt close: %w", err)
 	}
 	var actor, claim any
-	if by.ActorUserID > 0 {
+	if by.ActorUserID.Valid() {
 		actor = by.ActorUserID
 	} else {
 		claim = by.ClaimID
@@ -821,7 +819,7 @@ WHERE root_response_id = $1::uuid AND state = 'QUEUED'`, rootResponseID, wakeClo
 	if pendingTo == domain.StateSuperseded {
 		outcome = ApprovalOutcomeSuperseded
 	}
-	if by.ActorUserID <= 0 {
+	if !by.ActorUserID.Valid() {
 		reason = approvalRunEndedReason
 	}
 	if err := closeApprovalPausesOn(ctx, tx, rootResponseID, approvalPathInterrupt, outcome, by.ActorUserID, reason); err != nil {
@@ -843,7 +841,7 @@ func dropResponsePark(ctx context.Context, tx sqlExecutor, projectID objectids.P
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.chat_message_group
 SET meta = meta - 'fanout_parked_v1', updated_at = (clock_timestamp() AT TIME ZONE 'UTC')
-WHERE uuid = $1::uuid AND meta ? 'fanout_parked_v1'
+WHERE id = $1::uuid AND meta ? 'fanout_parked_v1'
   AND NOT EXISTS (
       SELECT 1 FROM elitea_runtime.execution_interrupt_wakes AS wake
       WHERE wake.root_response_id = $1::uuid AND wake.state IN ('QUEUED', 'ADMITTED'))`, schema), rootResponseID); err != nil {
@@ -903,7 +901,7 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 	if !ok {
 		return domain.ErrAuthorizeUnavailable
 	}
-	if r.tokens == nil || credentialRef == nil || selector.ActorUserID <= 0 || selector.ActorUserID > math.MaxInt32 ||
+	if r.tokens == nil || credentialRef == nil || !selector.ActorUserID.Valid() ||
 		!selector.ProjectID.Valid() {
 		return domain.ErrCredentialRefused
 	}
@@ -916,11 +914,11 @@ func (r *ExecutionInterruptRepository) checkDelegatedCredential(
 	if err != nil {
 		return fmt.Errorf("read the run actor: %w", err)
 	}
-	if actor != strconv.FormatInt(selector.ActorUserID, 10) {
+	if actor != selector.ActorUserID.String() {
 		return domain.ErrCredentialRefused
 	}
 	binding := mcpoauth.TokenBinding{
-		ProjectID: selector.ProjectID, ActorID: int32(selector.ActorUserID), ToolkitID: toolkitID, Resource: resource,
+		ProjectID: selector.ProjectID, ActorID: selector.ActorUserID, ToolkitID: toolkitID, Resource: resource,
 	}
 	if _, err := r.tokens.Validate(ctx, *credentialRef, binding); err != nil {
 		if errors.Is(err, mcpoauth.ErrTokenUnavailable) {

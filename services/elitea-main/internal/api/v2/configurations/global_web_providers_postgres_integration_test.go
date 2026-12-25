@@ -103,14 +103,14 @@ func webProviderDo(t *testing.T, router chi.Router, method, target, body string)
 }
 
 type webProviderItem struct {
-	Type           string `json:"type"`
-	ProviderID     string `json:"provider_id"`
-	PerProjectOnly bool   `json:"per_project_only"`
-	Keyless        bool   `json:"keyless"`
-	KeySet         bool   `json:"key_set"`
-	Sealed         bool   `json:"sealed"`
-	StatusOK       bool   `json:"status_ok"`
-	ConfigID       int    `json:"config_id"`
+	Type           string                    `json:"type"`
+	ProviderID     string                    `json:"provider_id"`
+	PerProjectOnly bool                      `json:"per_project_only"`
+	Keyless        bool                      `json:"keyless"`
+	KeySet         bool                      `json:"key_set"`
+	Sealed         bool                      `json:"sealed"`
+	StatusOK       bool                      `json:"status_ok"`
+	ConfigID       objectids.ConfigurationID `json:"config_id"`
 }
 
 func webProviderList(t *testing.T, router chi.Router) map[string]webProviderItem {
@@ -155,7 +155,7 @@ func TestAWebProviderKeyIsPublishedSharedInThePublicProjectAndNeverReturned(t *t
 	const key = "tvly-integration-key-0001"
 
 	before := webProviderList(t, router)
-	if got := before["tavily"]; got.KeySet || got.ConfigID != 0 {
+	if got := before["tavily"]; got.KeySet || got.ConfigID != (objectids.ConfigurationID{}) {
 		t.Fatalf("tavily before any write = %+v, want unset", got)
 	}
 	if got := before["shodan"]; !got.PerProjectOnly || got.KeySet {
@@ -185,7 +185,7 @@ func TestAWebProviderKeyIsPublishedSharedInThePublicProjectAndNeverReturned(t *t
 	}
 
 	listed := webProviderList(t, router)["tavily"]
-	if !listed.KeySet || !listed.Sealed || listed.ConfigID == 0 {
+	if !listed.KeySet || !listed.Sealed || listed.ConfigID == (objectids.ConfigurationID{}) {
 		t.Fatalf("tavily after the write = %+v, want set, sealed, with a row", listed)
 	}
 	for _, body := range []string{created.Body.String(), webProviderDo(t, router, http.MethodGet, "/", "").Body.String()} {
@@ -334,7 +334,7 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 		t.Helper()
 		settings, err := resolver.Resolve(ctx, configurationapp.CurrentToolkitSettingsRequest{
 			ToolkitType: configurationapp.WebToolkitType, Settings: map[string]any{},
-			ProjectID: project, UserID: 1, Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
+			ProjectID: project, UserID: objectids.UserIDFromTestNumber(1), Mode: configurationapp.CurrentToolkitSettingsReferenceMode,
 		})
 		if err != nil {
 			t.Fatalf("resolve the web toolkit of project %v: %v", project, err)
@@ -364,9 +364,9 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 
 	// The project's own credential wins over the platform key.
 	if _, err := pool.Exec(ctx, fmt.Sprintf(`
-		INSERT INTO %s.configuration (uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+		INSERT INTO %s.configuration (project_id, elitea_title, label, type, section, data, meta, shared,
 			status_ok, source, created_at, updated_at)
-		VALUES (gen_random_uuid(), $1, 'own_tavily', 'Own', 'tavily', 'credentials',
+		VALUES ($1, 'own_tavily', 'Own', 'tavily', 'credentials',
 			'{"api_key":"literal-own"}'::jsonb, '{}'::jsonb, false, true, 'user',
 			(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, schemaOf(storedCheckOther)), storedCheckOther); err != nil {
 		t.Fatalf("seed the project's own credential: %v", err)
@@ -382,9 +382,9 @@ func TestAFacadeKeyIsResolvedForAProjectWithNoCredentialOfItsOwn(t *testing.T) {
 func seedSharedWebRow(t *testing.T, pool *pgxpool.Pool, configType, title string, shared bool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), fmt.Sprintf(`
-		INSERT INTO %s.configuration (uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+		INSERT INTO %s.configuration (project_id, elitea_title, label, type, section, data, meta, shared,
 			status_ok, source, created_at, updated_at)
-		VALUES (gen_random_uuid(), $1, $2, $2, $3, 'credentials',
+		VALUES ($1, $2, $2, $3, 'credentials',
 			'{"api_key":"literal-hand-made"}'::jsonb, '{}'::jsonb, $4, true, 'user',
 			(now() AT TIME ZONE 'UTC'), (now() AT TIME ZONE 'UTC'))`, schemaOf(storedCheckProject)),
 		storedCheckProject, title, configType, shared); err != nil {

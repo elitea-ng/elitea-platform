@@ -556,7 +556,7 @@ export type deleteTagResponseError = (
 export type deleteTagResponse =
   deleteTagResponseSuccess | deleteTagResponseError;
 
-export const getDeleteTagUrl = (projectId: string, tagId: number) => {
+export const getDeleteTagUrl = (projectId: string, tagId: string) => {
   return `/elitea_core/tags/prompt_lib/${projectId}/${tagId}`;
 };
 
@@ -571,7 +571,7 @@ export const getDeleteTagUrl = (projectId: string, tagId: number) => {
  */
 export const deleteTag = async (
   projectId: string,
-  tagId: number,
+  tagId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<deleteTagResponse> => {
   return eliteaFetch<deleteTagResponse>(getDeleteTagUrl(projectId, tagId), {
@@ -580,7 +580,7 @@ export const deleteTag = async (
   });
 };
 
-export const getDeleteTagQueryKey = (projectId: string, tagId: number) => {
+export const getDeleteTagQueryKey = (projectId: string, tagId: string) => {
   return [
     "DELETE",
     `/elitea_core/tags/prompt_lib/${projectId}/${tagId}`,
@@ -592,7 +592,7 @@ export const getDeleteTagQueryOptions = <
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  tagId: number,
+  tagId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteTag>>, TError, TData>
@@ -633,7 +633,7 @@ export function useDeleteTag<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  tagId: number,
+  tagId: string,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteTag>>, TError, TData>
@@ -657,7 +657,7 @@ export function useDeleteTag<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  tagId: number,
+  tagId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteTag>>, TError, TData>
@@ -681,7 +681,7 @@ export function useDeleteTag<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  tagId: number,
+  tagId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteTag>>, TError, TData>
@@ -701,7 +701,7 @@ export function useDeleteTag<
   TError = N401Response | N403Response | N404Response,
 >(
   projectId: string,
-  tagId: number,
+  tagId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof deleteTag>>, TError, TData>

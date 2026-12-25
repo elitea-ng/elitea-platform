@@ -65,7 +65,7 @@ type BudgetDelta struct {
 	EventID string `json:"event_id"`
 
 	// Scope ∈ {project, team, customer, global}. ScopeID is the id within the
-	// scope (the GUID of a project, a user number, "<project GUID>:<user number>" for a member, etc.). Together with PeriodStart they key
+	// scope (the GUID of a project, the GUID of a user, "<project GUID>:<user GUID>" for a member, etc.). Together with PeriodStart they key
 	// the accumulator row.
 	Scope   string `json:"scope"`
 	ScopeID string `json:"scope_id"`
@@ -111,9 +111,12 @@ type BudgetDelta struct {
 // since.
 type UsageDimensions struct {
 	// UserID is nil when the call carried no resolvable member (a service
-	// account, a token-authenticated integration). Nil, not 0: the per-member
-	// views must be able to tell "no member" from "member 0".
-	UserID *int `json:"user_id,omitempty"`
+	// account, a token-authenticated integration). Nil, not the nil GUID: the
+	// per-member views must be able to tell "no member" from a member. The
+	// value is a canonical GUID; a delta whose user_id is anything else does
+	// not decode and is terminated as a poison message, so its row is never
+	// written under another person or as a row with no person.
+	UserID *objectids.UserID `json:"user_id,omitempty"`
 	// Provider and Model are the resolved upstream, as billed.
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`

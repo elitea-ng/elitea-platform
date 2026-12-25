@@ -165,7 +165,7 @@ type subjectRows struct {
 }
 
 type subjectRow struct {
-	userID  int64
+	userID  objectids.UserID
 	pending bool
 }
 
@@ -180,8 +180,8 @@ func (r scanRow) Scan(dest ...any) error {
 	}
 	for i, v := range r.values {
 		switch d := dest[i].(type) {
-		case *int64:
-			*d = v.(int64)
+		case *objectids.UserID:
+			*d = v.(objectids.UserID)
 		case *bool:
 			*d = v.(bool)
 		}
@@ -210,7 +210,7 @@ func TestSignalActorsResolveForExport(t *testing.T) {
 		pending = "33333333-3333-4333-8333-333333333333"
 	)
 	db := &subjectRows{subjects: map[string]subjectRow{
-		live: {userID: 41}, pending: {userID: 42, pending: true},
+		live: {userID: objectids.UserIDFromTestNumber(41)}, pending: {userID: objectids.UserIDFromTestNumber(42), pending: true},
 	}}
 	actor := func(typ, id string) Event {
 		row := goldenRow(t, func(c *securitysignal.Canonical) { c.Actor = securitysignal.Actor{Type: typ, ID: id, Role: "subject"} })
@@ -227,7 +227,7 @@ func TestSignalActorsResolveForExport(t *testing.T) {
 	if err := resolveSignalActors(context.Background(), db, events); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"41", "41", "unknown", "unknown", "42", "elitea-main"}
+	want := []string{"00000000-0000-0000-0000-000000000041", "00000000-0000-0000-0000-000000000041", "unknown", "unknown", "42", "elitea-main"}
 	for i, e := range events {
 		if e.Actor.ID != want[i] {
 			t.Errorf("event %d (%s): actor id %q, want %q", i, e.Actor.Type, e.Actor.ID, want[i])

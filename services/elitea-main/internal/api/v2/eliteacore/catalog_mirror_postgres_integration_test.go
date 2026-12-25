@@ -323,7 +323,7 @@ INSERT INTO %s.applications (name, description, owner_id, created_at, updated_at
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.application_versions (application_id, name, status, author_id, instructions, agent_type, created_at)
-VALUES ($1, 'latest', 'draft', 1, 'do the thing', 'agent', now() AT TIME ZONE 'UTC') RETURNING id`, schema), fixture.appID).
+VALUES ($1, 'latest', 'draft', '00000000-0000-0000-0000-000000000001', 'do the thing', 'agent', now() AT TIME ZONE 'UTC') RETURNING id`, schema), fixture.appID).
 		Scan(&fixture.versionID); err != nil {
 		t.Fatalf("seed application version: %v", err)
 	}

@@ -21,10 +21,10 @@ import (
 
 type membershipFixture struct {
 	project  objectids.ProjectID
-	actor    int64
-	member   int64
-	stranger int64
-	system   int64
+	actor    objectids.UserID
+	member   objectids.UserID
+	stranger objectids.UserID
+	system   objectids.UserID
 }
 
 func seedMembershipFixture(t *testing.T, pool *pgxpool.Pool) membershipFixture {
@@ -32,7 +32,7 @@ func seedMembershipFixture(t *testing.T, pool *pgxpool.Pool) membershipFixture {
 	ctx := context.Background()
 	var fixture membershipFixture
 	fixture.project = dbtest.On(pool).CreateProject(t, objectids.ProjectIDFromTestNumber(910_001), "QA [Team]")
-	var roleID int64
+	var roleID objectids.RoleID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'member') RETURNING id`,
 		fixture.project).Scan(&roleID); err != nil {
@@ -40,7 +40,7 @@ INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'membe
 	}
 	for _, seed := range []struct {
 		email, name string
-		into        *int64
+		into        *objectids.UserID
 		member      bool
 	}{
 		{"added-actor@example.test", "Alice Actor", &fixture.actor, true},
@@ -64,7 +64,7 @@ INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) V
 }
 
 type writtenNotification struct {
-	userID    int64
+	userID    objectids.UserID
 	eventType string
 	meta      map[string]any
 }
@@ -72,7 +72,7 @@ type writtenNotification struct {
 func readNotifications(t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID) []writtenNotification {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-SELECT user_id, event_type, meta::text FROM centry.notifications WHERE project_id = $1 ORDER BY id`, projectID)
+SELECT user_id, event_type, meta::text FROM centry.notifications WHERE project_id = $1 ORDER BY seq`, projectID)
 	if err != nil {
 		t.Fatalf("read notifications: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
 	fixture := seedMembershipFixture(t, pool)
 	repo := NewMembershipNotificationRepo(pool)
 
-	row := func(recipient int64) notifications.ChatUserAdded {
+	row := func(recipient objectids.UserID) notifications.ChatUserAdded {
 		return notifications.ChatUserAdded{
 			ProjectID: fixture.project, RecipientUserID: recipient, ActorUserID: fixture.actor,
 			ConversationUUID: "11111111-2222-3333-4444-555555555555", ConversationName: "Release plan",
@@ -149,7 +149,7 @@ func TestChatUserAddedNotifiesOnlyTheAddedMembers(t *testing.T) {
 		t.Errorf("meta.project_id = %v", got.meta["project_id"])
 	}
 	actor, _ := got.meta["actor"].(map[string]any)
-	if actor["id"] != float64(fixture.actor) || actor["name"] != "Alice Actor" {
+	if actor["id"] != fixture.actor.String() || actor["name"] != "Alice Actor" {
 		t.Errorf("meta.actor = %v", got.meta["actor"])
 	}
 }
@@ -186,7 +186,7 @@ func TestUserAddedToProjectNotifiesTheNewMember(t *testing.T) {
 		t.Errorf("meta = %v", got.meta)
 	}
 	actor, _ := got.meta["actor"].(map[string]any)
-	if actor["id"] != float64(fixture.actor) || actor["name"] != "Alice Actor" {
+	if actor["id"] != fixture.actor.String() || actor["name"] != "Alice Actor" {
 		t.Errorf("meta.actor = %v", got.meta["actor"])
 	}
 }

@@ -128,7 +128,7 @@ export interface AdminAppRequestsPageState {
   /** The server's own words when the queue read is refused. */
   readonly unavailableReason: string | undefined;
   /** Ids whose decision is in flight — their per-row controls are disabled. */
-  readonly pendingIds: ReadonlySet<number>;
+  readonly pendingIds: ReadonlySet<string>;
   readonly errorMessage: string;
   readonly savedMessage: string;
 
@@ -233,7 +233,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
    * in-flight input) rather than tracked separately, so it cannot drift.
    */
   const pendingIds = useMemo(() => {
-    const inFlight = new Set<number>();
+    const inFlight = new Set<string>();
     if (decide.isPending && decide.variables) inFlight.add(decide.variables.id);
     return inFlight;
   }, [decide.isPending, decide.variables]);
@@ -245,7 +245,7 @@ export function useAdminAppRequestsPage(): AdminAppRequestsPageState {
    * there reads as a row that simply did not change.
    */
   const runDecision = useCallback(
-    (decision: { id: number; status: 'approved' | 'rejected'; rejection_comment?: string }) => {
+    (decision: { id: string; status: 'approved' | 'rejected'; rejection_comment?: string }) => {
       setErrorMessage('');
       setSavedMessage('');
       decide.mutate(decision, {

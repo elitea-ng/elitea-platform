@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -17,17 +18,17 @@ func TestReviewGuardsAndRestrictedFlags(t *testing.T) {
 	f := newFeedbackFixture(t)
 	ctx := context.Background()
 	f.hire(2, app(900), f.v1) // the publishing project hires its own listing
-	if status, body := f.post(14, 2, "marketplace_feedback", map[string]any{"rating": 5}); status != http.StatusForbidden || body["code"] != "own_listing" {
+	if status, body := f.post(objectids.UserIDFromTestNumber(14), 2, "marketplace_feedback", map[string]any{"rating": 5}); status != http.StatusForbidden || body["code"] != "own_listing" {
 		t.Errorf("a member of the publishing project = %d %v, want 403 own_listing", status, body)
 	}
 
 	f.hire(3, app(501), f.v1)
-	status, body := f.post(11, 3, "marketplace_feedback", map[string]any{"rating": 2})
+	status, body := f.post(objectids.UserIDFromTestNumber(11), 3, "marketplace_feedback", map[string]any{"rating": 2})
 	if status != http.StatusCreated {
 		t.Fatalf("review = %d %v", status, body)
 	}
 	id := body["id"].(string)
-	act := func(user, project int, action string) int {
+	act := func(user objectids.UserID, project int, action string) int {
 		s, _ := f.do(f.router(user), http.MethodPost,
 			fmt.Sprintf("/elitea_core/marketplace_feedback_action/prompt_lib/%s/%s/%s", projectOf(project), f.listing, id), map[string]any{"action": action})
 		return s
@@ -36,7 +37,7 @@ func TestReviewGuardsAndRestrictedFlags(t *testing.T) {
 	if s := act(moderatorUser, 4, "flag"); s != http.StatusOK {
 		t.Fatalf("administrator flag = %d", s)
 	}
-	if s := act(7, 2, "unflag"); s != http.StatusOK {
+	if s := act(objectids.UserIDFromTestNumber(7), 2, "unflag"); s != http.StatusOK {
 		t.Errorf("publisher unflag of another's flag = %d, want 200 and no change", s)
 	}
 	var flagged bool
@@ -47,7 +48,7 @@ func TestReviewGuardsAndRestrictedFlags(t *testing.T) {
 	if s := act(moderatorUser, 4, "hide"); s != http.StatusOK {
 		t.Fatalf("hide = %d", s)
 	}
-	if s := act(7, 2, "flag"); s != http.StatusNotFound {
+	if s := act(objectids.UserIDFromTestNumber(7), 2, "flag"); s != http.StatusNotFound {
 		t.Errorf("publisher flag of a hidden item = %d, want 404", s)
 	}
 	if s := act(moderatorUser, 4, "unhide"); s != http.StatusOK {

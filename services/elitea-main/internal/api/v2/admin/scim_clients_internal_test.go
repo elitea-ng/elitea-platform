@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 )
@@ -21,7 +22,7 @@ import (
 // real one: a secret is minted on create and on rotate, and is never kept.
 type stubSCIMClientStore struct {
 	clients   []scimclient.Client
-	createdBy *int
+	createdBy *objectids.UserID
 	expiresAt *time.Time
 	err       error
 	minted    int
@@ -36,14 +37,14 @@ func (s *stubSCIMClientStore) mint(prefix string) string {
 	return prefix + strings.Repeat("x", 40) + string(rune('A'+s.minted))
 }
 
-func (s *stubSCIMClientStore) Create(_ context.Context, name, method string, expiresAt *time.Time, createdBy *int) (scimclient.Issued, error) {
+func (s *stubSCIMClientStore) Create(_ context.Context, name, method string, expiresAt *time.Time, createdBy *objectids.UserID) (scimclient.Issued, error) {
 	if s.err != nil {
 		return scimclient.Issued{}, s.err
 	}
 	s.createdBy = createdBy
 	s.expiresAt = expiresAt
 	client := scimclient.Client{
-		ID: int64(len(s.clients) + 1), Name: name, AuthMethod: method, CreatedBy: createdBy, CreatedAt: time.Now(),
+		ID: objectids.ScimClientIDFromTestNumber(uint64(len(s.clients) + 1)), Name: name, AuthMethod: method, CreatedBy: createdBy, CreatedAt: time.Now(),
 		ExpiresAt: expiresAt,
 	}
 	secret := s.mint(scimclient.PrefixBearerSecret)
@@ -56,7 +57,7 @@ func (s *stubSCIMClientStore) Create(_ context.Context, name, method string, exp
 	return scimclient.Issued{Client: client, Secret: secret}, nil
 }
 
-func (s *stubSCIMClientStore) Rotate(_ context.Context, id int64) (scimclient.Issued, error) {
+func (s *stubSCIMClientStore) Rotate(_ context.Context, id objectids.ScimClientID) (scimclient.Issued, error) {
 	if s.err != nil {
 		return scimclient.Issued{}, s.err
 	}
@@ -70,7 +71,7 @@ func (s *stubSCIMClientStore) Rotate(_ context.Context, id int64) (scimclient.Is
 	return scimclient.Issued{}, scimclient.ErrNotFound
 }
 
-func (s *stubSCIMClientStore) Revoke(_ context.Context, id int64) (scimclient.Client, error) {
+func (s *stubSCIMClientStore) Revoke(_ context.Context, id objectids.ScimClientID) (scimclient.Client, error) {
 	for i := range s.clients {
 		if s.clients[i].ID == id {
 			now := time.Now()
@@ -81,7 +82,7 @@ func (s *stubSCIMClientStore) Revoke(_ context.Context, id int64) (scimclient.Cl
 	return scimclient.Client{}, scimclient.ErrNotFound
 }
 
-func (s *stubSCIMClientStore) Delete(_ context.Context, id int64) error {
+func (s *stubSCIMClientStore) Delete(_ context.Context, id objectids.ScimClientID) error {
 	for i := range s.clients {
 		if s.clients[i].ID == id {
 			s.clients = append(s.clients[:i], s.clients[i+1:]...)
@@ -106,7 +107,7 @@ func scimClientRouter(handler *Handler) http.Handler {
 func callSCIMClients(router http.Handler, method, target, body string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, target, strings.NewReader(body))
 	request = request.WithContext(auth.ContextWithUser(request.Context(), auth.User{
-		ID: "42", UserID: "42", Email: "admin@test.local", AuthType: "session",
+		ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String(), Email: "admin@test.local", AuthType: "session",
 	}))
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, request)
@@ -135,7 +136,7 @@ func TestSCIMClientSecretIsReturnedOnceAndNeverListed(t *testing.T) {
 	require.Equal(t, "/api/v2/scim/oauth/token", created.TokenEndpointPath)
 	require.Equal(t, "active", created.Client["status"])
 	require.NotContains(t, created.Client, "secret")
-	require.Equal(t, 42, *store.createdBy, "the creator is the signed-in administrator")
+	require.Equal(t, objectids.UserIDFromTestNumber(42), *store.createdBy, "the creator is the signed-in administrator")
 
 	list := callSCIMClients(router, http.MethodGet, "/scim_clients/administration", "")
 	require.Equal(t, http.StatusOK, list.Code)
@@ -162,7 +163,7 @@ func TestSCIMClientRotateReturnsANewSecretAndRevokeAndDeleteWork(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(created.Body.Bytes(), &first))
 
-	rotated := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/1/rotate", "")
+	rotated := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/rotate", "")
 	require.Equal(t, http.StatusOK, rotated.Code)
 	require.Equal(t, "no-store", rotated.Header().Get("Cache-Control"))
 	var second struct {
@@ -172,13 +173,13 @@ func TestSCIMClientRotateReturnsANewSecretAndRevokeAndDeleteWork(t *testing.T) {
 	require.NotEmpty(t, second.Secret)
 	require.NotEqual(t, first.Secret, second.Secret)
 
-	revoked := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/1/revoke", "")
+	revoked := callSCIMClients(router, http.MethodPost, "/scim_clients/administration/00000000-0000-0000-0000-000000000001/revoke", "")
 	require.Equal(t, http.StatusOK, revoked.Code)
 	require.Contains(t, revoked.Body.String(), `"status":"revoked"`)
 	require.NotContains(t, revoked.Body.String(), `"secret":`)
 
-	require.Equal(t, http.StatusNoContent, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/1", "").Code)
-	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/1", "").Code)
+	require.Equal(t, http.StatusNoContent, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "").Code)
+	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodDelete, "/scim_clients/administration/00000000-0000-0000-0000-000000000001", "").Code)
 	require.Equal(t, http.StatusNotFound, callSCIMClients(router, http.MethodPost, "/scim_clients/administration/x/rotate", "").Code)
 }
 

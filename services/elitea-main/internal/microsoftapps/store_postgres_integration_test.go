@@ -95,7 +95,7 @@ func newStore(t *testing.T, pool *pgxpool.Pool) *Store {
 	return store
 }
 
-var admin = Actor{UserID: 7}
+var admin = Actor{UserID: objectids.UserIDFromTestNumber(7)}
 
 func secretPtr(s string) *string { return &s }
 
@@ -178,7 +178,7 @@ func TestCreateSealsTheSecretAndNothingReadsItBack(t *testing.T) {
 	require.NotContains(t, events, plaintextSecret)
 	require.NotContains(t, events, fmt.Sprintf("%x", ciphertext))
 	require.Contains(t, events, ActionCreated)
-	require.Contains(t, events, "user:7")
+	require.Contains(t, events, "user:00000000-0000-0000-0000-000000000007")
 
 	listed, err := store.List(ctx)
 	require.NoError(t, err)

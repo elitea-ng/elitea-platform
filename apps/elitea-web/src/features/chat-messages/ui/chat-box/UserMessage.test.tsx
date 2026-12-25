@@ -441,7 +441,7 @@ describe('UserMessage on a turn the platform started', () => {
   it('shows only "Continued automatically (n)", from the stored rows as the converter reads them', () => {
     const at = '2026-12-10T10:00:00Z';
     const [question] = convertMessagesToChatHistory([
-      { id: 10, uuid: 'q-3472', role: 'user', content: prompt, created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 1 } } },
+      { id: '00000010-0000-4000-8001-000000000000', uuid: 'q-3472', role: 'user', content: prompt, created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 1 } } },
     ] as unknown as MessageGroupWire[]);
     const actions = { onCopy: vi.fn(), onDelete: vi.fn(), onFork: vi.fn(), onSubmit: vi.fn() };
     render(

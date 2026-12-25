@@ -22,6 +22,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -35,19 +36,19 @@ type catalogueViewResolver struct{}
 func (catalogueViewResolver) ResolvePermissions(
 	context.Context, auth.User, string, string,
 ) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{"llm.catalogue.view"}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{"llm.catalogue.view"}}, nil
 }
 
 func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	pool := newCreateEchoPool(t)
 	ctx := context.Background()
 
-	var providerID, modelID int
+	var providerID, modelID objectids.ConfigurationID
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, 'r03_marker_provider', 'r03_marker_provider', 'open_ai',
+		VALUES ($1, 'r03_marker_provider', 'r03_marker_provider', 'open_ai',
 			'ai_credentials', $2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,
@@ -57,9 +58,9 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, fmt.Sprintf(`
 		INSERT INTO %s.configuration
-			(uuid, project_id, elitea_title, label, type, section, data, meta, shared,
+			(project_id, elitea_title, label, type, section, data, meta, shared,
 			 status_ok, source, created_at)
-		VALUES (gen_random_uuid(), $1, 'r03_marker_model', 'r03_marker_model', 'llm_model', 'llm',
+		VALUES ($1, 'r03_marker_model', 'r03_marker_model', 'llm_model', 'llm',
 			$2::jsonb, '{}'::jsonb, true, true, 'user', now() AT TIME ZONE 'UTC')
 		RETURNING id`, schemaOf(globalScopeProject)),
 		globalScopeProject,
@@ -79,7 +80,7 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000001"})))
 		})
 	})
 	router.Route("/gateway", func(r chi.Router) {
@@ -102,7 +103,7 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 	}{
 		{"/gateway/providers", true, "r03_marker_provider"},
 		{"/gateway/platform_models", true, "r03_marker_model"},
-		{fmt.Sprintf("/gateway/platform_models/%d/default_usage", modelID), false, ""},
+		{fmt.Sprintf("/gateway/platform_models/%s/default_usage", modelID), false, ""},
 		{"/gateway/default_model?section=llm", false, ""},
 	}
 	for _, read := range reads {
@@ -120,7 +121,7 @@ func TestACatalogueViewHolderNeverReadsACredentialValue(t *testing.T) {
 
 	// The calls that use the stored credential are writes: refused.
 	for _, call := range []string{"check", "revalidate", "models"} {
-		target := fmt.Sprintf("/gateway/providers/%d/%s", providerID, call)
+		target := fmt.Sprintf("/gateway/providers/%s/%s", providerID, call)
 		if rec := serve(http.MethodPost, target); rec.Code != http.StatusForbidden {
 			t.Errorf("POST %s = %d, want 403 for a catalogue view holder", target, rec.Code)
 		}

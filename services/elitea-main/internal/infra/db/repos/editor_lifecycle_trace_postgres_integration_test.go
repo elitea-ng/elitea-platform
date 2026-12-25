@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -46,7 +45,7 @@ func (f editorLifecycleFixture) projectTrace(t *testing.T, request agentapp.Subm
 	}
 }
 
-func editorTraceRequest(ctx context.Context, f editorLifecycleFixture, c conversations.Conversation, actor, target string, detail bool) *httptest.ResponseRecorder {
+func editorTraceRequest(ctx context.Context, f editorLifecycleFixture, c conversations.Conversation, actor uint64, target string, detail bool) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, "/fixture"+target, nil)
 	route := chi.NewRouteContext()
 	route.URLParams.Add("projectID", editorProject)
@@ -67,7 +66,7 @@ func editorTraceRequest(ctx context.Context, f editorLifecycleFixture, c convers
 }
 
 func editorTraceFence(run conversations.EditorTestRun) string {
-	q := url.Values{"message_group_id": {strconv.FormatInt(run.ResponseMessageGroupID, 10)}, "execution_id": {run.ExecutionID}, "execution_generation": {run.ExecutionGeneration}, "response_message_id": {run.ResponseMessageID}, "include_total": {"true"}}
+	q := url.Values{"message_group_id": {run.ResponseMessageGroupID.String()}, "execution_id": {run.ExecutionID}, "execution_generation": {run.ExecutionGeneration}, "response_message_id": {run.ResponseMessageID}, "include_total": {"true"}}
 	return "?" + q.Encode()
 }
 
@@ -99,14 +98,14 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func() conversations.EditorTestRunsPage {
-		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, 0)
+		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return page
 	}
 	original := read().Rows[0]
-	if original.ResponseMessageGroupID <= 0 || original.TraceAvailable || !original.AdmittedAt.Equal(outcome.AdmittedAt) || original.SettledAt != nil {
+	if original.ResponseMessageGroupID.IsZero() || original.TraceAvailable || !original.AdmittedAt.Equal(outcome.AdmittedAt) || original.SettledAt != nil {
 		t.Fatalf("incorrect original receipt %+v", original)
 	}
 	f.projectTrace(t, request, outcome, request.CurrentTurn.QuestionID, "original-trace")
@@ -116,37 +115,37 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 		t.Fatal("production persisted trace unavailable")
 	}
 	before := editorLifecycleSnapshot(t, pool)
-	rows := editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(original), false))
-	if len(rows) != 1 || rows[0]["message_group_id"] != float64(original.ResponseMessageGroupID) {
+	rows := editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(original), false))
+	if len(rows) != 1 || rows[0]["message_group_id"] != original.ResponseMessageGroupID.String() {
 		t.Fatal("original trace group changed", rows)
 	}
-	stepID := fmt.Sprint(int64(rows[0]["id"].(float64)))
+	stepID, _ := rows[0]["id"].(string)
 	detailConversation := c
 	detailConversation.ID = stepID
-	detail := editorTraceRequest(t.Context(), f, detailConversation, "1", editorTraceFence(original), true)
+	detail := editorTraceRequest(t.Context(), f, detailConversation, 1, editorTraceFence(original), true)
 	if detail.Code != 200 || !containsEditorTrace(detail, "original-trace") {
 		t.Fatal("original detail unavailable", detail.Body.String())
 	}
 	if after := editorLifecycleSnapshot(t, pool); after != before {
 		t.Fatal("trace reads created durable effects")
 	}
-	foreign := editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "999", editorTraceFence(original), false))
+	foreign := editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 999, editorTraceFence(original), false))
 	if len(foreign) != 0 {
 		t.Fatal("foreign actor received trace")
 	}
 	wrong := original
 	wrong.ExecutionGeneration = uuid.NewString()
-	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(wrong), false))) != 0 {
+	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(wrong), false))) != 0 {
 		t.Fatal("wrong generation received trace")
 	}
 	wrong = original
 	wrong.ExecutionID = uuid.NewString()
-	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(wrong), false))) != 0 {
+	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(wrong), false))) != 0 {
 		t.Fatal("wrong execution received trace")
 	}
 	wrong = original
 	wrong.ResponseMessageID = uuid.NewString()
-	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(wrong), false))) != 0 {
+	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(wrong), false))) != 0 {
 		t.Fatal("wrong response received trace")
 	}
 
@@ -168,7 +167,7 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 		defer reads.Done()
 		close(start)
 		for i := 0; i < 40; i++ {
-			response := editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(original), false)
+			response := editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(original), false)
 			if response.Code != 200 {
 				failures <- fmt.Sprintf("concurrent list status=%d", response.Code)
 				continue
@@ -187,7 +186,7 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 					failures <- "old fence borrowed another trace identity"
 				}
 			}
-			response = editorTraceRequest(t.Context(), f, detailConversation, "1", editorTraceFence(original), true)
+			response = editorTraceRequest(t.Context(), f, detailConversation, 1, editorTraceFence(original), true)
 			if response.Code != 404 && (response.Code != 200 || !containsEditorTrace(response, "original-trace")) {
 				failures <- "old detail fence borrowed new trace"
 			}
@@ -219,13 +218,13 @@ func TestEditorLifecyclePostgresTraceReceiptIdentity(t *testing.T) {
 	if older.TraceAvailable || older.CanControl || older.Phase != "TERMINAL" || latest.ExecutionID != replacement.ExecutionID || latest.ExecutionGeneration != generation || !latest.TraceAvailable || latest.ResponseMessageGroupID != original.ResponseMessageGroupID {
 		t.Fatalf("supersession fence invalid: older=%+v latest=%+v", older, latest)
 	}
-	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(original), false))) != 0 {
+	if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(original), false))) != 0 {
 		t.Fatal("superseded trace list borrowed newer response")
 	}
-	if response := editorTraceRequest(t.Context(), f, detailConversation, "1", editorTraceFence(original), true); response.Code != 404 {
+	if response := editorTraceRequest(t.Context(), f, detailConversation, 1, editorTraceFence(original), true); response.Code != 404 {
 		t.Fatal("superseded trace detail did not refuse")
 	}
-	latestRows := editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(latest), false))
+	latestRows := editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(latest), false))
 	if len(latestRows) != 1 || latestRows[0]["id"] == rows[0]["id"] {
 		t.Fatal("current receipt trace unavailable")
 	}
@@ -250,7 +249,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 	type receipt struct {
 		request agentapp.SubmitRequest
 		outcome executionapp.AdmissionOutcome
-		group   int64
+		group   objectids.MessageID
 	}
 	receipts := map[string]receipt{}
 	for i := 0; i < 57; i++ {
@@ -259,8 +258,8 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var group int64
-		if err := pool.QueryRow(t.Context(), "SELECT id FROM "+editorSchema+".chat_message_group WHERE uuid=$1", request.ClientMessageID).Scan(&group); err != nil {
+		var group objectids.MessageID
+		if err := pool.QueryRow(t.Context(), "SELECT id FROM "+editorSchema+".chat_message_group WHERE id=$1", request.ClientMessageID).Scan(&group); err != nil {
 			t.Fatal(err)
 		}
 		receipts[outcome.ExecutionID] = receipt{request, outcome, group}
@@ -273,7 +272,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 	seen := map[string]bool{}
 	available := 0
 	for _, offset := range []int{0, 50} {
-		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), "1"), editorProject, c.ID, 50, offset)
+		page, err := f.repo.EditorTestRuns(editorLifecycleContext(t.Context(), 1), editorProject, c.ID, 50, offset)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -295,7 +294,7 @@ func TestEditorLifecyclePostgresTracePagination(t *testing.T) {
 			}
 			if run.TraceAvailable {
 				available++
-				if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, "1", editorTraceFence(run), false))) != 1 {
+				if len(editorTraceRows(t, editorTraceRequest(t.Context(), f, c, 1, editorTraceFence(run), false))) != 1 {
 					t.Fatal("paged trace not bound")
 				}
 			}

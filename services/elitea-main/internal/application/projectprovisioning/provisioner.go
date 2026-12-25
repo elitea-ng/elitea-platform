@@ -30,11 +30,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -102,7 +103,7 @@ type Request struct {
 	// to the empty list and never validates the entries.
 	Plugins []string
 	// OwnerID is the authenticated caller. It is never read from a request body.
-	OwnerID int64
+	OwnerID objectids.UserID
 	// AdminEmails receive membership in the new project, with AdminRoles.
 	// The legacy ProjectAdmin step does exactly this and skips silently when
 	// the list is empty.
@@ -353,7 +354,7 @@ func (p *Provisioner) Provision(ctx context.Context, request Request) (Result, e
 	if strings.TrimSpace(request.Name) == "" {
 		return Result{}, ErrNameRequired
 	}
-	if request.OwnerID <= 0 {
+	if !request.OwnerID.Valid() {
 		return Result{}, ErrOwnerRequired
 	}
 	// The vault is checked here beside the pool and the migrator, and for the
@@ -535,7 +536,7 @@ func (p *Provisioner) removeTenantSchemaWhenTheRowIsGone(
 type provisionState struct {
 	request      Request
 	projectID    objectids.ProjectID
-	systemUserID int64
+	systemUserID objectids.UserID
 }
 
 // projectIDString is the canonical project GUID text, for the interfaces that take one.

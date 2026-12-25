@@ -98,10 +98,10 @@ func TestACookieOfAPreviousKeyVerifiesOnlyWhileItIsPrevious(t *testing.T) {
 		t.Fatal("a cookie of a key outside its window verified")
 	}
 	session := NewSessionHandler(nil, "current-key").WithPreviousSecrets("earlier-key")
-	if _, err := session.parseSessionToken(makeSessionToken("earlier-key", "7", "a@example.test")); err != nil {
+	if _, err := session.parseSessionToken(makeSessionToken("earlier-key", "00000000-0000-0000-0000-000000000007", "a@example.test")); err != nil {
 		t.Fatalf("a session cookie of the previous key: %v", err)
 	}
-	if _, err := NewSessionHandler(nil, "current-key").parseSessionToken(makeSessionToken("earlier-key", "7", "a@example.test")); err == nil {
+	if _, err := NewSessionHandler(nil, "current-key").parseSessionToken(makeSessionToken("earlier-key", "00000000-0000-0000-0000-000000000007", "a@example.test")); err == nil {
 		t.Fatal("a session cookie of a key outside its window verified")
 	}
 }

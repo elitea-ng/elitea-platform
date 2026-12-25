@@ -67,7 +67,7 @@ func TestCurrentConfigurationDataNormalizerOwnsEveryPinnedTypeExactlyOnce(t *tes
 		result, normalizeErr := normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
 			Operation:  CurrentConfigurationNormalizationCreate,
 			ProjectID:  objectids.ProjectIDFromTestNumber(7),
-			AuthorID:   13,
+			AuthorID:   objectids.UserIDFromTestNumber(13),
 			Type:       entry.Type,
 			DataSchema: dataSchema,
 			Data:       data,
@@ -86,7 +86,7 @@ func TestCurrentConfigurationDataNormalizerOwnsEveryPinnedTypeExactlyOnce(t *tes
 		update, updateErr := normalizer.Normalize(context.Background(), CurrentConfigurationNormalizationRequest{
 			Operation:  CurrentConfigurationNormalizationUpdate,
 			ProjectID:  objectids.ProjectIDFromTestNumber(7),
-			AuthorID:   13,
+			AuthorID:   objectids.UserIDFromTestNumber(13),
 			Type:       entry.Type,
 			DataSchema: dataSchema,
 			Data:       updateData,

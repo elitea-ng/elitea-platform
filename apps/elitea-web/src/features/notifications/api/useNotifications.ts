@@ -118,7 +118,7 @@ export function useNotificationsInfiniteList(
 export function useReadNotification(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: ProjectId; readonly id: string | number }
+  { readonly projectId: ProjectId; readonly id: string }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -134,7 +134,7 @@ export function useReadNotification(): UseMutationResult<
 export function useDeleteNotification(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: ProjectId; readonly id: string | number }
+  { readonly projectId: ProjectId; readonly id: string }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -150,7 +150,7 @@ export function useDeleteNotification(): UseMutationResult<
 export function useBulkDeleteNotifications(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: ProjectId; readonly ids: readonly (string | number)[] }
+  { readonly projectId: ProjectId; readonly ids: readonly string[] }
 > {
   const queryClient = useQueryClient();
   return useMutation({
@@ -166,7 +166,7 @@ export function useBulkDeleteNotifications(): UseMutationResult<
 export function useBulkMarkSeenNotifications(): UseMutationResult<
   unknown,
   Error,
-  { readonly projectId: ProjectId; readonly ids: readonly (string | number)[] | 'all'; readonly isSeen: boolean }
+  { readonly projectId: ProjectId; readonly ids: readonly string[] | 'all'; readonly isSeen: boolean }
 > {
   const queryClient = useQueryClient();
   return useMutation({

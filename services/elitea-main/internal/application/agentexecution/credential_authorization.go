@@ -36,7 +36,7 @@ import (
 // store.
 type CredentialAuthorizationStore interface {
 	RecordRequirement(ctx context.Context, r delegationstore.Requirement) (delegationstore.Requirement, error)
-	ResolveRequirement(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID int64, delegationID string) (delegationstore.Requirement, error)
+	ResolveRequirement(ctx context.Context, reference string, tenantProjectID objectids.ProjectID, actorUserID objectids.UserID, delegationID string) (delegationstore.Requirement, error)
 }
 
 // CurrentAgentContinuer is the existing continuation entry point.
@@ -49,7 +49,7 @@ var _ CurrentAgentContinuer = (*CurrentApplicationStartService)(nil)
 // CredentialAuthorizationTarget names the governed use that was refused.
 type CredentialAuthorizationTarget struct {
 	TenantProjectID     objectids.ProjectID
-	ActorUserID         int64
+	ActorUserID         objectids.UserID
 	ConversationUUID    string
 	ResponseMessageID   string
 	ExecutionID         string
@@ -135,7 +135,7 @@ func (s *CredentialAuthorizations) PauseOnExchangeError(
 type CredentialAuthorizationResume struct {
 	AuthorizationReference string
 	TenantProjectID        objectids.ProjectID
-	ActorUserID            int64
+	ActorUserID            objectids.UserID
 	// DelegationID is the delegation created after re-consent.
 	DelegationID  string
 	TriggerOrigin executiondomain.TriggerOrigin

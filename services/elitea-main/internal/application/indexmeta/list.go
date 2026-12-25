@@ -27,7 +27,7 @@ var (
 // No storage target is accepted from HTTP input.
 type Request struct {
 	ProjectID   objectids.ProjectID
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	ToolkitID   objectids.ToolkitID
 }
 

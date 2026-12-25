@@ -10,8 +10,7 @@
  *    nothing (the old `useDisablePersonalSpace` gate);
  *  - a new chat waits while one is being created.
  *
- * The public-project rule that hides a whole row (Skills) is
- * `visibleNavSections`'; a hidden row has no "+".
+ * A row hidden by `visibleNavSections` (missing list permission) has no "+".
  */
 import { PERMISSIONS } from '@/shared/lib/permissions';
 

@@ -44,6 +44,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	registry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -77,7 +78,7 @@ type HistoryFilter struct {
 	// UserID is the person an entry is about: the account whose role changed,
 	// the person elevated, the writer of a central override, or the person who
 	// ran an access review export.
-	UserID *int64
+	UserID *objectids.UserID
 	// Role is a role name. Only role grants carry one.
 	Role *string
 	// From is the first instant of the period, To the first instant after it.
@@ -126,7 +127,7 @@ type HistorySource interface {
 
 // StandingPermissionReader reports whether the person holds a permission
 // through a standing role.
-type StandingPermissionReader func(ctx context.Context, userID int64, permission string) (bool, error)
+type StandingPermissionReader func(ctx context.Context, userID objectids.UserID, permission string) (bool, error)
 
 // HistoryHandler serves the route.
 type HistoryHandler struct {
@@ -205,7 +206,7 @@ func (h *HistoryHandler) readsElevationReason(r *http.Request) (bool, error) {
 		return false, nil
 	}
 	actor, ok := principal.OwningUserID()
-	if !ok || actor <= 0 {
+	if !ok || !actor.Valid() {
 		return false, nil
 	}
 	return h.holds(r.Context(), actor, registry.AccessBreakglassReview)
@@ -340,9 +341,9 @@ func (h *HistoryHandler) parse(r *http.Request) (historyRequest, error) {
 func historyFilterOf(user, role, from, to string) (HistoryFilter, error) {
 	filter := HistoryFilter{}
 	if user != "" {
-		id, err := strconv.ParseInt(user, 10, 64)
-		if err != nil || id <= 0 {
-			return filter, errors.New("user_id must be a positive integer")
+		id, parsed := objectids.Param[objectids.UserID](user)
+		if !parsed {
+			return filter, errors.New("user_id must be the id of a user")
 		}
 		filter.UserID = &id
 	}

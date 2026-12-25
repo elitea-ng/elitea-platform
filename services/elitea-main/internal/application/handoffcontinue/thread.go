@@ -72,7 +72,7 @@ type ThreadTurn struct {
 	ProjectID        objectids.ProjectID
 	ConversationUUID string
 	// ActorUserID is the schedule's or the trigger's run identity.
-	ActorUserID int64
+	ActorUserID objectids.UserID
 	// QuestionID is the occurrence's message id (the start's idempotency
 	// key).
 	QuestionID string

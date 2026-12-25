@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/entitlements"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
@@ -28,7 +29,7 @@ func (f *fakeEntitlements) ListUsers(_ context.Context, _ entitlements.Filter, s
 	return f.users, len(f.users) + 10, nil
 }
 
-func (f *fakeEntitlements) GetUser(_ context.Context, id int64) (entitlements.UserEntitlements, error) {
+func (f *fakeEntitlements) GetUser(_ context.Context, id objectids.UserID) (entitlements.UserEntitlements, error) {
 	for _, user := range f.users {
 		if user.UserID == id {
 			return user, nil
@@ -61,41 +62,41 @@ func (f *fakeEntitlements) RecordExport(_ context.Context, record repos.Entitlem
 func entitlementFixture() *fakeEntitlements {
 	return &fakeEntitlements{
 		users: []entitlements.UserEntitlements{{
-			UserID: 101, UserName: "alice@example.com", DisplayName: "Alice", Active: true,
+			UserID: objectids.UserIDFromTestNumber(101), UserName: "alice@example.com", DisplayName: "Alice", Active: true,
 			Grants: []entitlements.Grant{
-				{UserID: 101, ScopeType: "platform", ScopeID: "administration", ScopeName: "Platform (administration)",
-					ScopeActive: true, Role: "admin", RoleID: 5, Capability: "suspend",
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "platform", ScopeID: "administration", ScopeName: "Platform (administration)",
+					ScopeActive: true, Role: "admin", RoleID: objectids.RoleIDFromTestNumber(5), Capability: "suspend",
 					Permissions: []string{"safety.suspend"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
-					Role: "admin", RoleID: 15, Capability: "publish_agents",
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
+					Role: "admin", RoleID: objectids.RoleIDFromTestNumber(15), Capability: "publish_agents",
 					Permissions: []string{"models.applications.publish.post"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
-					Role: "admin", RoleID: 15, Capability: "approve_change_requests",
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha", ProjectID: testProject, ScopeActive: true,
+					Role: "admin", RoleID: objectids.RoleIDFromTestNumber(15), Capability: "approve_change_requests",
 					Permissions: []string{"models.applications.governance"}, GrantedVia: "role"},
-				{UserID: 101, ScopeType: "agent", ScopeID: testAgent.String(), ScopeName: "Support Bot", ProjectID: testProject, ScopeActive: true,
+				{UserID: objectids.UserIDFromTestNumber(101), ScopeType: "agent", ScopeID: testAgent.String(), ScopeName: "Support Bot", ProjectID: testProject, ScopeActive: true,
 					Role: "technical_owner", Capability: "edit_agent_registry", Permissions: []string{}, GrantedVia: "owner"},
 			},
 		}},
 		groups: []entitlements.Group{{
-			ID: "project-role-15", DisplayName: "Alpha / admin", ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha",
-			ProjectID: testProject, ScopeActive: true, Role: "admin", RoleID: 15,
+			ID: "project-role-00000000-0000-0000-0000-000000000015", DisplayName: "Alpha / admin", ScopeType: "project", ScopeID: testProject.String(), ScopeName: "Alpha",
+			ProjectID: testProject, ScopeActive: true, Role: "admin", RoleID: objectids.RoleIDFromTestNumber(15),
 			Permissions:  []string{"models.applications.publish.post"},
 			Capabilities: []string{"publish_agents"},
-			Members:      []entitlements.Member{{UserID: 101, UserName: "alice@example.com"}},
+			Members:      []entitlements.Member{{UserID: objectids.UserIDFromTestNumber(101), UserName: "alice@example.com"}},
 		}},
 	}
 }
 
 // listedClient is the SCIM client the tests read the tree as; serveEntitlements
 // lists it, so every other test is about the tree, not the opt-in.
-var listedClient = scimclient.Principal{ID: 7, Name: "sailpoint", Method: "bearer"}
+var listedClient = scimclient.Principal{ID: objectids.ScimClientIDFromTestNumber(7), Name: "sailpoint", Method: "bearer"}
 
 func serveEntitlements(source EntitlementSource, method, target string) *httptest.ResponseRecorder {
 	return serveEntitlementsAs(source, listedClient, allowClients(listedClient.ID), method, target)
 }
 
-func allowClients(ids ...int64) EntitlementClientAllowlist {
-	return func(context.Context) ([]int64, error) { return ids, nil }
+func allowClients(ids ...objectids.ScimClientID) EntitlementClientAllowlist {
+	return func(context.Context) ([]objectids.ScimClientID, error) { return ids, nil }
 }
 
 func serveEntitlementsAs(source EntitlementSource, principal scimclient.Principal, allowlist EntitlementClientAllowlist,
@@ -113,11 +114,11 @@ func serveEntitlementsAs(source EntitlementSource, principal scimclient.Principa
 // provisioning credential and the entitlement tree.
 func TestEntitlementTreeIsOptInPerClient(t *testing.T) {
 	paths := []string{
-		"/entitlements/Users", "/entitlements/Users/101", "/entitlements/Groups",
-		"/entitlements/Groups/project-role-15", "/entitlements/ServiceProviderConfig",
+		"/entitlements/Users", "/entitlements/Users/00000000-0000-0000-0000-000000000101", "/entitlements/Groups",
+		"/entitlements/Groups/project-role-00000000-0000-0000-0000-000000000015", "/entitlements/ServiceProviderConfig",
 		"/entitlements/ResourceTypes", "/entitlements/Schemas",
 	}
-	unlisted := scimclient.Principal{ID: 8, Name: "okta", Method: "bearer"}
+	unlisted := scimclient.Principal{ID: objectids.ScimClientIDFromTestNumber(8), Name: "okta", Method: "bearer"}
 	refusals := map[string]struct {
 		principal scimclient.Principal
 		allowlist EntitlementClientAllowlist
@@ -152,7 +153,7 @@ func TestEntitlementTreeIsOptInPerClient(t *testing.T) {
 }
 
 func TestEntitlementTreeRefusesWhenTheAllowlistIsUnreadable(t *testing.T) {
-	failing := func(context.Context) ([]int64, error) { return nil, errors.New("database down") }
+	failing := func(context.Context) ([]objectids.ScimClientID, error) { return nil, errors.New("database down") }
 	source := entitlementFixture()
 	recorder := serveEntitlementsAs(source, listedClient, failing, http.MethodGet, "/entitlements/Users")
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
@@ -172,13 +173,13 @@ func TestEntitlementUsersCarryGroupsRolesAndEntitlements(t *testing.T) {
 	require.Equal(t, []int{2}, source.counts)
 
 	user := body["Resources"].([]any)[0].(map[string]any)
-	require.Equal(t, "101", user["id"])
+	require.Equal(t, "00000000-0000-0000-0000-000000000101", user["id"])
 	require.Equal(t, []any{schemaUser, schemaEntitlementUser}, user["schemas"])
 	require.Equal(t, []any{
-		map[string]any{"value": "platform-role-5", "display": "Platform (administration) / admin", "type": "direct",
-			"$ref": "/api/v2/scim/v2/entitlements/Groups/platform-role-5"},
-		map[string]any{"value": "project-role-15", "display": "project Alpha / admin", "type": "direct",
-			"$ref": "/api/v2/scim/v2/entitlements/Groups/project-role-15"},
+		map[string]any{"value": "platform-role-00000000-0000-0000-0000-000000000005", "display": "Platform (administration) / admin", "type": "direct",
+			"$ref": "/api/v2/scim/v2/entitlements/Groups/platform-role-00000000-0000-0000-0000-000000000005"},
+		map[string]any{"value": "project-role-00000000-0000-0000-0000-000000000015", "display": "project Alpha / admin", "type": "direct",
+			"$ref": "/api/v2/scim/v2/entitlements/Groups/project-role-00000000-0000-0000-0000-000000000015"},
 	}, user["groups"])
 	require.Equal(t, []any{
 		map[string]any{"value": "platform:administration:admin", "display": "admin on Platform (administration)", "type": "platform"},
@@ -203,12 +204,12 @@ func TestEntitlementUsersCarryGroupsRolesAndEntitlements(t *testing.T) {
 
 func TestEntitlementGroupAndLookups(t *testing.T) {
 	source := entitlementFixture()
-	recorder := serveEntitlements(source, http.MethodGet, "/entitlements/Groups/project-role-15")
+	recorder := serveEntitlements(source, http.MethodGet, "/entitlements/Groups/project-role-00000000-0000-0000-0000-000000000015")
 	require.Equal(t, http.StatusOK, recorder.Code)
 	group := decodeBody(t, recorder)
 	require.Equal(t, "Alpha / admin", group["displayName"])
-	require.Equal(t, []any{map[string]any{"value": "101", "display": "alice@example.com", "type": "User",
-		"$ref": "/api/v2/scim/v2/entitlements/Users/101"}}, group["members"])
+	require.Equal(t, []any{map[string]any{"value": "00000000-0000-0000-0000-000000000101", "display": "alice@example.com", "type": "User",
+		"$ref": "/api/v2/scim/v2/entitlements/Users/00000000-0000-0000-0000-000000000101"}}, group["members"])
 	extension := group[schemaEntitlementGroup].(map[string]any)
 	require.Equal(t, []any{"publish_agents"}, extension["capabilities"])
 	require.Equal(t, testProject.String(), extension["projectId"])
@@ -221,14 +222,14 @@ func TestEntitlementGroupAndLookups(t *testing.T) {
 
 	require.Equal(t, http.StatusNotFound, serveEntitlements(source, http.MethodGet, "/entitlements/Groups/project-role-99").Code)
 	require.Equal(t, http.StatusNotFound, serveEntitlements(source, http.MethodGet, "/entitlements/Users/abc").Code)
-	require.Equal(t, http.StatusOK, serveEntitlements(source, http.MethodGet, "/entitlements/Users/101").Code)
+	require.Equal(t, http.StatusOK, serveEntitlements(source, http.MethodGet, "/entitlements/Users/00000000-0000-0000-0000-000000000101").Code)
 }
 
 func TestEntitlementTreeIsReadOnlyFilteredAndAudited(t *testing.T) {
 	source := entitlementFixture()
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 		require.Equal(t, http.StatusMethodNotAllowed,
-			serveEntitlements(source, method, "/entitlements/Users/101").Code, method)
+			serveEntitlements(source, method, "/entitlements/Users/00000000-0000-0000-0000-000000000101").Code, method)
 	}
 	require.Equal(t, http.StatusMethodNotAllowed, serveEntitlements(source, http.MethodPost, "/entitlements/Groups").Code)
 

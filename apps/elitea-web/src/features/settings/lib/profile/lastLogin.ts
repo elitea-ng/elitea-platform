@@ -35,7 +35,7 @@
 
 /** RFC1123 GMT in the production handler; RFC3339 in other emitters. `Date` parses both. */
 interface SocialAuthorRow {
-  readonly id?: number | string;
+  readonly id?: string;
   readonly last_login?: string | null;
 }
 

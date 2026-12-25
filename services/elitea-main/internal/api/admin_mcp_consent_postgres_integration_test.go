@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -93,7 +92,7 @@ func TestAnAdministratorApprovesAnAgentClient(t *testing.T) {
 	}
 	handle, _ := url.Parse(next)
 	allowed := request(http.MethodPost, "/api/v2/auth/native/authorize/decision", url.Values{
-		"request": {handle.Query().Get("request")}, "uid": {strconv.FormatInt(f.person, 10)}, "decision": {"allow"},
+		"request": {handle.Query().Get("request")}, "uid": {f.person.String()}, "decision": {"allow"},
 		"device_name": {"Agent"}, "scope": {scope}}, binder, session)
 	back, _ := url.Parse(allowed.Header().Get("Location"))
 	if allowed.Code != http.StatusFound || !strings.HasPrefix(back.String(), redirect+"?") || back.Query().Get("code") == "" {

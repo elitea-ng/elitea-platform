@@ -17,7 +17,7 @@ const DelegationToolkitPermission = "models.applications.tools.list"
 // DelegationPermissionChecker answers whether a person holds a permission in a
 // project, resolved as the REST routes resolve it (default mode).
 type DelegationPermissionChecker interface {
-	HasProjectPermission(ctx context.Context, userID int64, projectID objectids.ProjectID, permission string) (bool, error)
+	HasProjectPermission(ctx context.Context, userID objectids.UserID, projectID objectids.ProjectID, permission string) (bool, error)
 }
 
 // DelegationVisibility reads what the project hides from a person and which
@@ -26,7 +26,7 @@ type DelegationPermissionChecker interface {
 type DelegationVisibility interface {
 	// HiddenToolkitsForUser lists the toolkits of the project the folder access
 	// rules hide from the user.
-	HiddenToolkitsForUser(ctx context.Context, projectID objectids.ProjectID, userID int64) ([]objectids.ToolkitID, error)
+	HiddenToolkitsForUser(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) ([]objectids.ToolkitID, error)
 	// UsableCredentialsInProject lists the (toolkit, credential reference)
 	// pairs an active ADR-0039 use grant of the project covers.
 	UsableCredentialsInProject(ctx context.Context, projectID objectids.ProjectID) ([]ToolkitCredential, error)
@@ -134,7 +134,7 @@ func (a approverAccess) HoldsCredential(toolkit, reference string) bool {
 
 // AccessFor reads the person's two permissions in the project, and what the
 // project hides from them.
-func (r *DelegationAccess) AccessFor(ctx context.Context, projectID objectids.ProjectID, userID int64) (dg.Access, error) {
+func (r *DelegationAccess) AccessFor(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (dg.Access, error) {
 	toolkits, err := r.permissions.HasProjectPermission(ctx, userID, projectID, DelegationToolkitPermission)
 	if err != nil {
 		return nil, err

@@ -22,9 +22,10 @@ const coalescingMigration = "shared/0296_security_signal_coalescing.sql"
 // and no column of its table can hold a user id or an address.
 func TestReferencesHoldNoUserIDOrAddress(t *testing.T) {
 	allowed := map[reflect.Type]bool{
-		reflect.TypeFor[uuid.UUID](): true,
-		reflect.TypeFor[*int64]():    true,
-		reflect.TypeFor[time.Time](): true,
+		reflect.TypeFor[uuid.UUID]():           true,
+		reflect.TypeFor[*int64]():              true,
+		reflect.TypeFor[*objectids.ObjectID](): true,
+		reflect.TypeFor[time.Time]():           true,
 	}
 	rt := reflect.TypeFor[referenceRow]()
 	var fields []string

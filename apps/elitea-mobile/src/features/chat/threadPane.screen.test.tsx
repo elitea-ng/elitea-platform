@@ -50,7 +50,7 @@ beforeEach(() => {
       name: 'Q3 planning',
       created_at: '2026-10-05T07:00:00Z',
       updated_at: '2026-10-05T07:00:00Z',
-      participants: [{ id: 1, entity_name: 'user', entity_meta: { id: 7 }, entity_settings: {}, meta: {} }],
+      participants: [{ id: gid(1), entity_name: 'user', entity_meta: { id: gid(7) }, entity_settings: {}, meta: {} }],
       message_groups: [],
     },
   });

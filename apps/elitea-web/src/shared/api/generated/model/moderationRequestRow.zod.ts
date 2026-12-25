@@ -44,9 +44,9 @@ import * as zod from "zod";
 
 export const ModerationRequestRow = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     user_id: zod
-      .int()
+      .uuid()
       .describe(
         "The author. Taken from the authenticated principal, never from the request body.",
       ),

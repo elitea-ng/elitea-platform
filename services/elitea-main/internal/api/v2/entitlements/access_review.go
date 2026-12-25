@@ -161,7 +161,7 @@ func (h *AccessReviewHandler) Export(w http.ResponseWriter, r *http.Request) {
 	}
 	principal, _ := auth.UserFromContext(r.Context())
 	userID, ok := principal.OwningUserID()
-	if !ok || userID <= 0 {
+	if !ok || !userID.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "the access review export needs a signed-in user")
 		return
 	}

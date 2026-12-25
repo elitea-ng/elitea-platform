@@ -21,10 +21,10 @@ const NAMES_PATH = `${BASE}/dbactions/prompt_lib/:projectID/rule-names`;
 const CONFIGURATIONS_PATH = `${BASE}/configurations/configurations/:project_id`;
 
 const READ_RULE = {
-  id: 21,
+  id: '00000021-0000-4000-8001-000000000000',
   revision: 3,
   name: 'warehouse_pg.read',
-  configuration_id: 9,
+  configuration_id: '00000009-0000-4000-8001-000000000000',
   dialect: 'postgres',
   database_name: 'analytics',
   mode: 'read',
@@ -34,10 +34,10 @@ const READ_RULE = {
 };
 
 const WRITE_RULE = {
-  id: 22,
+  id: '00000022-0000-4000-8001-000000000000',
   revision: 2,
   name: 'warehouse_mysql.load',
-  configuration_id: 10,
+  configuration_id: '00000010-0000-4000-8001-000000000000',
   dialect: 'mysql',
   database_name: 'etl_prod',
   mode: 'write',
@@ -75,8 +75,8 @@ function adminHandlers(calls: Calls, items: unknown[], respond?: () => Response)
       expect(new URL(request.url).searchParams.getAll('type')).toEqual(['sql']);
       return HttpResponse.json({
         items: [
-          { id: 9, label: 'Warehouse PG', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
-          { id: 10, label: 'Warehouse MySQL', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
+          { id: '00000009-0000-4000-8001-000000000000', label: 'Warehouse PG', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
+          { id: '00000010-0000-4000-8001-000000000000', label: 'Warehouse MySQL', type: 'sql', section: 'credentials', project_id: '00000001-0000-4000-8001-000000000000', shared: true, status_ok: true, source: 'user', created_at: '2026-10-01T00:00:00Z' },
         ],
         total: 2,
         offset: 0,
@@ -127,15 +127,15 @@ describe('DbActionsContent — manage', () => {
     server.use(...adminHandlers(newCalls(), [READ_RULE, WRITE_RULE]));
     mount();
 
-    const readRow = await screen.findByTestId('db-action-rule-row-21');
+    const readRow = await screen.findByTestId('db-action-rule-row-00000021-0000-4000-8001-000000000000');
     expect(within(readRow).getByText('warehouse_pg.read')).toBeInTheDocument();
     expect(within(readRow).getByText('PostgreSQL')).toBeInTheDocument();
     expect(within(readRow).getByText('analytics')).toBeInTheDocument();
     expect(within(readRow).getByText('Read')).toBeInTheDocument();
     expect(within(readRow).getByText('—')).toBeInTheDocument();
-    expect(within(readRow).getByText('9')).toBeInTheDocument();
+    expect(within(readRow).getByText('00000009…')).toBeInTheDocument();
 
-    const writeRow = await screen.findByTestId('db-action-rule-row-22');
+    const writeRow = await screen.findByTestId('db-action-rule-row-00000022-0000-4000-8001-000000000000');
     expect(within(writeRow).getByText('warehouse_mysql.load')).toBeInTheDocument();
     expect(within(writeRow).getByText('MySQL')).toBeInTheDocument();
     expect(within(writeRow).getByText('etl_prod')).toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('DbActionsContent — manage', () => {
 
     setText(dialog, 'db-action-rule-form-name', 'warehouse_pg.orders');
     fireEvent.mouseDown(within(dialog).getByLabelText('SQL credential *'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG (9)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG' }));
     setText(dialog, 'db-action-rule-form-database-name', 'analytics');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 
@@ -165,7 +165,7 @@ describe('DbActionsContent — manage', () => {
     expect(calls.writes[0]!.method).toBe('POST');
     expect(calls.writes[0]!.body).toEqual({
       name: 'warehouse_pg.orders',
-      configuration_id: 9,
+      configuration_id: '00000009-0000-4000-8001-000000000000',
       dialect: 'postgres',
       database_name: 'analytics',
       mode: 'read',
@@ -182,7 +182,7 @@ describe('DbActionsContent — manage', () => {
     const dialog = await openCreateDialog();
     setText(dialog, 'db-action-rule-form-name', 'warehouse_mysql.merge');
     fireEvent.mouseDown(within(dialog).getByLabelText('SQL credential *'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse MySQL (10)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse MySQL' }));
     fireEvent.mouseDown(within(dialog).getByLabelText('Dialect'));
     fireEvent.click(await screen.findByRole('option', { name: 'MySQL' }));
     setText(dialog, 'db-action-rule-form-database-name', 'etl_prod');
@@ -208,7 +208,7 @@ describe('DbActionsContent — manage', () => {
     });
     expect(calls.writes[0]!.body).toEqual({
       name: 'warehouse_mysql.merge',
-      configuration_id: 10,
+      configuration_id: '00000010-0000-4000-8001-000000000000',
       dialect: 'mysql',
       database_name: 'etl_prod',
       mode: 'write',
@@ -222,7 +222,7 @@ describe('DbActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [READ_RULE]));
     mount();
 
-    fireEvent.click(await screen.findByTestId('db-action-rule-edit-21'));
+    fireEvent.click(await screen.findByTestId('db-action-rule-edit-00000021-0000-4000-8001-000000000000'));
     const dialog = await screen.findByTestId('db-action-rule-form-dialog');
     setText(dialog, 'db-action-rule-form-database-name', 'analytics_v2');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -230,10 +230,10 @@ describe('DbActionsContent — manage', () => {
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '21' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000021-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toEqual({
       name: 'warehouse_pg.read',
-      configuration_id: 9,
+      configuration_id: '00000009-0000-4000-8001-000000000000',
       dialect: 'postgres',
       database_name: 'analytics_v2',
       mode: 'read',
@@ -247,13 +247,13 @@ describe('DbActionsContent — manage', () => {
     server.use(...adminHandlers(calls, [READ_RULE]));
     mount();
 
-    const toggle = await screen.findByTestId('db-action-rule-enabled-toggle-21');
+    const toggle = await screen.findByTestId('db-action-rule-enabled-toggle-00000021-0000-4000-8001-000000000000');
     fireEvent.click(within(toggle).getByRole('switch'));
 
     await waitFor(() => {
       expect(calls.writes).toHaveLength(1);
     });
-    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '21' });
+    expect(calls.writes[0]).toMatchObject({ method: 'PUT', ruleID: '00000021-0000-4000-8001-000000000000' });
     expect(calls.writes[0]!.body).toMatchObject({ name: 'warehouse_pg.read', enabled: false, revision: 3 });
   });
 
@@ -265,7 +265,7 @@ describe('DbActionsContent — manage', () => {
     const dialog = await openCreateDialog();
     setText(dialog, 'db-action-rule-form-name', 'warehouse_pg.private');
     fireEvent.mouseDown(within(dialog).getByLabelText('SQL credential *'));
-    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG (9)' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Warehouse PG' }));
     setText(dialog, 'db-action-rule-form-database-name', 'analytics');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create' }));
 

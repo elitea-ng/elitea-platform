@@ -354,7 +354,7 @@ mod tests {
         assert_eq!(signal.labels, [PEER_IDENTITY_LABEL]);
         assert_eq!(signal.client_key, "");
         assert_eq!(signal.project_id, "");
-        assert_eq!(signal.actor_user_id, 0);
+        assert_eq!(signal.actor_user_id, "");
         assert!(uuid::Uuid::parse_str(&signal.event_id).is_ok());
         assert_eq!(reporter.dropped(), 0);
     }

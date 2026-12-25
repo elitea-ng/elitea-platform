@@ -21,7 +21,7 @@ import (
 func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	pool := newSkillsTestPool(t)
 	applySkillTrustMigration(t, pool)
-	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "7", UserID: "7"}), 60*time.Second)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: "00000000-0000-0000-0000-000000000007", UserID: "00000000-0000-0000-0000-000000000007"}), 60*time.Second)
 	defer cancel()
 	seedListedSkill(t, pool, 1100, "Forked, untrusted", "Fork steps", `{"parent_project_id": 2}`)
 	seedListedSkill(t, pool, 1101, "Forked, trusted", "Reviewed steps", `{"parent_project_id": 2}`)
@@ -31,7 +31,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 		id   int
 		text string
 	}{{1101, "Reviewed steps"}, {1103, "Old steps"}} {
-		if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES ($1::uuid, $2, '00000000-0000-0000-0000-000000000002', 7, 'user')`,
+		if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source) VALUES ($1::uuid, $2, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', 'user')`,
 			fmt.Sprintf("00000000-0000-0000-0000-%012d", row.id), skilltrust.Revision(row.text)); err != nil {
 			t.Fatal(err)
 		}
@@ -42,7 +42,7 @@ func TestSkillListRowsAndReadsCarryTheTrustState(t *testing.T) {
 	}
 	// A revoked decision trusts nothing.
 	seedListedSkill(t, pool, 1104, "Forked, revoked", "Revoked steps", `{"parent_project_id": 2}`)
-	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source, revoked_at, revoked_by) VALUES ('00000000-0000-0000-0000-000000001104', $1, '00000000-0000-0000-0000-000000000002', 7, 'user', now(), 7)`,
+	if _, err := pool.Exec(context.Background(), `INSERT INTO p_00000000000000000000000000000001.skill_trust (skill_id, revision, publisher_project_id, trusted_by, source, revoked_at, revoked_by) VALUES ('00000000-0000-0000-0000-000000001104', $1, '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000007', 'user', now(), '00000000-0000-0000-0000-000000000007')`,
 		skilltrust.Revision("Revoked steps")); err != nil {
 		t.Fatal(err)
 	}
@@ -103,10 +103,10 @@ func seedListedSkill(t *testing.T, pool *pgxpool.Pool, id int, name, instruction
 	ctx := context.Background()
 	meta = trustMetaGUIDs(meta)
 	skill := objectids.SkillIDFromTestNumber(uint64(id))
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', 1, (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skills (id, name, description, owner_id, author_id, created_at) VALUES ($1, $2, 'd', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'))`, skill, name); err != nil {
 		t.Fatalf("seed skill %d: %v", id, err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES (gen_random_uuid(), $1, 'base', $2, $3::jsonb, 1, (now() AT TIME ZONE 'utc'))`, skill, instructions, meta); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO p_00000000000000000000000000000001.skill_versions (id, skill_id, name, instructions, meta, author_id, created_at) VALUES (gen_random_uuid(), $1, 'base', $2, $3::jsonb, '00000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'utc'))`, skill, instructions, meta); err != nil {
 		t.Fatalf("seed skill version %d: %v", id, err)
 	}
 }

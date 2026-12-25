@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { isObjectId } from '@elitea/client-core/ids';
+
 import type { ChatMessage } from '@/features/chat-messages';
 import { ToolActionStatus } from '@/shared/lib/chat';
 import { ROLES } from '@/shared/lib/enums';
@@ -241,10 +243,10 @@ describe('resolveConversationForSend', () => {
   });
 
   it('creates conversation when uuid absent', async () => {
-    const deps = { createConversation: vi.fn().mockResolvedValue({ id: 1, uuid: 'new-uuid' }) } as unknown as ChatBoxHandlerDeps;
+    const deps = { createConversation: vi.fn().mockResolvedValue({ id: '00000001-0000-4000-8001-000000000000', uuid: 'new-uuid' }) } as unknown as ChatBoxHandlerDeps;
     const result = await resolveConversationForSend(deps, 'hello');
     expect(result.uuid).toBe('new-uuid');
-    expect(result.createdConversation).toEqual({ id: 1, uuid: 'new-uuid' });
+    expect(result.createdConversation).toEqual({ id: '00000001-0000-4000-8001-000000000000', uuid: 'new-uuid' });
   });
 
   it('returns empty when createConversation is not provided', async () => {
@@ -316,9 +318,9 @@ describe('buildOptimisticUserMessage', () => {
   it('gives synthetic items ids and uuids that never repeat across messages', () => {
     const first = buildOptimisticUserMessage('q1', 'a', undefined, undefined, [{ filepath: '/b/u/a.txt', name: 'a.txt' }]);
     const second = buildOptimisticUserMessage('q2', 'b', undefined, undefined, [{ filepath: '/b/u/b.txt', name: 'b.txt' }]);
-    const ids = [...(first.messageItems as unknown as { id: number }[]), ...(second.messageItems as unknown as { id: number }[])].map((item) => item.id);
+    const ids = [...(first.messageItems as unknown as { id: string }[]), ...(second.messageItems as unknown as { id: string }[])].map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.every((id) => id < 0)).toBe(true);
+    expect(ids.some((id) => isObjectId(id)), 'a made-up id never looks like a server id').toBe(false);
   });
 });
 

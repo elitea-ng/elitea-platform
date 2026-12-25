@@ -179,7 +179,7 @@ func router(h *Handler, store storage.ObjectStore) http.Handler {
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42", UserID: "42"})))
+			next.ServeHTTP(w, req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "00000000-0000-0000-0000-000000000042", UserID: "00000000-0000-0000-0000-000000000042"})))
 		})
 	})
 	r.Post("/api/v2/elitea_core"+UploadPath, h.Upload)
@@ -373,7 +373,7 @@ func TestGenerateStillsFromSoul(t *testing.T) {
 	if sent["response_format"] != "b64_json" || sent["n"].(float64) != 2 {
 		t.Fatalf("body: %v", sent)
 	}
-	if gateway.identity.ProjectID != project7 || gateway.identity.UserID != "42" {
+	if gateway.identity.ProjectID != project7 || gateway.identity.UserID != "00000000-0000-0000-0000-000000000042" {
 		t.Fatalf("identity: %+v", gateway.identity)
 	}
 }

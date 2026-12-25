@@ -29,7 +29,7 @@ type TInitAssistantResult = {
   lastConversation: TRawConversation | null;
   isLoading: boolean;
   user: {
-    id: number;
+    id: string;
     name: string;
     avatar: string;
   };
@@ -89,7 +89,7 @@ export const useInitAssistant = (props: TInitAssistantProps): TInitAssistantResu
     // wire, so a present block with a missing avatar must still yield a usable
     // shape rather than an object with holes in it.
     user: {
-      id: config.user?.id ?? 0,
+      id: config.user?.id ?? '',
       name: config.user?.name ?? 'Guest',
       avatar: config.user?.avatar ?? '',
     },

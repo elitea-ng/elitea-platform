@@ -55,25 +55,31 @@ const (
 	// MaxEncodedBytes bounds a grant before it is decoded.
 	MaxEncodedBytes = 256
 
-	version    = 2
+	// version is the grant layout. Version 3 holds the user as GUID bytes;
+	// versions 1 and 2 held the user as a number and are refused.
+	version    = 3
 	projectLen = 16
+	userLen    = 16
 	callIDLen  = 16
 	macLen     = sha256.Size
 	// payload: version (1), not_after unix ms (8), project GUID (16 raw
-	// bytes), user (8), call id (16).
-	payloadLen = 1 + 8 + projectLen + 8 + callIDLen
+	// bytes), user GUID (16 raw bytes, all zero for a call with no user), call
+	// id (16).
+	payloadLen = 1 + 8 + projectLen + userLen + callIDLen
 	grantLen   = payloadLen + macLen
 
 	// Byte offsets inside the payload.
 	projectOff = 9
 	userOff    = projectOff + projectLen
-	callIDOff  = userOff + 8
+	callIDOff  = userOff + userLen
 )
 
 // Claims is what a verified grant says.
 type Claims struct {
 	ProjectID objectids.ProjectID
-	UserID    int64
+	// UserID is the user the call is for. The zero id is a call with no user
+	// (a project-scoped check); a grant never carries the nil GUID as a user.
+	UserID objectids.UserID
 	// CallID is the grant's random id, as 32 lower-case hex characters. Safe
 	// to log.
 	CallID   string
@@ -171,14 +177,14 @@ func NewMinter(ring *vaultkey.Ring) (*Minter, error) {
 // Mint returns the encoded grant and its call id for one call made for
 // projectID and userID. deadline is the call's deadline, or the zero time:
 // not_after is the sooner of the deadline and now + MaxLifetime. A project
-// id that is not a GUID (the zero id, the nil GUID) is an error; the user id may be 0 (a call with no
-// user, such as a project-scoped check).
-func (m *Minter) Mint(projectID objectids.ProjectID, userID int64, deadline time.Time) (string, string, error) {
+// id that is not a GUID (the zero id, the nil GUID) is an error; the user id
+// may be the zero id (a call with no user, such as a project-scoped check).
+func (m *Minter) Mint(projectID objectids.ProjectID, userID objectids.UserID, deadline time.Time) (string, string, error) {
 	if m == nil || m.key == nil {
 		return "", "", errors.New("credential grant: no minter")
 	}
-	if !projectID.Valid() || userID < 0 {
-		return "", "", errors.New("credential grant: the project id must be a GUID and the user id not negative")
+	if !projectID.Valid() {
+		return "", "", errors.New("credential grant: the project id must be a GUID")
 	}
 	now := m.now()
 	notAfter := now.Add(MaxLifetime)
@@ -189,7 +195,7 @@ func (m *Minter) Mint(projectID objectids.ProjectID, userID int64, deadline time
 	payload[0] = version
 	binary.BigEndian.PutUint64(payload[1:9], uint64(notAfter.UnixMilli())) //nolint:gosec // a time after 1970
 	copy(payload[projectOff:userOff], projectID[:])
-	binary.BigEndian.PutUint64(payload[userOff:callIDOff], uint64(userID)) //nolint:gosec // not negative, checked above
+	copy(payload[userOff:callIDOff], userID[:])
 	if err := m.rand(payload[callIDOff:payloadLen]); err != nil {
 		return "", "", fmt.Errorf("credential grant: call id: %w", err)
 	}
@@ -247,10 +253,10 @@ func (v *Verifier) Verify(encoded string) (Claims, error) {
 	if payload[0] != version {
 		return Claims{}, ErrMalformed
 	}
-	notAfterMillis := int64(binary.BigEndian.Uint64(payload[1:9]))       //nolint:gosec // MACed by Main
-	userID := int64(binary.BigEndian.Uint64(payload[userOff:callIDOff])) //nolint:gosec // MACed by Main
+	notAfterMillis := int64(binary.BigEndian.Uint64(payload[1:9])) //nolint:gosec // MACed by Main
+	userID := objectids.UserID(payload[userOff:callIDOff])
 	projectID := objectids.ProjectID(payload[projectOff:userOff])
-	if !projectID.Valid() || userID < 0 || notAfterMillis <= 0 {
+	if !projectID.Valid() || notAfterMillis <= 0 {
 		return Claims{}, ErrMalformed
 	}
 	claims := Claims{

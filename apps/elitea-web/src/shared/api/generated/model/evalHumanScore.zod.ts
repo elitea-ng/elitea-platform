@@ -44,14 +44,14 @@ import * as zod from "zod";
 
 export const EvalHumanScore = zod
   .object({
-    id: zod.string(),
-    run_id: zod.string(),
-    dataset_case_id: zod.string(),
-    dimension_id: zod.string(),
+    id: zod.uuid(),
+    run_id: zod.uuid(),
+    dataset_case_id: zod.uuid(),
+    dimension_id: zod.uuid(),
     native_score: zod.number(),
     normalized_score: zod.number(),
     note: zod.string().optional(),
-    reviewer_id: zod.int().nullable(),
+    reviewer_id: zod.uuid().nullable(),
     created_at: zod.string().optional(),
   })
   .describe(

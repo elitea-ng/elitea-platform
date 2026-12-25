@@ -122,7 +122,7 @@ type DocumentExtractor interface {
 // upsert in queries/artifact_storage.sql sets it), so an extraction of the
 // old bytes never answers for the new ones.
 type AttachmentObjectVersion struct {
-	ObjectID   int64
+	ObjectID   objectids.ObjectID
 	ByteLength int64
 	UpdatedAt  int64 // Unix microseconds, PostgreSQL's own precision.
 	// MediaType is the upload's recorded media type, for diagnostics only.
@@ -518,7 +518,7 @@ func (service *RuntimeAttachmentObjectService) extraction(
 	// starts its own extraction rather than joining the old one.
 	key := strings.Join([]string{
 		projectID.String(), bucket, name,
-		strconv.FormatInt(version.ObjectID, 10), strconv.FormatInt(version.UpdatedAt, 10),
+		version.ObjectID.String(), strconv.FormatInt(version.UpdatedAt, 10),
 		extract.Version,
 	}, "\x00")
 	detached := context.WithoutCancel(ctx)

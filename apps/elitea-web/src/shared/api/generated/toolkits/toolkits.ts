@@ -1753,7 +1753,7 @@ export type getConnectorRequestResponse =
 
 export const getGetConnectorRequestUrl = (
   projectId: string,
-  requestId: number,
+  requestId: string,
 ) => {
   return `/elitea_core/connector_requests/prompt_lib/${projectId}/${requestId}`;
 };
@@ -1764,7 +1764,7 @@ export const getGetConnectorRequestUrl = (
  */
 export const getConnectorRequest = async (
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<getConnectorRequestResponse> => {
   return eliteaFetch<getConnectorRequestResponse>(
@@ -1778,7 +1778,7 @@ export const getConnectorRequest = async (
 
 export const getGetConnectorRequestQueryKey = (
   projectId: string,
-  requestId: number,
+  requestId: string,
 ) => {
   return [
     `/elitea_core/connector_requests/prompt_lib/${projectId}/${requestId}`,
@@ -1790,7 +1790,7 @@ export const getGetConnectorRequestQueryOptions = <
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1840,7 +1840,7 @@ export function useGetConnectorRequest<
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -1868,7 +1868,7 @@ export function useGetConnectorRequest<
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1896,7 +1896,7 @@ export function useGetConnectorRequest<
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1920,7 +1920,7 @@ export function useGetConnectorRequest<
   TError = ConnectorRefusal | N401Response | N403Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -1998,7 +1998,7 @@ export type submitConnectorRequestResponse =
 
 export const getSubmitConnectorRequestUrl = (
   projectId: string,
-  requestId: number,
+  requestId: string,
 ) => {
   return `/elitea_core/connector_requests/prompt_lib/${projectId}/${requestId}/submit`;
 };
@@ -2009,7 +2009,7 @@ export const getSubmitConnectorRequestUrl = (
  */
 export const submitConnectorRequest = async (
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<submitConnectorRequestResponse> => {
   return eliteaFetch<submitConnectorRequestResponse>(
@@ -2023,7 +2023,7 @@ export const submitConnectorRequest = async (
 
 export const getSubmitConnectorRequestQueryKey = (
   projectId: string,
-  requestId: number,
+  requestId: string,
 ) => {
   return [
     "POST",
@@ -2036,7 +2036,7 @@ export const getSubmitConnectorRequestQueryOptions = <
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2085,7 +2085,7 @@ export function useSubmitConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -2113,7 +2113,7 @@ export function useSubmitConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2141,7 +2141,7 @@ export function useSubmitConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2165,7 +2165,7 @@ export function useSubmitConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -2244,7 +2244,7 @@ export type withdrawConnectorRequestResponse =
 
 export const getWithdrawConnectorRequestUrl = (
   projectId: string,
-  requestId: number,
+  requestId: string,
 ) => {
   return `/elitea_core/connector_requests/prompt_lib/${projectId}/${requestId}/withdraw`;
 };
@@ -2255,7 +2255,7 @@ export const getWithdrawConnectorRequestUrl = (
  */
 export const withdrawConnectorRequest = async (
   projectId: string,
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<withdrawConnectorRequestResponse> => {
@@ -2296,7 +2296,7 @@ export const withdrawConnectorRequest = async (
 
 export const getWithdrawConnectorRequestQueryKey = (
   projectId: string,
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
 ) => {
   return [
@@ -2311,7 +2311,7 @@ export const getWithdrawConnectorRequestQueryOptions = <
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -2369,7 +2369,7 @@ export function useWithdrawConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   connectorDecisionReason: undefined | ConnectorDecisionReason,
   options: {
     query: Partial<
@@ -2398,7 +2398,7 @@ export function useWithdrawConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -2427,7 +2427,7 @@ export function useWithdrawConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<
@@ -2452,7 +2452,7 @@ export function useWithdrawConnectorRequest<
   TError = ConnectorRefusal | N401Response,
 >(
   projectId: string,
-  requestId: number,
+  requestId: string,
   connectorDecisionReason?: ConnectorDecisionReason,
   options?: {
     query?: Partial<

@@ -801,7 +801,7 @@ describe('useToolkitChat', () => {
           return HttpResponse.json({
             message_groups: [
               {
-                id: 1,
+                id: '00000001-0000-4000-8001-000000000000',
                 uuid: 'u1',
                 author_participant_id: 'user-1',
                 content: 'recovered question',

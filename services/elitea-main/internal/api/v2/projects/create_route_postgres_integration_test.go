@@ -32,13 +32,14 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"sort"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -70,13 +71,15 @@ const (
 	// rather than inherited from the bootstrap seed: shared/0111 revokes the
 	// seed's copy, because an account nobody can sign in as must not carry a
 	// standing global-admin grant that an e-mail match could adopt.
-	onboardingMakerID    = 1
+
 	onboardingMakerEmail = "dev@elitea.ai"
 
 	// The deployment default model the fixture puts in the public vault. The
 	// model picker of a new project must resolve to this value.
 	onboardingDefaultModelName = "gpt-4o"
 )
+
+var onboardingMakerID = objectids.UserIDFromTestNumber(1)
 
 /* ── #373: the secrets vault ───────────────────────────────────────────── */
 
@@ -258,7 +261,7 @@ func TestCreateProjectRouteKeepsANamedAdministrator(t *testing.T) {
 
 	members := onboardingProjectMembers(ctx, t, pool, projectID)
 	if _, ok := members[namedID]; !ok {
-		t.Errorf("the named administrator %d is not a member (members %v)", namedID, members)
+		t.Errorf("the named administrator %s is not a member (members %v)", namedID, members)
 	}
 	if _, ok := members[onboardingMakerID]; ok {
 		t.Errorf("the maker joined a project it created for somebody else (members %v)", members)
@@ -353,8 +356,8 @@ func newOnboardingEnvironment(ctx context.Context, t *testing.T, pool *pgxpool.P
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			next.ServeHTTP(w, withUser(r, auth.User{
-				ID:             fmt.Sprintf("%d", onboardingMakerID),
-				UserID:         fmt.Sprintf("%d", onboardingMakerID),
+				ID:             onboardingMakerID.String(),
+				UserID:         onboardingMakerID.String(),
 				Email:          onboardingMakerEmail,
 				AuthType:       "user",
 				CredentialKind: auth.CredentialKindSession,
@@ -683,9 +686,9 @@ ORDER BY project.id`)
 	}
 }
 
-func onboardingSeedUser(ctx context.Context, t *testing.T, pool *pgxpool.Pool, email string) int64 {
+func onboardingSeedUser(ctx context.Context, t *testing.T, pool *pgxpool.Pool, email string) objectids.UserID {
 	t.Helper()
-	var userID int64
+	var userID objectids.UserID
 	if err := pool.QueryRow(ctx,
 		`INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`, email,
 	).Scan(&userID); err != nil {
@@ -697,7 +700,7 @@ func onboardingSeedUser(ctx context.Context, t *testing.T, pool *pgxpool.Pool, e
 // onboardingProjectMembers maps every member of a project to its role names.
 func onboardingProjectMembers(
 	ctx context.Context, t *testing.T, pool *pgxpool.Pool, projectID objectids.ProjectID,
-) map[int64][]string {
+) map[objectids.UserID][]string {
 	t.Helper()
 	rows, err := pool.Query(ctx, `
 SELECT assignment.user_id, role.name
@@ -709,10 +712,10 @@ ORDER BY assignment.user_id, role.name`, projectID)
 		t.Fatalf("list project members: %v", err)
 	}
 	defer rows.Close()
-	members := make(map[int64][]string)
+	members := make(map[objectids.UserID][]string)
 	for rows.Next() {
 		var (
-			userID int64
+			userID objectids.UserID
 			role   string
 		)
 		if err := rows.Scan(&userID, &role); err != nil {

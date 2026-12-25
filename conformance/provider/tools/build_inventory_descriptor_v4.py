@@ -17,8 +17,11 @@ Generated rather than hand-edited, so the diff against legacy-v3 is exactly
 this tool. The host's conformance test diffs the two revisions and fails on
 any other difference.
 
-    python tools/build_inventory_descriptor_v4.py            rewrite v4 and the served copy
-    python tools/build_inventory_descriptor_v4.py --check    verify both are current
+    python tools/build_inventory_descriptor_v4.py            rewrite the v4 fixture
+    python tools/build_inventory_descriptor_v4.py --check    verify it is current
+
+legacy-v4 is frozen now: the host serves legacy-v5 (build_inventory_descriptor_v5.py,
+which owns the served copy).
 """
 
 from __future__ import annotations
@@ -33,18 +36,6 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = REPO_ROOT / "conformance" / "provider" / "fixtures" / "inventory" / "descriptor"
 V3 = FIXTURES / "legacy-v3" / "provider_descriptor.json"
 V4 = FIXTURES / "legacy-v4" / "provider_descriptor.json"
-
-#: The host serves this document: a byte copy, pinned by the host's
-#: conformance test (internal/spi/conformance_inventory_test.go).
-SERVED = (
-    REPO_ROOT
-    / "services"
-    / "elitea-subapp-host"
-    / "internal"
-    / "apps"
-    / "inventory"
-    / "descriptor.json"
-)
 
 SEARCH_FAMILY = "inventory_search"
 INSERT_AFTER = "get_entity_content"
@@ -97,7 +88,7 @@ def main() -> int:
     built = build()
     if args.check:
         failed = False
-        for path in (V4, SERVED):
+        for path in (V4,):
             if not path.exists() or path.read_text(encoding="utf-8") != built:
                 print(f"{path} is not what this tool builds; re-run it", file=sys.stderr)
                 failed = True
@@ -105,7 +96,7 @@ def main() -> int:
             return 1
         print("ok")
         return 0
-    for path in (V4, SERVED):
+    for path in (V4,):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(built, encoding="utf-8")
         print(f"wrote {path}")

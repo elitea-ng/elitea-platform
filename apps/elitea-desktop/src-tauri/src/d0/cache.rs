@@ -25,7 +25,7 @@
 //! The local turn's `start` itself is never cached: the memory recall it
 //! answers is computed fresh at every turn (ADR-0029 decision 8).
 
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ParticipantId, ProjectId};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -52,7 +52,7 @@ pub struct ParticipantKey {
     pub application_id: ApplicationId,
     pub version_id: ApplicationVersionId,
     /// The participant the turn named (`TurnRequest::participant_id`).
-    pub participant_id: Option<i64>,
+    pub participant_id: Option<ParticipantId>,
 }
 
 /// A model's context limits, as one session read them from the catalogue
@@ -210,20 +210,20 @@ mod tests {
         assert!(caches.version(&version("a")).is_none());
     }
 
-    fn participant_key(participant_id: Option<i64>) -> ParticipantKey {
+    fn participant_key(participant: Option<u128>) -> ParticipantKey {
         ParticipantKey {
             identity: "a".into(),
             project_id: guid(1),
             conversation: "c".into(),
             application_id: guid(5),
             version_id: guid(9),
-            participant_id,
+            participant_id: participant.map(guid),
         }
     }
 
-    fn answering(id: i64) -> AnsweringParticipant {
+    fn answering(id: u128) -> AnsweringParticipant {
         AnsweringParticipant {
-            id,
+            id: guid(id),
             application_id: guid(5),
             conversation_uuid: "c".into(),
             chat_id: None,
@@ -242,7 +242,7 @@ mod tests {
             caches
                 .named_participant(&participant_key(Some(77)))
                 .map(|p| p.id),
-            Some(77)
+            Some(guid(77))
         );
         assert!(
             caches
@@ -255,13 +255,13 @@ mod tests {
             caches
                 .named_participant(&participant_key(Some(88)))
                 .map(|p| p.id),
-            Some(88)
+            Some(guid(88))
         );
         assert_eq!(
             caches
                 .named_participant(&participant_key(None))
                 .map(|p| p.id),
-            Some(77)
+            Some(guid(77))
         );
     }
 }

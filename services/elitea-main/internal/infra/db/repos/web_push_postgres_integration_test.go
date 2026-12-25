@@ -23,11 +23,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/webpush"
 )
 
 // pushSubscriptionFixture is a subscription with real browser keys.
-func pushSubscriptionFixture(t *testing.T, user int64, endpoint string) PushSubscription {
+func pushSubscriptionFixture(t *testing.T, user objectids.UserID, endpoint string) PushSubscription {
 	t.Helper()
 	key, err := ecdh.P256().GenerateKey(rand.Reader)
 	if err != nil {
@@ -44,7 +45,7 @@ func pushSubscriptionFixture(t *testing.T, user int64, endpoint string) PushSubs
 	}
 }
 
-func pushSubscriptionCount(t *testing.T, pool *pgxpool.Pool, user int64) int {
+func pushSubscriptionCount(t *testing.T, pool *pgxpool.Pool, user objectids.UserID) int {
 	t.Helper()
 	var count int
 	if err := pool.QueryRow(t.Context(), `
@@ -55,11 +56,11 @@ SELECT count(*) FROM centry.push_subscriptions WHERE user_id = $1`, user).Scan(&
 }
 
 // seedPushNotification writes a notification row as a writer does.
-func seedPushNotification(t *testing.T, pool *pgxpool.Pool, user int64, eventType, meta string) int64 {
+func seedPushNotification(t *testing.T, pool *pgxpool.Pool, user objectids.UserID, eventType, meta string) objectids.NotificationID {
 	t.Helper()
-	var id int64
+	var id objectids.NotificationID
 	if err := pool.QueryRow(t.Context(), `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid.NewString(), user, meta, eventType).Scan(&id); err != nil {
 		t.Fatal(err)
@@ -77,7 +78,7 @@ func TestPostgresWebPushSubscriptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user, other int64 = 4801, 4802
+	user, other := objectids.UserIDFromTestNumber(4801), objectids.UserIDFromTestNumber(4802)
 	first := pushSubscriptionFixture(t, user, "https://push.example.com/a")
 	id, created, err := repo.SaveSubscription(ctx, first)
 	if err != nil || !created {
@@ -170,13 +171,13 @@ SELECT NOT EXISTS (SELECT 1 FROM centry.push_subscriptions WHERE id = $1::uuid)`
 }
 
 // webPushQueue reads the outbox's notification ids.
-func webPushQueue(t *testing.T, pool *pgxpool.Pool) []int64 {
+func webPushQueue(t *testing.T, pool *pgxpool.Pool) []objectids.NotificationID {
 	t.Helper()
 	rows, err := pool.Query(t.Context(), `SELECT notification_id FROM elitea_runtime.web_push_queue ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[objectids.NotificationID])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user, unsubscribed int64 = 4811, 4812
+	user, unsubscribed := objectids.UserIDFromTestNumber(4811), objectids.UserIDFromTestNumber(4812)
 	for _, endpoint := range []string{"https://push.example.com/one", "https://push.example.com/two"} {
 		if _, _, err := repo.SaveSubscription(ctx, pushSubscriptionFixture(t, user, endpoint)); err != nil {
 			t.Fatal(err)
@@ -211,19 +212,19 @@ func TestPostgresWebPushOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = late.Rollback(ctx) }()
-	var lateID int64
+	var lateID objectids.NotificationID
 	if err := late.QueryRow(ctx, `
-INSERT INTO centry.notifications (uuid, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
+INSERT INTO centry.notifications (id, is_seen, project_id, user_id, meta, event_type, created_at, updated_at)
 VALUES ($1::uuid, FALSE, '00000000-0000-0000-0000-000000000001', $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
 RETURNING id`, uuid.NewString(), user, meta, webpush.EventApprovalWaiting).Scan(&lateID); err != nil {
 		t.Fatal(err)
 	}
 	finished := seedPushNotification(t, pool, user, webpush.EventRunFinished, meta)
 	if queued := webPushQueue(t, pool); len(queued) != 1 || queued[0] != finished {
-		t.Fatalf("queue = %v, want only %d", queued, finished)
+		t.Fatalf("queue = %v, want only %s", queued, finished)
 	}
 	expires := time.Now().Add(webpush.TTL)
-	var planned []int64
+	var planned []objectids.NotificationID
 	plan := func(row webpush.Notification) ([]byte, string, bool) {
 		planned = append(planned, row.ID)
 		return webpush.BuildPayload(row)
@@ -238,7 +239,7 @@ RETURNING id`, uuid.NewString(), user, meta, webpush.EventApprovalWaiting).Scan(
 		t.Fatalf("fan out of the late row = %d, %v", taken, err)
 	}
 	if len(planned) != 2 || planned[0] != finished || planned[1] != lateID {
-		t.Fatalf("planned = %v, want %d then %d", planned, finished, lateID)
+		t.Fatalf("planned = %v, want %s then %s", planned, finished, lateID)
 	}
 	if taken, err := repo.FanOut(ctx, 10, plan, expires); err != nil || taken != 0 {
 		t.Fatalf("an empty outbox = %d, %v", taken, err)
@@ -313,7 +314,7 @@ func TestPostgresWebPushRejectedSends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const user int64 = 4815
+	var user = objectids.UserIDFromTestNumber(4815)
 	id, _, err := repo.SaveSubscription(ctx, pushSubscriptionFixture(t, user, "https://push.example.com/refused"))
 	if err != nil {
 		t.Fatal(err)
@@ -396,7 +397,7 @@ func TestPostgresWebPushDispatcherEndToEnd(t *testing.T) {
 		w.WriteHeader(http.StatusCreated)
 	}))
 	t.Cleanup(server.Close)
-	const user int64 = 4821
+	var user = objectids.UserIDFromTestNumber(4821)
 	for _, path := range []string{"/ok", "/gone"} {
 		if _, _, err := repo.SaveSubscription(ctx, pushSubscriptionFixture(t, user, server.URL+path)); err != nil {
 			t.Fatal(err)

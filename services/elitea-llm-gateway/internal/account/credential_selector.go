@@ -55,13 +55,11 @@ var ContextKeyLinkedCredential any = &linkedCredentialKeyType{name: "elitea-link
 // LinkedCredential names the one credential a model row links to.
 //
 // ProjectID is the project whose schema holds the credential row. It is part of
-// the identity because two schemas can each hold a configuration row with the
-// same numeric id; a credential is only unique within its owner.
+// the identity because a credential is read from the schema of its owner.
 //
 // ConfigID is the credential's configuration id as the account reads it, which
-// is the row's uuid when it has one and its numeric id otherwise. Title is the
-// row's elitea_title. ConfigID is authoritative; Title is used only when
-// ConfigID is empty.
+// is the id of the row, a GUID. Title is the row's elitea_title. ConfigID is
+// authoritative; Title is used only when ConfigID is empty.
 type LinkedCredential struct {
 	ProjectID string
 	ConfigID  string

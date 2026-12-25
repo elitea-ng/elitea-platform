@@ -10,11 +10,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/projectprovisioning"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/vectorclient"
@@ -30,7 +31,7 @@ func recordedByRustReplica(ctx context.Context, t *testing.T, pool *pgxpool.Pool
 	remover := &scriptedRemover{err: fmt.Errorf("%w: elitea-vector drop_project: connection refused (Unavailable)", platformops.ErrRetryLater)}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Recorded By A Rust Replica", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Recorded By A Rust Replica", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestADrainOnlyReplicaRunsTheVectorStepButRecordsNone(t *testing.T) {
 		t.Fatalf("ApplicationsWired = %v on a drain-only replica, want none", wired)
 	}
 	created, err := drainOnly.Provision(ctx, projectprovisioning.Request{
-		Name: "Python Replica", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Python Replica", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +114,7 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 		t.Fatalf("ApplicationsWired = %v on a Rust replica without a client, want [vector]", wired)
 	}
 	created, err := unwiredRust.Provision(ctx, projectprovisioning.Request{
-		Name: "Rust Without A Client", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Rust Without A Client", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +179,7 @@ func TestTheVectorStepIsRecordedWithoutAClientAndClosedOnlyByTheAbandonSwitch(t 
 		projectprovisioning.WithVectorCleanupAbandoned(),
 		projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err = wiredAndAbandoned.Provision(ctx, projectprovisioning.Request{
-		Name: "Wired And Abandoned", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Wired And Abandoned", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +207,7 @@ func TestARefusedStepDoesNotDelayTheOtherStepsRetry(t *testing.T) {
 		projectprovisioning.WithApplicationData(vectorclient.App, refusing),
 		projectprovisioning.WithApplicationData(platformops.AppInventory, flaky))
 	created, err := both.Provision(ctx, projectprovisioning.Request{
-		Name: "Refused Beside Flaky", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Refused Beside Flaky", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +253,7 @@ func TestARefusedIdentityKeepsTheVectorStepPendingAtTheLongestBackoff(t *testing
 	remover := &scriptedRemover{err: fmt.Errorf("%w: elitea-vector drop_project 9: as told (PermissionDenied)", platformops.ErrNotAllowed)}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Refused", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Refused", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -291,7 +292,7 @@ SELECT next_attempt_at > clock_timestamp() + interval '50 minutes' FROM centry.p
 	engine := &scriptedRemover{err: fmt.Errorf("%w: refused", platformops.ErrNotAllowed)}
 	engines := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(platformops.AppDeepWiki, engine))
 	created, err = engines.Provision(ctx, projectprovisioning.Request{
-		Name: "Engine Refused", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Engine Refused", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -312,7 +313,7 @@ func TestTheVectorStepWaitsOutTheClaimTokenCacheAfterAForcedDelete(t *testing.T)
 	remover := &scriptedRemover{summary: "dropped the project's vectors in 1 collection(s)"}
 	deciding := newApplicationProvisioner(pool, projectprovisioning.WithApplicationData(vectorclient.App, remover))
 	created, err := deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Forced While Ingesting", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Forced While Ingesting", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -395,7 +396,7 @@ WHERE project_id = $1`, created.ProjectID); err != nil {
 	}
 	// A delete that cut off nothing drops at once.
 	created, err = deciding.Provision(ctx, projectprovisioning.Request{
-		Name: "Idle", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+		Name: "Idle", OwnerID: objectids.UserIDFromTestNumber(1), Limits: projectprovisioning.DefaultLimits(),
 	})
 	if err != nil {
 		t.Fatal(err)

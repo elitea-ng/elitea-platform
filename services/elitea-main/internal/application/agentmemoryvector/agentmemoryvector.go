@@ -47,7 +47,7 @@ const Source = "agent_memory"
 // Job is one claimed journal row.
 type Job struct {
 	ProjectID     objectids.ProjectID
-	EntryID       int64
+	EntryID       objectids.ObjectID
 	ApplicationID objectids.ApplicationID
 	// Generation is the row's obligation counter at the claim; Complete and
 	// Fail act only on this generation.
@@ -59,7 +59,7 @@ type Job struct {
 // Entry is an entry as the index must hold it: an active entry that is not a
 // cursor.
 type Entry struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ApplicationID objectids.ApplicationID
 	Kind          string
 	Content       string
@@ -74,7 +74,7 @@ type Space struct {
 
 // Point is one entry to write.
 type Point struct {
-	EntryID int64
+	EntryID objectids.ObjectID
 	Version int
 	Kind    string
 	Text    string
@@ -83,7 +83,7 @@ type Point struct {
 
 // Hit is one ranked entry.
 type Hit struct {
-	EntryID int64
+	EntryID objectids.ObjectID
 	Score   float32
 }
 
@@ -97,7 +97,7 @@ type Embedding struct {
 // Journal is the work list (*repos.AgentMemoryVectorJournal).
 type Journal interface {
 	Claim(ctx context.Context, limit int, lease time.Duration) ([]Job, error)
-	Entries(ctx context.Context, projectID objectids.ProjectID, ids []int64) (map[int64]Entry, error)
+	Entries(ctx context.Context, projectID objectids.ProjectID, ids []objectids.ObjectID) (map[objectids.ObjectID]Entry, error)
 	Complete(ctx context.Context, jobs []Job) error
 	Fail(ctx context.Context, jobs []Job, class string, backoff time.Duration) error
 	// NoteModel records the model slug a project embeds with and answers
@@ -116,7 +116,7 @@ type Embedder interface {
 type Store interface {
 	UpsertAgentMemory(ctx context.Context, token string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, space Space, points []Point) error
 	SearchAgentMemory(ctx context.Context, token string, projectID objectids.ProjectID, applicationID objectids.ApplicationID, space Space, vector []float32, limit uint32) ([]Hit, error)
-	DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []int64) error
+	DeleteAgentMemoryEntries(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, entryIDs []objectids.ObjectID) error
 }
 
 // Tokens mints the platform token (vectorintrospection.PlatformTokens).
@@ -317,7 +317,7 @@ func (s *Service) token(projectID objectids.ProjectID) (string, error) {
 // Rank answers each entry the index ranked for the query, by entry id with its
 // cosine similarity. An error (ErrUnavailable included) means recall should
 // use the keyword ranking; it is never worth failing a turn for.
-func (s *Service) Rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[int64]float32, error) {
+func (s *Service) Rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[objectids.ObjectID]float32, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || !projectID.Valid() || !applicationID.Valid() {
 		return nil, nil
@@ -341,7 +341,7 @@ func (s *Service) Rank(ctx context.Context, projectID objectids.ProjectID, appli
 	return ranked, nil
 }
 
-func (s *Service) rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[int64]float32, error) {
+func (s *Service) rank(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, query string) (map[objectids.ObjectID]float32, error) {
 	// A query is cut where an entry is: one embedding is one bounded input.
 	embedding, err := s.embedder.Embed(ctx, projectID, []string{truncate(query, 2048)})
 	if err != nil {
@@ -360,7 +360,7 @@ func (s *Service) rank(ctx context.Context, projectID objectids.ProjectID, appli
 	if err != nil {
 		return nil, fmt.Errorf("search the agent's memory vectors: %w", err)
 	}
-	ranked := make(map[int64]float32, len(hits))
+	ranked := make(map[objectids.ObjectID]float32, len(hits))
 	for _, hit := range hits {
 		ranked[hit.EntryID] = hit.Score
 	}
@@ -451,7 +451,7 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 // workProject works one project's claimed rows: removals first (they need
 // only elitea-vector), then the embeddings.
 func (s *Service) workProject(ctx context.Context, projectID objectids.ProjectID, jobs []Job) (int, error) {
-	ids := make([]int64, len(jobs))
+	ids := make([]objectids.ObjectID, len(jobs))
 	for i, job := range jobs {
 		ids[i] = job.EntryID
 	}
@@ -472,7 +472,7 @@ func (s *Service) workProject(ctx context.Context, projectID objectids.ProjectID
 	closed := 0
 	var errs []error
 	for applicationID, agentJobs := range removalsByAgent {
-		entryIDs := make([]int64, len(agentJobs))
+		entryIDs := make([]objectids.ObjectID, len(agentJobs))
 		for i, job := range agentJobs {
 			entryIDs[i] = job.EntryID
 		}
@@ -497,7 +497,7 @@ func (s *Service) workProject(ctx context.Context, projectID objectids.ProjectID
 
 // embedAndWrite embeds the entries of upserts in batches and writes each
 // agent's points.
-func (s *Service) embedAndWrite(ctx context.Context, projectID objectids.ProjectID, upserts []Job, entries map[int64]Entry) (int, error) {
+func (s *Service) embedAndWrite(ctx context.Context, projectID objectids.ProjectID, upserts []Job, entries map[objectids.ObjectID]Entry) (int, error) {
 	closed := 0
 	var errs []error
 	for start := 0; start < len(upserts); start += embedBatch {

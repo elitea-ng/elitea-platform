@@ -35,10 +35,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -177,8 +178,8 @@ func nonNilStrings(in []string) []string {
 
 func microsoftActor(r *http.Request) microsoftapps.Actor {
 	if principal, ok := auth.UserFromContext(r.Context()); ok {
-		if id, resolved := principal.OwningUserID(); resolved && id > 0 && id <= int64(^uint32(0)>>1) {
-			return microsoftapps.Actor{UserID: int(id)}
+		if id, resolved := principal.OwningUserID(); resolved && id.Valid() {
+			return microsoftapps.Actor{UserID: id}
 		}
 	}
 	return microsoftapps.Actor{}

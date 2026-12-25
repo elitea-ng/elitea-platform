@@ -32,8 +32,8 @@ test('@visual chat-live-avatars', async ({ page }) => {
   // @covers /chat/:conversationId
   await serveTeamPresence(page, testGuid(990301), { servedName: 'Visual baseline: live avatars' });
   await open(page, testGuid(990301));
-  await expect(page.locator('[data-testid="participant-state"][data-participant-id="2"]')).toContainText('Running jira_get_issue', { timeout: 20_000 });
-  await expect(page.locator('[data-testid="participant-state"][data-participant-id="3"]')).toContainText('Waiting for Mira');
+  await expect(page.locator(`[data-testid="participant-state"][data-participant-id="${testGuid(2)}"]`)).toContainText('Running jira_get_issue', { timeout: 20_000 });
+  await expect(page.locator(`[data-testid="participant-state"][data-participant-id="${testGuid(3)}"]`)).toContainText('Waiting for Mira');
   await settle(page);
 
   await expect(page).toHaveScreenshot('chat-live-avatars.png', { fullPage: false, mask: volatileRegions(page), ...SNAPSHOT_TOLERANCE });
@@ -43,10 +43,10 @@ test('@visual chat-local-work-team-readonly', async ({ page }) => {
   // @covers /chat/:conversationId
   await serveTeamPresence(page, testGuid(990302), { servedName: 'Visual baseline: Local work team', localWork: true, live: false });
   await open(page, testGuid(990302));
-  const mira = page.locator('[data-testid="participant-lead"][data-participant-id="2"]');
+  const mira = page.locator(`[data-testid="participant-lead"][data-participant-id="${testGuid(2)}"]`);
   await expect(mira.getByTestId('participant-executor')).toHaveAttribute('data-executor', 'cloud', { timeout: 20_000 });
   await expect(mira.getByTestId('participant-lead-badge')).toBeVisible();
-  await expect(page.locator('[data-testid="participant-lead"][data-participant-id="3"]').getByTestId('participant-executor')).toHaveAttribute('data-executor', 'local');
+  await expect(page.locator(`[data-testid="participant-lead"][data-participant-id="${testGuid(3)}"]`).getByTestId('participant-executor')).toHaveAttribute('data-executor', 'local');
   // Read-only: no lead menu on any row.
   await expect(page.getByTestId('participant-lead-menu')).toHaveCount(0);
   await settle(page);

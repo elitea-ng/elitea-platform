@@ -47,7 +47,7 @@ interface HarnessProps {
   readonly isStreaming: boolean;
   readonly onSendNow: (question: string) => void;
   readonly send: (params: { readonly question: string; readonly questionId?: string | undefined }) => Promise<QueuedSendOutcome>;
-  readonly onConversationCreated?: (conversation: { readonly id?: string | number; readonly uuid?: string }) => void;
+  readonly onConversationCreated?: (conversation: { readonly id?: string; readonly uuid?: string }) => void;
   readonly conversationKey?: string;
 }
 

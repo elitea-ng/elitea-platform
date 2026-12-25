@@ -71,7 +71,7 @@
     },
     {
       "name": "done with floor_next",
-      "event": { "kind": "done", "payload": { "committed": false, "commit": "pending", "conversation_id": "00000000-0000-0000-0000-000000000042", "message_ids": [], "changed_files": 0, "continuing": true, "floor_next": { "participant_id": 88, "agent_name": "Reviewer", "position": 1 } } },
+      "event": { "kind": "done", "payload": { "committed": false, "commit": "pending", "conversation_id": "00000000-0000-0000-0000-000000000042", "message_ids": [], "changed_files": 0, "continuing": true, "floor_next": { "participant_id": "00000000-0000-0000-0000-000000000088", "agent_name": "Reviewer", "position": 1 } } },
       "state": "success"
     },
     {

@@ -23,7 +23,7 @@ type Admission struct {
 	ExecutionID string
 	Generation  uint64
 	ProjectID   objectids.ProjectID
-	ActorID     int64
+	ActorID     objectids.UserID
 	ClaimID     string
 	LeaseEpoch  uint64
 	Deadline    time.Time
@@ -35,7 +35,7 @@ type Admission struct {
 	// RuleUpdatedBy is set from the resolved rule's updated_by before
 	// credential resolution so a private configuration is admitted only when
 	// its author is both the executing actor and the rule's last writer.
-	RuleUpdatedBy int64
+	RuleUpdatedBy objectids.UserID
 	// SavedChildScope and SavedChildThread are populated by Admit when the
 	// invocation runs under a verified execution_saved_child_scopes row (5d-3);
 	// both are empty on the root graph thread.
@@ -99,7 +99,7 @@ type Credentials interface {
 	// Resolve checks the original actor may use the configuration now, reads
 	// its live revision and returns the auth headers. It never reaches YAML,
 	// invocations, receipts, events or logs.
-	Resolve(ctx context.Context, admission Admission, configurationID int32) (Credential, error)
+	Resolve(ctx context.Context, admission Admission, configurationID objectids.ConfigurationID) (Credential, error)
 }
 
 type Artifacts interface {
@@ -173,7 +173,7 @@ func (s *Service) Execute(ctx context.Context, inv Invocation) (Receipt, error) 
 		return Receipt{}, err
 	}
 	execCtx := withHTTPActionSupportRef(ctx, admitted.ExecutionID)
-	if admitted.ExecutionID == "" || admitted.Generation == 0 || !admitted.ProjectID.Valid() || admitted.ActorID <= 0 || admitted.Tools == nil || !admitted.Deadline.After(time.Now()) {
+	if admitted.ExecutionID == "" || admitted.Generation == 0 || !admitted.ProjectID.Valid() || !admitted.ActorID.Valid() || admitted.Tools == nil || !admitted.Deadline.After(time.Now()) {
 		logHTTPActionFault(execCtx, s.log(), slog.LevelWarn, faults.HttpactionPolicyDenied, ErrUnauthorized, admitted, inv)
 		return Receipt{}, ErrUnauthorized
 	}

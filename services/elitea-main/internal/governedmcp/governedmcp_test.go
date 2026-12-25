@@ -324,7 +324,7 @@ func TestAuthorizationReferenceIsBoundAndOpaque(t *testing.T) {
 	}
 	req := provideroauth.AuthorizationRequirement{
 		Key: provideroauth.GrantKey{TenantProjectID: objectids.ProjectIDFromTestNumber(42), Provider: ProviderType, TargetBindingID: "0192f0aa-0000-7000-8000-00000000000a",
-			SubjectUserID: 7, AgentBindingID: "0192f0aa-0000-7000-8000-000000000001"},
+			SubjectUserID: objectids.UserIDFromTestNumber(7), AgentBindingID: "0192f0aa-0000-7000-8000-000000000001"},
 		ExecutionID: "execution-1", Generation: 3,
 		ConversationUUID: "5f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c1", ResponseMessageID: "6f5a1ad4-2b30-4a54-9b7f-2d05a0d3f6c2",
 	}
@@ -340,21 +340,30 @@ func TestAuthorizationReferenceIsBoundAndOpaque(t *testing.T) {
 			t.Fatalf("unprintable reference byte %q", c)
 		}
 	}
-	opened, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), 7)
+	opened, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7))
 	if err != nil || opened.Key != req.Key || opened.ExecutionID != req.ExecutionID || opened.ConversationUUID != req.ConversationUUID {
 		t.Fatalf("opened %+v, %v", opened, err)
 	}
 	other, _ := NewReferences(vaultsealtest.Ring(bytes.Repeat([]byte{8}, 32)), time.Minute)
 	for name, open := range map[string]func() error{
-		"another user":    func() error { _, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), 8); return err },
-		"another project": func() error { _, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(43), 7); return err },
-		"another key":     func() error { _, err := other.Open(reference, objectids.ProjectIDFromTestNumber(42), 7); return err },
+		"another user": func() error {
+			_, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(8))
+			return err
+		},
+		"another project": func() error {
+			_, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(43), objectids.UserIDFromTestNumber(7))
+			return err
+		},
+		"another key": func() error {
+			_, err := other.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7))
+			return err
+		},
 		"tampered": func() error {
-			_, err := refs.Open(reference[:len(reference)-2]+"AA", objectids.ProjectIDFromTestNumber(42), 7)
+			_, err := refs.Open(reference[:len(reference)-2]+"AA", objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7))
 			return err
 		},
 		"an Entra ref": func() error {
-			_, err := refs.Open("car_"+strings.TrimPrefix(reference, ReferencePrefix), objectids.ProjectIDFromTestNumber(42), 7)
+			_, err := refs.Open("car_"+strings.TrimPrefix(reference, ReferencePrefix), objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7))
 			return err
 		},
 	} {
@@ -363,7 +372,7 @@ func TestAuthorizationReferenceIsBoundAndOpaque(t *testing.T) {
 		}
 	}
 	refs.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
-	if _, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), 7); !errors.Is(err, ErrReferenceInvalid) {
+	if _, err := refs.Open(reference, objectids.ProjectIDFromTestNumber(42), objectids.UserIDFromTestNumber(7)); !errors.Is(err, ErrReferenceInvalid) {
 		t.Fatalf("an expired reference opened: %v", err)
 	}
 	req.Key.Provider = "jira"

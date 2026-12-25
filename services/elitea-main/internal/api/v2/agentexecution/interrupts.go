@@ -13,6 +13,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/libs/go/faults"
 	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
@@ -65,7 +66,7 @@ type interruptDecisionBody struct {
 type interruptLogFields struct {
 	responseMessageID string
 	keyPrefix         string
-	actorID           int64
+	actorID           objectids.UserID
 	state             domain.State
 	revision          int64
 	replay            bool
@@ -74,7 +75,7 @@ type interruptLogFields struct {
 func (f interruptLogFields) attrs() []any {
 	return []any{
 		"response_message_id", f.responseMessageID, "interrupt_key_prefix", f.keyPrefix,
-		"actor_id", f.actorID, "state", string(f.state), "revision", f.revision, "replay", f.replay,
+		"actor_id", f.actorID.String(), "state", string(f.state), "revision", f.revision, "replay", f.replay,
 	}
 }
 
@@ -82,7 +83,7 @@ func (f interruptLogFields) slogAttrs() []slog.Attr {
 	return []slog.Attr{
 		slog.String("response_message_id", f.responseMessageID),
 		slog.String("interrupt_key_prefix", f.keyPrefix),
-		slog.Int64("actor_id", f.actorID),
+		slog.String("actor_id", f.actorID.String()),
 		slog.String("state", string(f.state)),
 		slog.Int64("revision", f.revision),
 		slog.Bool("replay", f.replay),
@@ -185,12 +186,12 @@ func interruptSelector(w http.ResponseWriter, r *http.Request) (domain.Selector,
 // owningActor is the authenticated owning user, or the 401 that answers a
 // request the Auth middleware let through without one. The ledger's routes and
 // the waiting card's routes share it, so the guard is written once.
-func owningActor(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func owningActor(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
 	user, authenticated := auth.UserFromContext(r.Context())
 	actor, owning := user.OwningUserID()
 	if !authenticated || !owning {
 		writeRequestFault(w, r, http.StatusUnauthorized, faults.ApiAuthenticationRequired, nil)
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return actor, true
 }

@@ -18,11 +18,11 @@ import (
 
 func teamRoute() notify.Route {
 	return notify.Route{
-		ID: 2, Name: "Security team", Enabled: true,
+		ID: objectids.V4FromTestNumber[objectids.ObjectID](2), Name: "Security team", Enabled: true,
 		MinSeverity: securitysignal.SeverityMedium, MinConfidence: securitysignal.ConfidenceMedium,
 		Categories: []string{"access", "content"}, ProjectIDs: []objectids.ProjectID{},
 		IncludeDerived: true,
-		Recipients:     notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []int64{31, 32}},
+		Recipients:     notify.Recipients{Kind: notify.RecipientUsers, UserIDs: []objectids.UserID{objectids.UserIDFromTestNumber(31), objectids.UserIDFromTestNumber(32)}},
 		Channels:       []notify.Channel{notify.ChannelBell, notify.ChannelEmail}, RateCapPerHour: 20,
 	}
 }
@@ -48,7 +48,7 @@ func TestRouteWeakeningKinds(t *testing.T) {
 		"fewer categories":    {change(func(r *notify.Route) { r.Categories = []string{"access"} }), narrowed},
 		"limited to projects": {change(func(r *notify.Route) { r.ProjectIDs = []objectids.ProjectID{objectids.ProjectIDFromTestNumber(12)} }), narrowed},
 		"derived dropped":     {change(func(r *notify.Route) { r.IncludeDerived = false }), narrowed},
-		"a user dropped":      {change(func(r *notify.Route) { r.Recipients.UserIDs = []int64{31} }), narrowed},
+		"a user dropped":      {change(func(r *notify.Route) { r.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(31)} }), narrowed},
 		"by role instead": {change(func(r *notify.Route) {
 			r.Recipients = notify.Recipients{Kind: notify.RecipientRoles, Roles: []string{"admin"}}
 		}), narrowed},
@@ -59,7 +59,9 @@ func TestRouteWeakeningKinds(t *testing.T) {
 		"every category":    {change(func(r *notify.Route) { r.Categories = []string{} }), nil},
 		"another category":  {change(func(r *notify.Route) { r.Categories = append(r.Categories, "egress") }), nil},
 		"floor types added": {change(func(r *notify.Route) { r.IncludeFloorTypes = true }), nil},
-		"a user added":      {change(func(r *notify.Route) { r.Recipients.UserIDs = []int64{31, 32, 33} }), nil},
+		"a user added": {change(func(r *notify.Route) {
+			r.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(31), objectids.UserIDFromTestNumber(32), objectids.UserIDFromTestNumber(33)}
+		}), nil},
 		"a channel added": {change(func(r *notify.Route) {
 			r.Channels = []notify.Channel{notify.ChannelBell, notify.ChannelEmail, notify.ChannelWebPush}
 		}), nil},
@@ -81,7 +83,7 @@ func TestRouteWeakeningKinds(t *testing.T) {
 func TestRouteChangeReasonsNameFieldsNeverRecipients(t *testing.T) {
 	before := teamRoute()
 	after := teamRoute()
-	after.Recipients.UserIDs = []int64{31, 99}
+	after.Recipients.UserIDs = []objectids.UserID{objectids.UserIDFromTestNumber(31), objectids.UserIDFromTestNumber(99)}
 	after.MinSeverity = securitysignal.SeverityHigh
 	got := notify.RouteChangeReasons(&before, &after)
 	if !slices.Equal(got, []string{"changed:min_severity", "changed:recipients"}) {

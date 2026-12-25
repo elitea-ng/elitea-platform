@@ -60,14 +60,14 @@ func (r *localTurnAudit) Record(_ context.Context, event audit.Event) {
 type localTurnFixture struct {
 	conversationUUID string
 	conversationID   objectids.ConversationID
-	dummyID          int
+	dummyID          objectids.ParticipantID
 }
 
 func TestPostgresLocalTurnStartCommitAndDelta(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4501
-	const stranger int64 = 4502
+	var user = objectids.UserIDFromTestNumber(4501)
+	var stranger = objectids.UserIDFromTestNumber(4502)
 
 	var fixture localTurnFixture
 	if err := pool.QueryRow(ctx, `
@@ -79,10 +79,10 @@ RETURNING id, id::text`, user).Scan(&fixture.conversationID, &fixture.conversati
 	for _, participant := range []struct {
 		entity string
 		meta   string
-	}{{"user", `{"id": ` + strconv.FormatInt(user, 10) + `}`}, {"dummy", `{}`}} {
-		var id int
+	}{{"user", `{"id": "` + user.String() + `"}`}, {"dummy", `{}`}} {
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -97,7 +97,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	}
 
 	memoriesRepo := NewMemoriesRepo(pool)
-	if _, err := memoriesRepo.Create(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), memories.MemoryEntry{
+	if _, err := memoriesRepo.Create(ctx, localTurnProject.String(), user.String(), memories.MemoryEntry{
 		Content: "Prefers tabs over spaces.", Enabled: true,
 	}); err != nil {
 		t.Fatalf("seed memory: %v", err)
@@ -116,11 +116,11 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	}
 	const questionID = "6f1c2d3e-4a5b-4c6d-8e7f-901234567890"
 	start := localturn.StartRequest{
-		ProjectID: localTurnProject, ActorUserID: user, TokenID: "77", NativeClientID: "ai.elitea.desktop",
+		ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop",
 		ConversationUUID: fixture.conversationUUID,
 		QuestionID:       questionID, UserInput: "Fix the failing test", AuditRoute: "/start",
 	}
-	desktop := localturn.Credential{TokenID: "77", NativeClientID: "ai.elitea.desktop"}
+	desktop := localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077", NativeClientID: "ai.elitea.desktop"}
 
 	// local_work.allowed false (the default) refuses the start.
 	if _, err := service.Start(ctx, start); !errors.Is(err, localturn.ErrLocalWorkDisabled) {
@@ -132,7 +132,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	if !started.Created || started.ParticipantID != int64(fixture.dummyID) {
+	if !started.Created || started.ParticipantID != fixture.dummyID {
 		t.Fatalf("start = %+v, want created, answered by the dummy participant %d", started, fixture.dummyID)
 	}
 	// Computer use screenshots (ADR-0047 decision 9): off with no setting
@@ -143,9 +143,9 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 		t.Fatalf("upload without a setting row = %v, %v; want off", on, err)
 	}
 	if _, err := pool.Exec(ctx, `
-INSERT INTO p_00000000000040008000000000000001.configuration (uuid, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
+INSERT INTO p_00000000000040008000000000000001.configuration (id, project_id, label, elitea_title, type, section, data, meta, shared, status_ok, source, author_id, created_at)
 VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, '00000000-0000-4000-8000-000000000001', 'Computer use', 'computer_use', 'computer_use', 'project_settings',
-        '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::integer, now() AT TIME ZONE 'UTC')`, user); err != nil {
+        '{"upload_screenshots": true}'::jsonb, '{}'::jsonb, false, true, 'user', $1::uuid, now() AT TIME ZONE 'UTC')`, user); err != nil {
 		t.Fatal(err)
 	}
 	if on, err := repo.UploadScreenshots(ctx, localTurnProject); err != nil || !on {
@@ -154,12 +154,12 @@ VALUES ('6b0f9e4c-2a1d-4c3b-9e8f-1585a0470009'::uuid, '00000000-0000-4000-8000-0
 	if conversation, err := repo.ScreenshotTurn(ctx, localTurnProject, user, started.ExecutionID, desktop); err != nil || conversation != fixture.conversationUUID {
 		t.Fatalf("screenshot turn = %q, %v", conversation, err)
 	}
-	if _, err := repo.ScreenshotTurn(ctx, localTurnProject, user, started.ExecutionID, localturn.Credential{TokenID: "99"}); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := repo.ScreenshotTurn(ctx, localTurnProject, user, started.ExecutionID, localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000099"}); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("another credential's screenshot turn = %v, want ErrNotFound", err)
 	}
 	// A turn's uploads are counted from the conversation's attachment rows
 	// named after it: another turn's, and another bucket type's, are not.
-	var bucket int64
+	var bucket objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
 VALUES ('00000000-0000-4000-8000-000000000001', 'chat-attachments', 'chat-attachments', 'system') RETURNING id`).Scan(&bucket); err != nil {
@@ -172,7 +172,7 @@ VALUES ('00000000-0000-4000-8000-000000000001', 'chat-attachments', 'chat-attach
 		fixture.conversationUUID + "/notes.txt":                                                 9,
 	} {
 		if _, err := pool.Exec(ctx, `
-INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::bigint, $2::text, $3::bigint)`,
+INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::uuid, $2::text, $3::bigint)`,
 			bucket, key, size); err != nil {
 			t.Fatal(err)
 		}
@@ -198,20 +198,20 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	}
 	assertVerified := func(project, userID string, want bool) {
 		t.Helper()
-		verifyWith(project, userID, "77", "ai.elitea.desktop", want)
+		verifyWith(project, userID, "00000000-0000-0000-0000-000000000077", "ai.elitea.desktop", want)
 	}
-	assertVerified(localTurnProject.String(), strconv.FormatInt(user, 10), true)
-	assertVerified(localTurnProject.String(), strconv.FormatInt(stranger, 10), false)
+	assertVerified(localTurnProject.String(), user.String(), true)
+	assertVerified(localTurnProject.String(), stranger.String(), false)
 	// Only the credential family that started the turn: not another device
 	// of the same user, not one of their PATs, not a principal without one.
-	verifyWith(localTurnProject.String(), strconv.FormatInt(user, 10), "78", "ai.elitea.desktop", false)
-	verifyWith(localTurnProject.String(), strconv.FormatInt(user, 10), "77", "", false)
-	verifyWith(localTurnProject.String(), strconv.FormatInt(user, 10), "", "", false)
+	verifyWith(localTurnProject.String(), user.String(), "78", "ai.elitea.desktop", false)
+	verifyWith(localTurnProject.String(), user.String(), "00000000-0000-0000-0000-000000000077", "", false)
+	verifyWith(localTurnProject.String(), user.String(), "", "", false)
 
 	// Turning local work off stops a turn already started: /llm no longer
 	// attributes it, and the commit is refused until the policy is back.
 	policy.allowed = false
-	assertVerified(localTurnProject.String(), strconv.FormatInt(user, 10), false)
+	assertVerified(localTurnProject.String(), user.String(), false)
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
 		ProjectID: localTurnProject, ActorUserID: user, Credential: desktop, ExecutionID: started.ExecutionID,
 		UserMessage: "Fix the failing test", AssistantMessage: "x",
@@ -219,11 +219,11 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 		t.Fatalf("commit with local work off = %v, want ErrLocalWorkDisabled", err)
 	}
 	// A verifier built without a policy never attributes a local turn.
-	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), "77", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
+	if got, err := NewExecutionAttributionVerifier(pool).VerifyExecution(ctx, localTurnProject.String(), user.String(), "00000000-0000-0000-0000-000000000077", "ai.elitea.desktop", started.ExecutionID); err != nil || got {
 		t.Fatalf("policy-less verifier = %v, %v; want false", got, err)
 	}
 	policy.allowed = true
-	assertVerified(localTurnProject.String(), strconv.FormatInt(user, 10), true)
+	assertVerified(localTurnProject.String(), user.String(), true)
 
 	// The same question from another device of the user is a conflict, not a
 	// replay of this device's turn.
@@ -286,7 +286,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	// Only the credential family that started it: the same user's other
 	// device or PAT is refused like a stranger.
 	for _, other := range []localturn.Credential{
-		{TokenID: "78", NativeClientID: "ai.elitea.desktop"}, {TokenID: "77"}, {TokenID: "99"},
+		{TokenID: "00000000-0000-0000-0000-000000000078", NativeClientID: "ai.elitea.desktop"}, {TokenID: "00000000-0000-0000-0000-000000000077"}, {TokenID: "00000000-0000-0000-0000-000000000099"},
 	} {
 		foreign := commit
 		foreign.Credential = other
@@ -338,10 +338,10 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 	}
 
 	var questionMeta, responseMeta []byte
-	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`, questionID).Scan(&questionMeta); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`, questionID).Scan(&questionMeta); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE uuid = $1::uuid`, started.ResponseMessageID).Scan(&responseMeta); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT meta FROM p_00000000000040008000000000000001.chat_message_group WHERE id = $1::uuid`, started.ResponseMessageID).Scan(&responseMeta); err != nil {
 		t.Fatal(err)
 	}
 	var response map[string]any
@@ -360,7 +360,7 @@ INSERT INTO elitea_storage.objects (bucket_id, key, byte_length) VALUES ($1::big
 SELECT count(*) FILTER (WHERE s.kind = 'tool_call' AND s.tool_name = 'shell' AND s.tool_output = '1 failed'),
        count(*) FILTER (WHERE s.kind = 'thinking_step')
 FROM p_00000000000040008000000000000001.chat_message_trace_step s JOIN p_00000000000040008000000000000001.chat_message_group g ON g.id = s.message_group_id
-WHERE g.uuid = $1::uuid`, started.ResponseMessageID).Scan(&toolSteps, &thinkingSteps); err != nil {
+WHERE g.id = $1::uuid`, started.ResponseMessageID).Scan(&toolSteps, &thinkingSteps); err != nil {
 		t.Fatal(err)
 	}
 	if toolSteps != 1 || thinkingSteps != 1 {
@@ -397,7 +397,7 @@ FROM elitea_runtime.run_steps WHERE run_id = $1::text AND kind = 'tool_call'`, s
 func TestPostgresLocalTurnExpiresLikeAnAbandonedRun(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4511
+	var user = objectids.UserIDFromTestNumber(4511)
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
@@ -406,10 +406,10 @@ VALUES (gen_random_uuid(), 'expiring', $1, 'elitea', now() AT TIME ZONE 'UTC') R
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	for _, seed := range []string{`('user', '{"id": 4511}')`, `('dummy', '{}')`} {
+	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004511"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
@@ -424,7 +424,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 		t.Fatal(err)
 	}
 	started, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: localTurnProject, ActorUserID: user, TokenID: "78", ConversationUUID: conversationUUID,
+		ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000078", ConversationUUID: conversationUUID,
 		QuestionID: "11111111-2222-4333-8444-555555555555", UserInput: "hello",
 	})
 	if err != nil {
@@ -444,7 +444,7 @@ WHERE execution_id = $1`, started.ExecutionID); err != nil {
 		t.Fatalf("an expired local turn verified as live (%v, %v)", live, err)
 	}
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "78"}, ExecutionID: started.ExecutionID,
+		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000078"}, ExecutionID: started.ExecutionID,
 		UserMessage: "hello", AssistantMessage: "hi",
 	}); !errors.Is(err, localturn.ErrExpired) {
 		t.Fatalf("commit after the deadline = %v, want ErrExpired", err)
@@ -465,7 +465,7 @@ WHERE execution_id = $1`, started.ExecutionID); err != nil {
 func TestPostgresLocalTurnMemorySavedDuringTurnIsRecalledNextTurn(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4521
+	var user = objectids.UserIDFromTestNumber(4521)
 	var conversationID objectids.ConversationID
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
@@ -474,10 +474,10 @@ VALUES (gen_random_uuid(), 'memory across turns', $1, 'elitea', now() AT TIME ZO
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	for _, seed := range []string{`('user', '{"id": 4521}')`, `('dummy', '{}')`} {
+	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004521"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
@@ -488,14 +488,14 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	memoriesRepo := NewMemoriesRepo(pool)
 	long := strings.Repeat("restaurant dinner booking preference detail ", 7)
 	for i := 0; i < 8; i++ {
-		created, err := memoriesRepo.Create(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), memories.MemoryEntry{
+		created, err := memoriesRepo.Create(ctx, localTurnProject.String(), user.String(), memories.MemoryEntry{
 			Content: strconv.Itoa(i) + " " + long, Enabled: true,
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := pool.Exec(ctx, `
-UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::bigint`,
+UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at = now() - make_interval(mins => $2) WHERE id = $1::uuid`,
 			created.ID, 120-i); err != nil {
 			t.Fatal(err)
 		}
@@ -512,14 +512,14 @@ UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at
 	}
 	const input = "Book a restaurant for dinner, same preference as before."
 	first, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: localTurnProject, ActorUserID: user, TokenID: "79", ConversationUUID: conversationUUID,
+		ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000079", ConversationUUID: conversationUUID,
 		QuestionID: "21111111-2222-4333-8444-555555555555", UserInput: input,
 	})
 	if err != nil {
 		t.Fatalf("start turn N: %v", err)
 	}
 	// Saved while turn N runs, from the web; no word in common with the input.
-	fresh, err := memoriesRepo.Create(ctx, localTurnProject.String(), strconv.FormatInt(user, 10), memories.MemoryEntry{
+	fresh, err := memoriesRepo.Create(ctx, localTurnProject.String(), user.String(), memories.MemoryEntry{
 		Content: "Prefers dark mode in every editor.", Enabled: true,
 	})
 	if err != nil {
@@ -527,7 +527,7 @@ UPDATE p_00000000000040008000000000000001.personal_memory_entries SET created_at
 	}
 	// Another message lands in the conversation while turn N runs (another
 	// participant, or a cloud turn on the web).
-	var dummyID int64
+	var dummyID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
 SELECT p.id FROM p_00000000000040008000000000000001.chat_participants p JOIN p_00000000000040008000000000000001.chat_participant_mapping m ON m.participant_id = p.id
 WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, conversationID).Scan(&dummyID); err != nil {
@@ -535,13 +535,13 @@ WHERE m.conversation_id = $1 AND p.entity_name = 'dummy'`, conversationID).Scan(
 	}
 	var during time.Time
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_message_group (uuid, author_participant_id, conversation_id, meta, is_streaming, created_at)
+INSERT INTO p_00000000000040008000000000000001.chat_message_group (id, author_participant_id, conversation_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, '{}'::jsonb, FALSE, (clock_timestamp() AT TIME ZONE 'UTC') + interval '2 seconds')
 RETURNING created_at`, dummyID, conversationID).Scan(&during); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := service.Commit(ctx, localturn.CommitRequest{
-		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "79"}, ExecutionID: first.ExecutionID,
+		ProjectID: localTurnProject, ActorUserID: user, Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000079"}, ExecutionID: first.ExecutionID,
 		UserMessage: input, AssistantMessage: "Booked.",
 	}); err != nil {
 		t.Fatalf("commit turn N: %v", err)
@@ -551,7 +551,7 @@ RETURNING created_at`, dummyID, conversationID).Scan(&during); err != nil {
 	var questionAt, answerAt time.Time
 	if err := pool.QueryRow(ctx, `
 SELECT q.created_at, a.created_at FROM p_00000000000040008000000000000001.chat_message_group q, p_00000000000040008000000000000001.chat_message_group a
-WHERE q.uuid = $1::uuid AND a.uuid = $2::uuid`, "21111111-2222-4333-8444-555555555555", first.ResponseMessageID).
+WHERE q.id = $1::uuid AND a.id = $2::uuid`, "21111111-2222-4333-8444-555555555555", first.ResponseMessageID).
 		Scan(&questionAt, &answerAt); err != nil {
 		t.Fatal(err)
 	}
@@ -560,7 +560,7 @@ WHERE q.uuid = $1::uuid AND a.uuid = $2::uuid`, "21111111-2222-4333-8444-5555555
 			during, questionAt, answerAt)
 	}
 	second, err := service.Start(ctx, localturn.StartRequest{
-		ProjectID: localTurnProject, ActorUserID: user, TokenID: "79", ConversationUUID: conversationUUID,
+		ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000079", ConversationUUID: conversationUUID,
 		QuestionID: "31111111-2222-4333-8444-555555555555", UserInput: input,
 	})
 	if err != nil {
@@ -578,7 +578,7 @@ WHERE q.uuid = $1::uuid AND a.uuid = $2::uuid`, "21111111-2222-4333-8444-5555555
 func TestPostgresLocalTurnBindingNamesTheTurnsAgent(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4511
+	var user = objectids.UserIDFromTestNumber(4511)
 	repo := NewLocalTurnsRepo(pool)
 
 	var conversationID objectids.ConversationID
@@ -589,18 +589,18 @@ VALUES (gen_random_uuid(), 'binding', $1, 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id, id::text`, user).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
-	participants := map[string]int64{}
+	participants := map[string]objectids.ParticipantID{}
 	for _, participant := range []struct {
 		key, entity, meta, settings string
 	}{
-		{"user", "user", `{"id": 4511}`, `{}`},
+		{"user", "user", `{"id": "00000000-0000-0000-0000-000000004511"}`, `{}`},
 		{"agent", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-4000-8000-000000000001"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"foreign", "application", `{"id": "00000000-0000-0000-0000-000000000005", "project_id": "00000000-0000-0000-0000-000000000002"}`, `{"version_id": "00000000-0000-0000-0000-000000000006"}`},
 		{"dummy", "dummy", `{}`, `{}`},
 	} {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -612,10 +612,10 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 		participants[participant.key] = id
 	}
 
-	start := func(executionID, questionID string, participant int64) {
+	start := func(executionID, questionID string, participant objectids.ParticipantID) {
 		t.Helper()
 		if _, err := repo.StartLocalTurn(ctx, localturn.StartRecord{
-			ExecutionID: executionID, ProjectID: localTurnProject, ActorUserID: user, TokenID: "77",
+			ExecutionID: executionID, ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000077",
 			ConversationUUID: conversationUUID, QuestionID: questionID,
 			ResponseMessageID: localturn.ResponseMessageID(questionID), ParticipantID: participant,
 			TTL: time.Hour,
@@ -628,10 +628,10 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	modelTurn := strings.Repeat("3", 32)
 	start(agentTurn, "11111111-1111-4111-8111-111111111111", participants["agent"])
 	start(foreignTurn, "22222222-2222-4222-8222-222222222222", participants["foreign"])
-	start(modelTurn, "33333333-3333-4333-8333-333333333333", 0)
+	start(modelTurn, "33333333-3333-4333-8333-333333333333", objectids.ParticipantID{})
 
 	binding, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, user, agentTurn)
-	if err != nil || binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
+	if err != nil || binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077"}, Executor: localturn.ExecutorLocal}) {
 		t.Fatalf("agent turn binding = %+v, %v", binding, err)
 	}
 	// The version is PINNED at start: switching the participant to another
@@ -642,23 +642,23 @@ WHERE conversation_id = $1 AND participant_id = $2`, conversationID, participant
 		t.Fatal(err)
 	}
 	if binding, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, user, agentTurn); err != nil ||
-		binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
+		binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(6), Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077"}, Executor: localturn.ExecutorLocal}) {
 		t.Fatalf("binding after a mid-turn version switch = %+v, %v; want the pinned version 6", binding, err)
 	}
 	// A turn started after the switch runs the new version.
 	switched := strings.Repeat("4", 32)
 	start(switched, "44444444-4444-4444-8444-444444444444", participants["agent"])
 	if binding, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, user, switched); err != nil ||
-		binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
+		binding != (localturn.StoredBinding{ApplicationID: objectids.ApplicationIDFromTestNumber(5), VersionID: objectids.ApplicationVersionIDFromTestNumber(9), Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077"}, Executor: localturn.ExecutorLocal}) {
 		t.Fatalf("binding of a turn started after the switch = %+v, %v", binding, err)
 	}
 	for name, id := range map[string]string{"catalogue agent": foreignTurn, "model": modelTurn} {
 		binding, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, user, id)
-		if err != nil || binding != (localturn.StoredBinding{Credential: localturn.Credential{TokenID: "77"}, Executor: localturn.ExecutorLocal}) {
+		if err != nil || binding != (localturn.StoredBinding{Credential: localturn.Credential{TokenID: "00000000-0000-0000-0000-000000000077"}, Executor: localturn.ExecutorLocal}) {
 			t.Fatalf("%s turn binding = %+v, %v; want no agent", name, binding, err)
 		}
 	}
-	if _, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, user+1, agentTurn); !errors.Is(err, localturn.ErrNotFound) {
+	if _, err := repo.ReadLocalTurnBinding(ctx, localTurnProject, objectids.UserIDFromTestNumber(987651), agentTurn); !errors.Is(err, localturn.ErrNotFound) {
 		t.Fatalf("another caller's turn = %v, want ErrNotFound", err)
 	}
 	if _, err := repo.ReadLocalTurnBinding(ctx, objectids.ProjectIDFromTestNumber(2), user, agentTurn); err == nil {
@@ -678,7 +678,7 @@ WHERE conversation_id = $1 AND participant_id = $2`, conversationID, participant
 func TestPostgresLocalTurnConfirmationIsSingleUse(t *testing.T) {
 	pool := newLocalTurnPool(t)
 	ctx := context.Background()
-	const user int64 = 4531
+	var user = objectids.UserIDFromTestNumber(4531)
 	repo := NewLocalTurnsRepo(pool)
 	var conversationID objectids.ConversationID
 	var conversationUUID string
@@ -688,10 +688,10 @@ VALUES (gen_random_uuid(), 'confirmations', $1, 'elitea', now() AT TIME ZONE 'UT
 		Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatal(err)
 	}
-	for _, seed := range []string{`('user', '{"id": 4531}')`, `('dummy', '{}')`} {
+	for _, seed := range []string{`('user', '{"id": "00000000-0000-0000-0000-000000004531"}')`, `('dummy', '{}')`} {
 		if _, err := pool.Exec(ctx, `
 WITH p AS (
-    INSERT INTO p_00000000000040008000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+    INSERT INTO p_00000000000040008000000000000001.chat_participants (id, entity_name, entity_meta, meta)
     SELECT gen_random_uuid(), v.name, v.meta::jsonb, '{}'::json FROM (VALUES `+seed+`) AS v(name, meta)
     RETURNING id
 )
@@ -701,7 +701,7 @@ INSERT INTO p_00000000000040008000000000000001.chat_participant_mapping (convers
 	}
 	execution := strings.Repeat("5", 32)
 	if _, err := repo.StartLocalTurn(ctx, localturn.StartRecord{
-		ExecutionID: execution, ProjectID: localTurnProject, ActorUserID: user, TokenID: "90",
+		ExecutionID: execution, ProjectID: localTurnProject, ActorUserID: user, TokenID: "00000000-0000-0000-0000-000000000090",
 		ConversationUUID: conversationUUID, QuestionID: "55555555-5555-4555-8555-555555555555",
 		ResponseMessageID: localturn.ResponseMessageID("55555555-5555-4555-8555-555555555555"), TTL: time.Hour,
 	}); err != nil {

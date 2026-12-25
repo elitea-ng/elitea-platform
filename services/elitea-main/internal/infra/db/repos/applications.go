@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -296,7 +295,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	if len(req.IDs) > 0 {
 		conditions = append(conditions, "a.id=ANY("+bind(req.IDs)+"::uuid[])")
 	}
-	if req.AuthorID > 0 {
+	if req.AuthorID.Valid() {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.application_versions fv WHERE fv.application_id=a.id AND fv.author_id=%s)", s, bind(req.AuthorID)))
 	}
 	if len(req.Statuses) > 0 {
@@ -315,11 +314,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	// `folder_id` narrows the list to ONE project folder (migration 0247). The
 	// item rows carry the kind, so a folder id of the other list matches nothing.
 	if req.FolderID != "" {
-		// A folder keeps its number; only the agents in it have GUIDs.
-		if folder, folderErr := strconv.ParseInt(req.FolderID, 10, 32); folderErr != nil || folder <= 0 {
-			return empty, apierr.BadRequest("folder_id must be a folder id")
-		}
-		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_folder_items pfi WHERE pfi.entity_id=a.id AND pfi.entity_kind=ANY(%s::text[]) AND pfi.folder_id=%s::integer)", s, bind(kinds), bind(req.FolderID)))
+		// A text that is not a GUID stays the nil GUID, which no folder has.
+		folder, _ := folderRowID(req.FolderID)
+		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_folder_items pfi WHERE pfi.entity_id=a.id AND pfi.entity_kind=ANY(%s::text[]) AND pfi.folder_id=%s::uuid)", s, bind(kinds), bind(folder)))
 	}
 	if req.Pinned {
 		conditions = append(conditions, fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_entity_pins pp WHERE pp.entity_id=a.id AND pp.entity_kind=ANY(%s::text[]) AND pp.user_id=%s)", s, bind(kinds), bind(access.ActorID)))
@@ -387,11 +384,11 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	installedSQL := "(COALESCE(av.meta->>'origin_kind', '') = 'installed')"
 	originExpr := "CASE WHEN " + installedSQL + " THEN 'installed' WHEN " + forkedSQL + " THEN 'forked' ELSE 'own' END"
 	// A newer hireable version of the listing the agent came from. The CASE
-	// keeps the casts away from rows whose origin ids are not numbers.
-	updateSQL := `(CASE WHEN COALESCE(av.meta->>'origin_listing_id', '') ~ '^[0-9]{1,18}$'
+	// keeps the casts away from rows whose origin ids are not GUIDs.
+	updateSQL := `(CASE WHEN COALESCE(av.meta->>'origin_listing_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 		AND COALESCE(av.meta->>'origin_version_id', '') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN EXISTS (
 			SELECT 1 FROM elitea_marketplace.listing_versions cv
-			WHERE cv.listing_id = (av.meta->>'origin_listing_id')::bigint
+			WHERE cv.listing_id = (av.meta->>'origin_listing_id')::uuid
 			  AND cv.withdrawn_at IS NULL AND cv.state <> 'yanked'
 			  AND (cv.published_at, cv.version_id) > (
 				SELECT pv.published_at, pv.version_id FROM elitea_marketplace.listing_versions pv
@@ -526,7 +523,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
 			COALESCE(dv.soul->>'role', ''), COALESCE(dv.avatar_pack::text, ''),
 			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, '00000000-0000-0000-0000-000000000000'::uuid),
-			COALESCE(av.author_id, 0), COALESCE(u.email, ''), COALESCE(u.name, ''),
+			COALESCE(av.author_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(u.email, ''), COALESCE(u.name, ''),
 			`+statusExpr+`,
 			`+tagsExpr+`,
 			`+probationOnSQL+`, `+probationUntilSQL+`
@@ -558,7 +555,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			app            applications.Application
 			metaStr        string
 			versionMetaStr string
-			authorID       int
+			authorID       objectids.UserID
 			authorEmail    string
 			authorName     string
 			onProbation    bool
@@ -627,9 +624,9 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		// whose account was deleted stays on the row with an empty name and
 		// email, the same shape the detail read answers. The list card then
 		// reads "Deleted user" instead of showing no author at all (#6702).
-		if authorID > 0 {
+		if authorID.Valid() {
 			app.Authors = append(app.Authors, applications.Author{
-				ID: strconv.Itoa(authorID), Email: authorEmail, Name: authorName,
+				ID: authorID.String(), Email: authorEmail, Name: authorName,
 			})
 		}
 		items = append(items, app)
@@ -729,7 +726,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 	if err != nil {
 		return applications.Application{}, err
 	}
-	if req.AuthorID <= 0 {
+	if !req.AuthorID.ID().Valid() {
 		return applications.Application{}, apierr.Unauthorized("an authenticated owner is required to create an application")
 	}
 	// `applications.owner_id` is the owning PROJECT and not the caller (#533).
@@ -766,8 +763,8 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 
 	if req.InitialVersion != nil {
 		version := *req.InitialVersion
-		if version.AuthorID <= 0 {
-			version.AuthorID = req.AuthorID.Int64()
+		if !version.AuthorID.Valid() {
+			version.AuthorID = req.AuthorID.ID()
 		}
 		created, err := insertVersion(ctx, tx, s, app.ID, version)
 		if err != nil {
@@ -780,7 +777,7 @@ func createApplicationTx(ctx context.Context, tx pgx.Tx, req applications.Create
 	// creation, tier low, its author as the owner.
 	if projectID, ok := guidText[objectids.ProjectID](req.ProjectID); ok {
 		if applicationID, ok := guidText[objectids.ApplicationID](app.ID); ok {
-			if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, req.AuthorID.Int64()); err != nil {
+			if err := EnsureRegistryTx(ctx, tx, projectID, applicationID, req.AuthorID.ID()); err != nil {
 				return applications.Application{}, err
 			}
 		}
@@ -1147,7 +1144,7 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 	if err := rejectDerivedConfig(v.Config); err != nil {
 		return applications.Version{}, err
 	}
-	if v.AuthorID <= 0 {
+	if !v.AuthorID.Valid() {
 		return applications.Version{}, apierr.Unauthorized("an authenticated author is required to create a version")
 	}
 	// A new version of an installed agent would let its definition drift

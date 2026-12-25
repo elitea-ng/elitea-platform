@@ -41,12 +41,12 @@ SELECT $1, last_hash, last_hash FROM elitea_runtime.audit_events_chain_heads WHE
 
 	project := objectids.ProjectIDFromTestNumber(11)
 	agent := objectids.ApplicationIDFromTestNumber(21)
-	user := int64(7)
+	link := int64(7)
 	recorder := NewPostgresRecorder(pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	recorder.Record(ctx, Event{EventType: EventTypeAPI, Action: "PUT /agent", ProjectID: &project,
 		EntityType: "application", EntityGUID: GUID(agent), EntityName: "Agent"})
-	recorder.Record(ctx, Event{EventType: EventTypeAPI, Action: "PUT /user", ProjectID: &project,
-		EntityType: "user", EntityID: ID(user)})
+	recorder.Record(ctx, Event{EventType: EventTypeAPI, Action: "chain link", ProjectID: &project,
+		EntityType: "audit_chain_link", EntityID: ID(link)})
 	if err := recorder.Close(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -61,11 +61,11 @@ SELECT $1, last_hash, last_hash FROM elitea_runtime.audit_events_chain_heads WHE
 	if guid == nil || *guid != agent.String() || number != nil {
 		t.Fatalf("stored entity_guid %v, entity_id %v; want the agent's GUID and no number", guid, number)
 	}
-	if err := pool.QueryRow(ctx, `SELECT entity_guid::text, entity_id::text FROM centry.audit_events WHERE action = 'PUT /user'`).Scan(&guid, &number); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT entity_guid::text, entity_id::text FROM centry.audit_events WHERE action = 'chain link'`).Scan(&guid, &number); err != nil {
 		t.Fatal(err)
 	}
 	if guid != nil || number == nil || *number != "7" {
-		t.Fatalf("a user keeps its number: entity_guid %v, entity_id %v", guid, number)
+		t.Fatalf("a row of a journal is named by its number: entity_guid %v, entity_id %v", guid, number)
 	}
 
 	var canonical string
@@ -75,8 +75,8 @@ SELECT centry.audit_event_canonical(e, c.partition_key, c.partition_seq)
  WHERE e.action = 'PUT /agent' AND c.partition_key = $1`, nilGUIDPartition).Scan(&canonical); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(canonical, `["elitea.audit_events.v5"`) || !strings.HasSuffix(canonical, `"`+agent.String()+`"]`) {
-		t.Fatalf("canonical = %s, want v5 ending with the entity GUID", canonical)
+	if !strings.HasPrefix(canonical, `["elitea.audit_events.v6"`) || !strings.Contains(canonical, `"`+agent.String()+`"`) {
+		t.Fatalf("canonical = %s, want v6 holding the entity GUID", canonical)
 	}
 	series, err := VerifyChainSeries(ctx, pool, 0, nil)
 	if err != nil || series.Break != nil || !series.Linked || len(series.Reports) != 2 || series.Reports[1].Checked != 2 {

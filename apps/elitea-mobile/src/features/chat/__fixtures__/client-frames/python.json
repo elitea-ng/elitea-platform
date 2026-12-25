@@ -14,7 +14,7 @@
         "reject",
         "edit"
       ],
-      "chat_project_id": 7,
+      "chat_project_id": "00000007-0000-4000-8001-000000000000",
       "edit_state_key": null,
       "hitl_interrupt": {
         "available_actions": [
@@ -133,7 +133,7 @@
       "authorization_servers": [
         "https://login.example.test"
       ],
-      "chat_project_id": 7,
+      "chat_project_id": "00000007-0000-4000-8001-000000000000",
       "resource_metadata": {
         "resource_name": "Example"
       },

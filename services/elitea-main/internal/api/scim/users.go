@@ -37,6 +37,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimdirectory"
@@ -272,10 +273,10 @@ func (h *Handler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	// every account locked out.
 	user, err := h.directory.Create(r.Context(), body.toUser(true))
 	if err != nil {
-		h.writeWriteFailure(w, r, 0, false, err, "create user")
+		h.writeWriteFailure(w, r, objectids.UserID{}, false, err, "create user")
 		return
 	}
-	w.Header().Set("Location", BasePath+"/Users/"+strconv.Itoa(user.ID))
+	w.Header().Set("Location", BasePath+"/Users/"+user.ID.String())
 	writeJSON(w, http.StatusCreated, userResource(user))
 }
 
@@ -404,14 +405,14 @@ func (h *Handler) PatchUser(w http.ResponseWriter, r *http.Request) {
 
 /* ── shared ────────────────────────────────────────────────────────────── */
 
-// userID reads the person in the path. A user id is a number: users keep theirs.
-func userID(w http.ResponseWriter, r *http.Request) (int, bool) {
-	id, err := strconv.Atoi(chi.URLParam(r, "id"))
-	if err != nil || id <= 0 {
+// userID reads the person in the path. A user id is a GUID; a number names no user.
+func userID(w http.ResponseWriter, r *http.Request) (objectids.UserID, bool) {
+	id, ok := objectids.Param[objectids.UserID](chi.URLParam(r, "id"))
+	if !ok {
 		// 404, not 400. From the client's side an unusable id and an id that
 		// names nothing are the same fact: there is no such resource.
 		writeError(w, http.StatusNotFound, "", "no such user")
-		return 0, false
+		return objectids.UserID{}, false
 	}
 	return id, true
 }
@@ -438,7 +439,7 @@ func decodeUser(w http.ResponseWriter, r *http.Request) (userBody, bool) {
 // operator removes the role; the trail is where that operator finds out why
 // the person still has access.
 func (h *Handler) writeWriteFailure(
-	w http.ResponseWriter, r *http.Request, id int, deprovision bool, err error, operation string,
+	w http.ResponseWriter, r *http.Request, id objectids.UserID, deprovision bool, err error, operation string,
 ) {
 	if errors.Is(err, scimdirectory.ErrLastAdministrator) {
 		h.writeLastAdministrator(w, r, id, err, operation)
@@ -450,8 +451,8 @@ func (h *Handler) writeWriteFailure(
 	}
 	detail := protectedDetail(err, deprovision)
 	annotation := audit.Annotation{Action: detail, EntityType: "user"}
-	if id > 0 {
-		annotation.EntityID = audit.ID(int64(id))
+	if id.Valid() {
+		annotation.EntityGUID = audit.GUID(id)
 	}
 	audit.Annotate(r.Context(), annotation)
 	slog.Warn("SCIM: refused a write to a protected account", "operation", operation, "user_id", id,
@@ -469,18 +470,18 @@ const lastAdministratorDetail = "SCIM deprovisioning refused: this account is th
 // administrator: a SCIM error with status 409. The store has already ended the
 // account's access and written the critical security audit event; the
 // request's audit row says why the account is still there.
-func (h *Handler) writeLastAdministrator(w http.ResponseWriter, r *http.Request, id int, err error, operation string) {
+func (h *Handler) writeLastAdministrator(w http.ResponseWriter, r *http.Request, id objectids.UserID, err error, operation string) {
 	var refused *scimdirectory.LastAdministratorError
 	eventID := ""
 	if errors.As(err, &refused) {
 		eventID = refused.AuditEventID
-		if id <= 0 {
+		if id.IsZero() {
 			id = refused.UserID // a create names no id; the adopted account is the subject
 		}
 	}
 	annotation := audit.Annotation{Action: adminaccess.LastAdministratorAuditAction, EntityType: "user"}
-	if id > 0 {
-		annotation.EntityID = audit.ID(int64(id))
+	if id.Valid() {
+		annotation.EntityGUID = audit.GUID(id)
 	}
 	audit.Annotate(r.Context(), annotation)
 	slog.Warn("SCIM: refused to deprovision the last administrator; its access was ended",

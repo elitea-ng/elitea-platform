@@ -60,11 +60,11 @@ export async function runNow(projectId: string, applicationId: AgentId): Promise
 }
 
 /* manifest: agentMonitoring.run */
-export async function fetchRun(projectId: string, applicationId: AgentId, runId: number): Promise<MonitoringRunFigures> {
+export async function fetchRun(projectId: string, applicationId: AgentId, runId: string): Promise<MonitoringRunFigures> {
   return bodyOf<MonitoringRunFigures>(await getMonitoringRun(projectId, applicationId, runId));
 }
 
 /* manifest: agentMonitoring.turn */
-export async function fetchTurn(projectId: string, applicationId: AgentId, runId: number, turnId: number): Promise<MonitoringTurnReading> {
+export async function fetchTurn(projectId: string, applicationId: AgentId, runId: string, turnId: string): Promise<MonitoringTurnReading> {
   return bodyOf<MonitoringTurnReading>(await getMonitoringTurn(projectId, applicationId, runId, turnId));
 }

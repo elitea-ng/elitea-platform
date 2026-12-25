@@ -12,7 +12,7 @@ import { useApplicationCatalog } from './useApplicationCatalog';
 
 function application(overrides: Record<string, unknown>) {
   return {
-    id: '1',
+    id: '00000001-0000-4000-8001-000000000000',
     name: 'App',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
@@ -69,7 +69,7 @@ describe('useApplicationCatalog', () => {
     server.use(
       getListToolkitsMockHandler({}),
       getListApplicationsMockHandler({
-        rows: [application({ id: '1', type: 'inventory' }), application({ id: '2', agent_type: 'wikis_Wikis' })],
+        rows: [application({ id: '00000001-0000-4000-8001-000000000000', type: 'inventory' }), application({ id: '2', agent_type: 'wikis_Wikis' })],
         total: 2,
         page: 1,
         page_size: 20,
@@ -88,7 +88,7 @@ describe('useApplicationCatalog', () => {
     server.use(
       getListToolkitsMockHandler({ inventory: { metadata: { application: true } } }),
       getListApplicationsMockHandler({
-        rows: [application({ id: '1', type: 'inventory' })],
+        rows: [application({ id: '00000001-0000-4000-8001-000000000000', type: 'inventory' })],
         total: 1,
         page: 1,
         page_size: 20,
@@ -113,7 +113,7 @@ describe('useApplicationCatalog', () => {
       // this hook can ever see — `ListApplicationsParams` has no page/limit/
       // offset request field) holds only OTHER applications' rows.
       getListApplicationsMockHandler({
-        rows: [application({ id: '1', type: 'other-app' })],
+        rows: [application({ id: '00000001-0000-4000-8001-000000000000', type: 'other-app' })],
         total: 21,
         page: 1,
         page_size: 20,
@@ -145,7 +145,7 @@ describe('useApplicationCatalog', () => {
             settings: {},
             meta: {},
             created_at: '2026-01-01T00:00:00Z',
-            author_id: 1,
+            author_id: '00000001-0000-4000-8001-000000000000',
           },
         ],
         total: 1,

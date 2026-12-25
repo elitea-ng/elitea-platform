@@ -77,6 +77,7 @@ import { DEFAULT_PROJECT_ID } from '../../fixtures/project';
 import { checkA11y } from '../../fixtures/axe';
 import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { testGuid } from '../../../scripts/lib/test-guids.mjs';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -202,7 +203,7 @@ adminTest.afterAll(async () => {
         );
         continue;
       }
-      const body = (await readBack.json()) as { rows?: { id: number }[] };
+      const body = (await readBack.json()) as { rows?: { id: string }[] };
       if ((body.rows ?? []).length > 0) {
         // eslint-disable-next-line no-console -- see above
         console.warn(
@@ -294,13 +295,13 @@ function queueByEntity(entity: string): string {
 async function probeRow(
   page: Page,
   entity: string,
-): Promise<{ id: number; status: string; rejection_comment: string | null }> {
+): Promise<{ id: string; status: string; rejection_comment: string | null }> {
   const read = await page.evaluate(
     async ([url, wanted]) => {
       const response = await fetch(url, { credentials: 'include' });
       const body = (await response.json()) as {
         total?: number;
-        rows?: { id: number; entity_id: string; status: string; rejection_comment: string | null }[];
+        rows?: { id: string; entity_id: string; status: string; rejection_comment: string | null }[];
       };
       return {
         status: response.status,
@@ -320,7 +321,7 @@ async function probeRow(
       `the rows returned means the server ignored entity_id, so this is a paging miss and ` +
       `not a missing request (#544).`,
   ).not.toBeNull();
-  return read.row as { id: number; status: string; rejection_comment: string | null };
+  return read.row as { id: string; status: string; rejection_comment: string | null };
 }
 
 adminTest('J34: the queue is the moderation table, read from the database', async ({ page }, testInfo) => {
@@ -421,7 +422,7 @@ adminTest('J34c: a requester cannot decide their own request, and a moderator ca
     { issue_type: 'Something Else' },
     { description: 'rewritten after the fact' },
     { meta: { granted: true } },
-    { user_id: 1 },
+    { user_id: testGuid(1) },
   ]) {
     const refused = await page.evaluate(
       async ([url, id, extra]) => {
@@ -655,7 +656,7 @@ const NOTIFICATIONS_URL =
 interface NotificationRow {
   readonly event_type: string;
   readonly is_seen: boolean;
-  readonly project_id?: number;
+  readonly project_id?: string;
   readonly meta: { readonly entity_id?: string; readonly issue_type?: string; readonly message?: string } | null;
 }
 
@@ -682,8 +683,8 @@ async function readConfigurations(api: APIRequestContext): Promise<Configuration
   // `.includes()` below throw, and a run that dies in a helper reads as a
   // broken provisioning assertion.
   const body = (await response.json()) as {
-    items?: { id?: number | string; name?: unknown; label?: unknown; status_ok?: boolean }[];
-    shared?: { items?: { id?: number | string; name?: unknown; label?: unknown; status_ok?: boolean }[] };
+    items?: { id?: string; name?: unknown; label?: unknown; status_ok?: boolean }[];
+    shared?: { items?: { id?: string; name?: unknown; label?: unknown; status_ok?: boolean }[] };
   };
   const rows = [...(body.items ?? []), ...(body.shared?.items ?? [])];
   const statusById = new Map<string, boolean>();

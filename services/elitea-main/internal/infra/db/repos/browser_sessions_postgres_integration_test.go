@@ -66,7 +66,7 @@ func TestBrowserSessionsRecordOnOneReplicaReadOnAnother(t *testing.T) {
 	ctx := context.Background()
 	const execution = "exec-browser-view-1597"
 	const conversation = "6f1d1c2e-1597-4b5e-9a1d-0123456789ab"
-	seedBrowserSessionRun(t, pool, execution, "42", conversation)
+	seedBrowserSessionRun(t, pool, execution, "00000000-0000-0000-0000-000000000042", conversation)
 
 	// A second pool on the same database: another elitea-main replica.
 	other, err := pgxpool.NewWithConfig(ctx, pool.Config().Copy())
@@ -91,7 +91,7 @@ func TestBrowserSessionsRecordOnOneReplicaReadOnAnother(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("lookup on the other replica: ok=%v err=%v", ok, err)
 	}
-	if got.ExecutionID != execution || got.ProjectID != objectids.ProjectIDFromTestNumber(9) || got.OwnerActorID != "42" ||
+	if got.ExecutionID != execution || got.ProjectID != objectids.ProjectIDFromTestNumber(9) || got.OwnerActorID != "00000000-0000-0000-0000-000000000042" ||
 		got.ConversationUUID != conversation || got.SupervisorAudience != "dns:elitea-sandbox-browser" ||
 		got.State != browsersession.StateLive || got.Spec.MemoryBytes != 1<<30 || got.Spec.Name != name {
 		t.Fatalf("row %+v", got)
@@ -131,7 +131,7 @@ func TestBrowserSessionsRefuseAReportThatIsNotTheRuns(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
 	ctx := context.Background()
 	const execution = "exec-browser-refuse-1597"
-	seedBrowserSessionRun(t, pool, execution, "42", "")
+	seedBrowserSessionRun(t, pool, execution, "00000000-0000-0000-0000-000000000042", "")
 	sessions, err := NewBrowserSessions(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +187,7 @@ func TestBrowserSessionsMarkEndedAndPrune(t *testing.T) {
 	}
 	const live, stale, old, fresh = "exec-browser-live-1597", "exec-browser-stale-1597", "exec-browser-old-1597", "exec-browser-fresh-1597"
 	for _, execution := range []string{live, stale, old, fresh} {
-		seedBrowserSessionRun(t, pool, execution, "42", "")
+		seedBrowserSessionRun(t, pool, execution, "00000000-0000-0000-0000-000000000042", "")
 		if err := sessions.Record(ctx, browserReport(execution, browsersession.StateLive)); err != nil {
 			t.Fatalf("record %s: %v", execution, err)
 		}

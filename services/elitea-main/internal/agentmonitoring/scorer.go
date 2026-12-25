@@ -33,7 +33,7 @@ var ErrGuardrailBlocked = errors.New("agent monitoring: the guardrail blocked th
 
 // Dimension is what the judge scores a turn on.
 type Dimension struct {
-	ID     int64
+	ID     objectids.ObjectID
 	Name   string
 	Rubric string
 }
@@ -56,7 +56,7 @@ type TurnResult struct {
 	ResponseGroupUUID  string
 	Digest             [32]byte
 	AnsweringVersionID objectids.ApplicationVersionID
-	AnsweringReleaseID int64
+	AnsweringReleaseID objectids.ReleaseID
 	Label              string
 	Status             string
 	// Reason is a registry code for Status error or skipped, else empty.
@@ -105,7 +105,7 @@ func (s *Scorer) Score(ctx context.Context, dim Dimension, turn Turn) (TurnResul
 	}
 	result.Status = StatusOK
 	result.Score = &score
-	result.DimensionScores[fmt.Sprint(dim.ID)] = score
+	result.DimensionScores[dim.ID.String()] = score
 	result.Rationale = maskRationale(rationale)
 	return result, nil
 }

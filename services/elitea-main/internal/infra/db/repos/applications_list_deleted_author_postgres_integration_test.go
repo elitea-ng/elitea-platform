@@ -3,6 +3,7 @@ package repos
 import (
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -17,9 +18,9 @@ func TestApplicationsRepoPostgres_ListKeepsAnAuthorWhoseAccountWasDeleted(t *tes
 	seedUser(t, pool, 31, "gone@elitea.ai")
 	seedUser(t, pool, 32, "kept@elitea.ai")
 
-	gone := createTestApplication(t, repo, "authored-by-a-deleted-user", 31, &applications.Version{Name: "base"})
-	kept := createTestApplication(t, repo, "authored-by-a-live-user", 32, &applications.Version{Name: "base"})
-	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = 31`); err != nil {
+	gone := createTestApplication(t, repo, "authored-by-a-deleted-user", objectids.UserIDFromTestNumber(31), &applications.Version{Name: "base"})
+	kept := createTestApplication(t, repo, "authored-by-a-live-user", objectids.UserIDFromTestNumber(32), &applications.Version{Name: "base"})
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = '00000000-0000-0000-0000-000000000031'`); err != nil {
 		t.Fatalf("delete user 31: %v", err)
 	}
 
@@ -32,10 +33,10 @@ func TestApplicationsRepoPostgres_ListKeepsAnAuthorWhoseAccountWasDeleted(t *tes
 		authors[row.ID] = row.Authors
 	}
 
-	if got := authors[gone.ID]; len(got) != 1 || got[0].ID != "31" || got[0].Name != "" || got[0].Email != "" {
+	if got := authors[gone.ID]; len(got) != 1 || got[0].ID != objectids.UserIDFromTestNumber(31).String() || got[0].Name != "" || got[0].Email != "" {
 		t.Errorf("deleted author = %+v, want one author with id 31 and an empty name and email", got)
 	}
-	if got := authors[kept.ID]; len(got) != 1 || got[0].ID != "32" || got[0].Email != "kept@elitea.ai" {
+	if got := authors[kept.ID]; len(got) != 1 || got[0].ID != objectids.UserIDFromTestNumber(32).String() || got[0].Email != "kept@elitea.ai" {
 		t.Errorf("live author = %+v, want id 32 kept@elitea.ai", got)
 	}
 }

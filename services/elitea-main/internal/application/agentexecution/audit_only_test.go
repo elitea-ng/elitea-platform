@@ -69,7 +69,7 @@ func TestAuditOnlyRecordsWhatEnforceWouldRefuseAndChangesNothing(t *testing.T) {
 	}
 	for _, record := range recorder.records {
 		if record.TenantProjectID != objectids.ProjectIDFromTestNumber(7) || record.ApplicationVersionID != objectids.ApplicationVersionIDFromTestNumber(4) {
-			t.Fatalf("a record names project %d version %d, want 7 and 4", record.TenantProjectID, record.ApplicationVersionID)
+			t.Fatalf("a record names project %s version %s, want 7 and 4", record.TenantProjectID, record.ApplicationVersionID)
 		}
 	}
 }

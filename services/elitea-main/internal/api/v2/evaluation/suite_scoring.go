@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"sort"
-	"strconv"
+	"slices"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -59,7 +58,7 @@ func (o DimensionOverrides) Validate() error {
 		return apierr.BadRequest(fmt.Sprintf("%s holds at most %d dimensions", suiteOverridesFieldMsg, MaxSuiteOverrides))
 	}
 	for id, override := range o {
-		if n, err := strconv.Atoi(id); err != nil || n <= 0 {
+		if !isObjectID(id) {
 			return apierr.BadRequest(fmt.Sprintf("%s: %q is not a dimension id", suiteOverridesFieldMsg, id))
 		}
 		if override.Weight != nil && (math.IsNaN(*override.Weight) || math.IsInf(*override.Weight, 0) || *override.Weight <= 0 || *override.Weight > MaxOverrideWeight) {
@@ -80,7 +79,8 @@ func (o DimensionOverrides) Validate() error {
 	return nil
 }
 
-// NormalizeCaseIDs trims, drops blanks and repeats and sorts the ids.
+// NormalizeCaseIDs trims, drops blanks and repeats and sorts the ids, so
+// the same set is always stored the same way.
 func NormalizeCaseIDs(ids []string) []string {
 	seen := map[string]bool{}
 	out := make([]string, 0, len(ids))
@@ -91,14 +91,7 @@ func NormalizeCaseIDs(ids []string) []string {
 		seen[id] = true
 		out = append(out, id)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		a, errA := strconv.Atoi(out[i])
-		b, errB := strconv.Atoi(out[j])
-		if errA == nil && errB == nil {
-			return a < b
-		}
-		return out[i] < out[j]
-	})
+	slices.Sort(out)
 	return out
 }
 
@@ -108,7 +101,7 @@ func ValidateCaseIDs(ids []string) error {
 		return apierr.BadRequest(fmt.Sprintf("excluded_case_ids holds at most %d cases", MaxSuiteExcludedCases))
 	}
 	for _, id := range ids {
-		if n, err := strconv.Atoi(id); err != nil || n <= 0 {
+		if !isObjectID(id) {
 			return apierr.BadRequest(fmt.Sprintf("excluded_case_ids: %q is not a case id", id))
 		}
 	}

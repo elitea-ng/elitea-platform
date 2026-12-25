@@ -38,7 +38,7 @@ func staticConsumerTurn(t *testing.T, tools bool) agentexecutionapp.CurrentConti
 		t.Fatal(err)
 	}
 	turn := agentexecutionapp.CurrentContinueTurn{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, TargetParticipantID: 21,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), TargetParticipantID: objectids.ParticipantIDFromTestNumber(21),
 		ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
 		QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
 		ResponseMessageID:   "30e0913e-10d4-43db-b8d0-c7b79480935a",
@@ -77,7 +77,7 @@ func TestStaticContinuationConsumerBindsOriginalInputAndResponse(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			turn := staticConsumerTurn(t, tools)
 			response, _ := currentPGUUID(turn.ResponseMessageID)
-			fixture := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{int32(17), response}}}}
+			fixture := &scriptedExecutor{rowResults: []scriptedRow{{values: []any{objectids.PG(objectids.MessageIDFromTestNumber(17)), response}}}}
 			queries := sqlcgen.New(staticConsumerQueryer{fixture})
 			var err error
 			if tools {
@@ -94,7 +94,7 @@ func TestStaticContinuationConsumerBindsOriginalInputAndResponse(t *testing.T) {
 			args := fixture.rowCalls[0].args
 			conversation, _ := currentPGUUID(turn.ConversationUUID)
 			question, _ := currentPGUUID(turn.QuestionID)
-			want := []any{int32(21), int64(11), turn.ApplicationVersionID, turn.ApplicationID, turn.ProjectID, turn.ExecutionGeneration}
+			want := []any{objectids.PG(objectids.ParticipantIDFromTestNumber(21)), pgtype.UUID{Bytes: objectids.UserIDFromTestNumber(11), Valid: true}, turn.ApplicationVersionID, turn.ApplicationID, turn.ProjectID, turn.ExecutionGeneration}
 			for i, expected := range want {
 				if args[i] != expected {
 					t.Fatalf("identity argument %d = %v", i, args[i])
@@ -164,7 +164,7 @@ func TestStaticContinuationConsumerRefusesMismatchBeforeWriting(t *testing.T) {
 				expected error
 			}{
 				{"already consumed", scriptedRow{err: pgx.ErrNoRows}, agentexecutionapp.ErrUnsupportedCurrentAgentStart},
-				{"wrong response", scriptedRow{values: []any{int32(17), pgtype.UUID{}}}, executionapp.ErrInvalidAdmission},
+				{"wrong response", scriptedRow{values: []any{objectids.PG(objectids.MessageIDFromTestNumber(17)), pgtype.UUID{}}}, executionapp.ErrInvalidAdmission},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					turn := staticConsumerTurn(t, tools)

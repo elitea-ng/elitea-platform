@@ -62,7 +62,7 @@ func projectSchemas(t *testing.T, pool *pgxpool.Pool) []string {
 // then create_tenant_schema.
 func newProject(t *testing.T, pool *pgxpool.Pool) (guid, schema string) {
 	t.Helper()
-	guid = scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success) VALUES ('new', 1, true) RETURNING id::text`)
+	guid = scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success) VALUES ('new', (SELECT id FROM public.auth_core__user WHERE seq = 1), true) RETURNING id::text`)
 	schema = "p_" + strings.ReplaceAll(guid, "-", "")
 	exec(t, pool, `SELECT create_tenant_schema($1)`, schema)
 	return guid, schema
@@ -152,7 +152,7 @@ func assertNewProjectIsConverted(t *testing.T, pool *pgxpool.Pool) {
 	// A real insert and a trigger of the schema work: the sequences of the ids that
 	// stay numbers are the new schema's own.
 	exec(t, pool, fmt.Sprintf(`INSERT INTO %s.chat_participants (entity_name) VALUES ('x'), ('y')`, pgx.Identifier{schema}.Sanitize()))
-	require.Equal(t, 1, scalar[int](t, pool, fmt.Sprintf(`SELECT min(id) FROM %s.chat_participants`, pgx.Identifier{schema}.Sanitize())), "a sequence of its own starts at 1")
+	require.Equal(t, 1, scalar[int](t, pool, fmt.Sprintf(`SELECT min(seq) FROM %s.chat_participants`, pgx.Identifier{schema}.Sanitize())), "a sequence of its own starts at 1")
 	exec(t, pool, fmt.Sprintf(`INSERT INTO %s.applications (name, owner_id) VALUES ('a', $1::uuid)`, pgx.Identifier{schema}.Sanitize()), guid)
 
 	// The only row that a new project starts with.
@@ -234,7 +234,7 @@ func TestProjectsMadeAtTheSameTime(t *testing.T) {
 	const distinct = 6
 	var guids, schemas []string
 	for i := 0; i < distinct+1; i++ {
-		guid := scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success) VALUES ('parallel', 1, true) RETURNING id::text`)
+		guid := scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success) VALUES ('parallel', (SELECT id FROM public.auth_core__user WHERE seq = 1), true) RETURNING id::text`)
 		guids = append(guids, guid)
 		schemas = append(schemas, "p_"+strings.ReplaceAll(guid, "-", ""))
 	}
@@ -271,7 +271,7 @@ func TestProjectsMadeAtTheSameTime(t *testing.T) {
 func TestAFailedCallLeavesNothing(t *testing.T) {
 	ctx := context.Background()
 	pool := switchedDatabase(t)
-	guid := scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success) VALUES ('doomed', 1, true) RETURNING id::text`)
+	guid := scalar[string](t, pool, `INSERT INTO centry.project (name, owner_id, create_success) VALUES ('doomed', (SELECT id FROM public.auth_core__user WHERE seq = 1), true) RETURNING id::text`)
 	schema := "p_" + strings.ReplaceAll(guid, "-", "")
 	nothing := func() {
 		t.Helper()

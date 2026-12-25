@@ -3,6 +3,8 @@ package repos
 import (
 	"context"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -86,15 +88,15 @@ func seedFreshInstallTranscript(t *testing.T, pool *pgxpool.Pool, content string
 	var conversationUUID string
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, is_private, author_id, created_at)
-VALUES (gen_random_uuid(), 'fresh install transcript', TRUE, 1, now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'fresh install transcript', TRUE, '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 RETURNING id::text, id::text`).Scan(&conversationID, &conversationUUID); err != nil {
 		t.Fatalf("insert conversation: %v", err)
 	}
 
-	var participantID int
+	var participantID objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
-VALUES (gen_random_uuid(), 'user', '{"id": 1}'::jsonb)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+VALUES (gen_random_uuid(), 'user', '{"id": "00000000-0000-0000-0000-000000000001"}'::jsonb)
 RETURNING id`).Scan(&participantID); err != nil {
 		t.Fatalf("insert participant: %v", err)
 	}
@@ -104,19 +106,19 @@ VALUES ($1, $2, now() AT TIME ZONE 'UTC')`, conversationID, participantID); err 
 		t.Fatalf("map participant into conversation: %v", err)
 	}
 
-	var groupID int
+	var groupID objectids.MessageID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group
-    (uuid, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at)
+    (id, author_participant_id, conversation_id, sent_to_id, reply_to_id, meta, is_streaming, created_at)
 VALUES (gen_random_uuid(), $1, $2, NULL, NULL, '{}'::jsonb, false, now() AT TIME ZONE 'UTC')
 RETURNING id`, participantID, conversationID).Scan(&groupID); err != nil {
 		t.Fatalf("insert message group: %v", err)
 	}
 
-	var itemID int
+	var itemID objectids.ObjectID
 	if err := pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_items
-    (uuid, item_type, order_index, meta, message_group_id, created_at)
+    (id, item_type, order_index, meta, message_group_id, created_at)
 VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC')
 RETURNING id`, groupID).Scan(&itemID); err != nil {
 		t.Fatalf("insert message item: %v", err)
@@ -249,7 +251,7 @@ func TestFreshInstallChatTablesMatchTheTenantCorpusShape(t *testing.T) {
 		"chat_message_trace_step",
 	} {
 		baseline := readColumns(ctx, t, pool, "p_00000000000000000000000000000001", table)
-		corpus := readColumns(ctx, t, pool, corpusSchema, table)
+		corpus := afterGUIDSwitch(readColumns(ctx, t, pool, corpusSchema, table), seqTables[table])
 		if len(baseline) == 0 {
 			t.Errorf("p_00000000000000000000000000000001.%s does not exist; create_tenant_schema does not build it", table)
 			continue
@@ -269,6 +271,30 @@ func TestFreshInstallChatTablesMatchTheTenantCorpusShape(t *testing.T) {
 			}
 		}
 	}
+}
+
+// seqTables are the compared tables that keep their order in seq (tenant 0274).
+var seqTables = map[string]bool{"chat_message_trace_step": true, "chat_canvas_versions": true}
+
+// afterGUIDSwitch gives the columns that the corpus files make the shape they
+// have after the switch to GUIDs: every id is a uuid (the author rows of a
+// canvas version keep their own number), and a table whose order
+// came from its number has seq.
+func afterGUIDSwitch(columns []columnShape, seq bool) []columnShape {
+	if len(columns) == 0 {
+		return columns
+	}
+	joinRow := slices.ContainsFunc(columns, func(c columnShape) bool { return c.Name == "canvas_version_id" })
+	for i, column := range columns {
+		number := column.Type == "integer" || column.Type == "bigint"
+		if number && (column.Name == "id" && !joinRow || strings.HasSuffix(column.Name, "_id")) {
+			columns[i].Type = "uuid"
+		}
+	}
+	if seq {
+		columns = append(columns, columnShape{Name: "seq", Type: "bigint", NotNull: true, HasDefault: true})
+	}
+	return columns
 }
 
 // columnShape is one column as both definitions must declare it. The default is

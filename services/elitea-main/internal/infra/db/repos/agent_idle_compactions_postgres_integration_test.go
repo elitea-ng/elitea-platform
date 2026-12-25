@@ -28,8 +28,8 @@ type idleHarness struct {
 	*wakeHarness
 	idle     *AgentIdleCompactionsRepository
 	admitter *agentexecutionapp.IdleCompactionAdmitter
-	agent    int64
-	peer     int64
+	agent    objectids.ParticipantID
+	peer     objectids.ParticipantID
 }
 
 func newIdleHarness(t *testing.T) *idleHarness {
@@ -52,7 +52,7 @@ WHERE participant.entity_name = 'application'`), w.conversationID).Scan(&h.agent
 	}
 	if err := w.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
   VALUES (gen_random_uuid(), 'application', '{"id":"00000000-0000-0000-0000-000000000002","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb) RETURNING id),
 mapped AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
@@ -71,7 +71,7 @@ const idleTestMeasurement = `{"version":1,"phase":"compacting","budget_mode":"ba
 // SUCCEEDED job on a native Anthropic model with its exact frozen request, a
 // binding to the conversation as participant, and an answer that measured a
 // large context and recorded its last request's start.
-func (h *idleHarness) settledAnswer(responseID string, participant int64) string {
+func (h *idleHarness) settledAnswer(responseID string, participant objectids.ParticipantID) string {
 	h.t.Helper()
 	executionID := h.executions[responseID]
 	var generation string
@@ -101,7 +101,7 @@ meta = jsonb_build_object('thread_id', 'thread-' || $2::text, 'execution_generat
     'runtime_context', jsonb_build_object('execution_id', $2::text, 'generation', 1,
         'execution_generation', $3::text, 'response_message_id', $1::text, 'measurement', $4::jsonb),
     'runtime_request_started_at', to_jsonb(clock_timestamp()))
-WHERE uuid = $1::uuid`), responseID, executionID, generation, idleTestMeasurement)
+WHERE id = $1::uuid`), responseID, executionID, generation, idleTestMeasurement)
 	return executionID
 }
 
@@ -145,7 +145,7 @@ func (h *idleHarness) responseSnapshot(responseID string) string {
 	var snapshot string
 	if err := h.pool.QueryRow(h.t.Context(), tq(`
 SELECT meta::text || '|' || COALESCE(updated_at::text, '') || '|' || is_streaming::text || '|' || COALESCE(task_id, '')
-FROM p_00000000000000000000000000000001.chat_message_group WHERE uuid = $1::uuid`), responseID).Scan(&snapshot); err != nil {
+FROM p_00000000000000000000000000000001.chat_message_group WHERE id = $1::uuid`), responseID).Scan(&snapshot); err != nil {
 		h.t.Fatal(err)
 	}
 	return snapshot
@@ -182,7 +182,7 @@ func TestIdleCompactionArmsAdmitsOnceAndProjectsQuietly(t *testing.T) {
 		t.Fatalf("idle jobs = %d", n)
 	}
 	var idleExecution string
-	var participant int64
+	var participant objectids.ParticipantID
 	var stream, message, sioEvent string
 	if err := h.pool.QueryRow(t.Context(), `
 SELECT row.idle_execution_id, binding.participant_id, binding.client_stream_id, binding.client_message_id, binding.sio_event
@@ -401,7 +401,7 @@ WHERE execution_id = $1`, peerRun, h.conversation, h.peer)
 	responseID := h.newResponse()
 	source := h.settledAnswer(responseID, h.agent)
 	h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
-WHERE uuid = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
+WHERE id = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
 	if !h.arm(source) {
 		t.Fatal("the agent's check did not arm")
 	}
@@ -419,7 +419,7 @@ func TestIdleCompactionWaitsForTheAgentsOwnIdleRunOnAParticipantSessionThread(t 
 	onOwnThread := func(responseID string) string {
 		source := h.settledAnswer(responseID, h.agent)
 		h.exec(tq(`UPDATE p_00000000000000000000000000000001.chat_message_group SET meta = jsonb_set(meta, '{thread_id}', to_jsonb($2::text))
-WHERE uuid = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
+WHERE id = $1::uuid`), responseID, agentexecutionapp.ParticipantSessionThreadID(h.conversation, h.agent))
 		return source
 	}
 	first := onOwnThread(h.newResponse())

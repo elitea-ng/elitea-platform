@@ -219,7 +219,7 @@ func authConfig() apimw.AuthConfig {
 func resolver(granted ...string) auth.PermissionResolver {
 	return permissionResolverFunc(
 		func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
-			return auth.PermissionResolution{UserID: 11, Permissions: granted}, nil
+			return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(11), Permissions: granted}, nil
 		})
 }
 
@@ -232,7 +232,7 @@ func call(t *testing.T, handler http.Handler, method, path string, body string) 
 		request = httptest.NewRequest(method, path, strings.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
 	}
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
@@ -260,7 +260,7 @@ func TestEachFacadePathMapsToItsProviderPath(t *testing.T) {
 		{
 			http.MethodPost,
 			"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
-			`{"configuration":{"parameters":{"code_toolkit":42}}}`,
+			`{"configuration":{"parameters":{"code_toolkit":"00000000-0000-0000-0000-000000000042"}}}`,
 			"/tools/Wikis/generate_wiki/invoke",
 		},
 		{
@@ -308,10 +308,10 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	handler := route(t, cfg, deepwiki.ReadPermission)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", nil)
-	authtest.SignIn(request, "11")
+	authtest.SignIn(request, "00000000-0000-0000-0000-000000000011")
 	// A caller trying to be someone else, in every field of the scheme.
 	request.Header.Set(llmproxy.HeaderProjectID, "999")
-	request.Header.Set(llmproxy.HeaderUserID, "1")
+	request.Header.Set(llmproxy.HeaderUserID, "00000000-0000-0000-0000-000000000001")
 	request.Header.Set(llmproxy.HeaderTenantID, "other-tenant")
 	request.Header.Set(llmproxy.HeaderSignature, "sha256=deadbeef")
 	response := httptest.NewRecorder()
@@ -325,7 +325,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	if got := arrived.Get(llmproxy.HeaderProjectID); got != "00000000-0000-0000-0000-000000000007" {
 		t.Fatalf("project id %q — the client's 999 was not replaced by the path's 7", got)
 	}
-	if got := arrived.Get(llmproxy.HeaderUserID); got != "11" {
+	if got := arrived.Get(llmproxy.HeaderUserID); got != "00000000-0000-0000-0000-000000000011" {
 		t.Fatalf("user id %q — the client's spoofed 1 survived", got)
 	}
 	if got := arrived.Get(llmproxy.HeaderTenantID); got != "" {
@@ -337,7 +337,7 @@ func TestTheProviderReceivesASignedIdentityTheClientCannotInfluence(t *testing.T
 	// compared to a recorded constant, so a change to the scheme on either
 	// side shows up as a mismatch.
 	mac := hmac.New(sha256.New, []byte(identitySecret))
-	mac.Write([]byte("v1\n" + objectids.ProjectIDFromTestNumber(7).String() + "\n11\n"))
+	mac.Write([]byte("v1\n" + objectids.ProjectIDFromTestNumber(7).String() + "\n00000000-0000-0000-0000-000000000011\n"))
 	want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 	if got := arrived.Get(llmproxy.HeaderSignature); got != want {
 		t.Fatalf("signature %q, want %q", got, want)
@@ -352,7 +352,7 @@ func TestTheCallersCredentialsDoNotReachTheProvider(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v2/deepwiki/slots/00000000-0000-0000-0000-000000000007", nil)
 	// The caller's bearer authenticates it; the cookie rides along.
-	authtest.BearerToken(request, "11", "11")
+	authtest.BearerToken(request, "00000000-0000-0000-0000-000000000011", "00000000-0000-0000-0000-000000000011")
 	request.Header.Set("Cookie", "elitea_session=secret")
 	request.Header.Set("X-Secret", "legacy-shared-secret")
 	response := httptest.NewRecorder()
@@ -422,7 +422,7 @@ func TestAGeneratorMayStartAndCancel(t *testing.T) {
 
 	if response := call(t, generator, http.MethodPost,
 		"/api/v2/deepwiki/tools/00000000-0000-0000-0000-000000000007/Wikis/generate_wiki/invoke",
-		`{"configuration":{"parameters":{"code_toolkit":42}}}`); response.Code != http.StatusOK {
+		`{"configuration":{"parameters":{"code_toolkit":"00000000-0000-0000-0000-000000000042"}}}`); response.Code != http.StatusOK {
 		t.Fatalf("start refused: %d %s", response.Code, response.Body.String())
 	}
 	if response := call(t, generator, http.MethodDelete,
@@ -573,7 +573,7 @@ func TestThePermissionStringsMatchTheMigration(t *testing.T) {
 type stubTokenValidator struct{}
 
 func (stubTokenValidator) ValidateToken(context.Context, string) (auth.User, error) {
-	return auth.User{ID: "7"}, nil
+	return auth.User{ID: "00000000-0000-0000-0000-000000000007"}, nil
 }
 
 // successFor is the SPI's success status for a facade method: a cancel is a

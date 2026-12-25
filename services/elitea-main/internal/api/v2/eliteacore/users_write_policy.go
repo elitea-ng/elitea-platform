@@ -32,10 +32,11 @@ package eliteacore
 // marks its audit record central_override (ADR-0059 R0.6a).
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 )
@@ -46,10 +47,10 @@ type membershipChange struct {
 	// asMember is true for the `{mode}` routes (default-mode gate).
 	asMember bool
 	// assigned are the project role ids the write gives.
-	assigned []int
+	assigned []objectids.RoleID
 	// targets are the users whose current roles the write removes (update and
 	// delete).
-	targets []int
+	targets []objectids.UserID
 	// invited are the addresses a create adds. Only the operator path reads
 	// them, to find the caller's own account among them.
 	invited []string
@@ -121,7 +122,7 @@ func (h *Handler) membershipRefusal(
 	ctx := r.Context()
 	unreadable := adminaccess.Unresolved("the project roles could not be read, so the role change was refused")
 
-	roleIDs := append([]int{}, change.assigned...)
+	roleIDs := append([]objectids.RoleID{}, change.assigned...)
 	if change.asMember {
 		if len(change.targets) > 0 {
 			current, err := adminaccess.MembersProjectRoleIDs(ctx, q, change.projectID, change.targets)
@@ -166,8 +167,8 @@ func (h *Handler) membershipRefusal(
 // callerIsAmong is true when the change reaches the caller's own account: as
 // a target, or as one of the invited addresses. The address lookup runs only
 // when there are addresses.
-func callerIsAmong(r *http.Request, q adminaccess.Querier, callerID int64, change membershipChange) (bool, error) {
-	if slices.Contains(change.targets, int(callerID)) {
+func callerIsAmong(r *http.Request, q adminaccess.Querier, callerID objectids.UserID, change membershipChange) (bool, error) {
+	if slices.Contains(change.targets, callerID) {
 		return true, nil
 	}
 	if len(change.invited) == 0 {
@@ -198,11 +199,7 @@ func reservedMembershipRefusal(r *http.Request, q adminaccess.Querier, change me
 	if len(change.assigned) == 0 || len(change.targets) == 0 {
 		return nil
 	}
-	targets := make([]int64, len(change.targets))
-	for i, id := range change.targets {
-		targets[i] = int64(id)
-	}
-	reserved, err := adminaccess.AnyReservedAccount(r.Context(), q, targets)
+	reserved, err := adminaccess.AnyReservedAccount(r.Context(), q, change.targets)
 	if err != nil {
 		return adminaccess.Unresolved("the project members could not be read, so the role change was refused")
 	}

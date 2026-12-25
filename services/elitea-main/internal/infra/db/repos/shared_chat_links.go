@@ -48,7 +48,7 @@ func (r *SharedChatLinksRepo) Create(ctx context.Context, in sharedchat.CreateIn
 
 	groups := in.MessageGroupIDs
 	if groups == nil {
-		groups = []int64{}
+		groups = []objectids.MessageID{}
 	}
 
 	const q = `
@@ -120,7 +120,7 @@ func (r *SharedChatLinksRepo) ListByConversation(ctx context.Context, projectIDS
 	return links, nil
 }
 
-func (r *SharedChatLinksRepo) Revoke(ctx context.Context, projectIDStr string, conversationID objectids.ConversationID, linkID int64) error {
+func (r *SharedChatLinksRepo) Revoke(ctx context.Context, projectIDStr string, conversationID objectids.ConversationID, linkID objectids.ObjectID) error {
 	projectID, err := projectRowID(projectIDStr)
 	if err != nil {
 		return sharedchat.ErrNoLink
@@ -183,14 +183,17 @@ func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash 
 	if out.Scope != "partial" {
 		// An 'all' link exposes the whole conversation regardless of what the
 		// column happens to hold. Normalising here means a reader can treat
-		// "empty group list" as "everything" without also having to know the
-		// scope.
+		// "no group list" (nil) as "everything" without also having to know
+		// the scope.
 		out.MessageGroupIDs = nil
+	} else if out.MessageGroupIDs == nil {
+		// A partial link whose messages are gone shows nothing.
+		out.MessageGroupIDs = []objectids.MessageID{}
 	}
 	return out, nil
 }
 
-func (r *SharedChatLinksRepo) RecordAccess(ctx context.Context, linkID int64) error {
+func (r *SharedChatLinksRepo) RecordAccess(ctx context.Context, linkID objectids.ObjectID) error {
 	const q = `
 		UPDATE elitea_chat.shared_chat_links
 		SET access_count = access_count + 1, last_accessed_at = now()
@@ -209,7 +212,7 @@ func (r *SharedChatLinksRepo) RecordAccess(ctx context.Context, linkID int64) er
 // it is one forgotten field away from leaking all of them. This selects only
 // the columns the anonymous response is allowed to contain, so the SQL itself
 // is the allow-list.
-func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []int64) (string, []sharedchat.SharedMessage, error) {
+func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID string, conversationID objectids.ConversationID, groupIDs []objectids.MessageID) (string, []sharedchat.SharedMessage, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
 		return "", nil, fmt.Errorf("shared chat links: transcript: %w", err)
@@ -245,14 +248,10 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 				AND au.id::text = p.entity_meta->>'id'`
 	}
 
-	// `$2::bigint[]` empty means "no group filter". Expressed as a single
-	// predicate rather than two query strings so that the scoped and unscoped
-	// reads cannot drift in what else they select.
-	groups := groupIDs
-	if groups == nil {
-		groups = []int64{}
-	}
-
+	// A NULL `$2` (a nil groupIDs) means "no group filter"; an empty list
+	// selects nothing. Expressed as a single predicate rather than two query
+	// strings so that the scoped and unscoped reads cannot drift in what else
+	// they select.
 	groupQ := fmt.Sprintf(`
 		SELECT mg.id,
 			COALESCE(p.entity_name, ''),
@@ -263,21 +262,21 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 		FROM %s.chat_message_group mg
 		LEFT JOIN %s.chat_participants p ON p.id = mg.author_participant_id%s
 		WHERE mg.conversation_id = $1
-			AND (cardinality($2::bigint[]) = 0 OR mg.id = ANY($2::bigint[]))
-		ORDER BY mg.created_at ASC, mg.id ASC
+			AND ($2::uuid[] IS NULL OR mg.id = ANY($2::uuid[]))
+		ORDER BY mg.created_at ASC, mg.seq ASC
 		LIMIT $3`, authorNameCol, s, s, authorJoin)
 
-	rows, err := r.pool.Query(ctx, groupQ, conversationID, groups, sharedchatMessageLimit)
+	rows, err := r.pool.Query(ctx, groupQ, conversationID, groupIDs, sharedchatMessageLimit)
 	if err != nil {
 		return "", nil, fmt.Errorf("shared chat links: transcript groups: %w", err)
 	}
 	defer rows.Close()
 
 	messages := []sharedchat.SharedMessage{}
-	var ids []int64
-	index := map[int64]int{}
+	var ids []objectids.MessageID
+	index := map[objectids.MessageID]int{}
 	for rows.Next() {
-		var id int64
+		var id objectids.MessageID
 		var entityName, agentType, authorName string
 		var createdAt time.Time
 		var isError bool
@@ -317,7 +316,7 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 		LEFT JOIN %s.chat_messages_text mt ON mt.id = mi.id
 		LEFT JOIN %s.chat_messages_attachment ma ON ma.id = mi.id
 		WHERE mi.message_group_id = ANY($1)
-		ORDER BY mi.message_group_id, mi.order_index`, s, s, s)
+		ORDER BY mi.message_group_id, mi.order_index, mi.seq`, s, s, s)
 
 	itemRows, err := r.pool.Query(ctx, itemQ, ids)
 	if err != nil {
@@ -326,7 +325,7 @@ func (r *SharedChatLinksRepo) SharedTranscript(ctx context.Context, projectID st
 	defer itemRows.Close()
 
 	for itemRows.Next() {
-		var groupID int64
+		var groupID objectids.MessageID
 		var itemType, content, attachmentName, attachmentType string
 		if err := itemRows.Scan(&groupID, &itemType, &content, &attachmentName, &attachmentType); err != nil {
 			return "", nil, fmt.Errorf("shared chat links: scan transcript item: %w", err)

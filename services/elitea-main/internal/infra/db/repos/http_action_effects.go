@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	app "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/httpaction"
@@ -208,8 +207,8 @@ func (r *HTTPActionRepository) Begin(ctx context.Context, admitted app.Admission
 		if err != nil || rule.ID != intent.Rule.ID || rule.Revision != intent.Rule.Revision || !rule.Enabled || rule.PolicyDigest() != intent.Rule.PolicyDigest() {
 			return httpPolicyDenied(err)
 		}
-		if rule.ConfigurationID > 0 {
-			access, err := httpConfigurationAccess(ctx, tx, admitted.ProjectID, admitted.ActorID, rule.UpdatedBy, rule.ConfigurationID, true)
+		if rule.ConfigurationID != nil {
+			access, err := httpConfigurationAccess(ctx, tx, admitted.ProjectID, admitted.ActorID, rule.UpdatedBy, *rule.ConfigurationID, true)
 			if err != nil {
 				return err
 			}
@@ -317,7 +316,7 @@ func lockHTTPActionClaim(ctx context.Context, tx sqlExecutor, admitted app.Admis
  WHERE c.execution_id=$1 AND c.generation=$2 AND c.claim_id=$3 AND c.lease_epoch=$4
  AND c.released_at IS NULL AND c.lease_expires_at>clock_timestamp()
  AND j.desired_state='RUNNING' AND j.state IN ('RUNNING','SUSPENDED') AND j.resource_project_id=$5 AND j.actor_id=$6
- FOR SHARE OF j,c`, admitted.ExecutionID, int64(admitted.Generation), admitted.ClaimID, int64(admitted.LeaseEpoch), admitted.ProjectID, strconv.FormatInt(admitted.ActorID, 10)).Scan(&claim)
+ FOR SHARE OF j,c`, admitted.ExecutionID, int64(admitted.Generation), admitted.ClaimID, int64(admitted.LeaseEpoch), admitted.ProjectID, admitted.ActorID.String()).Scan(&claim)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return app.ErrUnauthorized
@@ -331,7 +330,7 @@ func lockHTTPActionClaim(ctx context.Context, tx sqlExecutor, admitted app.Admis
 }
 
 func validHTTPAdmission(a app.Admission) bool {
-	return a.ExecutionID != "" && len(a.ExecutionID) <= 256 && a.Generation > 0 && a.Generation <= math.MaxInt64 && a.ProjectID.Valid() && a.ActorID > 0 && a.ClaimID != "" && a.LeaseEpoch > 0 && a.LeaseEpoch <= math.MaxInt64
+	return a.ExecutionID != "" && len(a.ExecutionID) <= 256 && a.Generation > 0 && a.Generation <= math.MaxInt64 && a.ProjectID.Valid() && a.ActorID.Valid() && a.ClaimID != "" && a.LeaseEpoch > 0 && a.LeaseEpoch <= math.MaxInt64
 }
 
 func rowMatchesSavedChildScope(row httpEffectRow, admitted app.Admission) bool {

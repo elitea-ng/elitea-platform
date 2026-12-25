@@ -102,6 +102,7 @@ import InfoIcon from '@mui/icons-material/Info';
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 
+import { idOrNone } from '@elitea/client-core/ids';
 import { t } from '@/shared/i18n';
 
 import { useParticipantDetailsContext } from '../../lib/context/ParticipantDetailsContext';
@@ -142,7 +143,7 @@ function uniqueIdBody(participant: Record<string, unknown>): string {
     const integrationUid = (entityMeta?.integration_uid as string | undefined) ?? '';
     return `${modelName}-${integrationUid}`;
   }
-  const id = (entityMeta?.id as string | number | undefined) ?? '';
+  const id = idOrNone(entityMeta?.id) ?? '';
   return String(id);
 }
 
@@ -294,7 +295,7 @@ const CollapsedParticipantsDropdown = memo((props: CollapsedParticipantsDropdown
 
           const hasError = group.some((p) => {
             const entityMeta = p.entity_meta as Record<string, unknown> | undefined;
-            const id = (entityMeta?.id as string | number | undefined) ?? '';
+            const id = idOrNone(entityMeta?.id) ?? '';
             const projectId = (entityMeta?.project_id as string | undefined) ?? '';
             return hasParticipantError(p.entity_name as ChatParticipantType, String(id), projectId);
           });

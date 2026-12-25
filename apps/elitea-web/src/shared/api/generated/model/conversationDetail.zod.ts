@@ -55,12 +55,12 @@ export const ConversationDetail = zod
     description: zod.string().optional(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
-    created_by: zod.string(),
+    created_by: zod.uuid(),
     message_count: zod.int(),
     source: zod.string().optional(),
     instructions: zod.string().optional(),
     folder_id: zod
-      .string()
+      .uuid()
       .nullish()
       .describe("Null when the conversation sits outside every folder."),
     workspace_executor: zod

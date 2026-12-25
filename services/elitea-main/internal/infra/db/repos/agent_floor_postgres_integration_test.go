@@ -23,7 +23,7 @@ type floorHarness struct {
 	*interruptHarness
 	floors       *AgentFloorRepository
 	conversation string
-	agents       [3]int64
+	agents       [3]objectids.ParticipantID
 }
 
 func newFloorHarness(t *testing.T) *floorHarness {
@@ -44,7 +44,7 @@ WHERE participant.entity_name = 'application'`), h.conversationID).Scan(&f.agent
 	for index, name := range []string{"Bo", "Cy"} {
 		if err := h.pool.QueryRow(t.Context(), tq(`
 WITH participant AS (
-  INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+  INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
   VALUES (gen_random_uuid(), 'application', '{"id": 2}'::jsonb, json_build_object('name', $2::text)) RETURNING id),
 mapped AS (
   INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (conversation_id, participant_id, created_at)
@@ -56,13 +56,13 @@ SELECT id FROM participant`), h.conversationID, name).Scan(&f.agents[index+1]); 
 	return f
 }
 
-func (f *floorHarness) admitExchange(questionID string, first int64, queued ...int64) {
+func (f *floorHarness) admitExchange(questionID string, first objectids.ParticipantID, queued ...objectids.ParticipantID) {
 	f.t.Helper()
 	err := pgx.BeginFunc(f.t.Context(), f.pool, func(tx pgx.Tx) error {
 		return admitFloor(f.t.Context(), tx, agentexecutionapp.CurrentApplicationTurn{
 			ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, TargetParticipantID: first,
 		}, &agentexecutionapp.FloorAdmission{Exchange: &agentexecutionapp.FloorExchange{
-			QuestionID: questionID, OwnerUserID: 8, TriggerOrigin: "manual", FirstParticipantID: first, Queued: queued,
+			QuestionID: questionID, OwnerUserID: objectids.UserIDFromTestNumber(8), TriggerOrigin: "manual", FirstParticipantID: first, Queued: queued,
 		}}, "")
 	})
 	if err != nil {
@@ -72,7 +72,7 @@ func (f *floorHarness) admitExchange(questionID string, first int64, queued ...i
 
 // runOf binds a harness response's execution to the conversation as the
 // participant's turn of questionID.
-func (f *floorHarness) runOf(participant int64, questionID string) string {
+func (f *floorHarness) runOf(participant objectids.ParticipantID, questionID string) string {
 	f.t.Helper()
 	responseID := f.newResponse()
 	executionID := f.executions[responseID]
@@ -145,12 +145,12 @@ func TestAgentFloorHandQueuesThenTheGuardStops(t *testing.T) {
 	f.admitExchange(floorQuestion1, f.agents[0])
 	run := storage.HandFloorRun{ProjectID: objectids.ProjectIDFromTestNumber(1), ConversationUUID: f.conversation, ParticipantID: f.agents[0],
 		ExecutionID: f.runOf(f.agents[0], floorQuestion1)}
-	hand := func(run storage.HandFloorRun, to int64) storage.FloorExchangeView {
+	hand := func(run storage.HandFloorRun, to objectids.ParticipantID) storage.FloorExchangeView {
 		var seen storage.FloorExchangeView
 		if err := f.floors.HandFloorInExchange(t.Context(), run, func(view storage.FloorExchangeView) (storage.FloorHandWrite, error) {
 			seen = view
-			decision, err := turntaking.Hand(view.Exchange, run.ParticipantID, []int64{to},
-				[]int64{f.agents[0], f.agents[1], f.agents[2]})
+			decision, err := turntaking.Hand(view.Exchange, run.ParticipantID, []objectids.ParticipantID{to},
+				[]objectids.ParticipantID{f.agents[0], f.agents[1], f.agents[2]})
 			if err != nil {
 				return storage.FloorHandWrite{}, err
 			}
@@ -171,7 +171,7 @@ func TestAgentFloorHandQueuesThenTheGuardStops(t *testing.T) {
 	view, found, err := f.floors.FloorSettle(t.Context(), run.ExecutionID)
 	if err != nil || !found || view.Next == nil || view.Next.ToParticipantID != f.agents[1] ||
 		view.Next.FromParticipantID != f.agents[0] || view.Next.Message != "over to you" ||
-		view.Next.Cause != turntaking.CauseAgentMention || view.OwnerUserID != 8 {
+		view.Next.Cause != turntaking.CauseAgentMention || view.OwnerUserID != objectids.UserIDFromTestNumber(8) {
 		t.Fatalf("view=%+v next=%+v found=%v err=%v", view, view.Next, found, err)
 	}
 	// Bo's turn runs and hands back; Ada hands to Bo again: Bo's third turn
@@ -234,7 +234,7 @@ func TestAgentFloorSettlePreCheckAndHandingName(t *testing.T) {
 		t.Fatalf("pre-check of the exchange's first run: %v %v", exists, err)
 	}
 	if err := f.floors.HandFloorInExchange(t.Context(), run, func(storage.FloorExchangeView) (storage.FloorHandWrite, error) {
-		return storage.FloorHandWrite{Queue: []int64{f.agents[2]}, Message: "Cy, over to you"}, nil
+		return storage.FloorHandWrite{Queue: []objectids.ParticipantID{f.agents[2]}, Message: "Cy, over to you"}, nil
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ WHERE participant_id = $1`), f.agents[0])
 		t.Fatalf("view=%+v next=%+v found=%v err=%v", view, view.Next, found, err)
 	}
 	// An agent that is not in the conversation has no name.
-	name, err := readFloorAgentName(t.Context(), f.pool, objectids.ProjectIDFromTestNumber(1), f.conversation, 999999)
+	name, err := readFloorAgentName(t.Context(), f.pool, objectids.ProjectIDFromTestNumber(1), f.conversation, objectids.ParticipantIDFromTestNumber(999999))
 	if err != nil || name != "" {
 		t.Fatalf("name of a non-member = %q %v", name, err)
 	}

@@ -25,7 +25,7 @@ import {
 const WIRE = {
   id: '7f0c3c9a-2d4e-4b8f-9a51-0d6c2f1e8b11',
   response_message_id: '3b9d2a40-7c55-4e1a-8f0b-6a2c9e4d1f20',
-  author_id: 1,
+  author_id: '00000000-0000-4000-8000-000000000001',
   content: 'Skip the tests for now and only fix the build.',
   state: 'pending',
   revision: 1,
@@ -43,7 +43,7 @@ describe('parseSteeringMessage', () => {
     assert.deepEqual(parseSteeringMessage(WIRE), {
       id: WIRE.id,
       responseMessageId: WIRE.response_message_id,
-      authorId: 1,
+      authorId: '00000000-0000-4000-8000-000000000001',
       content: WIRE.content,
       state: 'pending',
       revision: 1,

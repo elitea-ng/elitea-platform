@@ -34,6 +34,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/moderation"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -76,7 +77,7 @@ func gatedDeleteRouter(
 // the RESOLVED identity. A resolver that answered a different id would leave
 // the withdraw looking for rows nobody filed, and the test would read as a
 // broken delete rather than as a harness that renamed the caller.
-func grantingResolverForUser(userID int64, permissions ...string) permissionResolverFunc {
+func grantingResolverForUser(userID objectids.UserID, permissions ...string) permissionResolverFunc {
 	return func(_ context.Context, _ auth.User, _, _ string) (auth.PermissionResolution, error) {
 		return auth.PermissionResolution{UserID: userID, Permissions: permissions}, nil
 	}
@@ -154,7 +155,7 @@ func TestWithdrawRemovesTheRequestAndItsDecisionNotification(t *testing.T) {
 		t.Fatalf("withdraw returned %d rows / total %d, want 1/1", len(listing.Rows), listing.Total)
 	}
 	if listing.Rows[0].ID != filed.ID {
-		t.Errorf("withdraw returned row %d, want the one filed (%d)", listing.Rows[0].ID, filed.ID)
+		t.Errorf("withdraw returned row %s, want the one filed (%s)", listing.Rows[0].ID, filed.ID)
 	}
 	if listing.NotificationsDeleted != 1 {
 		t.Errorf("notifications_deleted = %d, want 1 — the decision notice names a row that is gone",
@@ -230,14 +231,14 @@ func TestWithdrawCannotReachAnotherPersonsRequest(t *testing.T) {
 	if rows := countEntityRows(t, pool, "wikis_Wikis"); rows != 1 {
 		t.Fatalf("%d wikis_Wikis rows left, want 1 — grace's project-2 row must survive", rows)
 	}
-	var owner int64
+	var owner objectids.UserID
 	if err := pool.QueryRow(context.Background(),
 		`SELECT user_id FROM centry.moderation_state WHERE entity_id = 'wikis_Wikis'`).
 		Scan(&owner); err != nil {
 		t.Fatalf("read the surviving row: %v", err)
 	}
-	if owner != 4002 {
-		t.Fatalf("the surviving row belongs to user %d, want grace (4002)", owner)
+	if owner != objectids.UserIDFromTestNumber(4002) {
+		t.Fatalf("the surviving row belongs to user %s, want grace (4002)", owner)
 	}
 }
 
@@ -248,10 +249,10 @@ func TestWithdrawIsRefusedWithoutTheCreatePermission(t *testing.T) {
 	pool := newModerationPool(t)
 	prepareFixture(t, pool)
 	handler := moderation.NewHandler(pool)
-	principal := auth.User{ID: "4001", UserID: "4001", Email: "ada@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(4001).String(), UserID: objectids.UserIDFromTestNumber(4001).String(), Email: "ada@example.com"}
 	const target = "/admin/moderation_status/default/00000000-0000-0000-0000-000000000001/wikis_Wikis"
 
-	refused := gatedDeleteRouter(handler, grantingResolverForUser(4001, "admin.moderation.view"), principal)
+	refused := gatedDeleteRouter(handler, grantingResolverForUser(objectids.UserIDFromTestNumber(4001), "admin.moderation.view"), principal)
 	if recorder := moderationDo(t, refused, http.MethodDelete, target, nil); recorder.Code != http.StatusForbidden {
 		t.Fatalf("withdraw without admin.moderation.create = %d, want 403", recorder.Code)
 	}
@@ -260,7 +261,7 @@ func TestWithdrawIsRefusedWithoutTheCreatePermission(t *testing.T) {
 	}
 
 	allowed := gatedDeleteRouter(handler,
-		grantingResolverForUser(4001, "admin.moderation.view", "admin.moderation.create"), principal)
+		grantingResolverForUser(objectids.UserIDFromTestNumber(4001), "admin.moderation.view", "admin.moderation.create"), principal)
 	if recorder := moderationDo(t, allowed, http.MethodDelete, target, nil); recorder.Code != http.StatusOK {
 		t.Fatalf("withdraw WITH the permission = %d, want 200 (body %s)",
 			recorder.Code, recorder.Body.String())
@@ -292,14 +293,14 @@ func TestQueuePagesPastTheFirstHundredRows(t *testing.T) {
 	const wanted = "e2e_app_request_probe_newest"
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.moderation_state (user_id, project_id, issue_type, entity_id, description, status, created_at, updated_at)
-SELECT 4001, '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'older_' || n, 'filler ' || n, 'pending',
+SELECT '00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001'::uuid, 'Wikis', 'older_' || n, 'filler ' || n, 'pending',
        TIMESTAMP '2026-08-01 09:00:00' + (n || ' minutes')::interval, now() AT TIME ZONE 'UTC'
 FROM generate_series(1, 104) AS n;`); err != nil {
 		t.Fatalf("seed 104 rows: %v", err)
 	}
 	if _, err := pool.Exec(context.Background(), `
 INSERT INTO centry.moderation_state (user_id, project_id, issue_type, entity_id, description, status, created_at, updated_at)
-VALUES (4001, '00000000-0000-0000-0000-000000000001', 'Wikis', $1, 'the newest request', 'pending', TIMESTAMP '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC');`,
+VALUES ('00000000-0000-0000-0000-000000004001', '00000000-0000-0000-0000-000000000001', 'Wikis', $1, 'the newest request', 'pending', TIMESTAMP '2026-08-02 09:00:00', now() AT TIME ZONE 'UTC');`,
 		wanted); err != nil {
 		t.Fatalf("seed the newest row: %v", err)
 	}

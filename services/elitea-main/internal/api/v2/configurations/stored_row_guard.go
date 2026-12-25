@@ -19,6 +19,8 @@ import (
 	"reflect"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // storedRowGuard is the stored row an update was classified against.
@@ -38,7 +40,7 @@ func withStoredRowGuard(ctx context.Context, guard storedRowGuard) context.Conte
 // the stored row, read under its lock in tx, is not the row the guard names.
 // No guard, no read.
 func checkStoredRowGuard(
-	ctx context.Context, tx pgx.Tx, schema, configID string,
+	ctx context.Context, tx pgx.Tx, schema string, configID objectids.ConfigurationID,
 ) (*configurationWriteFailure, error) {
 	guard, ok := ctx.Value(storedRowGuardKey{}).(storedRowGuard)
 	if !ok {
@@ -47,8 +49,8 @@ func checkStoredRowGuard(
 	var raw []byte
 	var configType string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(
-		`SELECT data, type FROM %s.configuration WHERE %s = $1 FOR UPDATE`,
-		schema, configurationIDColumn(configID)), configID).Scan(&raw, &configType); err != nil {
+		`SELECT data, type FROM %s.configuration WHERE id = $1 FOR UPDATE`,
+		schema), configID).Scan(&raw, &configType); err != nil {
 		return nil, err
 	}
 	var data map[string]any

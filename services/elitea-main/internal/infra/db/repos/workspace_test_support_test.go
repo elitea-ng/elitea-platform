@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -23,12 +22,12 @@ import (
 type workspaceThreadFixture struct {
 	thread          workspacestore.Thread
 	conversationID  objectids.ConversationID
-	userParticipant int64
+	userParticipant objectids.ParticipantID
 }
 
 // seedLocalWorkThread creates a `local_work` conversation authored by owner,
 // with the owner's user participant and a model (dummy) participant.
-func seedLocalWorkThread(t *testing.T, pool *pgxpool.Pool, owner int64, source string) workspaceThreadFixture {
+func seedLocalWorkThread(t *testing.T, pool *pgxpool.Pool, owner objectids.UserID, source string) workspaceThreadFixture {
 	t.Helper()
 	ctx := context.Background()
 	var fixture workspaceThreadFixture
@@ -41,11 +40,11 @@ VALUES (gen_random_uuid(), 'local work', $1, $2, now() AT TIME ZONE 'UTC') RETUR
 		t.Fatalf("seed conversation: %v", err)
 	}
 	for _, participant := range []struct{ entity, meta string }{
-		{"user", `{"id": ` + strconv.FormatInt(owner, 10) + `}`}, {"dummy", `{}`},
+		{"user", `{"id": "` + owner.String() + `"}`}, {"dummy", `{}`},
 	} {
-		var id int64
+		var id objectids.ParticipantID
 		if err := pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json) RETURNING id`, participant.entity, participant.meta).Scan(&id); err != nil {
 			t.Fatalf("seed participant: %v", err)
 		}
@@ -64,7 +63,7 @@ INSERT INTO p_00000000000000000000000000000001.chat_participant_mapping (convers
 // users table: the sweeper erases a thread whose owner is absent or suspended
 // (user offboarding). The migrated test database has no users table unless a
 // test creates one (withWorkspaceUsersTable).
-func ensureWorkspaceTestUser(t *testing.T, pool *pgxpool.Pool, owner int64) {
+func ensureWorkspaceTestUser(t *testing.T, pool *pgxpool.Pool, owner objectids.UserID) {
 	t.Helper()
 	ctx := context.Background()
 	var exists bool
@@ -76,7 +75,7 @@ func ensureWorkspaceTestUser(t *testing.T, pool *pgxpool.Pool, owner int64) {
 	}
 	if _, err := pool.Exec(ctx, `
 INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING`,
-		owner, fmt.Sprintf("owner-%d@example.com", owner), fmt.Sprintf("Owner %d", owner)); err != nil {
+		owner, fmt.Sprintf("owner-%s@example.com", owner), fmt.Sprintf("Owner %s", owner)); err != nil {
 		t.Fatalf("seed the owner: %v", err)
 	}
 }
@@ -87,13 +86,13 @@ func withWorkspaceUsersTable(t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
 	if _, err := pool.Exec(context.Background(), `
 CREATE TABLE IF NOT EXISTS public.auth_core__user (
-    id integer PRIMARY KEY, email text NOT NULL, name text, suspended boolean NOT NULL DEFAULT false)`); err != nil {
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text NOT NULL, name text, suspended boolean NOT NULL DEFAULT false)`); err != nil {
 		t.Fatalf("create the users table: %v", err)
 	}
 }
 
 // seedHandoffRow puts a thread directly into a state, for the store tests.
-func seedHandoffRow(t *testing.T, pool *pgxpool.Pool, thread workspacestore.Thread, owner int64,
+func seedHandoffRow(t *testing.T, pool *pgxpool.Pool, thread workspacestore.Thread, owner objectids.UserID,
 	state workspacestore.State, epoch int64, hasUpstream bool, running string) {
 	t.Helper()
 	ensureWorkspaceTestUser(t, pool, owner)

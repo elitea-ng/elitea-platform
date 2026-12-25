@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 
@@ -30,7 +31,7 @@ type Querier interface {
 // elevation neither carries the exemption nor widens the set the subset rule
 // measures against.
 type Caller struct {
-	UserID int64
+	UserID objectids.UserID
 	// Administration is the caller's STANDING administration-mode set.
 	Administration Set
 	// SuperAdmin is true when Administration holds SuperAdminPermission.
@@ -65,7 +66,7 @@ func ResolveCaller(r *http.Request, resolver auth.PermissionResolver) (Caller, *
 		return Caller{}, unresolved
 	}
 	resolution, err := auth.ResolveStandingAdministration(r.Context(), resolver, principal)
-	if err != nil || resolution.UserID <= 0 {
+	if err != nil || !resolution.UserID.Valid() {
 		return Caller{}, unresolved
 	}
 	administration := SetOf(resolution.Permissions...)
@@ -224,7 +225,7 @@ func (c Caller) ProjectSet(ctx context.Context, projectID objectids.ProjectID) (
 /* ── reads ─────────────────────────────────────────────────────────────── */
 
 // HeldCentralRoles are the roles of one central mode that the user holds.
-func HeldCentralRoles(ctx context.Context, q Querier, userID int64, mode string) (map[string]bool, error) {
+func HeldCentralRoles(ctx context.Context, q Querier, userID objectids.UserID, mode string) (map[string]bool, error) {
 	rows, err := q.Query(ctx, `
 SELECT role.name
 FROM public.auth_core__user_role assignment
@@ -262,7 +263,7 @@ ORDER BY 1`, mode, roles)
 }
 
 // UserCentralRoles are the roles of one central mode that a user holds.
-func UserCentralRoles(ctx context.Context, q Querier, userID int, mode string) ([]string, error) {
+func UserCentralRoles(ctx context.Context, q Querier, userID objectids.UserID, mode string) ([]string, error) {
 	rows, err := q.Query(ctx, `
 SELECT DISTINCT role.name
 FROM public.auth_core__user_role assignment
@@ -279,14 +280,14 @@ ORDER BY 1`, userID, mode)
 // roles resolves in the project. It follows legacyrbac.projectPermissions: the
 // project's own grants for the roles, or, when those roles have none, the
 // central default-mode grants of the roles of the same name.
-func ProjectRolesPermissions(ctx context.Context, q Querier, projectID objectids.ProjectID, roleIDs []int) ([]string, error) {
+func ProjectRolesPermissions(ctx context.Context, q Querier, projectID objectids.ProjectID, roleIDs []objectids.RoleID) ([]string, error) {
 	if len(roleIDs) == 0 {
 		return []string{}, nil
 	}
 	rows, err := q.Query(ctx, `
 WITH roles AS (
     SELECT id, name FROM public.auth_core__project_role
-    WHERE project_id = $1 AND id = ANY($2::int[])
+    WHERE project_id = $1 AND id = ANY($2::uuid[])
 ), own AS (
     SELECT DISTINCT project_grant.permission
     FROM roles
@@ -310,21 +311,21 @@ ORDER BY 1`, projectID, roleIDs)
 }
 
 // MembersProjectRoleIDs are the project roles the users hold in the project.
-func MembersProjectRoleIDs(ctx context.Context, q Querier, projectID objectids.ProjectID, userIDs []int) ([]int, error) {
+func MembersProjectRoleIDs(ctx context.Context, q Querier, projectID objectids.ProjectID, userIDs []objectids.UserID) ([]objectids.RoleID, error) {
 	if len(userIDs) == 0 {
-		return []int{}, nil
+		return []objectids.RoleID{}, nil
 	}
 	rows, err := q.Query(ctx, `
 SELECT DISTINCT role_id FROM public.auth_core__project_user_role
-WHERE project_id = $1 AND user_id = ANY($2::int[])
+WHERE project_id = $1 AND user_id = ANY($2::uuid[])
 ORDER BY 1`, projectID, userIDs)
 	if err != nil {
 		return nil, fmt.Errorf("read member roles: %w", err)
 	}
 	defer rows.Close()
-	ids := []int{}
+	ids := []objectids.RoleID{}
 	for rows.Next() {
-		var id int
+		var id objectids.RoleID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("scan member role: %w", err)
 		}
@@ -338,7 +339,7 @@ ORDER BY 1`, projectID, userIDs)
 // final union, so a gain in one project is not hidden by a grant in another.
 // Run it on a write's transaction before and after the write to measure the
 // write's effect on the caller.
-func CallerProjectSets(ctx context.Context, q Querier, userID int64) (map[objectids.ProjectID]Set, error) {
+func CallerProjectSets(ctx context.Context, q Querier, userID objectids.UserID) (map[objectids.ProjectID]Set, error) {
 	rows, err := q.Query(ctx, `
 WITH assigned_roles AS (
     SELECT assignment.project_id, project_role.id, project_role.name

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -31,11 +32,11 @@ func TestClientHealthReadsTheSeededWindow(t *testing.T) {
 	window := repos.NewClientTelemetryRecent(pool)
 	older, newer := strings.Repeat("a1", 16), strings.Repeat("b2", 16)
 	seed := []repos.ClientTelemetryRecentEntry{
-		{ReceivedAt: now.Add(-3 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: older, UserID: 9100041},
-		{ReceivedAt: now.Add(-2 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: newer, UserID: 9100042},
-		{ReceivedAt: now.Add(-1 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", UserID: 9100041},
-		{ReceivedAt: now.Add(-30 * time.Hour), ClientKind: "web", AppVersion: "1.2.2", Platform: "web", ErrorClass: "RangeError", UserID: 9100041},
-		{ReceivedAt: now.Add(-10 * time.Minute), ClientKind: "mobile", AppVersion: "1.0.0", Platform: "ios", ErrorClass: "NetworkError", Route: "/chat", SupportReference: older, UserID: 9100043},
+		{ReceivedAt: now.Add(-3 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: older, UserID: objectids.UserIDFromTestNumber(9100041)},
+		{ReceivedAt: now.Add(-2 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: newer, UserID: objectids.UserIDFromTestNumber(9100042)},
+		{ReceivedAt: now.Add(-1 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", UserID: objectids.UserIDFromTestNumber(9100041)},
+		{ReceivedAt: now.Add(-30 * time.Hour), ClientKind: "web", AppVersion: "1.2.2", Platform: "web", ErrorClass: "RangeError", UserID: objectids.UserIDFromTestNumber(9100041)},
+		{ReceivedAt: now.Add(-10 * time.Minute), ClientKind: "mobile", AppVersion: "1.0.0", Platform: "ios", ErrorClass: "NetworkError", Route: "/chat", SupportReference: older, UserID: objectids.UserIDFromTestNumber(9100043)},
 	}
 	for i := range seed {
 		seed[i].Message = healthMessageMarker + " sent by user@example.com"
@@ -114,7 +115,7 @@ func TestClientHealthVersionsAreAtMostTwenty(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.client_telemetry_recent
     (received_at, client_kind, app_version, platform, error_class, message, user_id)
-SELECT now() - (g * interval '1 second'), 'web', '1.0.' || g, 'web', 'Error', 'seeded', 7
+SELECT now() - (g * interval '1 second'), 'web', '1.0.' || g, 'web', 'Error', 'seeded', '00000000-0000-0000-0000-000000000007'
   FROM generate_series(1, 30) AS g`); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +134,7 @@ func TestClientHealthTopErrorsAreAtMostTen(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 INSERT INTO elitea_runtime.client_telemetry_recent
     (received_at, client_kind, app_version, platform, error_class, message, user_id)
-SELECT now() - (g * interval '1 minute'), 'web', '1.0.0', 'web', 'Error' || g, 'seeded', 7
+SELECT now() - (g * interval '1 minute'), 'web', '1.0.0', 'web', 'Error' || g, 'seeded', '00000000-0000-0000-0000-000000000007'
   FROM generate_series(1, 15) AS g`); err != nil {
 		t.Fatal(err)
 	}

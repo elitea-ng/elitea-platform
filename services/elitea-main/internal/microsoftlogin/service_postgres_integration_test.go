@@ -40,11 +40,13 @@ const (
 	urlEnv    = "ELITEA_TEST_DATABASE_URL"
 	bootstrap = "../infra/db/migrations/001_initial.sql"
 
-	starter      int64 = 11
-	otherUser    int64 = 12
-	credentialID       = "aaaaaaaa-0000-4000-8000-000000000001"
-	desktopPort        = 49321
+	credentialID = "aaaaaaaa-0000-4000-8000-000000000001"
+	desktopPort  = 49321
 )
+
+var starter = objectids.UserIDFromTestNumber(11)
+
+var otherUser = objectids.UserIDFromTestNumber(12)
 
 var (
 	templateOnce sync.Once
@@ -184,7 +186,7 @@ func (r *rig) finish(res StartResult) Outcome {
 	return r.svc.Callback(context.Background(), CallbackParams{State: state, Code: code})
 }
 
-func (r *rig) redeem(o Outcome, user int64, verifier string) (Redeemed, error) {
+func (r *rig) redeem(o Outcome, user objectids.UserID, verifier string) (Redeemed, error) {
 	return r.svc.Redeem(context.Background(), RedeemRequest{
 		UserID: user, ProjectID: projectID, Handoff: o.Handoff, State: o.State, ClientVerifier: verifier,
 	})
@@ -671,7 +673,7 @@ func TestTheStateRowShapeIsEnforcedByTheDatabase(t *testing.T) {
 INSERT INTO elitea_identity.microsoft_login_states
  (state_digest, user_id, tenant_project_id, credential_id, credential_type, app_ref, client_kind,
   client_id_fingerprint, redirect_uri, authority, scope, verifier_ciphertext, key_label, expires_at)
-VALUES (decode(repeat('ab', 32), 'hex'), 1, 1, gen_random_uuid(), 'outlook', 'custom', 'desktop',
+VALUES (decode(repeat('ab', 32), 'hex'), '00000000-0000-0000-0000-000000000001', 1, gen_random_uuid(), 'outlook', 'custom', 'desktop',
   repeat('a', 64), 'https://x/y', 'https://login.microsoftonline.com/t', 's', '\x00', 'l', now())`)
 	require.Error(t, err)
 }

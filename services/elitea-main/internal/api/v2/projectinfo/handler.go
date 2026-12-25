@@ -117,6 +117,7 @@ SELECT COALESCE((
     WHERE project_id = $1
       AND type = 'project_icon'
       AND elitea_title = $2
+    ORDER BY seq
     LIMIT 1
 ), 'null'::jsonb)`,
 				projectID,

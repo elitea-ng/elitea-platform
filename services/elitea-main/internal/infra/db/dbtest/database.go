@@ -22,8 +22,8 @@ import (
 var DefaultProject = objectids.ProjectIDFromTestNumber(1)
 
 // DefaultUserID is the one user that a converted database has (the dev user,
-// number 1). User ids are numbers and stay numbers.
-const DefaultUserID int64 = 1
+// with the test GUID of number 1).
+var DefaultUserID = objectids.UserIDFromTestNumber(1)
 
 // ServerURLEnv names the PostgreSQL server of the tests.
 const ServerURLEnv = "ELITEA_TEST_DATABASE_URL"

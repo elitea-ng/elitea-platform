@@ -3,10 +3,11 @@ package projects
 import (
 	"context"
 	"encoding/json"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -160,7 +161,7 @@ func (h *Handler) requireProjectPermission(permission string) func(http.Handler)
 type Project struct {
 	ID             objectids.ProjectID `json:"id"`
 	Name           string              `json:"name"`
-	OwnerID        int32               `json:"owner_id"`
+	OwnerID        *objectids.UserID   `json:"owner_id"`
 	Plugins        []string            `json:"plugins"`
 	KeycloakGroups json.RawMessage     `json:"keycloak_groups"`
 	CreateSuccess  bool                `json:"create_success"`
@@ -189,7 +190,7 @@ func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, pub
 		return
 	}
 	userID, ok := user.OwningUserID()
-	if !ok || userID > int64(^uint32(0)>>1) {
+	if !ok || !userID.Valid() {
 		apierr.WriteStatus(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
@@ -217,7 +218,7 @@ func (h *Handler) getCurrentProjects(w http.ResponseWriter, r *http.Request, pub
 	rows, err := h.projects.ListCurrentUserProjects(r.Context(), sqlcgen.ListCurrentUserProjectsParams{
 		CheckPublicRole: checkPublicRole,
 		PublicProjectID: publicProjectID,
-		UserID:          int32(userID),
+		UserID:          &userID,
 		Search:          search,
 		Offset:          offset,
 		Limit:           limit,
@@ -256,7 +257,7 @@ func assembleProjects(rows []sqlcgen.ListCurrentUserProjectsRow) []Project {
 			projects = append(projects, Project{
 				ID:             id,
 				Name:           row.Name,
-				OwnerID:        row.OwnerID,
+				OwnerID:        objectids.FromPGOpt[objectids.UserID](row.OwnerID),
 				Plugins:        row.Plugins,
 				KeycloakGroups: json.RawMessage(row.KeycloakGroups),
 				CreateSuccess:  row.CreateSuccess,
@@ -268,22 +269,22 @@ func assembleProjects(rows []sqlcgen.ListCurrentUserProjectsRow) []Project {
 			continue
 		}
 		project := &projects[len(projects)-1]
-		if len(project.Groups) != 0 && project.Groups[len(project.Groups)-1].ID == int(*row.GroupID) {
+		if len(project.Groups) != 0 && project.Groups[len(project.Groups)-1].ID == *row.GroupID {
 			continue
 		}
-		project.Groups = append(project.Groups, Group{ID: int(*row.GroupID), Name: *row.GroupName})
+		project.Groups = append(project.Groups, Group{ID: *row.GroupID, Name: *row.GroupName})
 	}
 	return projects
 }
 
 type Group struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID   objectids.GroupID `json:"id"`
+	Name string            `json:"name"`
 }
 
 func (h *Handler) GroupList(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	rows, err := h.pool.Query(ctx, `SELECT id, name FROM centry.project_group ORDER BY id`)
+	rows, err := h.pool.Query(ctx, `SELECT id, name FROM centry.project_group ORDER BY name, id`)
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"items": []any{}, "total": 0})
 		return

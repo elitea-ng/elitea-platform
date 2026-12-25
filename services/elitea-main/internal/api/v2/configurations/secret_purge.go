@@ -190,14 +190,14 @@ func (h *Handler) storedHiddenSecretReferences(
 	tx pgx.Tx,
 	body map[string]any,
 	schema string,
-	configID string,
+	configID objectids.ConfigurationID,
 ) ([]string, error) {
 	if _, present := body["data"]; !present {
 		return nil, nil
 	}
 	query := fmt.Sprintf(
-		`SELECT COALESCE(data, '{}'::jsonb) FROM %s.configuration WHERE %s = $1 FOR UPDATE`,
-		schema, configurationIDColumn(configID))
+		`SELECT COALESCE(data, '{}'::jsonb) FROM %s.configuration WHERE id = $1 FOR UPDATE`,
+		schema)
 	var data []byte
 	if err := tx.QueryRow(ctx, query, configID).Scan(&data); err != nil {
 		return nil, err

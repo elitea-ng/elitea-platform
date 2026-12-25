@@ -13,12 +13,12 @@ import (
 )
 
 const currentNotificationHighWater = `-- name: CurrentNotificationHighWater :one
-SELECT COALESCE(MAX(id), 0)::bigint AS cursor
+SELECT COALESCE(MAX(seq), 0)::bigint AS cursor
 FROM centry.notifications
 WHERE user_id = $1
 `
 
-func (q *Queries) CurrentNotificationHighWater(ctx context.Context, userID int32) (int64, error) {
+func (q *Queries) CurrentNotificationHighWater(ctx context.Context, userID objectids.UserID) (int64, error) {
 	row := q.db.QueryRow(ctx, currentNotificationHighWater, userID)
 	var cursor int64
 	err := row.Scan(&cursor)
@@ -27,7 +27,7 @@ func (q *Queries) CurrentNotificationHighWater(ctx context.Context, userID int32
 
 const listCurrentNotificationEventsAfter = `-- name: ListCurrentNotificationEventsAfter :many
 SELECT id,
-       uuid::text AS uuid,
+       seq,
        is_seen,
        project_id,
        user_id,
@@ -37,27 +37,27 @@ SELECT id,
        updated_at
 FROM centry.notifications
 WHERE user_id = $1
-  AND id > $2
-ORDER BY id
+  AND seq > $2::bigint
+ORDER BY seq
 LIMIT $3
 `
 
 type ListCurrentNotificationEventsAfterParams struct {
-	UserID      int32 `db:"user_id" json:"user_id"`
-	AfterCursor int32 `db:"after_cursor" json:"after_cursor"`
-	PageLimit   int32 `db:"page_limit" json:"page_limit"`
+	UserID      objectids.UserID `db:"user_id" json:"user_id"`
+	AfterCursor int64            `db:"after_cursor" json:"after_cursor"`
+	PageLimit   int32            `db:"page_limit" json:"page_limit"`
 }
 
 type ListCurrentNotificationEventsAfterRow struct {
-	ID        int32                `db:"id" json:"id"`
-	Uuid      string               `db:"uuid" json:"uuid"`
-	IsSeen    bool                 `db:"is_seen" json:"is_seen"`
-	ProjectID *objectids.ProjectID `db:"project_id" json:"project_id"`
-	UserID    int32                `db:"user_id" json:"user_id"`
-	Meta      []byte               `db:"meta" json:"meta"`
-	EventType string               `db:"event_type" json:"event_type"`
-	CreatedAt pgtype.Timestamptz   `db:"created_at" json:"created_at"`
-	UpdatedAt pgtype.Timestamptz   `db:"updated_at" json:"updated_at"`
+	ID        objectids.NotificationID `db:"id" json:"id"`
+	Seq       int64                    `db:"seq" json:"seq"`
+	IsSeen    bool                     `db:"is_seen" json:"is_seen"`
+	ProjectID *objectids.ProjectID     `db:"project_id" json:"project_id"`
+	UserID    objectids.UserID         `db:"user_id" json:"user_id"`
+	Meta      []byte                   `db:"meta" json:"meta"`
+	EventType string                   `db:"event_type" json:"event_type"`
+	CreatedAt pgtype.Timestamptz       `db:"created_at" json:"created_at"`
+	UpdatedAt pgtype.Timestamptz       `db:"updated_at" json:"updated_at"`
 }
 
 func (q *Queries) ListCurrentNotificationEventsAfter(ctx context.Context, arg ListCurrentNotificationEventsAfterParams) ([]ListCurrentNotificationEventsAfterRow, error) {
@@ -71,7 +71,7 @@ func (q *Queries) ListCurrentNotificationEventsAfter(ctx context.Context, arg Li
 		var i ListCurrentNotificationEventsAfterRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.Uuid,
+			&i.Seq,
 			&i.IsSeen,
 			&i.ProjectID,
 			&i.UserID,

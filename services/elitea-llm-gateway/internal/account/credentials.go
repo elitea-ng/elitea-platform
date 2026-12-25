@@ -94,10 +94,9 @@ type credential struct {
 }
 
 // sharedKeyIDPrefix marks a bifrost Key ID that came from the public project
-// rather than the caller's own project. Two schemas can each hold a
-// configuration row with the same numeric id, so the raw id is not unique once
-// two scopes are read; the prefix also tells an operator reading a log line
-// that a platform-shared credential served the request.
+// rather than the caller's own project. The prefix
+// tells an operator reading a log line that a platform-shared credential served
+// the request, and SelectedCredentialOwner reads it.
 const sharedKeyIDPrefix = "shared:"
 
 // SelectedCredentialOwner classifies the credential that served the request on
@@ -250,10 +249,10 @@ func (d credentialData) credentialKeyRef() string {
 // three credential types share the Azure provider and only ai_dial speaks the
 // AI DIAL routes (dial_protocol.go).
 const credentialsSQL = `
-		SELECT COALESCE(uuid::text, id::text), COALESCE(elitea_title, ''), data, shared, type
+		SELECT id::text, COALESCE(elitea_title, ''), data, shared, type
 		FROM %s.configuration
 		WHERE section = 'ai_credentials' AND type = ANY($1) AND status_ok = true%s
-		ORDER BY id`
+		ORDER BY seq`
 
 // sharedPredicate restricts a cross-project read to published rows. It is the
 // ONLY thing that makes reading a second schema safe, so it is a constant and

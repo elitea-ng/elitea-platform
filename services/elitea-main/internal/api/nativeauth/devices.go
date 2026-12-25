@@ -2,10 +2,11 @@ package nativeauth
 
 import (
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -66,8 +67,8 @@ type UserDevice struct {
 // AdminDevice is one row of the admin list.
 type AdminDevice struct {
 	UserDevice
-	UserID int64  `json:"user_id"`
-	Email  string `json:"email"`
+	UserID objectids.UserID `json:"user_id"`
+	Email  string           `json:"email"`
 }
 
 // RegisteredOnly answers 404 while no client is registered, for the user
@@ -115,7 +116,7 @@ func userDevice(device domain.Device, names map[string]string, callerToken strin
 
 // projectNames reads the names of the projects the devices bill to, for the
 // viewer: only the ones the viewer belongs to.
-func (h *Handler) projectNames(r *http.Request, viewer int64, devices []domain.Device) (map[objectids.ProjectID]string, error) {
+func (h *Handler) projectNames(r *http.Request, viewer objectids.UserID, devices []domain.Device) (map[objectids.ProjectID]string, error) {
 	var ids []objectids.ProjectID
 	for _, device := range devices {
 		if device.DefaultProjectID.Valid() {
@@ -193,9 +194,9 @@ func (h *Handler) AdminListDevices(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if raw := query.Get("user_id"); raw != "" {
-		value, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || value <= 0 {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "user_id must be a positive integer"})
+		value, parsed := objectids.Param[objectids.UserID](raw)
+		if !parsed {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "user_id must be the id of a user"})
 			return
 		}
 		filter.UserID = value

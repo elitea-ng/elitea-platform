@@ -3,7 +3,10 @@ import { useCallback } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
-import { eliteaFetch } from '@/shared/api/generated/mutator';
+import { sameId } from '@elitea/client-core/ids';
+
+import { eliteaFetch, EliteaApiError } from '@/shared/api/generated/mutator';
+import { getPublicApplicationLatestQueryOptions } from '@/shared/api/publicApplicationLatest';
 import { unwrapList } from '@/shared/api/unwrap';
 import {
   getGetApplicationQueryOptions,
@@ -66,6 +69,19 @@ const MAX_TOOLKIT_LOOKUP_PAGES = 25;
 // Fetch helpers (complexity ≤ 7 per function)
 // ---------------------------------------------------------------------------
 
+/** True when `error` is an HTTP 403 refusal from `eliteaFetch`. */
+function isForbiddenError(error: unknown): boolean {
+  return (
+    error instanceof EliteaApiError &&
+    error.failure.kind === 'http' &&
+    error.failure.status === 403
+  );
+}
+
+function shouldFallbackToPublic(error: unknown, projectId: string, publicProjectId: string): boolean {
+  return sameId(projectId, publicProjectId) && isForbiddenError(error);
+}
+
 async function fetchApplicationOrPipeline(
   queryClient: unknown,
   id: string,
@@ -73,14 +89,17 @@ async function fetchApplicationOrPipeline(
   publicProjectId: string,
   options: { staleTime?: number } | undefined,
 ): Promise<Record<string, unknown>> {
-  if (projectId !== publicProjectId) {
-    const opts = getGetApplicationQueryOptions(projectId, id, undefined, undefined, options);
+  const queryArg = options !== undefined ? { query: options } : undefined;
+  const opts = getGetApplicationQueryOptions(projectId, id, queryArg);
+  try {
     const result = await queryClient.query(opts);
     return result?.data || {};
+  } catch (error) {
+    if (!shouldFallbackToPublic(error, projectId, publicProjectId)) throw error;
+    const publicOpts = getPublicApplicationLatestQueryOptions(id, queryArg);
+    const result = await queryClient.query(publicOpts);
+    return result?.data || {};
   }
-  const opts = getGetPublicApplicationQueryOptions(String(id), undefined, undefined, options);
-  const result = await queryClient.query(opts);
-  return result?.data || {};
 }
 
 async function fetchVersionDetails(
@@ -91,22 +110,20 @@ async function fetchVersionDetails(
   versionName: string,
   publicProjectId: string,
 ): Promise<Record<string, unknown>> {
-  if (projectId === publicProjectId) {
-    const result = await queryClient.query(
-      getGetPublicApplicationQueryOptions(id, versionName, undefined, { staleTime: 0 }),
-    );
+  const queryArg = { query: { staleTime: 0 } };
+  const opts = getGetApplicationVersionDetailQueryOptions(projectId, id, versionId, queryArg);
+  try {
+    const result = await queryClient.query(opts);
+    return result?.data || {};
+  } catch (error) {
+    if (!shouldFallbackToPublic(error, projectId, publicProjectId)) throw error;
+    const publicOpts =
+      versionName.trim() !== ''
+        ? getGetPublicApplicationQueryOptions(id, versionName, queryArg)
+        : getPublicApplicationLatestQueryOptions(id, queryArg);
+    const result = await queryClient.query(publicOpts);
     return ((result?.data as Record<string, unknown>)?.version_details as Record<string, unknown>) || {};
   }
-  const result = await queryClient.query(
-    getGetApplicationVersionDetailQueryOptions(
-      projectId,
-      id,
-      versionId,
-      undefined,
-      { staleTime: 0 },
-    ),
-  );
-  return result?.data || {};
 }
 
 async function fetchToolkitPage(id: string, projectId: string, offset: number): Promise<{ toolkit?: Record<string, unknown>; rowCount: number }> {

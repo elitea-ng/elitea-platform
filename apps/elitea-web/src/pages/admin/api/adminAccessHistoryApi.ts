@@ -62,7 +62,7 @@ export function accessHistoryParams(
 ): ListAdministrationRoleHistoryParams {
   return {
     limit: ACCESS_HISTORY_PAGE,
-    ...(filters.person === '' ? {} : { user_id: Number(filters.person) }),
+    ...(filters.person === '' ? {} : { user_id: filters.person }),
     ...(filters.kind === '' ? {} : { kind: filters.kind }),
     ...(filters.from === '' ? {} : { from: dayStart(filters.from, 0).toISOString() }),
     ...(filters.to === '' ? {} : { to: dayStart(filters.to, 1).toISOString() }),
@@ -91,7 +91,7 @@ export function useAccessHistory(filters: AccessHistoryFilters) {
 
 /** One person the history can be filtered to. */
 export interface AccessHistoryPerson {
-  readonly id: number;
+  readonly id: string;
   readonly label: string;
 }
 

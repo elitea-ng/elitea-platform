@@ -17,7 +17,7 @@ use elitea_agent_runtime::toolkits::governed::{
     BoundToolInvocation, CredentialEnvelope, CredentialRedeemDenial, EnvelopeKind, RedeemFailure,
     RedeemOutcome,
 };
-use elitea_object_ids::{ApplicationId, ApplicationVersionId, ProjectId, ToolkitId};
+use elitea_object_ids::{ApplicationId, ApplicationVersionId, ParticipantId, ProjectId, ToolkitId};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tokio::time::timeout;
@@ -2352,7 +2352,7 @@ pub(crate) struct AgentMemoryForgetRequest {
 /// The `hand_floor` tool's request (`RuntimeHandFloorRequest` in Main).
 #[derive(Clone, Debug, serde::Serialize)]
 pub(crate) struct HandFloorRequest {
-    pub(crate) participant_ids: Vec<i64>,
+    pub(crate) participant_ids: Vec<ParticipantId>,
     pub(crate) message: String,
 }
 

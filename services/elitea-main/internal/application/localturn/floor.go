@@ -81,7 +81,7 @@ type FloorTurnRef struct {
 
 // FloorAgent is one agent participant of a desktop thread.
 type FloorAgent struct {
-	ParticipantID int64
+	ParticipantID objectids.ParticipantID
 	// Name is the persona's display name, else the participant's name.
 	Name string
 	// Executor is ExecutorLocal or ExecutorCloud.
@@ -116,15 +116,15 @@ type FloorStarted struct {
 	// Position is this turn's index in Targets.
 	Position int
 	// Targets are the agents that answer the message, in order.
-	Targets []int64
+	Targets []objectids.ParticipantID
 	// Agents are the conversation's agents.
 	Agents []FloorAgent
 }
 
 // floorPlan is one start's routing.
 type floorPlan struct {
-	participant int64
-	targets     []int64
+	participant objectids.ParticipantID
+	targets     []objectids.ParticipantID
 	agents      []FloorAgent
 }
 
@@ -135,7 +135,7 @@ type floorPlan struct {
 func routeFloor(request StartRequest, conversation ConversationFloor) (floorPlan, error) {
 	plan := floorPlan{participant: request.ParticipantID}
 	plan.agents = conversation.Agents
-	ids := make([]int64, 0, len(conversation.Agents))
+	ids := make([]objectids.ParticipantID, 0, len(conversation.Agents))
 	for _, agent := range conversation.Agents {
 		ids = append(ids, agent.ParticipantID)
 	}
@@ -186,7 +186,7 @@ func (plan floorPlan) started(turn StartedTurn) *FloorStarted {
 	}
 	return &FloorStarted{
 		QuestionID: turn.FloorQuestionID, Position: position,
-		Targets: append([]int64(nil), turn.FloorTargets...), Agents: agents,
+		Targets: append([]objectids.ParticipantID(nil), turn.FloorTargets...), Agents: agents,
 	}
 }
 
@@ -197,13 +197,13 @@ func executorOrLocal(executor string) string {
 	return ExecutorLocal
 }
 
-func validAddressedTo(ids []int64) bool {
+func validAddressedTo(ids []objectids.ParticipantID) bool {
 	if len(ids) > turntaking.MaxAddressed {
 		return false
 	}
-	seen := make(map[int64]bool, len(ids))
+	seen := make(map[objectids.ParticipantID]bool, len(ids))
 	for _, id := range ids {
-		if id <= 0 || id > 2147483647 || seen[id] {
+		if id.IsZero() || seen[id] {
 			return false
 		}
 		seen[id] = true
@@ -223,10 +223,10 @@ func validFloorTurn(request StartRequest) bool {
 	placed := (turn.HandID == "" && turn.Position >= 1 && turn.Position < turntaking.MaxAddressed) ||
 		(turn.Position == 0 && ValidUUID(turn.HandID))
 	return ValidUUID(turn.QuestionID) && turn.QuestionID != request.QuestionID && placed &&
-		request.ParticipantID > 0 && len(request.AddressedTo) == 0 && request.Unattended == nil
+		request.ParticipantID.Valid() && len(request.AddressedTo) == 0 && request.Unattended == nil
 }
 
-func containsID(ids []int64, id int64) bool {
+func containsID(ids []objectids.ParticipantID, id objectids.ParticipantID) bool {
 	for _, candidate := range ids {
 		if candidate == id {
 			return true

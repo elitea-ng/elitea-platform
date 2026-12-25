@@ -59,7 +59,7 @@ describe('release gate form', () => {
     expect(
       draftFromSuite({
         application_id: '00000007-0000-4000-8001-000000000000',
-        dataset_id: 3,
+        dataset_id: '00000003-0000-4000-8001-000000000000',
         release_gate: true,
         regression: true,
         criteria: [{ dimension_id: '6', kind: 'no_worse_than', max_drop: 3 }],

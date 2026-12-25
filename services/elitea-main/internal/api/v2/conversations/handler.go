@@ -114,9 +114,9 @@ type Message struct {
 	// captioned with whoever happened to be LOOKING at the conversation.
 	// Pointers with omitempty: a NULL column must read as "states no
 	// author", never as an author the participants list cannot resolve.
-	AuthorParticipantID *int `json:"author_participant_id,omitempty"`
-	SentToID            *int `json:"sent_to_id,omitempty"`
-	ReplyToID           *int `json:"reply_to_id,omitempty"`
+	AuthorParticipantID *objectids.ParticipantID `json:"author_participant_id,omitempty"`
+	SentToID            *objectids.ParticipantID `json:"sent_to_id,omitempty"`
+	ReplyToID           *objectids.MessageID     `json:"reply_to_id,omitempty"`
 	MessageAddressing
 	ContentType string         `json:"content_type,omitempty"`
 	Metadata    map[string]any `json:"metadata,omitempty"`
@@ -173,10 +173,10 @@ type Message struct {
 // frames of a run carry the same author and addressees (participant_id,
 // addressed_to). AuthorKind and Cause are omitted when unknown.
 type MessageAddressing struct {
-	AuthorKind  *string `json:"author_kind,omitempty"`
-	AddressedTo []int   `json:"addressed_to"`
-	Visibility  string  `json:"visibility"`
-	Cause       *string `json:"cause,omitempty"`
+	AuthorKind  *string                   `json:"author_kind,omitempty"`
+	AddressedTo []objectids.ParticipantID `json:"addressed_to"`
+	Visibility  string                    `json:"visibility"`
+	Cause       *string                   `json:"cause,omitempty"`
 }
 
 // Fields writes the same keys, with the same omissions, into a map-shaped
@@ -187,7 +187,7 @@ func (a MessageAddressing) Fields(group map[string]any) {
 	}
 	addressedTo := a.AddressedTo
 	if addressedTo == nil {
-		addressedTo = []int{}
+		addressedTo = []objectids.ParticipantID{}
 	}
 	group["addressed_to"] = addressedTo
 	group["visibility"] = a.Visibility
@@ -298,11 +298,11 @@ type MessageFeedbackSummary struct {
 }
 
 type Participant struct {
-	ID             int            `json:"id"`
-	EntityName     string         `json:"entity_name"`
-	EntityMeta     map[string]any `json:"entity_meta"`
-	EntitySettings map[string]any `json:"entity_settings"`
-	Meta           map[string]any `json:"meta"`
+	ID             objectids.ParticipantID `json:"id"`
+	EntityName     string                  `json:"entity_name"`
+	EntityMeta     map[string]any          `json:"entity_meta"`
+	EntitySettings map[string]any          `json:"entity_settings"`
+	Meta           map[string]any          `json:"meta"`
 	// Kind is human, agent, ephemeral_agent or system (tenant/0162); omitted
 	// for an attachment (a toolkit, a prompt), which never speaks.
 	Kind *string `json:"kind,omitempty"`
@@ -332,7 +332,7 @@ type Repository interface {
 	ListParticipants(ctx context.Context, projectID, conversationID string) ([]Participant, error)
 	AddParticipant(ctx context.Context, projectID, conversationID string, body map[string]any) error
 	// AddParticipants returns the participant id of each body, in order.
-	AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]int, error)
+	AddParticipants(ctx context.Context, projectID, conversationID string, bodies []map[string]any) ([]objectids.ParticipantID, error)
 	RemoveParticipant(ctx context.Context, projectID, conversationID, participantID string) error
 	UpdateEntitySettings(ctx context.Context, projectID, conversationID, participantID string, settings map[string]any) error
 	BatchUpdateEntitySettings(ctx context.Context, projectID, conversationID string, settings []map[string]any) error
@@ -464,7 +464,7 @@ func presentValue(value any) bool {
 // reason AttachmentStore is: this package is imported BY the composition root,
 // so depending on the repository package directly would close an import cycle.
 type UserContextDefaults interface {
-	ContextDefaults(ctx context.Context, userID int64) (contextsettings.UserDefaults, error)
+	ContextDefaults(ctx context.Context, userID objectids.UserID) (contextsettings.UserDefaults, error)
 }
 
 func NewHandler(repo Repository) *Handler {
@@ -616,7 +616,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	// The optional mine filter further narrows actor-visible conversations.
 	if r.URL.Query().Get("mine") == "true" {
 		user, ok := auth.UserFromContext(ctx)
-		callerID, hasCaller := int64(0), false
+		callerID, hasCaller := objectids.UserID{}, false
 		if ok {
 			callerID, hasCaller = user.OwningUserID()
 		}
@@ -700,7 +700,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 	result := []map[string]any{}
 	for rows.Next() {
-		row, _, _, err := scanConversationRow(rows, false)
+		row, _, err := scanConversationRow(rows, false)
 		if err != nil {
 			apierr.Write(w, err)
 			return
@@ -936,9 +936,9 @@ func (h *Handler) CreateConversation(r *http.Request, projectID string, conv Con
 	if err != nil {
 		return Conversation{}, err
 	}
-	conv.CreatedBy = strconv.FormatInt(actorID, 10)
+	conv.CreatedBy = actorID.String()
 	if defaults, ok := h.userDefaults.(interface {
-		Personalization(context.Context, int64) (map[string]any, error)
+		Personalization(context.Context, objectids.UserID) (map[string]any, error)
 	}); ok {
 		if personalization, err := defaults.Personalization(r.Context(), actorID); err == nil {
 			applyCreatePersonalization(&conv, personalization)
@@ -1702,13 +1702,13 @@ func (h *Handler) AddParticipant(w http.ResponseWriter, r *http.Request) {
 
 // participantsInRequestOrder picks the rows named by ids, in the order of
 // ids, once each. A body that names one entity twice yields one row.
-func participantsInRequestOrder(all []Participant, ids []int) []Participant {
-	byID := make(map[int]Participant, len(all))
+func participantsInRequestOrder(all []Participant, ids []objectids.ParticipantID) []Participant {
+	byID := make(map[objectids.ParticipantID]Participant, len(all))
 	for _, participant := range all {
 		byID[participant.ID] = participant
 	}
 	added := make([]Participant, 0, len(ids))
-	seen := make(map[int]bool, len(ids))
+	seen := make(map[objectids.ParticipantID]bool, len(ids))
 	for _, id := range ids {
 		participant, ok := byID[id]
 		if !ok || seen[id] {
@@ -1730,8 +1730,13 @@ func (h *Handler) GetParticipant(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
+	participantID, ok := objectids.Param[objectids.ParticipantID](chi.URLParam(r, "participantID"))
+	if !ok {
+		apierr.Write(w, apierr.NotFound("participant not found"))
+		return
+	}
 	for _, participant := range participants {
-		if strconv.Itoa(participant.ID) == chi.URLParam(r, "participantID") {
+		if participant.ID == participantID {
 			writeJSON(w, http.StatusOK, participant)
 			return
 		}
@@ -1778,7 +1783,7 @@ func (h *Handler) UpdateEntitySettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for i := range participants {
-			if strconv.Itoa(participants[i].ID) == participantID {
+			if participants[i].ID.String() == participantID {
 				participant = &participants[i]
 				break
 			}
@@ -2159,8 +2164,8 @@ func (h *Handler) deleteStoredAttachments(ctx context.Context, projectIDStr, con
 	//
 	// Rejecting rather than escaping, because no legitimate identifier contains
 	// any of the three: finalizeAttachment builds the key from this same route
-	// parameter, and the values that reach it are conversation UUIDs and
-	// numeric ids. An escape would silently accept an identifier that cannot
+	// parameter, and the values that reach it are conversation
+	// GUIDs. An escape would silently accept an identifier that cannot
 	// name a real conversation and then quietly match nothing.
 	if strings.ContainsAny(conversationID, `%_\`) {
 		return apierr.BadRequest("invalid conversation id")
@@ -2408,7 +2413,7 @@ func (h *Handler) authorizeConversation(w http.ResponseWriter, r *http.Request) 
 // project of the path (ADR-0058 E2.6b): the signal's consumer, off the
 // request path, keeps it only when the conversation is in exactly one other
 // project the caller is not a member of. Only a uuid names a conversation
-// across projects; a numeric id, a message and a canvas do not. The chat
+// across projects; a message and a canvas do not. The chat
 // attachment routes name their conversation and pass this gate first, so a
 // foreign attachment is signalled as its conversation; an attachment 404
 // after the gate is a file missing from the caller's own conversation.

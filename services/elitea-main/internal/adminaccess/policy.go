@@ -88,11 +88,12 @@
 package adminaccess
 
 import (
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 )
 
 // SuperAdminPermission is the permission that separates `super_admin` from
@@ -339,8 +340,8 @@ func SuperAdminRequired() *Refusal {
 // CheckSelfAssignment refuses an assignment or a removal whose target is the
 // caller, unless the caller is a standing global administrator. `role` names
 // the role the write gives or takes, for the message.
-func CheckSelfAssignment(callerID int64, superAdmin bool, targetID int64, role string) *Refusal {
-	if superAdmin || callerID <= 0 || callerID != targetID {
+func CheckSelfAssignment(callerID objectids.UserID, superAdmin bool, targetID objectids.UserID, role string) *Refusal {
+	if superAdmin || !callerID.Valid() || callerID != targetID {
 		return nil
 	}
 	return &Refusal{

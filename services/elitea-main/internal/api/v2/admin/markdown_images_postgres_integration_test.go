@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/admin"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -43,7 +44,7 @@ ORDER BY seq`)
 func TestMarkdownImagesSaveIsCheckedStoredAndAudited(t *testing.T) {
 	pool := newConfigPool(t)
 	applySecurityAuditOutbox(t, context.Background(), pool)
-	principal := auth.User{ID: "7", UserID: "7", Email: "operator@example.com"}
+	principal := auth.User{ID: objectids.UserIDFromTestNumber(7).String(), UserID: objectids.UserIDFromTestNumber(7).String(), Email: "operator@example.com"}
 	router := configRouter(admin.NewHandler(pool,
 		admin.WithPermissionResolver(grantingResolver(adminaccess.PlatformConfigView, adminaccess.PlatformConfigManage))), &principal)
 	const target = "/admin/plugin_config_values/administration/markdown_images"
@@ -82,10 +83,10 @@ func TestMarkdownImagesSaveIsCheckedStoredAndAudited(t *testing.T) {
 		t.Fatalf("switch off: status %d", code)
 	}
 	want := []string{
-		"user:7 key:hosts,key:mode,mode:allowlist,control_disabled:markdown_images_widened",
-		"user:7 key:hosts,mode:allowlist,control_disabled:markdown_images_widened",
-		"user:7 key:hosts,mode:allowlist",
-		"user:7 key:mode,mode:open,control_disabled:markdown_images_widened",
+		"user:00000000-0000-0000-0000-000000000007 key:hosts,key:mode,mode:allowlist,control_disabled:markdown_images_widened",
+		"user:00000000-0000-0000-0000-000000000007 key:hosts,mode:allowlist,control_disabled:markdown_images_widened",
+		"user:00000000-0000-0000-0000-000000000007 key:hosts,mode:allowlist",
+		"user:00000000-0000-0000-0000-000000000007 key:mode,mode:open,control_disabled:markdown_images_widened",
 	}
 	got := markdownImagesEvents(t, pool)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {

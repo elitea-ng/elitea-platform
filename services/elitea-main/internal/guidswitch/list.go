@@ -67,7 +67,8 @@ func (e Entry) Moves() bool { return e.Decision == "moves" }
 // LoadList reads and validates the list.
 func LoadList(raw []byte) ([]Entry, error) {
 	var entries []Entry
-	// The list carries "note" and "unsure" for people; they are not data.
+	// The list carries "note" and "unsure" for people, and the marker
+	// "internal" (why a row is not an object); they are not data.
 	var loose []map[string]any
 	if err := json.Unmarshal(raw, &loose); err != nil {
 		return nil, fmt.Errorf("guidswitch: read the list: %w", err)
@@ -75,6 +76,7 @@ func LoadList(raw []byte) ([]Entry, error) {
 	for _, line := range loose {
 		delete(line, "note")
 		delete(line, "unsure")
+		delete(line, "internal")
 	}
 	cleaned, err := json.Marshal(loose)
 	if err != nil {
@@ -130,11 +132,20 @@ func ListHash(raw []byte) string {
 
 /* ── JSON paths ────────────────────────────────────────────────────────── */
 
-// Seg is one step of a JSON path: ".name", "..name" or "[*]".
+// Seg is one step of a JSON path: ".name", "..name", "[*]", ".*" or ".~".
 type Seg struct {
 	Name string
 	Deep bool // "..name": the key at any depth below
 	Each bool // "[*]": every element of an array
+	// WhereKey and WhereValue narrow Each to the objects whose key has that text
+	// ("[*kind=user]"): a list of grantees holds users and groups in one array,
+	// and each kind is a line of its own.
+	WhereKey, WhereValue string
+	Any                  bool // ".*": the value of every key of an object
+	// Keys is ".~", the last step: the keys of the object are ids themselves
+	// (the schedules of an index, one per user). A key that is not a number has
+	// a meaning of its own ("-1", the schedule of the project) and stays.
+	Keys bool
 }
 
 // JSONPath is a path of the list. Key is set for the form "$ (key = NAME)", where
@@ -164,6 +175,14 @@ func ParsePath(text string) (JSONPath, error) {
 		case strings.HasPrefix(rest, "[*]"):
 			path.Segs = append(path.Segs, Seg{Each: true})
 			rest = rest[3:]
+		case strings.HasPrefix(rest, "[*"):
+			end := strings.Index(rest, "]")
+			key, value, found := strings.Cut(rest[2:max(end, 2)], "=")
+			if end < 0 || !found || key == "" || value == "" || strings.ContainsAny(key+value, " \"'*[") {
+				return path, fmt.Errorf("the path %q is not understood", text)
+			}
+			path.Segs = append(path.Segs, Seg{Each: true, WhereKey: key, WhereValue: value})
+			rest = rest[end+1:]
 		case strings.HasPrefix(rest, ".."), strings.HasPrefix(rest, "."):
 			deep := strings.HasPrefix(rest, "..")
 			rest = strings.TrimPrefix(strings.TrimPrefix(rest, "."), ".")
@@ -172,7 +191,17 @@ func ParsePath(text string) (JSONPath, error) {
 				end = len(rest)
 			}
 			name := rest[:end]
-			if name == "" || strings.ContainsAny(name, " \"'*") {
+			if !deep && name == "*" {
+				path.Segs = append(path.Segs, Seg{Any: true})
+				rest = rest[end:]
+				continue
+			}
+			if !deep && name == "~" && end == len(rest) {
+				path.Segs = append(path.Segs, Seg{Keys: true})
+				rest = ""
+				continue
+			}
+			if name == "" || strings.ContainsAny(name, " \"'*~") {
 				return path, fmt.Errorf("the path %q is not understood", text)
 			}
 			path.Segs = append(path.Segs, Seg{Name: name, Deep: deep})
@@ -192,10 +221,17 @@ func (p JSONPath) SQL() string {
 	b.WriteString("$")
 	for _, seg := range p.Segs {
 		switch {
+		case seg.Each && seg.WhereKey != "":
+			fmt.Fprintf(&b, `[*] ? (@.%s == "%s")`, seg.WhereKey, seg.WhereValue)
 		case seg.Each:
 			b.WriteString("[*]")
 		case seg.Deep:
 			b.WriteString(".**." + seg.Name)
+		case seg.Any:
+			b.WriteString(".*")
+		case seg.Keys:
+			b.WriteString(` ? (@.type() == "object").keyvalue() ? (@.key like_regex "^[0-9]+$")`)
+			return b.String()
 		default:
 			b.WriteString("." + seg.Name)
 		}
@@ -215,10 +251,16 @@ func (p JSONPath) String() string {
 	b.WriteString("$")
 	for _, seg := range p.Segs {
 		switch {
+		case seg.Each && seg.WhereKey != "":
+			b.WriteString("[*" + seg.WhereKey + "=" + seg.WhereValue + "]")
 		case seg.Each:
 			b.WriteString("[*]")
 		case seg.Deep:
 			b.WriteString(".." + seg.Name)
+		case seg.Any:
+			b.WriteString(".*")
+		case seg.Keys:
+			b.WriteString(".~")
 		default:
 			b.WriteString("." + seg.Name)
 		}

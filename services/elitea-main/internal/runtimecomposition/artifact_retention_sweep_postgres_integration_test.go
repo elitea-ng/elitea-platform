@@ -124,7 +124,7 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 
 	var (
 		gotProjectID objectids.ProjectID
-		gotUserID    int64
+		gotUserID    objectids.UserID
 		gotEventType string
 		gotMeta      []byte
 	)
@@ -135,15 +135,15 @@ func TestArtifactRetentionSweepNotifiesAndMarksBucketAgainstRealPostgres(t *test
 		t.Fatalf("query centry.notifications: %v", err)
 	}
 	if gotProjectID != projectID || gotUserID != ownerUserID || gotEventType != "artifact_bucket_expiring" {
-		t.Fatalf("notification row = (project=%s user=%d event=%q), want (project=%s user=%d event=artifact_bucket_expiring)",
+		t.Fatalf("notification row = (project=%s user=%s event=%q), want (project=%s user=%s event=artifact_bucket_expiring)",
 			gotProjectID, gotUserID, gotEventType, projectID, ownerUserID)
 	}
 	var meta map[string]any
 	if err := json.Unmarshal(gotMeta, &meta); err != nil {
 		t.Fatalf("unmarshal notification meta: %v", err)
 	}
-	if int64(meta["bucket_id"].(float64)) != bucket.ID {
-		t.Errorf("notification meta bucket_id = %v, want %d", meta["bucket_id"], bucket.ID)
+	if meta["bucket_id"] != bucket.ID.String() {
+		t.Errorf("notification meta bucket_id = %v, want %s", meta["bucket_id"], bucket.ID)
 	}
 
 	// A second tick must not insert a duplicate notification — notified_at

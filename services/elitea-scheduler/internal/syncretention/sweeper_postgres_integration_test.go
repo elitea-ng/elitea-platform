@@ -133,7 +133,7 @@ func TestSweepRemovesOnlyExpiredTombstonesInEveryTenant(t *testing.T) {
 		}
 	}
 	// A notification delete writes its tombstone through 0144's trigger.
-	if _, err := pool.Exec(ctx, `INSERT INTO centry.notifications (project_id, user_id, event_type, created_at, updated_at) VALUES ($1, 5, 'x', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ($1, 5, 'y', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, projectOne); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO centry.notifications (project_id, user_id, event_type, created_at, updated_at) VALUES ($1, '00000000-0000-0000-0000-000000000005', 'x', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'), ($1, '00000000-0000-0000-0000-000000000005', 'y', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')`, projectOne); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `DELETE FROM centry.notifications`); err != nil {

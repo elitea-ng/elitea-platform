@@ -94,7 +94,8 @@ func TestTheScheduledVerifierRaisesNothingForAnErasedAuditTrailRow(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := audit.ErasePerson(ctx, tx, 7, "ana@example.com")
+	audit.MapPersonForTest(t, pool, 7, audit.AnaGUIDForTest)
+	result, err := audit.ErasePerson(ctx, tx, audit.AnaGUIDForTest, "ana@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}

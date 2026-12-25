@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 )
 
@@ -23,7 +24,7 @@ func TestApplicationsRepoPostgres_DeletePreservesImportedNonCascadingSchema(t *t
 	ctx := testContext(t)
 	seedUser(t, pool, 1, "one@elitea.ai")
 
-	app := createTestApplication(t, repo, "doomed", 1, &applications.Version{Name: "base"})
+	app := createTestApplication(t, repo, "doomed", objectids.UserIDFromTestNumber(1), &applications.Version{Name: "base"})
 	versionID := app.Versions[0].ID
 	if _, err := pool.Exec(ctx,
 		`INSERT INTO p_00000000000000000000000000000001.application_variables (application_version_id, name, value, created_at) VALUES ($1, 'k', 'v', now() AT TIME ZONE 'UTC')`,

@@ -45,7 +45,7 @@ import { AttachmentMessageItemDetails } from "./attachmentMessageItemDetails.zod
 
 export const AttachmentMessageItem = zod
   .object({
-    id: zod.int(),
+    id: zod.uuid(),
     item_type: zod.string().describe("`attachment_message`."),
     order_index: zod.int(),
     item_details: AttachmentMessageItemDetails,

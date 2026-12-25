@@ -93,6 +93,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -385,10 +386,10 @@ func parseBreakGlassIssue(req breakGlassRequest, f breakGlassFlags, stderr io.Wr
 	}
 	req.lifetime = lifetime
 	// The store's own check, with a stand-in person: the label's rules.
-	probe := adminaccess.SealedIssue{UserID: 1, Level: req.level, Label: req.label, Ticket: req.ticket,
+	probe := adminaccess.SealedIssue{UserID: objectids.New[objectids.UserID](), Level: req.level, Label: req.label, Ticket: req.ticket,
 		At: now, Lifetime: req.lifetime}
 	if req.unbound {
-		probe.UserID, probe.Unbound = 0, true
+		probe.UserID, probe.Unbound = objectids.UserID{}, true
 	}
 	if err := probe.Validate(); err != nil {
 		_, _ = fmt.Fprintf(stderr, "issue: %v\n", err)
@@ -585,6 +586,6 @@ func breakGlassEndTx(ctx context.Context, tx pgx.Tx, appender securityaudit.Appe
 	if !changed {
 		return "", refusedError("elevation %s already ended", id)
 	}
-	return fmt.Sprintf("ended elevation %s of user %d (browser session %d) at %s; review pending",
+	return fmt.Sprintf("ended elevation %s of user %s (browser session %d) at %s; review pending",
 		ended.ID, ended.UserID, ended.BrowserSessionRef, ended.EndedAt.UTC().Format(time.RFC3339)), nil
 }

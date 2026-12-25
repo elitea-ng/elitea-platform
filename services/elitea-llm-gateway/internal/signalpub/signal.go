@@ -468,7 +468,7 @@ type Signal struct {
 	Detector    *Detector           `json:"detector,omitempty"`
 	Labels      Labels              `json:"labels,omitempty"`
 	ProjectID   objectids.ProjectID `json:"project_id,omitzero"`
-	UserID      int64               `json:"user_id,omitempty"`
+	UserID      objectids.UserID    `json:"user_id,omitzero"`
 	ExecutionID ExecutionID         `json:"execution_id,omitempty"`
 	// ApplicationID is the agent of the execution, filled by the publisher
 	// off the request path (policy.AgentResolver); absent when it is not known.
@@ -520,8 +520,6 @@ func (s Signal) Validate() error {
 		return invalid("confidence")
 	case len(s.Labels) > MaxLabels:
 		return invalid("labels")
-	case s.UserID < 0:
-		return invalid("id")
 	case s.ExecutionID != "" && !executionIDPattern.MatchString(string(s.ExecutionID)):
 		return invalid("execution_id")
 	case !s.Stage.valid():

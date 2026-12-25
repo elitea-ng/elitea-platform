@@ -44,7 +44,7 @@ type SourceWire struct {
 	SourceID               string                         `json:"source_id"`
 	Revision               uint64                         `json:"revision"`
 	ResourceProjectID      objectids.ProjectID            `json:"resource_project_id"`
-	ActorID                int64                          `json:"actor_id"`
+	ActorID                objectids.UserID               `json:"actor_id"`
 	ApplicationID          objectids.ApplicationID        `json:"application_id,omitzero"`
 	VersionID              objectids.ApplicationVersionID `json:"version_id,omitzero"`
 	Kind                   string                         `json:"kind"`
@@ -52,8 +52,8 @@ type SourceWire struct {
 	YAMLSHA256             string                         `json:"yaml_sha256"`
 }
 
-func NewSourceWire(project objectids.ProjectID, actor int64, app objectids.ApplicationID, version objectids.ApplicationVersionID, raw []byte) (SourceWire, error) {
-	if !project.Valid() || actor <= 0 || actor > 2147483647 || len(raw) == 0 || len(raw) > MaxDefinitionBytes {
+func NewSourceWire(project objectids.ProjectID, actor objectids.UserID, app objectids.ApplicationID, version objectids.ApplicationVersionID, raw []byte) (SourceWire, error) {
+	if !project.Valid() || !actor.Valid() || len(raw) == 0 || len(raw) > MaxDefinitionBytes {
 		return SourceWire{}, ErrDenied
 	}
 	var fields map[string]json.RawMessage
@@ -80,7 +80,7 @@ func (wire SourceWire) CanonicalBytes() []byte { raw, _ := json.Marshal(wire); r
 func (wire SourceWire) Reference() SourceReference {
 	return SourceReference{wire.SchemaVersion, wire.SourceID, wire.Revision, Digest(wire.CanonicalBytes()), wire.SourceDefinitionSHA256, wire.YAMLSHA256, wire.ApplicationID, wire.VersionID, wire.Kind}
 }
-func DecodeSourceWire(raw, definition []byte, ref SourceReference, project objectids.ProjectID, actor int64) (SourceDefinition, error) {
+func DecodeSourceWire(raw, definition []byte, ref SourceReference, project objectids.ProjectID, actor objectids.UserID) (SourceDefinition, error) {
 	if ref.Validate() != nil || len(raw) == 0 || len(raw) > 8192 {
 		return SourceDefinition{}, ErrDenied
 	}
@@ -105,7 +105,7 @@ func DecodeSourceWire(raw, definition []byte, ref SourceReference, project objec
 type SourceDefinition struct {
 	Reference            SourceReference
 	ResourceProjectID    objectids.ProjectID
-	ActorID              int64
+	ActorID              objectids.UserID
 	Instructions         string
 	PreRedemptionVersion json.RawMessage
 	CanonicalWire        []byte

@@ -54,15 +54,15 @@ func seedMarketplaceParticipant(t *testing.T, repo *ConversationsRepo, participa
 	t.Helper()
 	ctx := context.Background()
 	var conversationID string
-	var participantID int64
+	var participantID objectids.ParticipantID
 	if err := repo.pool.QueryRow(ctx, `
 INSERT INTO p_00000000000000000000000000000021.chat_conversations (id, name, author_id, source, created_at)
-VALUES (gen_random_uuid(), 'marketplace', 7, 'elitea', now() AT TIME ZONE 'UTC')
+VALUES (gen_random_uuid(), 'marketplace', '00000000-0000-0000-0000-000000000007', 'elitea', now() AT TIME ZONE 'UTC')
 RETURNING id::text`).Scan(&conversationID); err != nil {
 		t.Fatalf("seed conversation: %v", err)
 	}
 	if err := repo.pool.QueryRow(ctx, `
-INSERT INTO p_00000000000000000000000000000021.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO p_00000000000000000000000000000021.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'application',
         jsonb_build_object('id', $1::text, 'project_id', $2::text, 'name', 'Marketplace agent'),
         '{"name":"Marketplace agent"}'::json)

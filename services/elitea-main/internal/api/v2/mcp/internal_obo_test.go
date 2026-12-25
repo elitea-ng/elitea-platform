@@ -4,13 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/go-chi/chi/v5"
 
@@ -64,7 +65,7 @@ func TestInternalOBOTokenMintVerifyAndConstraints(t *testing.T) {
 	lease := time.Now().Add(10 * time.Minute)
 	token, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "exec-ctx-1",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		TargetProjects:    []objectids.ProjectID{objectids.ProjectIDFromTestNumber(8), objectids.ProjectIDFromTestNumber(9)},
 		AllowedOperations: []string{mcp.OBOOpRead, mcp.OBOOpBuild},
@@ -82,7 +83,7 @@ func TestInternalOBOTokenMintVerifyAndConstraints(t *testing.T) {
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
-	if claims.ActorUserID != 41 || claims.ProjectID != objectids.ProjectIDFromTestNumber(7) || claims.Epoch != 3 || !claims.AllowsProject(objectids.ProjectIDFromTestNumber(8)) || claims.AllowsProject(objectids.ProjectIDFromTestNumber(99)) {
+	if claims.ActorUserID != objectids.UserIDFromTestNumber(41) || claims.ProjectID != objectids.ProjectIDFromTestNumber(7) || claims.Epoch != 3 || !claims.AllowsProject(objectids.ProjectIDFromTestNumber(8)) || claims.AllowsProject(objectids.ProjectIDFromTestNumber(99)) {
 		t.Fatalf("unexpected claims: %+v", claims)
 	}
 	if claims.ExpiresAt > lease.Unix()+1 {
@@ -109,7 +110,7 @@ func TestInternalOBOTokenMintVerifyAndConstraints(t *testing.T) {
 	}
 	if _, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "exec-ctx-1",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		TargetProjects:    tooManyTargets,
 		AllowedOperations: []string{mcp.OBOOpRead},
@@ -122,7 +123,7 @@ func TestInternalOBOTokenMintVerifyAndConstraints(t *testing.T) {
 	// Expired lease rejected.
 	if _, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "exec-ctx-1",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead},
 		Epoch:             1,
@@ -152,7 +153,7 @@ func TestInternalOBOEpochRevocationAndVerdictTTL(t *testing.T) {
 	}
 	token, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "ctx-rev-1",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead},
 		Epoch:             5,
@@ -202,7 +203,7 @@ func TestInternalOBOEndpointAllowlistAndMaterialRefusal(t *testing.T) {
 	claims := mcp.InternalOBOClaims{
 		Version:           1,
 		Ctx:               "ctx-1",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead, mcp.OBOOpBuild, mcp.OBOOpCredentials, mcp.OBOOpRun},
 		Epoch:             1,
@@ -272,7 +273,7 @@ func TestInternalOBORouteIsolationInAuthMiddleware(t *testing.T) {
 	}
 	token, err := signer.Mint(mcp.InternalOBOMintRequest{
 		Ctx:               "ctx-route",
-		ActorUserID:       41,
+		ActorUserID:       objectids.UserIDFromTestNumber(41),
 		ProjectID:         objectids.ProjectIDFromTestNumber(7),
 		AllowedOperations: []string{mcp.OBOOpRead},
 		Epoch:             2,
@@ -305,7 +306,7 @@ func TestInternalOBORouteIsolationInAuthMiddleware(t *testing.T) {
 		}))
 		r.Post("/app/{projectID}/mcp/*", func(w http.ResponseWriter, r *http.Request) {
 			claims, ok := mcp.InternalOBOClaimsFromContext(r.Context())
-			if !ok || claims.ActorUserID != 41 {
+			if !ok || claims.ActorUserID != objectids.UserIDFromTestNumber(41) {
 				http.Error(w, "missing obo claims", http.StatusInternalServerError)
 				return
 			}

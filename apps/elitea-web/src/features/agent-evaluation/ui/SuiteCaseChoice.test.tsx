@@ -17,7 +17,7 @@ import { renderWithEvaluationProviders } from '../__tests__/testUtils';
 import { SuiteCaseChoice } from './SuiteCaseChoice';
 
 const BASE = '/api/v2';
-const dataset = { id: '5', name: 'Capitals', description: '', application_id: null } as unknown as EvalDataset;
+const dataset = { id: '00000005-0000-4000-8001-000000000000', name: 'Capitals', description: '', application_id: null } as unknown as EvalDataset;
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
@@ -26,9 +26,9 @@ beforeEach(() => {
       HttpResponse.json({
         ...dataset,
         cases: [
-          { id: '11', input: 'France?', expected_output: null, excluded: false, order_index: 0 },
-          { id: '12', input: 'Spain?', expected_output: null, excluded: false, order_index: 1 },
-          { id: '13', input: 'Left out of every run', expected_output: null, excluded: true, order_index: 2 },
+          { id: '00000011-0000-4000-8001-000000000000', input: 'France?', expected_output: null, excluded: false, order_index: 0 },
+          { id: '00000012-0000-4000-8001-000000000000', input: 'Spain?', expected_output: null, excluded: false, order_index: 1 },
+          { id: '00000013-0000-4000-8001-000000000000', input: 'Left out of every run', expected_output: null, excluded: true, order_index: 2 },
         ],
       }),
     ),
@@ -37,7 +37,7 @@ beforeEach(() => {
 afterEach(() => resetGeneratedClient());
 
 function Harness({ onChange }: { readonly onChange: (next: string) => void }) {
-  const [value, setValue] = useState('99');
+  const [value, setValue] = useState('00000099-0000-4000-8001-000000000000');
   return (
     <SuiteCaseChoice
       projectId={'00000001-0000-4000-8001-000000000000'}
@@ -58,12 +58,12 @@ it('leaves a case out with its check box and keeps the cases of other datasets',
   await userEvent.click(screen.getByRole('combobox', { name: 'Cases to run, by dataset' }));
   await userEvent.click(await screen.findByRole('option', { name: 'Capitals' }));
   expect(await screen.findByTestId('suite-cases-active')).toHaveTextContent('2 / 2 active');
-  expect(screen.queryByTestId('suite-case-13')).toBeNull();
+  expect(screen.queryByTestId('suite-case-00000013-0000-4000-8001-000000000000')).toBeNull();
 
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Include case 12 in suite' }));
-  expect(last).toBe('99, 12');
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Include case 00000012… in suite' }));
+  expect(last).toBe('00000099-0000-4000-8001-000000000000, 00000012-0000-4000-8001-000000000000');
   expect(screen.getByTestId('suite-cases-active')).toHaveTextContent('1 / 2 active');
 
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Include case 12 in suite' }));
-  expect(last).toBe('99');
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Include case 00000012… in suite' }));
+  expect(last).toBe('00000099-0000-4000-8001-000000000000');
 });

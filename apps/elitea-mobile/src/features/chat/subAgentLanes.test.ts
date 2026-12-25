@@ -3,6 +3,7 @@ import { toChatMessages } from '@/features/chat/messageModel';
 import { storedSubAgents, subAgentGroupLabel, subAgentSteps } from '@/features/chat/subAgentLanes';
 import { groupByAgent } from '@/features/chat/ToolCalls';
 import { INITIAL_TURN, reduceTurn } from '@/features/chat/turnReducer';
+import { gid } from '@/test/ids';
 
 const lane = (entry: Record<string, unknown>) => frameOf({ type: 'agent_subagent', response_metadata: { subagent_v1: entry } });
 
@@ -78,8 +79,8 @@ describe('cloud sub-agents (client contract 1.48)', () => {
     expect(storedSubAgents({}, false)).toEqual([]);
     expect(storedSubAgents('garbage', false)).toEqual([]);
     const [answer] = toChatMessages({
-      participants: [{ id: 9, entity_name: 'application', meta: { name: 'Agent' } }] as never,
-      message_groups: [{ id: 1, uuid: 'u1', author_participant_id: 9, created_at: '2026-11-10 10:00:00', meta: { subagents_v1: lanes }, message_items: [] }] as never,
+      participants: [{ id: gid(9), entity_name: 'application', meta: { name: 'Agent' } }] as never,
+      message_groups: [{ id: gid(1), uuid: 'u1', author_participant_id: gid(9), created_at: '2026-11-10 10:00:00', meta: { subagents_v1: lanes }, message_items: [] }] as never,
     });
     expect(answer?.subAgents?.[0]?.displayName).toBe('Owl');
   });

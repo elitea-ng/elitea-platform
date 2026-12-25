@@ -82,9 +82,9 @@ SELECT conversation.id::text,
              JOIN %[1]s.chat_participants AS participant ON participant.id = mapping.participant_id
             WHERE mapping.conversation_id = conversation.id
               AND participant.entity_name = 'application'
-            ORDER BY participant.id
+            ORDER BY participant.seq
             LIMIT 1
-       ), 0)
+       ), '00000000-0000-0000-0000-000000000000'::uuid)
   FROM %[1]s.chat_conversations AS conversation
  WHERE conversation.source = %[2]s
    AND conversation.author_id = $1
@@ -164,35 +164,35 @@ RETURNING id, id::text`, schema),
 
 // childParticipant is find-then-create: chat_participants has no unique key
 // on (entity_name, entity_meta).
-func childParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta map[string]any) (int64, error) {
+func childParticipant(ctx context.Context, tx pgx.Tx, schema, entityName string, entityMeta map[string]any) (objectids.ParticipantID, error) {
 	encoded, err := json.Marshal(entityMeta)
 	if err != nil {
-		return 0, err
+		return objectids.ParticipantID{}, err
 	}
-	var id int64
+	var id objectids.ParticipantID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_participants
  WHERE entity_name = $1::text
    AND entity_meta ->> 'id' IS NOT DISTINCT FROM $2::jsonb ->> 'id'
    AND entity_meta ->> 'project_id' IS NOT DISTINCT FROM $2::jsonb ->> 'project_id'
- ORDER BY id
+ ORDER BY seq
  LIMIT 1`, schema), entityName, string(encoded)).Scan(&id)
 	if err == nil {
 		return id, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("local child turn: look up %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("local child turn: look up %s participant: %w", entityName, err)
 	}
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO %s.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, '{}'::json)
 RETURNING id`, schema), entityName, string(encoded)).Scan(&id); err != nil {
-		return 0, fmt.Errorf("local child turn: create %s participant: %w", entityName, err)
+		return objectids.ParticipantID{}, fmt.Errorf("local child turn: create %s participant: %w", entityName, err)
 	}
 	return id, nil
 }
 
-func mapChildParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID int64, settings map[string]any) error {
+func mapChildParticipant(ctx context.Context, tx pgx.Tx, schema string, conversationID objectids.ConversationID, participantID objectids.ParticipantID, settings map[string]any) error {
 	encoded, err := json.Marshal(settings)
 	if err != nil {
 		return err
@@ -257,7 +257,7 @@ func (r *LocalChildTurnsRepo) DiscardChildConversation(ctx context.Context, proj
 // answered in. A resumed turn keeps that group (its continuation runs under a
 // new execution id, which `ExecutionID` reports).
 func (r *LocalChildTurnsRepo) ReadChildTurn(
-	ctx context.Context, projectID objectids.ProjectID, actorUserID int64, parentExecutionID, childExecutionID string,
+	ctx context.Context, projectID objectids.ProjectID, actorUserID objectids.UserID, parentExecutionID, childExecutionID string,
 ) (localturn.ChildTurnState, error) {
 	if r == nil || r.pool == nil {
 		return localturn.ChildTurnState{}, localturn.ErrUnavailable
@@ -267,7 +267,7 @@ func (r *LocalChildTurnsRepo) ReadChildTurn(
 		return localturn.ChildTurnState{}, localturn.ErrInvalid
 	}
 	var state localturn.ChildTurnState
-	var groupID *int64
+	var groupID *objectids.MessageID
 	var streaming, isError, authorization, outputLimit *bool
 	var responseID, executionID, failure, text *string
 	var interrupt []byte
@@ -284,7 +284,7 @@ SELECT conversation.id::text,
        response.meta ? 'authorization_requests',
        COALESCE(response.meta -> 'output_limit_reached' = 'true'::jsonb, FALSE),
        COALESCE((
-           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.id)
+           SELECT string_agg(item_text.content, '' ORDER BY item.order_index, item.seq)
              FROM %[1]s.chat_message_items AS item
              JOIN %[1]s.chat_messages_text AS item_text ON item_text.id = item.id
             WHERE item.message_group_id = response.id
@@ -293,10 +293,10 @@ SELECT conversation.id::text,
   FROM %[1]s.chat_conversations AS conversation
   LEFT JOIN %[1]s.chat_message_group AS response
     ON response.conversation_id = conversation.id
-   -- uuid to uuid, so the group's unique uuid index applies (a text
-   -- comparison of response.uuid::text scanned the groups). The stamp is
+   -- uuid to uuid, so the group's primary key applies (a text
+   -- comparison of response.id::text scanned the groups). The stamp is
    -- written as a uuid (RecordChildStart); anything else matches nothing.
-   AND response.uuid = CASE
+   AND response.id = CASE
            WHEN conversation.meta ->> 'child_response_message_id'
                 ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
            THEN (conversation.meta ->> 'child_response_message_id')::uuid
@@ -340,7 +340,7 @@ SELECT step.tool_name, step.is_error
   FROM %s.chat_message_trace_step AS step
  WHERE step.message_group_id = $1
    AND COALESCE(step.tool_name, '') <> ''
- ORDER BY step.id
+ ORDER BY step.seq
  LIMIT $2`, schema), *groupID, maxChildToolCalls)
 	if err != nil {
 		return localturn.ChildTurnState{}, fmt.Errorf("local child turn: read tool calls: %w", err)

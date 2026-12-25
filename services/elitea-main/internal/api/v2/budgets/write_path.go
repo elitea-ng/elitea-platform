@@ -64,7 +64,7 @@ func (h *Handler) saveProject(ctx context.Context, projectID objectids.ProjectID
 	return err
 }
 
-func (h *Handler) saveMember(ctx context.Context, projectID objectids.ProjectID, userID int64, parsed parsedBudgetWrite) error {
+func (h *Handler) saveMember(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, parsed parsedBudgetWrite) error {
 	_, err := h.pool.Exec(ctx, userBudgetUpsert,
 		projectID, userID, parsed.monthlyLimit, parsed.enabled, parsed.softAlertPct)
 	return err
@@ -80,7 +80,7 @@ func (h *Handler) SaveProject(ctx context.Context, projectID objectids.ProjectID
 
 // SaveMember writes one member's budget: the statement of PutUserBudget. The
 // caller has refused a project-only field (Write.ForMember).
-func (h *Handler) SaveMember(ctx context.Context, projectID objectids.ProjectID, userID int64, w Write) error {
+func (h *Handler) SaveMember(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, w Write) error {
 	if err := w.ForMember(); err != nil {
 		return err
 	}
@@ -135,7 +135,7 @@ func readProject(ctx context.Context, q rowReader, suffix string, projectID obje
 	return Authored{}, fmt.Errorf("budgets: read the authored project budget: %w", err)
 }
 
-func readMember(ctx context.Context, q rowReader, suffix string, projectID objectids.ProjectID, userID int64) (Authored, error) {
+func readMember(ctx context.Context, q rowReader, suffix string, projectID objectids.ProjectID, userID objectids.UserID) (Authored, error) {
 	row := Authored{Enabled: true}
 	err := q.QueryRow(ctx, selectMemberBudget+suffix, projectID, userID).
 		Scan(&row.MonthlyLimit, &row.Enabled, &row.SoftAlertPct)
@@ -155,7 +155,7 @@ func (h *Handler) AuthoredProject(ctx context.Context, projectID objectids.Proje
 }
 
 // AuthoredMember reads one member's authored budget row.
-func (h *Handler) AuthoredMember(ctx context.Context, projectID objectids.ProjectID, userID int64) (Authored, error) {
+func (h *Handler) AuthoredMember(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) (Authored, error) {
 	return readMember(ctx, h.pool, "", projectID, userID)
 }
 
@@ -182,7 +182,7 @@ func (h *Handler) SaveProjectIf(ctx context.Context, projectID objectids.Project
 }
 
 // SaveMemberIf is SaveProjectIf for a member's budget.
-func (h *Handler) SaveMemberIf(ctx context.Context, projectID objectids.ProjectID, userID int64, w Write, same func(Authored) bool) error {
+func (h *Handler) SaveMemberIf(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, w Write, same func(Authored) bool) error {
 	if err := w.ForMember(); err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (h *Handler) ProjectExists(ctx context.Context, projectID objectids.Project
 }
 
 // UserExists answers whether a user with the id exists.
-func (h *Handler) UserExists(ctx context.Context, userID int64) (bool, error) {
+func (h *Handler) UserExists(ctx context.Context, userID objectids.UserID) (bool, error) {
 	var exists bool
 	err := h.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM public.auth_core__user WHERE id = $1)`, userID).Scan(&exists)
 	return exists, err

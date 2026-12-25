@@ -29,7 +29,7 @@ const MaxClosureDepth = 4
 // Store reads and writes the tracked grants.
 type Store interface {
 	ListTracked(ctx context.Context, projectID objectids.ProjectID, calleeIDs []objectids.ApplicationID, callerID objectids.ApplicationID) ([]dg.Tracked, error)
-	ApplyDrift(ctx context.Context, projectID objectids.ProjectID, grantID int64, expect dg.State, verdict dg.Verdict, closure dg.Closure) (dg.DriftApplied, error)
+	ApplyDrift(ctx context.Context, projectID objectids.ProjectID, grantID objectids.ObjectID, expect dg.State, verdict dg.Verdict, closure dg.Closure) (dg.DriftApplied, error)
 	ConsumableFromCallers(ctx context.Context, projectID objectids.ProjectID, callerIDs []objectids.ApplicationID) ([]dg.Grant, error)
 }
 
@@ -96,7 +96,7 @@ func (d *Detector) check(ctx context.Context, projectID objectids.ProjectID, cal
 		result.Checked++
 		if err := d.checkOne(ctx, projectID, item, closures, &result); err != nil {
 			// One edge failing must not hide drift on the others.
-			errs = append(errs, fmt.Errorf("grant %d: %w", item.Grant.ID, err))
+			errs = append(errs, fmt.Errorf("grant %s: %w", item.Grant.ID, err))
 		}
 	}
 	return result, errors.Join(errs...)

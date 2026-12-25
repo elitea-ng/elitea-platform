@@ -11,7 +11,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"strconv"
 	"testing"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -246,7 +245,7 @@ func (h *marketplaceHarness) assertHiredTeam(body map[string]any, name, mode, li
 			h.t.Errorf("team member %d pins version %s, which is not its agent's (%v)", index+1, member.VersionID, err)
 		}
 	}
-	var gotListing int64
+	var gotListing objectids.ListingID
 	var gotVersion objectids.ObjectID
 	var gotMode string
 	if err := h.pool.QueryRow(ctx, `
@@ -254,8 +253,8 @@ SELECT listing_id, version_id, mode FROM elitea_marketplace.installs
 WHERE project_id = '00000000-0000-0000-0000-000000000002' AND entity_kind = 'team' AND entity_id = $1`, teamID).Scan(&gotListing, &gotVersion, &gotMode); err != nil {
 		h.t.Fatalf("read the team install: %v", err)
 	}
-	if strconv.FormatInt(gotListing, 10) != listingID || gotVersion.String() != versionID || gotMode != mode {
-		h.t.Errorf("team install = %d/%s %s, want %s/%s %s", gotListing, gotVersion, gotMode, listingID, versionID, mode)
+	if gotListing.String() != listingID || gotVersion.String() != versionID || gotMode != mode {
+		h.t.Errorf("team install = %s/%s %s, want %s/%s %s", gotListing, gotVersion, gotMode, listingID, versionID, mode)
 	}
 	return teamID
 }

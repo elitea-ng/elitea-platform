@@ -15,7 +15,7 @@ import { EditCellTypeSelect } from './EditCellTypeSelect';
 // has one (a real TS rule, not an oversight — same fix `StateVariableTable.
 // columns.tsx`'s `StateTableRow` applies for the identical reason).
 interface Row {
-  readonly id: number;
+  readonly id: string;
   readonly type: string;
   readonly [key: string]: unknown;
 }
@@ -27,7 +27,7 @@ interface Row {
  * (matching `./StateVariableTable.tsx`'s own real usage shape).
  */
 function TestGrid(): React.ReactElement {
-  const [rows, setRows] = useState<Row[]>([{ id: 1, type: 'str' }]);
+  const [rows, setRows] = useState<Row[]>([{ id: '00000001-0000-4000-8001-000000000000', type: 'str' }]);
 
   const columns: GridColDef<Row>[] = [
     {
@@ -49,7 +49,7 @@ function TestGrid(): React.ReactElement {
       rows={rows}
       columns={columns}
       editMode="cell"
-      cellModesModel={{ 1: { type: { mode: GridCellModes.Edit } } }}
+      cellModesModel={{ '00000001-0000-4000-8001-000000000000': { type: { mode: GridCellModes.Edit } } }}
       hideFooter
     />
   );

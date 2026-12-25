@@ -201,7 +201,7 @@ The Audit Trail page reads the same rows through five operations, and its type f
 
 | Operation | Route | Answers |
 |---|---|---|
-| `listAuditSpans` | `GET /api/v2/elitea_core/audit/administration` | One page of rows (`AuditSpan`) and `total`. A row names its entity by `entity_type` and `entity_id`: a GUID for an agent, a project or another object with one, a number as text for a user or a proposal, `null` when it names none. |
+| `listAuditSpans` | `GET /api/v2/elitea_core/audit/administration` | One page of rows (`AuditSpan`) and `total`. A row names its entity by `entity_type` and `entity_id`: the GUID of the object, a number as text on a row from before the upgrade to GUIDs and for a row of a journal (a browser session), `null` when it names none. |
 | `listAuditTraces` | `GET /api/v2/elitea_core/audit_traces/administration` | One page of traces (`AuditTrace`) and `total`. A row stored without a trace id is a trace of its own, `row-<id>`. |
 | `getAuditSpanHeatmap` | `GET /api/v2/elitea_core/audit_heatmap/administration` | Row counts by time bucket and duration band (`AuditHeatmap`). |
 | `getAuditTraceHeatmap` | `GET /api/v2/elitea_core/audit_trace_heatmap/administration` | Trace counts by time bucket and duration band (`AuditHeatmap`). |
@@ -429,7 +429,7 @@ A security audit decision, as a webhook batch carries it:
   "tenant": { "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f" },
   "actor": {
     "type": "principal",
-    "id": "user:7",
+    "id": "user:2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d",
     "chain": ["agent:a1"],
     "fidelity": "native_act"
   },
@@ -468,9 +468,9 @@ An Audit Trail event is the same envelope with its own `details` (shown without 
   "event_type": "api",
   "ocsf": { "class_uid": 6003, "category_uid": 6 },
   "tenant": { "project_id": "6f1d4a52-2c3b-4e8a-9d57-0a1b2c3d4e5f" },
-  "actor": { "type": "user", "id": "7", "email": "alice@example.com" },
+  "actor": { "type": "user", "id": "2c9e4b70-8d13-4f5a-b6c2-1e0f9a8b7c6d", "email": "alice@example.com" },
   "action": "POST /api/v2/applications",
-  "target": { "type": "application", "id": "9", "name": "support-bot" },
+  "target": { "type": "application", "id": "3b9c7d10-5a2e-4f68-8c41-9e7a1d2b3c4f", "name": "support-bot" },
   "outcome": "success",
   "correlation": { "trace_id": "0af7651916cd43dd8448eb211c80319c", "span_id": "b7ad6b7169203331" },
   "details": {

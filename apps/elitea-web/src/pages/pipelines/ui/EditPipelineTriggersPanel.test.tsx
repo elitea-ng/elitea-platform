@@ -34,7 +34,7 @@ const CONFIGURED_TRIGGER = {
   configured: true,
   token_id: 'ab12cd34',
   url: '/api/v2/pipeline_trigger/00000009-0000-4000-8001-000000000000/ab12cd34',
-  created_by: 6,
+  created_by: '00000006-0000-4000-8001-000000000000',
   created_at: '2026-02-01T10:00:00Z',
   last_used_at: '2026-02-02T11:30:00Z',
 };
@@ -46,7 +46,7 @@ const CONFIGURED_SCHEDULE = {
   configured: true,
   cron: '0 3 * * *',
   active: true,
-  author_id: 6,
+  author_id: '00000006-0000-4000-8001-000000000000',
   next_run: '2026-02-03T03:00:00Z',
   last_result: 'skipped_overlap',
   last_result_detail: 'the previous run has not finished',
@@ -166,7 +166,7 @@ describe('EditPipelineTriggersPanel', () => {
   });
 
   it('shows no outcome line for a schedule that has never fired', async () => {
-    serve({ schedule: { configured: true, cron: '0 3 * * *', active: false, author_id: 6 } });
+    serve({ schedule: { configured: true, cron: '0 3 * * *', active: false, author_id: '00000006-0000-4000-8001-000000000000' } });
     renderPanel();
 
     await screen.findByTestId('pipeline-schedule-card');

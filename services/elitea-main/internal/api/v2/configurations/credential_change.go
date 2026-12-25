@@ -2,7 +2,6 @@ package configurations
 
 import (
 	"context"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
@@ -22,12 +21,12 @@ func WithCredentialChanges(n credentialchange.Notifier) Option {
 
 // announceCredentialRow announces one committed change of a row of
 // ownerProjectID. An ai_credentials row is announced by its configuration
-// id, the gateway's COALESCE(uuid::text, id::text). A model row (a section
+// id. A model row (a section
 // the gateway dispatches) is announced as a models change: which credential
 // rows a model may use is decided from it (issue #3501). Every other row is
 // not announced. It runs after the commit and never fails the write.
 func announceCredentialRow(
-	ctx context.Context, n credentialchange.Notifier, ownerProjectID objectids.ProjectID, section, uuid string, id int,
+	ctx context.Context, n credentialchange.Notifier, ownerProjectID objectids.ProjectID, section string, id objectids.ConfigurationID,
 ) {
 	if !ownerProjectID.Valid() {
 		return
@@ -41,18 +40,14 @@ func announceCredentialRow(
 	if section != credentialSection {
 		return
 	}
-	configurationID := uuid
-	if configurationID == "" && id > 0 {
-		configurationID = strconv.Itoa(id)
-	}
 	credentialchange.Notify(n, func(n credentialchange.Notifier) {
-		n.RowChanged(ctx, ownerProjectID, configurationID)
+		n.RowChanged(ctx, ownerProjectID, id.String())
 	})
 }
 
 // announceCredentialRow is the compatibility routes' announcement.
-func (h *Handler) announceCredentialRow(ctx context.Context, ownerProjectID objectids.ProjectID, section, uuid string, id int) {
-	announceCredentialRow(ctx, h.credentialChanges, ownerProjectID, section, uuid, id)
+func (h *Handler) announceCredentialRow(ctx context.Context, ownerProjectID objectids.ProjectID, section string, id objectids.ConfigurationID) {
+	announceCredentialRow(ctx, h.credentialChanges, ownerProjectID, section, id)
 }
 
 // isModelSection reports a section of a model row the gateway dispatches

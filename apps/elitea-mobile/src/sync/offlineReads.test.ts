@@ -43,13 +43,13 @@ const detail = {
   name: 'Quarterly plan',
   created_at: '2026-10-01T09:00:00Z',
   updated_at: '2026-10-04T12:00:00Z',
-  created_by: '3',
+  created_by: gid(3),
   message_count: 2,
   is_private: true,
   meta: {},
   participants: [
-    { id: 1, entity_name: 'user', entity_meta: { id: 3 }, meta: { name: 'Me' } },
-    { id: 2, entity_name: 'application', entity_meta: { id: gid(11), project_id: gid(7) }, meta: { name: 'Planner' } },
+    { id: gid(1), entity_name: 'user', entity_meta: { id: gid(3) }, meta: { name: 'Me' } },
+    { id: gid(2), entity_name: 'application', entity_meta: { id: gid(11), project_id: gid(7) }, meta: { name: 'Planner' } },
   ],
   message_groups: [],
 };
@@ -86,9 +86,9 @@ afterEach(() => {
 describe('toMessageGroup', () => {
   it('turns a transcript row into the thread shape: text first, then attachment items', () => {
     const group = toMessageGroup(
-      messageRow(4, { message_items: [{ id: 9, item_type: 'attachment_message', order_index: 0, item_details: {} }] }) as never,
+      messageRow(4, { message_items: [{ id: gid(9), item_type: 'attachment_message', order_index: 0, item_details: {} }] }) as never,
     );
-    expect(group).toMatchObject({ id: 4, uuid: expect.any(String), author_participant_id: 2, is_streaming: false });
+    expect(group).toMatchObject({ id: gid(4), uuid: expect.any(String), author_participant_id: gid(2), is_streaming: false });
     expect(group?.message_items.map((i: { item_type: string }) => i.item_type)).toEqual(['text_message', 'attachment_message']);
     expect(toMessageGroup({ ...messageRow(1), id: 'x' } as never)).toBeNull();
   });
@@ -138,20 +138,20 @@ describe('offline fallback in the queries', () => {
       const offline = await fetchConversation(gid(7), ref, server.client);
       expect(isOfflineCopy(offline)).toBe(true);
       expect(offline.uuid).toBe(UUID);
-      expect(offline.message_groups?.map((g) => g.id)).toEqual([2, 1]); // newest first, like the network read
+      expect(offline.message_groups?.map((g) => g.id)).toEqual([gid(2), gid(1)]); // newest first, like the network read
       const messages = toChatMessages(offline);
       expect(messages.map((m) => [m.role, m.text])).toEqual([
         ['user', 'message 1'],
         ['assistant', 'message 2'],
       ]);
-      expect(agentParticipant(offline)).toEqual({ ok: true, participantId: 2, name: 'Planner' });
+      expect(agentParticipant(offline)).toEqual({ ok: true, participantId: gid(2), name: 'Planner' });
     }
   });
 
   it('a conversation known only from the list is shown read-only offline', async () => {
     const db = await storeWith();
     await db.run('INSERT INTO conversations (project_id, id, row_json) VALUES (?, ?, ?)', [gid(7), gid(41), JSON.stringify(conversationRow(41))]);
-    await db.run('INSERT INTO messages (project_id, conversation_id, id, row_json) VALUES (?, ?, 1, ?)', [gid(7), gid(41), JSON.stringify(messageRow(1))]);
+    await db.run('INSERT INTO messages (project_id, conversation_id, id, row_json) VALUES (?, ?, ?, ?)', [gid(7), gid(41), gid(1), JSON.stringify(messageRow(1))]);
     const server = fakeServer();
     server.on('GET', '/elitea_core/conversation/', 'network_error');
     const offline = await fetchConversation(gid(7), gid(41), server.client);
@@ -169,7 +169,7 @@ describe('offline fallback in the queries', () => {
     server.on('GET', '/notifications/', 'network_error');
     const rows = await fetchNotifications(gid(7), server.client);
     expect(isOfflineCopy(rows)).toBe(true);
-    expect(rows.map((r) => r.id).sort()).toEqual([1, 2]);
+    expect(rows.map((r) => r.id).sort()).toEqual([gid(1), gid(2)].sort());
     expect(await fetchUnseenCount(gid(7), server.client)).toBe(1);
   });
 });
@@ -243,12 +243,18 @@ describe('offline cold start answers from the saved copy quickly (DEF-R5)', () =
 
   // F4: the short deadline is for showing a saved copy; with none, the read keeps the full deadline.
   it('keeps waiting for the workspace when the store is open but holds no copy of this read', async () => {
+    // The workspace answers only after the store said that it has no copy, so the test does not
+    // depend on which of two timers a busy machine runs first.
+    let answer = (_text: string): void => {};
     const online = (signal: AbortSignal | undefined) =>
       new Promise<string>((resolve, reject) => {
-        setTimeout(() => resolve('answered'), 30);
+        answer = resolve;
         signal?.addEventListener('abort', () => reject(new Error('aborted')));
       });
-    const offline = jest.fn(async () => null);
+    const offline = jest.fn(async () => {
+      setTimeout(() => answer('answered'), 0);
+      return null;
+    });
     expect(await readWithFallback(online, offline, { store: openStore, deadlineMs: 5 })).toBe('answered');
     expect(offline).toHaveBeenCalled();
   });

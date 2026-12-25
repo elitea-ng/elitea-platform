@@ -6,7 +6,7 @@
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import type { AgentWorkforceAgent, AgentWorkforceNarrowing, AgentWorkforceProposal } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
-import { parseObjectId } from '@elitea/client-core/ids';
+import { parseObjectId, sameId } from '@elitea/client-core/ids';
 
 /** The ladder stages, in order. A person may also propose delete. */
 export const STAGES = ['watch', 'demote', 'suspend', 'retire', 'delete'] as const;
@@ -48,7 +48,7 @@ export function statusLabel(status: string): string {
 export function agentStateLabel(agent: AgentWorkforceAgent): string {
   if (agent.lifecycle_state === 'deleted') return t('features.agentWorkforce.state.deleted', 'Deleted');
   if (agent.lifecycle_state === 'retired') return t('features.agentWorkforce.state.retired', 'Retired');
-  if (agent.suspension_id > 0) return t('features.agentWorkforce.state.suspended', 'Suspended');
+  if (agent.suspension_id !== null) return t('features.agentWorkforce.state.suspended', 'Suspended');
   if (agent.under_review) return t('features.agentWorkforce.state.watch', 'Under review');
   return t('features.agentWorkforce.state.active', 'Active');
 }
@@ -76,16 +76,16 @@ function appealable(proposal: AgentWorkforceProposal): boolean {
 }
 
 /** A manager other than the one who decided, and not the owner, reviews an open appeal. */
-function mayReviewAppeal(proposal: AgentWorkforceProposal, manager: boolean, owner: boolean, callerId: number | undefined): boolean {
+function mayReviewAppeal(proposal: AgentWorkforceProposal, manager: boolean, owner: boolean, callerId: string | undefined): boolean {
   if (proposal.appeal_state !== 'open' || !manager || owner || callerId === undefined) return false;
-  return proposal.decided_by_user_id !== callerId;
+  return !sameId(proposal.decided_by_user_id, callerId);
 }
 
 /**
  * What the caller may do with a proposal, mirroring the server's rules (the
  * server decides; this only hides buttons that would be refused).
  */
-export function abilitiesFor(proposal: AgentWorkforceProposal, agent: AgentWorkforceAgent, callerId: number | undefined): ProposalAbilities {
+export function abilitiesFor(proposal: AgentWorkforceProposal, agent: AgentWorkforceAgent, callerId: string | undefined): ProposalAbilities {
   const manager = agent.can_manage === true;
   const owner = agent.is_owner === true;
   const open = isOpen(proposal);

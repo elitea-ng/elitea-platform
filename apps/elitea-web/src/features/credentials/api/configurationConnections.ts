@@ -87,7 +87,7 @@ export async function batchTestConfigurationConnection(
 
 export async function toggleConfigurationSharing(
   projectId: ProjectId,
-  configId: string | number,
+  configId: string,
   shared: boolean,
 ): Promise<ConfigurationWire> {
   return fetchData<ConfigurationWire>(`/configurations/configuration/${projectId}/${configId}`, {

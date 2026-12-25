@@ -52,9 +52,9 @@ const principal = {
 function transcript(conversationId: string, notices: unknown[], streaming: boolean) {
   return {
     items: [
-      { id: '9101', uid: USER_ID, role: 'user', content: 'Commit the change', conversation_id: conversationId, created_at: '2026-11-17T10:00:00Z' },
+      { id: testGuid(9101), uid: USER_ID, role: 'user', content: 'Commit the change', conversation_id: conversationId, created_at: '2026-11-17T10:00:00Z' },
       {
-        id: '9102',
+        id: testGuid(9102),
         uid: ANSWER_ID,
         role: 'assistant',
         content: streaming ? '' : 'I could not ask Agent1 to commit.',
@@ -135,7 +135,7 @@ test.describe('delegation notice in the chat (fixture)', () => {
       kind: 'narrowed',
       reason: 'stale',
       edge,
-      grant_id: 5,
+      grant_id: testGuid(5),
       missing: [{ kind: 'toolkit', name: 'Database' }],
       can_review: true,
     };

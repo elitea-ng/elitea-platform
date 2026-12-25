@@ -24,7 +24,7 @@ func TestCurrentConfigurationLifecycleOutboxClaimPreservesSnapshotAndBindings(t 
 			ConfigurationUuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 			Revision:          3,
 			Operation:         string(configurationapp.CurrentConfigurationUpdated),
-			ActorID:           42,
+			ActorID:           objectids.PG(objectids.UserIDFromTestNumber(42)),
 			SanitizedSnapshot: snapshot,
 			SnapshotDigest:    digest,
 			AttemptCount:      2,
@@ -50,7 +50,7 @@ func TestCurrentConfigurationLifecycleOutboxClaimPreservesSnapshotAndBindings(t 
 	event := events[0]
 	if event.EventID != queries.claimRows[0].EventID || event.ProjectID != objectids.ProjectIDFromTestNumber(7) ||
 		event.ConfigurationUUID != queries.claimRows[0].ConfigurationUuid || event.Revision != 3 ||
-		event.Operation != configurationapp.CurrentConfigurationUpdated || event.ActorID != 42 ||
+		event.Operation != configurationapp.CurrentConfigurationUpdated || event.ActorID != objectids.UserIDFromTestNumber(42) ||
 		event.AttemptCount != 2 || event.LeaseToken != "lease.batch-1" ||
 		!bytes.Equal(event.Snapshot, snapshot) || !bytes.Equal(event.SnapshotDigest[:], digest) {
 		t.Fatalf("event=%#v", event)
@@ -248,7 +248,7 @@ func currentConfigurationLifecycleClaimRowForTest(
 		ConfigurationUuid: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
 		Revision:          1,
 		Operation:         string(configurationapp.CurrentConfigurationCreated),
-		ActorID:           42,
+		ActorID:           objectids.PG(objectids.UserIDFromTestNumber(42)),
 		SanitizedSnapshot: []byte(`{}`),
 		SnapshotDigest:    bytes.Repeat([]byte{1}, 32),
 		AttemptCount:      1,

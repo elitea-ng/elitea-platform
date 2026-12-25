@@ -47,7 +47,7 @@ export interface DelegationNotice {
   readonly missing: readonly DelegationMissing[];
   /** How many there were when more than `missing` lists. */
   readonly missingTotal: number;
-  readonly grantId?: number;
+  readonly grantId?: string;
   readonly depth?: number;
   readonly maxDepth?: number;
   /** True when the viewer may open the grant review. Unset when the server did not say. */
@@ -113,7 +113,7 @@ export function parseDelegationNotice(value: unknown): DelegationNotice | undefi
   const callerName = text(edge?.caller_name);
   const callerId = idOrNone(edge?.caller_id);
   const calleeId = idOrNone(edge?.callee_id);
-  const grantId = positive(raw.grant_id);
+  const grantId = idOrNone(raw.grant_id);
   const depth = positive(raw.depth);
   const maxDepth = positive(raw.max_depth);
   return {

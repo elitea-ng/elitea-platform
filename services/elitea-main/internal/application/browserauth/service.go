@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"sync"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/identity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browserflow"
@@ -375,7 +375,7 @@ func (s *Service) Complete(
 	if assertion.Expiration != nil && !now.Before(*assertion.Expiration) {
 		return refused(SignInAuthenticationNotRecent, ErrAuthenticationExpired)
 	}
-	if err := authenticatedState(assertion, 1).Validate(); err != nil {
+	if err := authenticatedState(assertion, objectids.New[objectids.UserID]()).Validate(); err != nil {
 		return refused(SignInAssertionInvalid, ErrUnauthenticated)
 	}
 
@@ -394,7 +394,7 @@ func (s *Service) Complete(
 			// The identity authenticated: the account acted, and is refused.
 			failure := SignInFailure{Reason: SignInAccountSuspended}
 			var suspended *identity.SuspendedIdentityError
-			if errors.As(err, &suspended) && suspended.UserID > 0 {
+			if errors.As(err, &suspended) && suspended.UserID.Valid() {
 				failure.UserID = suspended.UserID
 			}
 			return CompleteResult{Failure: failure}, ErrUnauthenticated
@@ -418,7 +418,7 @@ func (s *Service) Complete(
 			err,
 		)
 	}
-	if provisioned.UserID <= 0 {
+	if !provisioned.UserID.Valid() {
 		return refused(SignInProvisioningFailed, ErrUnauthenticated)
 	}
 	if provisioned.Suspended {
@@ -483,7 +483,7 @@ func (s *Service) Authorize(ctx context.Context, sessionID string) (Authorizatio
 		return Authorization{}, ErrAuthenticationExpired
 	}
 
-	userID := strconv.FormatInt(*state.UserID, 10)
+	userID := state.UserID.String()
 	principal, err := s.principalValidator.ValidatePrincipal(ctx, auth.User{
 		ID:       userID,
 		UserID:   userID,
@@ -539,7 +539,7 @@ func (s *Service) Logout(ctx context.Context, sessionID string) (LogoutContext, 
 	}, nil
 }
 
-func authenticatedState(assertion browserflow.VerifiedAssertion, userID int64) sessionstate.State {
+func authenticatedState(assertion browserflow.VerifiedAssertion, userID objectids.UserID) sessionstate.State {
 	provider := assertion.Provider
 	return sessionstate.State{
 		SchemaVersion:      sessionstate.CurrentSchemaVersion,

@@ -235,7 +235,7 @@ func TestThe21stOpenPlanOfAPersonAndThe501stOfTheDeploymentAreRefused(t *testing
 	h.exec(`
 		INSERT INTO elitea_auth.admin_plans (id, person_id, client_id, token_id, scopes, credential_kind, tool, fingerprint, state, level,
 		                                     summary, steps, standing_hash, grant_hash, expires_at)
-		SELECT 'pl_' || md5(g::text), 900000 + g, client_id, token_id, scopes, credential_kind, tool, md5(g::text) || md5(g::text), 'ready', level,
+		SELECT 'pl_' || md5(g::text), lpad((900000 + g)::text, 32, '0')::uuid, client_id, token_id, scopes, credential_kind, tool, md5(g::text) || md5(g::text), 'ready', level,
 		       summary, steps, standing_hash, grant_hash, now() + interval '30 minutes'
 		  FROM elitea_auth.admin_plans, generate_series(1, 500) g
 		 WHERE id = (SELECT id FROM elitea_auth.admin_plans WHERE person_id = $1 LIMIT 1)

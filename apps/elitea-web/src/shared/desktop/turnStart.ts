@@ -60,12 +60,12 @@ export interface TurnStartRequest {
    * order the text names them (client-core `addressedTo`). Main routes the message by them; the host starts each next
    * agent itself (`turn_continued` kind `floor`). Absent or empty: the composer's agent answers.
    */
-  addressed_to?: number[] | undefined;
+  addressed_to?: string[] | undefined;
   /**
    * The agent participant meant to answer (#1927), in a thread of several agents: the host answers on it when it is a
    * participant of `application_id` on `version_id` (or unpinned), not on another participant of the same version.
    */
-  participant_id?: number | undefined;
+  participant_id?: string | undefined;
   /** The answering agent is a cloud agent of the thread (participant `executor: cloud`): text only, never the workspace. */
   cloud_agent?: boolean | undefined;
   /**

@@ -82,8 +82,8 @@ export function BrandPreviewApp({ bootstrap }: { readonly bootstrap: BootstrapRe
       sx={(theme) => ({
         minHeight: '100vh',
         padding: 3,
-        backgroundColor: theme.vars.palette.background.default,
-        color: theme.vars.palette.text.primary,
+        backgroundColor: theme.vars.palette.role.bg,
+        color: theme.vars.palette.role.textMuted,
         display: 'flex',
         flexDirection: 'column',
         gap: 3,
@@ -95,7 +95,7 @@ export function BrandPreviewApp({ bootstrap }: { readonly bootstrap: BootstrapRe
           {t('entries.brandPreview.title', 'Brand preview')}
         </Typography>
         <Chip size="small" label={state.sourceLabel} data-testid="brand-preview-source" />
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall">
           {t('entries.brandPreview.subtitle', 'Offline. Open from disk, load a branding package, iterate, export.')}
         </Typography>
       </Box>

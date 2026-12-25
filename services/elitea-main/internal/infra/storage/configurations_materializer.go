@@ -9,7 +9,6 @@ import (
 	"maps"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -46,7 +45,7 @@ type CurrentAgentPrebuiltMCPResolver interface {
 	ResolveCurrentAgentPrebuiltMCP(
 		context.Context,
 		objectids.ProjectID,
-		int32,
+		objectids.UserID,
 		string,
 		map[string]any,
 		func(map[string]any) (map[string]any, error),
@@ -108,7 +107,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		actorID, ok := positiveCurrentMaterializationID(authorization.ActorID)
+		actorID, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -129,7 +128,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		if _, ok := positiveCurrentMaterializationID(authorization.ActorID); !ok ||
+		if _, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID); !ok ||
 			authorization.SemanticRole != executiondomain.ToolkitExecuteReadRequestRole {
 			return nil, ErrContentRejected
 		}
@@ -140,7 +139,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		actorID, ok := positiveCurrentMaterializationID(authorization.ActorID)
+		actorID, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID)
 		if !ok {
 			return nil, ErrContentRejected
 		}
@@ -158,7 +157,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 		if !ok {
 			return nil, ErrContentRejected
 		}
-		if _, ok := positiveCurrentMaterializationID(authorization.ActorID); !ok {
+		if _, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID); !ok {
 			return nil, ErrContentRejected
 		}
 		switch authorization.SemanticRole {
@@ -183,7 +182,7 @@ func (m *CurrentConfigurationsMaterializer) MaterializeContent(
 	if !ok {
 		return nil, ErrContentRejected
 	}
-	if _, ok := positiveCurrentMaterializationID(authorization.ActorID); !ok {
+	if _, ok := guidCurrentMaterialization[objectids.UserID](authorization.ActorID); !ok {
 		return nil, ErrContentRejected
 	}
 
@@ -242,7 +241,7 @@ func (m *CurrentConfigurationsMaterializer) materializeToolkitExecuteRead(
 func (m *CurrentConfigurationsMaterializer) materializeAgentExecution(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int32,
+	actorID objectids.UserID,
 	capabilityID string,
 	source []byte,
 	maxBytes int64,
@@ -461,7 +460,7 @@ func validFlatDBSnapshotSQLConfig(cfg map[string]any) bool {
 // ends that branch typed (graph.fanout.credential_unavailable) and never
 // resumes it "authorized". A malformed reference refuses the content.
 func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
-	ctx context.Context, projectID objectids.ProjectID, actorID int32, request *runtimev1.AgentExecutionInputV1, maxBytes int64,
+	ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, request *runtimev1.AgentExecutionInputV1, maxBytes int64,
 ) error {
 	references := request.GetMcpTokenReferences()
 	if len(references) == 0 {
@@ -506,7 +505,7 @@ func (m *CurrentConfigurationsMaterializer) materializeDelegatedCredentials(
 func (m *CurrentConfigurationsMaterializer) materializeCurrentAgentTools(
 	ctx context.Context,
 	projectID objectids.ProjectID,
-	actorID int32,
+	actorID objectids.UserID,
 	tools []any,
 	walker *currentFrozenConfigurationWalker,
 ) error {
@@ -938,11 +937,6 @@ func guidCurrentMaterialization[T ~[16]byte](value string) (T, bool) {
 	return objectids.Param[T](value)
 }
 
-func positiveCurrentMaterializationID(value string) (int32, bool) {
-	parsed, err := strconv.ParseInt(value, 10, 32)
-	return int32(parsed), err == nil && parsed > 0 && parsed <= math.MaxInt32 && strconv.FormatInt(parsed, 10) == value
-}
-
 func currentMaterializationError(ctx context.Context, err error) error {
 	if contextErr := ctx.Err(); contextErr != nil {
 		return contextErr
@@ -969,11 +963,11 @@ var _ ContentMaterializer = (*CurrentConfigurationsMaterializer)(nil)
 // after RuntimeApplicationVersionService has authorized its parent claim.
 func (m *CurrentConfigurationsMaterializer) MaterializeCurrentApplicationVersion(
 	ctx context.Context,
-	projectID objectids.ProjectID, actorID int32,
+	projectID objectids.ProjectID, actorID objectids.UserID,
 	applicationID objectids.ApplicationID, versionID objectids.ApplicationVersionID,
 	source json.RawMessage,
 ) (json.RawMessage, error) {
-	if m == nil || !projectID.Valid() || actorID <= 0 || !applicationID.Valid() || !versionID.Valid() || ctx == nil {
+	if m == nil || !projectID.Valid() || !actorID.Valid() || !applicationID.Valid() || !versionID.Valid() || ctx == nil {
 		return nil, ErrContentRejected
 	}
 	version, err := decodeCurrentMaterializationObject(source)

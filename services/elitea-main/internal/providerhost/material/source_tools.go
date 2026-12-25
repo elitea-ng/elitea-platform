@@ -35,7 +35,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -55,7 +54,7 @@ type GrantRecorder interface {
 
 // SourceToolGrants reads it back (*repos.CallbackTokenGrants).
 type SourceToolGrants interface {
-	AdmitsSourceTool(ctx context.Context, projectID objectids.ProjectID, userID, tokenID int64, toolkitID objectids.ToolkitID, provider, tool string) (bool, error)
+	AdmitsSourceTool(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, tokenID objectids.TokenID, toolkitID objectids.ToolkitID, provider, tool string) (bool, error)
 }
 
 var (
@@ -105,14 +104,14 @@ func (rw SourceRewriter) ToolRewriteFor(sourceTool string, grantTools, readTools
 }
 
 func (rw SourceRewriter) recordedGrant(tool string) Rewriter {
-	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error) {
+	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID) ([]byte, Grant, error) {
 		envelope, err := Read(body)
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		user, userOK := NarrowRowID(userID)
+		user, userOK := userID, userID.Valid()
 		if !projectID.Valid() || !userOK {
-			return nil, Grant{}, fmt.Errorf("%w: project %s user %d is out of range",
+			return nil, Grant{}, fmt.Errorf("%w: project %s user %s is not an id",
 				ErrSourceRefused, projectID, userID)
 		}
 		// The model first: a refused model opens no vault.
@@ -170,7 +169,7 @@ const ExpandedSourcesField = "expanded_sources"
 // refused source does not refuse the question. The caller checks the model
 // first, so a refused model opens no vault.
 func (rw SourceRewriter) expandForReads(
-	ctx context.Context, envelope *Envelope, project objectids.ProjectID, user int32, sources []objectids.ToolkitID, rows grantRows,
+	ctx context.Context, envelope *Envelope, project objectids.ProjectID, user objectids.UserID, sources []objectids.ToolkitID, rows grantRows,
 ) error {
 	if err := envelope.DropToolParameter(ExpandedSourcesField); err != nil {
 		return err
@@ -312,14 +311,14 @@ func referencedRowID(value any) (objectids.ToolkitID, bool) {
 // callback bearer is minted and no grant is recorded: the engine reads the
 // files itself with each source's own credential and stores nothing.
 func (rw SourceRewriter) ReadRewrite() Rewriter {
-	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID int64) ([]byte, Grant, error) {
+	return func(ctx context.Context, body io.Reader, projectID objectids.ProjectID, userID objectids.UserID) ([]byte, Grant, error) {
 		envelope, err := Read(body)
 		if err != nil {
 			return nil, Grant{}, err
 		}
-		user, userOK := NarrowRowID(userID)
+		user, userOK := userID, userID.Valid()
 		if !projectID.Valid() || !userOK {
-			return nil, Grant{}, fmt.Errorf("%w: project %s user %d is out of range",
+			return nil, Grant{}, fmt.Errorf("%w: project %s user %s is not an id",
 				ErrSourceRefused, projectID, userID)
 		}
 		_, sources, rows, err := rw.grantSources(ctx, envelope, projectID)
@@ -406,10 +405,10 @@ func sourceToolAdmitted(
 	if !ok {
 		return false
 	}
-	tokenID, tokenErr := strconv.ParseInt(user.TokenID, 10, 64)
+	tokenID, tokenOK := objectids.Param[objectids.TokenID](user.TokenID)
 	projectID, projectOK := objectids.Param[objectids.ProjectID](chi.URLParam(r, "projectID"))
 	toolkitID, toolkitOK := objectids.Param[objectids.ToolkitID](chi.URLParam(r, "toolID"))
-	if tokenErr != nil || !projectOK || !toolkitOK {
+	if !tokenOK || !projectOK || !toolkitOK {
 		return false
 	}
 	if user.TokenProjectID != nil && *user.TokenProjectID != projectID {

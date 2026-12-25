@@ -7,7 +7,6 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
@@ -31,7 +30,7 @@ const conversationReadTimeout = 5 * time.Second
 // nothing is written. Only read access is needed, because the marker is the
 // caller's own state.
 //
-// messageID (a numeric message group id or its UUID) reads up to that
+// messageID (the GUID of a message group) reads up to that
 // message: the marker moves to the message group's last write. Empty reads
 // up to now. A message that is not in the conversation answers 404. The
 // marker never moves back: an older message after a newer one keeps the
@@ -51,15 +50,12 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 	if !ok {
 		return conversations.ReadState{}, apierr.NotFound("chat resource not found")
 	}
-	var messagePredicate string
-	switch {
-	case messageID == "":
-	case isDecimalRowID(messageID):
-		messagePredicate = "g.id = $2::bigint"
-	case validUUIDText(messageID):
-		messagePredicate = "g.uuid = $2::uuid"
-	default:
-		return conversations.ReadState{}, apierr.NotFound("message not found")
+	var point objectids.MessageID
+	if messageID != "" {
+		var ok bool
+		if point, ok = objectids.Param[objectids.MessageID](messageID); !ok {
+			return conversations.ReadState{}, apierr.NotFound("message not found")
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, conversationReadTimeout)
 	defer cancel()
@@ -84,17 +80,17 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 			return fmt.Errorf("conversations: read marker: conversation: %w", err)
 		}
 
-		var messageGroupID *int64
+		var messageGroupID *objectids.MessageID
 		var readAt time.Time
-		if messagePredicate == "" {
+		if point.IsZero() {
 			err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT clock_timestamp() AT TIME ZONE 'UTC',
 				(SELECT g.id FROM %s.chat_message_group g WHERE g.conversation_id = $1
-				  ORDER BY g.created_at DESC, g.id DESC LIMIT 1)`, s), id).Scan(&readAt, &messageGroupID)
+				  ORDER BY g.created_at DESC, g.seq DESC LIMIT 1)`, s), id).Scan(&readAt, &messageGroupID)
 		} else {
-			var groupID int64
+			var groupID objectids.MessageID
 			err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT g.id, COALESCE(g.updated_at, g.created_at)
-				FROM %s.chat_message_group g WHERE g.conversation_id = $1 AND %s`, s, messagePredicate),
-				id, messageID).Scan(&groupID, &readAt)
+				FROM %s.chat_message_group g WHERE g.conversation_id = $1 AND g.id = $2`, s),
+				id, point).Scan(&groupID, &readAt)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return apierr.NotFound("message not found")
 			}
@@ -104,7 +100,7 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 			return fmt.Errorf("conversations: read marker: point: %w", err)
 		}
 
-		var lastRead *int64
+		var lastRead *objectids.MessageID
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %[1]s.chat_conversation_reads AS reads
 				(conversation_id, user_id, read_at, last_read_message_id)
 			VALUES ($1, $2, $3, $4)
@@ -136,11 +132,4 @@ func (r *ConversationsRepo) MarkConversationRead(ctx context.Context, projectID,
 		return conversations.ReadState{}, err
 	}
 	return state, nil
-}
-
-// validUUIDText reports whether text parses as a UUID, so a non-UUID message
-// id answers 404 instead of a cast error.
-func validUUIDText(text string) bool {
-	_, err := uuid.Parse(text)
-	return err == nil
 }

@@ -9,7 +9,7 @@ import (
 // EntityAccess answers check 2b: the user is a member of the tenant project
 // and the agent (application) is not hidden from them by folder visibility.
 type EntityAccess interface {
-	AgentAccessible(ctx context.Context, userID int64, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error)
+	AgentAccessible(ctx context.Context, userID objectids.UserID, tenantProjectID objectids.ProjectID, applicationID objectids.ApplicationID) (bool, error)
 }
 
 // EntityAccessGate is check 2b. Project membership alone never creates a
@@ -29,7 +29,7 @@ func (*EntityAccessGate) Name() string { return "entity_access" }
 
 // Evaluate implements Gate.
 func (g *EntityAccessGate) Evaluate(ctx context.Context, r OperationRequest) (GateResult, error) {
-	if r.Subject.UserID <= 0 {
+	if !r.Subject.UserID.Valid() {
 		return GateResult{Reasons: []ReasonCode{ReasonSubjectMissing}}, nil
 	}
 	if !r.Agent.ApplicationID.Valid() || !r.Context.TenantProjectID.Valid() {

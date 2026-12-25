@@ -134,7 +134,7 @@ export function ToolCard({ tool, disabled, isDuplicate = false, context, icon, d
       applicationId: view.applicationId,
       applicationVersionId: view.applicationVersionId,
       agentType: tool.agent_type,
-      // The toolkit instance, not the attachment row: the two id spaces are unrelated (issue 3390).
+      // The toolkit instance (issue 3390).
       toolId: resolveToolkitId(tool),
       projectId: view.projectId,
       viewMode: context.viewMode,

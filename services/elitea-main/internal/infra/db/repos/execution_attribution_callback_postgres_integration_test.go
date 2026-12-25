@@ -2,14 +2,12 @@ package repos
 
 import (
 	"context"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 )
 
 // A provider invocation's execution id is `callback-<token uuid>`
@@ -25,34 +23,24 @@ func TestExecutionAttributionVerifierAcceptsOnlyTheCallersOwnCallbackToken(t *te
 	// every fixture in this package does (seedAuthCoreTables). The binding
 	// table is shared/0071's and carries no foreign key to centry.project.
 	seedAuthCoreTables(t, pool)
-	_, err := pool.Exec(ctx, `
-CREATE TABLE IF NOT EXISTS public.auth_core__token (
-    id SERIAL PRIMARY KEY,
-    uuid VARCHAR(36) UNIQUE,
-    expires TIMESTAMP,
-    user_id INTEGER REFERENCES auth_core__user(id) ON DELETE CASCADE,
-    name TEXT
-)`)
-	require.NoError(t, err)
-	require.NoError(t, dbtest.ApplyPATSecretHash(ctx, pool))
-	var owner, stranger int64
+	var owner, stranger objectids.UserID
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('callback-owner@autotest.local', 'Owner') RETURNING id`).Scan(&owner))
 	require.NoError(t, pool.QueryRow(ctx, `
 INSERT INTO auth_core__user (email, name) VALUES ('callback-stranger@autotest.local', 'Stranger') RETURNING id`).Scan(&stranger))
 	project, otherProject := objectids.ProjectIDFromTestNumber(10), objectids.ProjectIDFromTestNumber(11)
 
-	token := func(uuid string, user int64, expires *time.Time, bound *objectids.ProjectID) string {
-		var id int64
+	token := func(uuid string, user objectids.UserID, expires *time.Time, bound *objectids.ProjectID) string {
+		var id objectids.TokenID
 		require.NoError(t, pool.QueryRow(ctx, `
-INSERT INTO auth_core__token (uuid, expires, user_id, name) VALUES ($1, $2, $3, 'deepwiki callback') RETURNING id`,
+INSERT INTO auth_core__token (id, uuid, expires, user_id, name) VALUES ($1::text::uuid, $1::text, $2, $3, 'deepwiki callback') RETURNING id`,
 			uuid, expires, user).Scan(&id))
 		if bound != nil {
 			_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES ($1, $2)`, id, *bound)
 			require.NoError(t, err)
 		}
-		return strconv.FormatInt(id, 10)
+		return id.String()
 	}
 	now := time.Now().UTC()
 	later, lately, longAgo := now.Add(10*time.Minute), now.Add(-time.Minute), now.Add(-time.Hour)
@@ -62,7 +50,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 	unbound := token("44444444-4444-4444-8444-444444444444", owner, &later, nil)
 	other := token("55555555-5555-4555-8555-555555555555", owner, &later, &project)
 
-	p, u := project.String(), strconv.FormatInt(owner, 10)
+	p, u := project.String(), owner.String()
 	cases := []struct {
 		name, project, user, tokenID, uuid string
 		want                               bool
@@ -72,7 +60,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		{"a token that expired long ago", p, u, expired, "33333333-3333-4333-8333-333333333333", false},
 		{"an unbound token", p, u, unbound, "44444444-4444-4444-8444-444444444444", false},
 		{"another token of the same caller names this one", p, u, other, "11111111-1111-4111-8111-111111111111", false},
-		{"another person", p, strconv.FormatInt(stranger, 10), live, "11111111-1111-4111-8111-111111111111", false},
+		{"another person", p, stranger.String(), live, "11111111-1111-4111-8111-111111111111", false},
 		{"another project", otherProject.String(), u, live, "11111111-1111-4111-8111-111111111111", false},
 		{"a uuid nobody minted", p, u, live, "66666666-6666-4666-8666-666666666666", false},
 		{"an unparseable token id", p, u, "x", "11111111-1111-4111-8111-111111111111", false},
@@ -90,7 +78,7 @@ INSERT INTO elitea_identity.token_project_binding (token_id, project_id) VALUES 
 		_, err := pool.Exec(ctx, `
 INSERT INTO elitea_identity.callback_token_grant
     (token_id, provider, tool, project_id, owner_toolkit_id, source_toolkit_ids)
-VALUES ($1::integer, $2, 'wiki', $3, '00000000-0000-0000-0000-000000000000', '{}'::uuid[])`, tokenID, provider, grantProject)
+VALUES ($1::uuid, $2, 'wiki', $3, '00000000-0000-0000-0000-000000000000', '{}'::uuid[])`, tokenID, provider, grantProject)
 		require.NoError(t, err)
 	}
 	grant(live, "deepwiki", project)
@@ -105,7 +93,7 @@ VALUES ($1::integer, $2, 'wiki', $3, '00000000-0000-0000-0000-000000000000', '{}
 		{"a token that expired long ago", p, u, expired, ""},
 		{"a token without a grant", p, u, unbound, ""},
 		{"a grant for another project", p, u, other, ""},
-		{"another person", p, strconv.FormatInt(stranger, 10), live, ""},
+		{"another person", p, stranger.String(), live, ""},
 		{"an unparseable token id", p, u, "x", ""},
 	}
 	for _, tc := range engines {

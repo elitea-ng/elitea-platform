@@ -122,7 +122,7 @@ func (p *postgresCurrentIndexActivityProjector) projectTerminal(
 	if err != nil {
 		return fmt.Errorf("encode current index Activity terminal metadata: %w", err)
 	}
-	var textID int64
+	var textID objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 WITH admitted AS MATERIALIZED (
     SELECT j.actor_id,
@@ -163,7 +163,7 @@ target AS MATERIALIZED (
 ),
 inserted_group AS (
     INSERT INTO %s (
-        uuid, author_participant_id, conversation_id, meta,
+        id, author_participant_id, conversation_id, meta,
         is_streaming, created_at, updated_at, task_id
     )
     SELECT client_message_id::uuid,
@@ -175,7 +175,7 @@ inserted_group AS (
            $4,
            execution_id
     FROM target
-    ON CONFLICT (uuid) DO NOTHING
+    ON CONFLICT (id) DO NOTHING
     RETURNING id
 ),
 selected_group AS MATERIALIZED (
@@ -185,7 +185,7 @@ selected_group AS MATERIALIZED (
     SELECT message_group.id
     FROM %s AS message_group
     JOIN target
-      ON message_group.uuid = target.client_message_id::uuid
+      ON message_group.id = target.client_message_id::uuid
      AND message_group.conversation_id = target.conversation_id
      AND message_group.author_participant_id = target.participant_id
      AND message_group.task_id = target.execution_id
@@ -200,15 +200,15 @@ target_group AS MATERIALIZED (
         updated_at = $4
     FROM selected_group
     WHERE message_group.id = selected_group.id
-    RETURNING message_group.id, message_group.uuid
+    RETURNING message_group.id
 ),
 inserted_item AS (
     INSERT INTO %s (
-        uuid, item_type, order_index, meta, created_at, updated_at, message_group_id
+        id, item_type, order_index, meta, created_at, updated_at, message_group_id
     )
-    SELECT uuid, 'text_message', 0, '{}'::jsonb, $4, $4, id
+    SELECT id, 'text_message', 0, '{}'::jsonb, $4, $4, id
     FROM target_group
-    ON CONFLICT (uuid) DO NOTHING
+    ON CONFLICT (id) DO NOTHING
     RETURNING id
 ),
 selected_item AS MATERIALIZED (
@@ -218,7 +218,7 @@ selected_item AS MATERIALIZED (
     SELECT item.id
     FROM %s AS item
     JOIN target_group AS target
-      ON item.uuid = target.uuid
+      ON item.id = target.id
      AND item.message_group_id = target.id
      AND item.item_type = 'text_message'
      AND item.order_index = 0
@@ -256,7 +256,7 @@ LIMIT 1`,
 	if err != nil {
 		return fmt.Errorf("project current index Activity terminal: %w", err)
 	}
-	if textID <= 0 {
+	if textID.IsZero() {
 		return errors.New("current index Activity terminal was not projected")
 	}
 	return nil
@@ -321,7 +321,7 @@ func projectCurrentIndexActivityNode(
 	if executionID == "" || generation == 0 || occurredAt.IsZero() {
 		return errors.New("invalid current index Activity node binding")
 	}
-	var traceID int64
+	var traceID objectids.ObjectID
 	err := tx.QueryRow(ctx, fmt.Sprintf(`
 WITH admitted AS MATERIALIZED (
     SELECT j.actor_id,
@@ -362,7 +362,7 @@ target AS MATERIALIZED (
 ),
 inserted AS (
     INSERT INTO %s (
-        uuid, author_participant_id, conversation_id, meta,
+        id, author_participant_id, conversation_id, meta,
         is_streaming, created_at, updated_at, task_id
     )
     SELECT client_message_id::uuid,
@@ -374,7 +374,7 @@ inserted AS (
            $4,
            execution_id
     FROM target
-    ON CONFLICT (uuid) DO NOTHING
+    ON CONFLICT (id) DO NOTHING
     RETURNING id
 ),
 selected_group AS MATERIALIZED (
@@ -384,7 +384,7 @@ selected_group AS MATERIALIZED (
     SELECT message_group.id
     FROM %s AS message_group
     JOIN target
-      ON message_group.uuid = target.client_message_id::uuid
+      ON message_group.id = target.client_message_id::uuid
      AND message_group.conversation_id = target.conversation_id
      AND message_group.author_participant_id = target.participant_id
      AND message_group.task_id = target.execution_id
@@ -415,7 +415,7 @@ updated_trace AS (
           ON candidate.message_group_id = selected_group.id
         WHERE candidate.kind = $13
           AND candidate.run_id = $15
-        ORDER BY candidate.id
+        ORDER BY candidate.seq
         LIMIT 1
         FOR UPDATE
     )
@@ -470,7 +470,7 @@ LIMIT 1`,
 	if err != nil {
 		return fmt.Errorf("project current index Activity node: %w", err)
 	}
-	if traceID <= 0 {
+	if traceID.IsZero() {
 		return errors.New("current index Activity trace was not projected")
 	}
 	return nil

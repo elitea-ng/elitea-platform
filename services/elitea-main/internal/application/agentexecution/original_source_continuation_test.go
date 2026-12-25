@@ -24,7 +24,7 @@ func continuationSourceTools(t *testing.T) (CurrentApplicationTarget, json.RawMe
 	t.Helper()
 	tool := map[string]any{
 		"id": "00000000-0000-0000-0000-000000000044", "type": "application", "name": "nested-agent", "description": nil,
-		"author_id": 11, "toolkit_name": "nested-agent", "agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
+		"author_id": "00000000-0000-0000-0000-000000000011", "toolkit_name": "nested-agent", "agent_type": "agent", "created_at": "2026-08-07T10:00:00Z",
 		"settings": map[string]any{"application_id": "00000000-0000-0000-0000-000000000003", "application_version_id": "00000000-0000-0000-0000-000000000004"},
 		"meta":     map[string]any{}, "variables": []any{}, "is_pinned": false, "author": nil, "online": nil, "icon_meta": nil, "indexes_count": nil,
 	}
@@ -104,7 +104,7 @@ func TestADelegatedChildsContinuationIsFrozenWithoutProjectContext(t *testing.T)
 		owner := &originalSourceOwnerFixture{applicationTools: handles}
 		settings := &currentAgentSettingsResolverStub{result: map[string]any{"url": "https://current.example.invalid/events", "selected_tools": []any{"read"}}}
 		names := &currentAgentNameResolverStub{result: "documentation"}
-		contexts := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
+		contexts := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: objectids.ConfigurationIDFromTestNumber(9), Enabled: true, Content: "Project rules"}}
 		actual, err := NewCurrentApplicationToolSnapshotService(settings, names, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, contexts, objectids.ProjectIDFromTestNumber(1))
 		if err != nil {
 			t.Fatal(err)
@@ -134,7 +134,7 @@ func TestOriginalSourceContinuationRefusesDriftedOriginalHandlesBeforeFreezer(t 
 			target, handles := continuationSourceTools(t)
 			resolver.target = target
 			owner := &originalSourceOwnerFixture{}
-			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), 11, objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
+			if _, err := owner.CaptureOriginalRootSource(t.Context(), RootSourceCaptureRequest{objectids.ProjectIDFromTestNumber(7), objectids.UserIDFromTestNumber(11), objectids.ApplicationIDFromTestNumber(31), objectids.ApplicationVersionIDFromTestNumber(41), target.SourceVersionDetails}); err != nil {
 				t.Fatal(err)
 			}
 			var entries []map[string]any

@@ -3,9 +3,10 @@ package middleware
 import (
 	"context"
 	"errors"
-	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"strings"
 	"testing"
+
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -78,7 +79,7 @@ func TestPersonalProjectID_NamedProjectMember(t *testing.T) {
 		t.Fatalf("unexpected query: %s", sql)
 		return nil
 	})
-	id, err := r.PersonalProjectID(context.Background(), "5")
+	id, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -100,7 +101,7 @@ func TestPersonalProjectID_NamedProjectNotMember_FallsBackToEmail(t *testing.T) 
 		t.Fatalf("unexpected query: %s", sql)
 		return nil
 	})
-	id, err := r.PersonalProjectID(context.Background(), "5")
+	id, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -120,7 +121,7 @@ func TestPersonalProjectID_NoNamedProject_EmailFallback(t *testing.T) {
 		t.Fatalf("unexpected query: %s", sql)
 		return nil
 	})
-	id, err := r.PersonalProjectID(context.Background(), "5")
+	id, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -147,7 +148,7 @@ func TestPersonalProjectID_NoNamedProject_OldNumberEmailIsNoProject(t *testing.T
 			t.Fatalf("unexpected query: %s", sql)
 			return nil
 		})
-		id, err := r.PersonalProjectID(context.Background(), "5")
+		id, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 		if err != nil || id.Valid() {
 			t.Errorf("%q: got (%s, %v), want no project", email, id, err)
 		}
@@ -165,7 +166,7 @@ func TestPersonalProjectID_NoNamedProject_NonSystemEmail(t *testing.T) {
 		t.Fatalf("unexpected query: %s", sql)
 		return nil
 	})
-	id, err := r.PersonalProjectID(context.Background(), "5")
+	id, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -179,7 +180,7 @@ func TestPersonalProjectID_ProjectQueryError(t *testing.T) {
 	r := newResolver(func(sql string, args ...any) pgx.Row {
 		return fakeRow{err: wantErr}
 	})
-	_, err := r.PersonalProjectID(context.Background(), "5")
+	_, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("expected wrapped connection error, got %v", err)
 	}
@@ -216,7 +217,7 @@ func TestPersonalProjectID_UserNotFound(t *testing.T) {
 		t.Fatalf("unexpected query: %s", sql)
 		return nil
 	})
-	id, err := r.PersonalProjectID(context.Background(), "5")
+	id, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -227,7 +228,7 @@ func TestPersonalProjectID_UserNotFound(t *testing.T) {
 
 func TestPersonalProjectID_NilPool(t *testing.T) {
 	r := &DBPersonalProjectResolver{pool: nil}
-	_, err := r.PersonalProjectID(context.Background(), "5")
+	_, err := r.PersonalProjectID(context.Background(), "00000000-0000-0000-0000-000000000005")
 	if err == nil {
 		t.Fatal("expected error for nil pool")
 	}

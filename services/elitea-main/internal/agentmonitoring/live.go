@@ -5,7 +5,6 @@ import (
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"math"
-	"strconv"
 	"time"
 )
 
@@ -45,10 +44,10 @@ type LiveStart struct {
 	VersionID     objectids.ApplicationVersionID
 	DatasetID     string
 	DimensionIDs  []string
-	Actor         int64
-	// UUID is the evaluation run's uuid: the monitoring run's own, so a start
-	// that is repeated finds its run and makes no second one.
-	UUID string
+	Actor         objectids.UserID
+	// EvalRunID is the id the evaluation run gets: the monitoring run's own, so a
+	// start that is repeated finds its run and makes no second one.
+	EvalRunID objectids.ObjectID
 }
 
 // EvalOutcome is the state of the evaluation run of a Live run.
@@ -59,7 +58,7 @@ type EvalOutcome struct {
 	Failed bool
 	// Means is the mean score from 0 to 100 per dimension id, over the scored
 	// cases of the run.
-	Means map[int64]float64
+	Means map[objectids.ObjectID]float64
 }
 
 // Evaluations is the evaluation side of a Live run.
@@ -80,21 +79,15 @@ type NewLiveRun struct {
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	Mode, Trigger string
-	Actor         int64
+	Actor         objectids.UserID
 	// Fallback is "live" and Reason the Hybrid reason, or both empty.
 	Fallback, Reason string
-	AfterRunID       *int64
-}
-
-// LiveRow is a started Live run.
-type LiveRow struct {
-	ID   int64
-	UUID string
+	AfterRunID       *objectids.ObjectID
 }
 
 // PendingLive is a Live run that has not settled.
 type PendingLive struct {
-	ID            int64
+	ID            objectids.ObjectID
 	ApplicationID objectids.ApplicationID
 	VersionID     objectids.ApplicationVersionID
 	Mode          string
@@ -104,11 +97,12 @@ type PendingLive struct {
 
 // LiveStore keeps the monitoring runs of the Live path.
 type LiveStore interface {
-	StartLive(ctx context.Context, run NewLiveRun) (LiveRow, error)
-	Link(ctx context.Context, projectID objectids.ProjectID, runID int64, evalRunID string) error
+	// StartLive records the run and returns its id.
+	StartLive(ctx context.Context, run NewLiveRun) (objectids.ObjectID, error)
+	Link(ctx context.Context, projectID objectids.ProjectID, runID objectids.ObjectID, evalRunID string) error
 	Pending(ctx context.Context, projectID objectids.ProjectID) ([]PendingLive, error)
 	PreviousHeadline(ctx context.Context, projectID objectids.ProjectID, applicationID objectids.ApplicationID, mode string) (*float64, error)
-	FinishRun(ctx context.Context, projectID objectids.ProjectID, runID int64, end RunEnd) error
+	FinishRun(ctx context.Context, projectID objectids.ProjectID, runID objectids.ObjectID, end RunEnd) error
 }
 
 // LiveRunner starts and settles Live runs.
@@ -151,7 +145,7 @@ func (l *LiveRunner) StartLive(ctx context.Context, req RunRequest, fallbackReas
 	if req.Mode == ModeHybrid {
 		run.Fallback, run.Reason = "live", fallbackReason
 	}
-	row, err := l.store.StartLive(ctx, run)
+	runID, err := l.store.StartLive(ctx, run)
 	if errors.Is(err, ErrRunInProgress) {
 		return true, nil
 	}
@@ -160,23 +154,23 @@ func (l *LiveRunner) StartLive(ctx context.Context, req RunRequest, fallbackReas
 	}
 	ids := make([]string, 0, len(req.Dimensions))
 	for _, dimension := range req.Dimensions {
-		ids = append(ids, strconv.FormatInt(dimension.ID, 10))
+		ids = append(ids, dimension.ID.String())
 	}
 	evalID, err := l.evals.Start(ctx, LiveStart{
 		ProjectID: req.ProjectID, ApplicationID: req.ApplicationID, VersionID: req.VersionID,
-		DatasetID: dataset, DimensionIDs: ids, Actor: req.Actor, UUID: row.UUID,
+		DatasetID: dataset, DimensionIDs: ids, Actor: req.Actor, EvalRunID: runID,
 	})
 	if err != nil {
 		code := ErrorLiveStartFailed
 		if errors.Is(err, ErrBudgetExhausted) {
 			code = ErrorBudgetExhausted
 		}
-		if endErr := l.store.FinishRun(ctx, req.ProjectID, row.ID, RunEnd{Status: RunErrored, ErrorCode: code}); endErr != nil {
+		if endErr := l.store.FinishRun(ctx, req.ProjectID, runID, RunEnd{Status: RunErrored, ErrorCode: code}); endErr != nil {
 			return false, endErr
 		}
 		return true, nil
 	}
-	return true, l.store.Link(ctx, req.ProjectID, row.ID, evalID)
+	return true, l.store.Link(ctx, req.ProjectID, runID, evalID)
 }
 
 // Settle ends the Live runs of a project whose evaluation run is over, with the
@@ -252,7 +246,7 @@ func (l *LiveRunner) settleOne(ctx context.Context, projectID objectids.ProjectI
 // Failed when a scored dimension misses its target, Warning when every target
 // is met and the headline fell WarningDrop or more against the previous run of
 // the same mode, Passed otherwise. No mean on any dimension gives no outcome.
-func liveOutcome(dimensions []RunDimension, means map[int64]float64, previous *float64) (*float64, string) {
+func liveOutcome(dimensions []RunDimension, means map[objectids.ObjectID]float64, previous *float64) (*float64, string) {
 	total, count, failed := 0.0, 0, false
 	for _, dimension := range dimensions {
 		mean, scored := means[dimension.ID]

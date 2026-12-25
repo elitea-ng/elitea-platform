@@ -75,9 +75,9 @@ func TestComposedLocalWorkFenceOpensForCloudIdleOnlyWithTheExecutorSeam(t *testi
 	author := database.SeedUser(t, "local-work@example.test", "Local work")
 	chat := database.SeedChat(t, project, dbtest.ChatSeed{Name: "local work", Source: "local_work", AuthorID: author})
 	conversation := chat.String()
-	var dummy int64
+	var dummy objectids.ParticipantID
 	if err := pool.QueryRow(ctx, `
-INSERT INTO `+database.Schema(project)+`.chat_participants (uuid, entity_name, entity_meta, meta)
+INSERT INTO `+database.Schema(project)+`.chat_participants (id, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), 'dummy', '{}'::jsonb, '{}'::json) RETURNING id`).Scan(&dummy); err != nil {
 		t.Fatal(err)
 	}

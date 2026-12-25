@@ -412,7 +412,7 @@ type mandateView struct {
 	TenantProjectID  objectids.ProjectID `json:"tenant_project_id"`
 	Kind             string              `json:"kind"`
 	AgentBindingID   string              `json:"agent_binding_id"`
-	SubjectUserID    *int64              `json:"subject_user_id"`
+	SubjectUserID    *objectids.UserID   `json:"subject_user_id"`
 	DelegationID     *string             `json:"delegation_id"`
 	OperationScopes  []string            `json:"operation_scopes"`
 	ResourceScopes   []string            `json:"resource_scopes"`
@@ -474,7 +474,7 @@ type mandateCreate struct {
 	TenantProjectID objectids.ProjectID `json:"tenant_project_id"`
 	Kind            string              `json:"kind"`
 	AgentBindingID  string              `json:"agent_binding_id"`
-	SubjectUserID   *int64              `json:"subject_user_id"`
+	SubjectUserID   *objectids.UserID   `json:"subject_user_id"`
 	DelegationID    *string             `json:"delegation_id"`
 	OperationScopes []string            `json:"operation_scopes"`
 	ResourceScopes  []string            `json:"resource_scopes"`

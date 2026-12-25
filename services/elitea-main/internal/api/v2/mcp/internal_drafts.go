@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	draftsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/drafts"
@@ -25,7 +24,7 @@ func WithInternalDraftHandler(handler *draftsapi.Handler) Option {
 
 func internalDraftTool(operation internalDraftOperation) Tool {
 	properties := map[string]any{
-		"project_id":       intProperty("Current project ID. The server verifies this value."),
+		"project_id":       guidProperty("Current project ID. The server verifies this value."),
 		"user_description": boundedStringProperty("Describe the requested draft or changes.", 1, 1<<20),
 		"llm_settings": objectSchema(map[string]any{
 			"model_name":       stringProperty("Optional model name within the authorized project."),
@@ -41,8 +40,8 @@ func internalDraftTool(operation internalDraftOperation) Tool {
 	switch operation {
 	case internalDraftSkill:
 		tool.permission = "models.applications.skills.create"
-		properties["skill_id"] = intProperty("Stored skill ID. Supply it together with version_id for an edit draft.")
-		properties["version_id"] = intProperty("Stored version ID within the selected skill.")
+		properties["skill_id"] = guidProperty("Stored skill ID. Supply it together with version_id for an edit draft.")
+		properties["version_id"] = guidProperty("Stored version ID within the selected skill.")
 	case internalDraftProjectContext:
 		tool.permission = "models.project_context.edit"
 		properties["current_project_background"] = nullableBoundedProjectContextString("Existing project background to revise.", 2500)
@@ -55,16 +54,16 @@ func (h *Handler) callInternalDraftTool(r *http.Request, projectID objectids.Pro
 	if h.internalDrafts == nil {
 		return errorResult("this deployment cannot execute internal draft tools; nothing was executed")
 	}
-	return h.callInternalTool(r, projectID, target, arguments, "draft", func(actorID int64) (internalApplicationExecution, error) {
+	return h.callInternalTool(r, projectID, target, arguments, "draft", func(actorID objectids.UserID) (internalApplicationExecution, error) {
 		return h.executeInternalDraft(r.Context(), projectID, actorID, target.internalDraftOperation, arguments)
 	})
 }
 
-func (h *Handler) executeInternalDraft(ctx context.Context, projectID objectids.ProjectID, actorID int64, operation internalDraftOperation, arguments map[string]any) (internalApplicationExecution, error) {
+func (h *Handler) executeInternalDraft(ctx context.Context, projectID objectids.ProjectID, actorID objectids.UserID, operation internalDraftOperation, arguments map[string]any) (internalApplicationExecution, error) {
 	if err := ctx.Err(); err != nil {
 		return internalApplicationExecution{}, err
 	}
-	actor := strconv.FormatInt(actorID, 10)
+	actor := actorID.String()
 	principal, ok := auth.UserFromContext(ctx)
 	if !ok {
 		principal = auth.User{ID: actor}

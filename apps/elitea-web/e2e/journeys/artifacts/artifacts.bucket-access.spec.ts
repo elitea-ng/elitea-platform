@@ -101,22 +101,22 @@ async function seedAclBucket(request: APIRequestContext, projectId: string, buck
 }
 
 /** Any project member's own database id, from the project member listing. */
-async function resolveUserId(request: APIRequestContext, projectId: string, email: string): Promise<number> {
+async function resolveUserId(request: APIRequestContext, projectId: string, email: string): Promise<string> {
   const response = await request.get(`/api/v2/admin/users/default/${projectId}?limit=100&offset=0`);
   expect(response.status(), await response.text()).toBe(200);
   const body = (await response.json()) as { rows: Array<{ id: string; email: string }> };
   const user = body.rows.find((row) => row.email === email);
   expect(user, `${email} must be a member of project ${projectId}`).toBeDefined();
-  return Number((user as { id: string }).id);
+  return (user as { id: string }).id;
 }
 
 /** The member persona's own database id, from the project member listing. */
-async function memberUserId(request: APIRequestContext, projectId: string): Promise<number> {
+async function memberUserId(request: APIRequestContext, projectId: string): Promise<string> {
   return resolveUserId(request, projectId, MEMBER_EMAIL);
 }
 
 /** Remove every exception this spec could have left behind. */
-async function clearExceptions(request: APIRequestContext, projectId: string, userId: number): Promise<void> {
+async function clearExceptions(request: APIRequestContext, projectId: string, userId: string): Promise<void> {
   const response = await request.put(`/api/v2/artifacts/bucket_permissions/${projectId}`, {
     data: { user_id: userId, bucket_permissions: {} },
   });
@@ -202,7 +202,7 @@ test.describe('J20 artifacts bucket access lists', () => {
     const stored = await request.get(`/api/v2/artifacts/bucket_permissions/${projectId}`);
     expect(stored.status(), await stored.text()).toBe(200);
     const body = (await stored.json()) as {
-      rows: Array<{ user_id: number; bucket_permissions: Record<string, string[]> }>;
+      rows: Array<{ user_id: string; bucket_permissions: Record<string, string[]> }>;
     };
     const row = body.rows.find((entry) => entry.user_id === userId);
     expect(row?.bucket_permissions[ACL_BUCKET]).toEqual(['read']);
@@ -329,9 +329,9 @@ test.describe('J20 artifacts bucket access lists', () => {
       const readBucketPermissions = async () => {
         const response = await request.get(`/api/v2/artifacts/bucket_permissions/${projectId}`);
         expect(response.status()).toBe(200);
-        return (await response.json()) as { rows: Array<{ user_id: number; bucket_permissions: Record<string, string[]> }> };
+        return (await response.json()) as { rows: Array<{ user_id: string; bucket_permissions: Record<string, string[]> }> };
       };
-      const byId = (rows: Array<{ user_id: number; bucket_permissions: Record<string, string[]> }>, id: number) =>
+      const byId = (rows: Array<{ user_id: string; bucket_permissions: Record<string, string[]> }>, id: string) =>
         rows.find((r) => r.user_id === id)?.bucket_permissions[BULK_BUCKET];
 
       await expect

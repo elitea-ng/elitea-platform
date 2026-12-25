@@ -8,9 +8,10 @@
 -- name: ListOwnedPATs :many
 SELECT
     token.id,
+    token.lookup_no,
     token.uuid,
     token.expires,
-    COALESCE(token.user_id, 0)::integer AS user_id,
+    token.user_id,
     token.name,
     -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
     -- typing it as a plain id, which could not read the NULL.
@@ -21,19 +22,20 @@ SELECT
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
-WHERE token.user_id = sqlc.arg(user_id)::integer
+WHERE token.user_id = sqlc.arg(user_id)
   AND token.uuid IS NOT NULL
   -- A token the platform issued for a run, a toolkit or a callback (shared
   -- 0375, issue 2961) is short-lived and nobody holds it: it is not listed.
   AND token.purpose IS NULL
-ORDER BY token.id;
+ORDER BY token.seq;
 
 -- name: GetOwnedPAT :one
 SELECT
     token.id,
+    token.lookup_no,
     token.uuid,
     token.expires,
-    COALESCE(token.user_id, 0)::integer AS user_id,
+    token.user_id,
     token.name,
     -- A LEFT JOIN column: NULL for an unbound token. The cast keeps sqlc from
     -- typing it as a plain id, which could not read the NULL.
@@ -44,10 +46,10 @@ SELECT
 FROM public.auth_core__token AS token
 LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
-WHERE token.uuid = sqlc.arg(uuid)::text
+WHERE token.id = sqlc.arg(id)
   AND token.uuid IS NOT NULL
   AND token.purpose IS NULL
-  AND token.user_id = sqlc.arg(user_id)::integer;
+  AND token.user_id = sqlc.arg(user_id);
 
 -- admin_access and admin_scopes (shared 0265, ADR-0059 R1.1) are returned here
 -- and by the list, get and principal queries for the resolver (R1.2a) and the
@@ -60,23 +62,25 @@ WHERE token.uuid = sqlc.arg(uuid)::text
 -- issuers (authsvc.PurposeTokenMinter, the callback minter); the token route
 -- passes NULL and never reads it from a request.
 -- name: CreatePATForActiveUser :one
-INSERT INTO public.auth_core__token (uuid, expires, user_id, name, secret_hash, purpose)
+INSERT INTO public.auth_core__token (id, uuid, expires, user_id, name, secret_hash, purpose)
 SELECT
-    sqlc.arg(uuid)::varchar(36),
+    sqlc.arg(id)::uuid,
+    (sqlc.arg(id)::uuid)::text,
     sqlc.narg(expires)::timestamp without time zone,
     owner.id,
     sqlc.narg(name)::text,
     sqlc.narg(secret_hash)::bytea,
     sqlc.narg(purpose)::text
 FROM public.auth_core__user AS owner
-WHERE owner.id = sqlc.arg(user_id)::integer
+WHERE owner.id = sqlc.arg(user_id)
   AND owner.suspended = false
   AND lower(owner.email) IS DISTINCT FROM 'break-glass@centry.user'
 RETURNING
     id,
+    lookup_no,
     uuid,
     expires,
-    COALESCE(user_id, 0)::integer AS user_id,
+    user_id,
     name,
     admin_access,
     admin_scopes,
@@ -88,7 +92,7 @@ RETURNING
 -- (spec-llm-project-scope §4).
 -- name: CreateTokenProjectBinding :exec
 INSERT INTO elitea_identity.token_project_binding (token_id, project_id)
-VALUES (sqlc.arg(token_id)::integer, sqlc.arg(project_id));
+VALUES (sqlc.arg(token_id), sqlc.arg(project_id));
 
 -- The list and get responses read the binding back through the LEFT JOIN
 -- above, so no point-read query exists. A separate read would be a second round
@@ -103,19 +107,20 @@ VALUES (sqlc.arg(token_id)::integer, sqlc.arg(project_id));
 -- the second of two independent guarantees; this query is the first.
 -- name: DeleteTokenProjectBinding :exec
 DELETE FROM elitea_identity.token_project_binding
-WHERE token_id = sqlc.arg(token_id)::integer;
+WHERE token_id = sqlc.arg(token_id);
 
--- name: LockPATByUUID :one
+-- name: LockPATByID :one
 SELECT
     token.id,
-    COALESCE(token.user_id, 0)::integer AS user_id
+    token.user_id
 FROM public.auth_core__token AS token
-WHERE token.uuid = sqlc.arg(uuid)::text
+WHERE token.id = sqlc.arg(id)
+  AND token.uuid IS NOT NULL
 FOR UPDATE;
 
 -- name: DeletePATByID :execrows
 DELETE FROM public.auth_core__token
-WHERE id = sqlc.arg(id)::integer;
+WHERE id = sqlc.arg(id);
 
 -- This is the single query the credential validator runs for every request.
 -- The token binding rides along on the row the validator already reads, so a
@@ -158,7 +163,8 @@ WHERE token.uuid = sqlc.arg(uuid)::text
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'));
 
 -- The v2 validator's single query (issue 2960): the same principal row as
--- GetActivePATPrincipalByUUID, found by the token id the bearer names, with
+-- GetActivePATPrincipalByUUID, found by the lookup number the bearer names (the
+-- digits of elitea_pat_<digits>_<secret>: an opaque handle, not the id), with
 -- the secret hash the validator compares in constant time. A legacy row has
 -- no hash and is refused by the validator, never by a comparison with NULL.
 -- name: GetActivePATPrincipalByIDForSecret :one
@@ -183,7 +189,7 @@ LEFT JOIN elitea_identity.token_project_binding AS binding
        ON binding.token_id = token.id
 LEFT JOIN centry.project AS bound_project
        ON bound_project.id = binding.project_id
-WHERE token.id = sqlc.arg(token_id)::integer
+WHERE token.lookup_no = sqlc.arg(lookup_no)::bigint
   AND token.uuid IS NOT NULL
   AND owner.suspended = false
   AND (token.expires IS NULL OR token.expires > (clock_timestamp() AT TIME ZONE 'UTC'));
@@ -210,5 +216,5 @@ WHERE project.id = sqlc.arg(project_id)
   AND project.create_success = true
   AND project.suspended = false
   AND owner.suspended = false
-ORDER BY owner.id
+ORDER BY owner.seq
 LIMIT 1;

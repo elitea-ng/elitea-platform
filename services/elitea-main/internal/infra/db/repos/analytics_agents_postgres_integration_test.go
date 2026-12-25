@@ -70,21 +70,21 @@ ON CONFLICT (id) DO NOTHING`, application, agentName)
 
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_conversations (id, name, author_id, created_at)
-VALUES ($1, 'conversation', 1, now() AT TIME ZONE 'UTC')
+VALUES ($1, 'conversation', '00000000-0000-0000-0000-000000000001', now() AT TIME ZONE 'UTC')
 ON CONFLICT (id) DO NOTHING`, conversation)
 	require.NoError(t, err, "seed conversation")
 
 	_, err = pool.Exec(ctx, `
-INSERT INTO p_00000000000000000000000000000001.chat_participants (id, uuid, entity_name, entity_meta)
-VALUES ($1, gen_random_uuid(), 'application',
+INSERT INTO p_00000000000000000000000000000001.chat_participants (id, entity_name, entity_meta)
+VALUES ($1, 'application',
         jsonb_build_object('id', $2::text, 'project_id', $3::text))
-ON CONFLICT (id) DO NOTHING`, applicationID, application.String(), agentAnalyticsProject.String())
+ON CONFLICT (id) DO NOTHING`, objectids.ParticipantIDFromTestNumber(uint64(applicationID)), application.String(), agentAnalyticsProject.String())
 	require.NoError(t, err, "seed participant")
 
 	_, err = pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000001.chat_message_group
-    (uuid, author_participant_id, conversation_id, task_id, created_at)
-VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC')`, applicationID, conversation, executionID)
+    (id, author_participant_id, conversation_id, task_id, created_at)
+VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC')`, objectids.ParticipantIDFromTestNumber(uint64(applicationID)), conversation, executionID)
 	require.NoError(t, err, "seed message group")
 
 	for i := 0; i < requests; i++ {
@@ -96,7 +96,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, now() AT TIME ZONE 'UTC')`, applicationID
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id)
-VALUES (now(), $1, 7, '/llm/v1/chat/completions', 'POST', $2, 100,
+VALUES (now(), $1, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', $2, 100,
         'openai', 'gpt-4o', 10, 20, $3)`, agentAnalyticsProject, status, executionID)
 		require.NoError(t, err, "seed request log row")
 	}
@@ -109,7 +109,7 @@ func seedUnattributedRequests(t *testing.T, pool *pgxpool.Pool, count int) {
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens)
-VALUES (now(), $1, 7, '/llm/v1/chat/completions', 'POST', 200, 50,
+VALUES (now(), $1, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', 200, 50,
         'openai', 'gpt-4o', 1, 1)`, agentAnalyticsProject)
 		require.NoError(t, err)
 	}
@@ -316,7 +316,7 @@ INSERT INTO elitea_runtime.execution_jobs (
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id)
-VALUES (now(), $1, 7, '/llm/v1/chat/completions', 'POST', 200, 10,
+VALUES (now(), $1, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', 200, 10,
         'openai', 'gpt-4o', 1, 1, 'exec-validate')`, agentAnalyticsProject)
 	require.NoError(t, err)
 
@@ -362,7 +362,7 @@ UPDATE elitea_runtime.execution_jobs
 INSERT INTO gateway.llm_request_logs
     (occurred_at, project_id, user_id, route, method, status, duration_ms,
      provider, model, prompt_tokens, completion_tokens, execution_id)
-VALUES (now(), $1, 7, '/llm/v1/chat/completions', 'POST', 200, 10,
+VALUES (now(), $1, '00000000-0000-0000-0000-000000000007', '/llm/v1/chat/completions', 'POST', 200, 10,
         'openai', 'gpt-4o', 1, 1, 'exec-foreign')`, agentAnalyticsProject)
 	require.NoError(t, err)
 

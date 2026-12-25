@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
-	"strconv"
 	"testing"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
@@ -26,10 +25,10 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scope := func(tenant, project uint64, actor int) string {
-		return objectids.ProjectIDFromTestNumber(tenant).String() + "/" + objectids.ProjectIDFromTestNumber(project).String() + "/" + strconv.Itoa(actor)
+	scope := func(tenant, project uint64, actor uint64) string {
+		return objectids.ProjectIDFromTestNumber(tenant).String() + "/" + objectids.ProjectIDFromTestNumber(project).String() + "/" + objectids.UserIDFromTestNumber(actor).String()
 	}
-	request := toolkitcalltoolapp.ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: 7, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: admitted.Outcome.ExecutionID}
+	request := toolkitcalltoolapp.ResultRequest{ProjectID: objectids.ProjectIDFromTestNumber(1), ActorUserID: objectids.UserIDFromTestNumber(7), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ExecutionID: admitted.Outcome.ExecutionID}
 	recovered, err := repo.FindToolkitCallToolExecution(ctx, scope(1, 1, 7), input.IdempotencyKey)
 	if err != nil || recovered != request.ExecutionID {
 		t.Fatalf("request lookup: execution=%s err=%v", recovered, err)
@@ -67,7 +66,7 @@ func TestPostgresToolkitResultOwnership(t *testing.T) {
 			case "project":
 				changed.ProjectID = objectids.ProjectIDFromTestNumber(2)
 			case "actor":
-				changed.ActorUserID = 8
+				changed.ActorUserID = objectids.UserIDFromTestNumber(8)
 			case "toolkit":
 				changed.ToolkitID = objectids.ToolkitIDFromTestNumber(20)
 			case "execution":

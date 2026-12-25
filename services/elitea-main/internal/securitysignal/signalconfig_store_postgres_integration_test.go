@@ -50,7 +50,7 @@ func setProjectOverride(t *testing.T, pool *pgxpool.Pool, projectID int64, entry
 		t.Fatal(err)
 	}
 	return pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(projectID)), o, 7)
+		return signalconfig.SetSecuritySignalProjectOverrideTx(t.Context(), tx, nil, objectids.V4FromTestNumber[objectids.ProjectID](uint64(projectID)), o, objectids.UserIDFromTestNumber(7))
 	})
 }
 
@@ -98,8 +98,8 @@ func TestSecuritySignalProjectOverridesRoundTripAndOnlyRaise(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{
-		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.authz_denied=medium by 7",
-		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.escalation_refused:rejected:role_self_escalation=critical by 7",
+		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.authz_denied=medium by 00000000-0000-0000-0000-000000000007",
+		objectids.V4FromTestNumber[objectids.ProjectID](31).String() + " access.escalation_refused:rejected:role_self_escalation=critical by 00000000-0000-0000-0000-000000000007",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("rows = %q, want %q", got, want)
@@ -137,7 +137,7 @@ VALUES ('security_signals', 'severity_overrides', '["access.authz_denied=high"]'
 		var ok bool
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
-			ok, err = signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](31), "access.authz_denied", "rejected", 7)
+			ok, err = signalconfig.DeleteSecuritySignalProjectOverrideTx(ctx, tx, objectids.V4FromTestNumber[objectids.ProjectID](31), "access.authz_denied", "rejected", objectids.UserIDFromTestNumber(7))
 			return err
 		})
 		return ok, err
@@ -166,7 +166,7 @@ func TestSecuritySignalProjectOverridesAreCapped(t *testing.T) {
 	pool := newSecuritySignalSettingsPool(t)
 	if _, err := pool.Exec(t.Context(), `
 INSERT INTO elitea_runtime.security_signal_project_settings (project_id, signal_type, row_key, severity, updated_by)
-SELECT $2::uuid, 'access.fixture_' || n, '', 'high', 7 FROM generate_series(1, $1) AS n`, signalconfig.MaxSeverityOverrides, objectids.V4FromTestNumber[objectids.ProjectID](32)); err != nil {
+SELECT $2::uuid, 'access.fixture_' || n, '', 'high', '00000000-0000-0000-0000-000000000007' FROM generate_series(1, $1) AS n`, signalconfig.MaxSeverityOverrides, objectids.V4FromTestNumber[objectids.ProjectID](32)); err != nil {
 		t.Fatal(err)
 	}
 	if err := setProjectOverride(t, pool, 32, "access.authz_denied=high"); err == nil || !strings.Contains(err.Error(), "at most") {
@@ -201,7 +201,7 @@ func TestSavingFullAddressesRaisesSinkChanged(t *testing.T) {
 		t.Helper()
 		if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
 			return signalconfig.RecordSecuritySignalsConfigChangeTx(t.Context(), tx, prior,
-				map[string]any{signalconfig.KeySecuritySignalsAddressTruncation: value}, "7")
+				map[string]any{signalconfig.KeySecuritySignalsAddressTruncation: value}, "00000000-0000-0000-0000-000000000007")
 		}); err != nil {
 			t.Fatalf("save %s: %v", value, err)
 		}

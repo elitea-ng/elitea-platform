@@ -17,7 +17,7 @@ func TestCodeToolkitGuardRequiresApprovalBeforeNativeAdmission(t *testing.T) {
 	admissions := &stubAdmissions{}
 	dispatcher := &stubDispatcher{}
 	service := newTestService(t, resolver, stubVerdict{supported: true}, admissions, dispatcher, &stubSettlements{}, time.Second)
-	request := RunRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list_issues", Arguments: json.RawMessage(`{}`)}
+	request := RunRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list_issues", Arguments: json.RawMessage(`{}`)}
 	revision := CodeToolkitRevision(inputs)
 	if err := service.CheckCodeTool(t.Context(), request, hex.EncodeToString(revision[:])); !errors.Is(err, ErrCodeToolApprovalRequired) {
 		t.Fatalf("sensitive guard=%v", err)
@@ -36,7 +36,7 @@ func TestCodeToolkitExactRevisionRejectsSameNameDifferentIdentity(t *testing.T) 
 	admissions := &stubAdmissions{}
 	dispatcher := &stubDispatcher{}
 	service := newTestService(t, resolver, stubVerdict{supported: true}, admissions, dispatcher, &stubSettlements{}, time.Second)
-	request := RunRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11, ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list_issues", Arguments: json.RawMessage(`{}`)}
+	request := RunRequest{ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11), ToolkitID: objectids.ToolkitIDFromTestNumber(19), ToolName: "list_issues", Arguments: json.RawMessage(`{}`)}
 	if err := service.CheckCodeTool(t.Context(), request, hex.EncodeToString(selected[:])); !errors.Is(err, ErrCodeToolkitRevisionConflict) {
 		t.Fatal("same name substituted for original ID/revision", err)
 	}

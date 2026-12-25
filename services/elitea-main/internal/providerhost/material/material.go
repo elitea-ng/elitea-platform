@@ -26,8 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
-	"strconv"
 	"strings"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
@@ -209,70 +207,22 @@ func RowID(encoded json.RawMessage, field string) (objectids.ToolkitID, error) {
 	return id, nil
 }
 
-// ConfigurationID reads the id of a configuration a client named: a row
-// number, which is still a number (configurations are not moved to GUIDs).
-//
-// A NUMBER, or a string of decimal digits, and nothing else. The string form
-// is the same id (issue 3901): the web keeps ids as the strings
-// `settings` stores, and an agent may send either. A client sending an
-// expanded object instead is a client pushing its own credentials: refused
-// rather than merged.
-func ConfigurationID(encoded json.RawMessage, field string) (int32, error) {
+// ConfigurationID reads the id of a configuration a client named, by the same
+// rule as RowID: a canonical GUID string and nothing else.
+func ConfigurationID(encoded json.RawMessage, field string) (objectids.ConfigurationID, error) {
 	if len(bytes.TrimSpace(encoded)) == 0 || IsNull(encoded) {
-		return 0, fmt.Errorf("%w: %s is required", ErrRejected, field)
+		return objectids.ConfigurationID{}, fmt.Errorf("%w: %s is required", ErrRejected, field)
 	}
-	id, ok := configurationNumber(encoded)
-	if !ok {
-		return 0, fmt.Errorf("%w: %s must be a row id, not %s",
+	var text string
+	if err := json.Unmarshal(encoded, &text); err != nil {
+		return objectids.ConfigurationID{}, fmt.Errorf("%w: %s must be a configuration id, not %s",
 			ErrRejected, field, Describe(encoded))
 	}
-	if id <= 0 {
-		return 0, fmt.Errorf("%w: %s %d is not a row id", ErrRejected, field, id)
+	id, ok := objectids.Param[objectids.ConfigurationID](text)
+	if !ok {
+		return objectids.ConfigurationID{}, fmt.Errorf("%w: %s is not a configuration id", ErrRejected, field)
 	}
 	return id, nil
-}
-
-// configurationNumber decodes a JSON number, or a JSON string holding only
-// ASCII decimal digits without a leading zero, that fits an int32. A sign, a
-// space, a fraction, an exponent, a leading zero or an empty string is not a
-// row id: "digits only" keeps the string form exactly as strict as the number
-// form.
-func configurationNumber(encoded json.RawMessage) (int32, bool) {
-	var id int32
-	if err := json.Unmarshal(encoded, &id); err == nil {
-		return id, true
-	}
-	var digits string
-	// Canonical digits only: no leading zero, so "007" is refused rather
-	// than read as row 7 (a lone "0" falls to the caller's "not a row id").
-	if err := json.Unmarshal(encoded, &digits); err != nil || digits == "" ||
-		(len(digits) > 1 && digits[0] == '0') {
-		return 0, false
-	}
-	for _, r := range digits {
-		if r < '0' || r > '9' {
-			return 0, false
-		}
-	}
-	parsed, err := strconv.ParseInt(digits, 10, 32)
-	if err != nil {
-		return 0, false
-	}
-	return int32(parsed), true
-}
-
-// NarrowRowID converts a user number to the width the user id columns use, or
-// refuses. Only users are still numbers; projects and toolkits are GUIDs.
-//
-// Refusing rather than clamping: the columns are Postgres `integer`, so a
-// value above MaxInt32 cannot name a row, and truncating would silently
-// resolve a DIFFERENT user's credentials (CodeQL
-// go/incorrect-integer-conversion).
-func NarrowRowID(value int64) (int32, bool) {
-	if value <= 0 || value > math.MaxInt32 {
-		return 0, false
-	}
-	return int32(value), true
 }
 
 // IsNull reports a literal JSON null.

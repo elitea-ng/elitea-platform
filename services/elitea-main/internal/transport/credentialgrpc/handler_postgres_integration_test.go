@@ -63,7 +63,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 		if err := pool.QueryRow(ctx, fmt.Sprintf(`INSERT INTO %s.configuration
 			(project_id, elitea_title, type, section, data, meta, shared, status_ok, source, created_at)
 			VALUES ($1::uuid, $2, 'open_ai', 'ai_credentials', $3::jsonb, '{}'::jsonb, $4, true, 'user', now() AT TIME ZONE 'utc')
-			RETURNING uuid::text`, schemaOf(t, project)), project.String(), title, data, shared).Scan(&id); err != nil {
+			RETURNING id::text`, schemaOf(t, project)), project.String(), title, data, shared).Scan(&id); err != nil {
 			t.Fatalf("insert %s: %v", title, err)
 		}
 		return id
@@ -104,7 +104,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, _, err := minter.Mint(caller, 3, time.Time{})
+	grant, _, err := minter.Mint(caller, objectids.UserIDFromTestNumber(3), time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 
 	// Main re-reads the shared flag on every call: once the row is unshared,
 	// the same reference is refused.
-	if _, err := pool.Exec(ctx, `UPDATE `+publicSchema+`.configuration SET shared = false WHERE uuid = $1::uuid`, shared); err != nil {
+	if _, err := pool.Exec(ctx, `UPDATE `+publicSchema+`.configuration SET shared = false WHERE id = $1::uuid`, shared); err != nil {
 		t.Fatal(err)
 	}
 	again, err := server.ResolveProviderCredentials(gatewayContext(t), &gatewayv1.ResolveProviderCredentialsRequest{
@@ -201,7 +201,7 @@ func TestProviderCredentialsResolveAgainstPostgres(t *testing.T) {
 	type scopedGrant struct{ grant, scope string }
 	modelGrant := func(model string) scopedGrant {
 		t.Helper()
-		g, _, err := minter.Mint(caller, 3, time.Time{})
+		g, _, err := minter.Mint(caller, objectids.UserIDFromTestNumber(3), time.Time{})
 		if err != nil {
 			t.Fatal(err)
 		}

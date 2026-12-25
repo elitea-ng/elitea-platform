@@ -28,7 +28,7 @@ func foldedRefusal(t *testing.T, eventID string, at time.Time, count int64) []by
 	body := map[string]any{
 		"v": 1, "event_id": eventID, "type": "resource.rate_limited", "disposition": "throttled", "confidence": "high",
 		"detector": map[string]any{"component": "gateway-admission", "name": "rate_limit", "type": "rate_limit"},
-		"labels":   []string{"code:rate_limit_exceeded", "limit:rate_limit"}, "project_id": "00000000-0000-0000-0000-000000000042", "user_id": 8,
+		"labels":   []string{"code:rate_limit_exceeded", "limit:rate_limit"}, "project_id": "00000000-0000-0000-0000-000000000042", "user_id": "00000000-0000-0000-0000-000000000008",
 		"stage": "admission", "route": "/llm/v1/chat/completions", "time": at.Format(time.RFC3339Nano), "origin": "server",
 	}
 	if count > 1 {

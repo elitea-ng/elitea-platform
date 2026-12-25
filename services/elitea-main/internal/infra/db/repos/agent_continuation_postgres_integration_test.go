@@ -35,7 +35,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	queries := sqlcgen.New(tx)
 	conversationID, _ := currentPGUUID("10000000-0000-4000-8000-000000000031")
 	resolve := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID: mustCurrentPGUUID(
 			t,
 			"20000000-0000-4000-8000-000000000031",
@@ -154,7 +154,7 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	_, err = queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: thirdQuestionID, QuestionMeta: []byte(`{}`),
@@ -172,9 +172,9 @@ func TestPostgresCurrentApplicationTurnAllowsASecondMessageOnTheSameConversation
 	var contents []string
 	if err := tx.QueryRow(t.Context(), `
 SELECT count(*),
-       count(*) FILTER (WHERE sent_to_id = 21),
+       count(*) FILTER (WHERE sent_to_id = '00000000-0000-0000-0000-000000000021'),
        count(*) FILTER (WHERE reply_to_id IS NOT NULL),
-       array_agg(text.content ORDER BY message_group.id)
+       array_agg(text.content ORDER BY message_group.seq)
            FILTER (WHERE text.content IS NOT NULL)
 FROM chat_message_group AS message_group
 LEFT JOIN chat_message_items AS item
@@ -208,7 +208,7 @@ LEFT JOIN chat_messages_text AS text
 	if _, err := queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: thirdQuestionID, QuestionMeta: []byte(`{}`),
@@ -224,9 +224,9 @@ LEFT JOIN chat_messages_text AS text
 
 // conversationToolkitRestore removes the toolkit participant 25 a case added.
 const conversationToolkitRestore = `WITH removed AS (
-    DELETE FROM chat_participant_mapping WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = 25
+    DELETE FROM chat_participant_mapping WHERE conversation_id = '10000000-0000-4000-8000-000000000031' AND participant_id = '00000000-0000-0000-0000-000000000025'
 )
-DELETE FROM chat_participants WHERE id = 25`
+DELETE FROM chat_participants WHERE id = '00000000-0000-0000-0000-000000000025'`
 
 func TestPostgresCurrentApplicationTurnAdmitsSupportedFeaturesAndRejectsUnsupportedOnes(t *testing.T) {
 	pool := newMigratedPostgresIntegrationPool(t)
@@ -243,12 +243,12 @@ func TestPostgresCurrentApplicationTurnAdmitsSupportedFeaturesAndRejectsUnsuppor
 	queries := sqlcgen.New(tx)
 	conversationID := mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031")
 	resolve := sqlcgen.ResolveCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000039"),
 		ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 	}
 	insert := sqlcgen.InsertCurrentApplicationTurnParams{
-		ActorUserID: 11, TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 		ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
@@ -292,13 +292,13 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `INSERT INTO configuration (
-    id, uuid, project_id, elitea_title, type, section, data, meta,
+    id, project_id, elitea_title, type, section, data, meta,
     shared, status_ok, source, author_id
 , created_at) VALUES (
-    2, '60000000-0000-4000-8000-000000000039', '00000000-0000-0000-0000-000000000001', 'project_context_gate',
+    '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'project_context_gate',
     'project_context', 'project',
     '{"content":"Project instructions","enabled":true}'::jsonb,
-    '{}'::jsonb, false, true, 'user', 11
+    '{}'::jsonb, false, true, 'user', '00000000-0000-0000-0000-000000000011'
 , now() AT TIME ZONE 'UTC')`); err != nil {
 		t.Fatal(err)
 	}
@@ -323,9 +323,9 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `WITH toolkit AS (
-    INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
+    INSERT INTO chat_participants (id, entity_name, entity_meta)
     VALUES (
-        25, '70000000-0000-4000-8000-000000000039', 'toolkit',
+        '00000000-0000-0000-0000-000000000025', 'toolkit',
         '{"id":"00000000-0000-0000-0000-000000000051","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb
     )
     RETURNING id
@@ -390,9 +390,9 @@ WHERE id = '00000000-0000-0000-0000-000000000041'`,
 			// refuses (toolkit_invalid).
 			name: "conversation toolkit of another project",
 			apply: `WITH toolkit AS (
-    INSERT INTO chat_participants (id, uuid, entity_name, entity_meta)
+    INSERT INTO chat_participants (id, entity_name, entity_meta)
     VALUES (
-        25, '70000000-0000-4000-8000-000000000039', 'toolkit',
+        '00000000-0000-0000-0000-000000000025', 'toolkit',
         '{"id":"00000000-0000-0000-0000-000000000999","project_id":"00000000-0000-0000-0000-000000000007"}'::jsonb
     )
     RETURNING id
@@ -416,14 +416,14 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`,
 			name: "context message history",
 			apply: `WITH message_group AS (
     INSERT INTO chat_message_group (
-        uuid, author_participant_id, conversation_id, sent_to_id, meta, is_streaming
+        id, author_participant_id, conversation_id, sent_to_id, meta, is_streaming
     , created_at) VALUES (
-        '80000000-0000-4000-8000-000000000039', 20, '10000000-0000-4000-8000-000000000031', 21, '{}'::jsonb, false
+        '80000000-0000-4000-8000-000000000039', '00000000-0000-0000-0000-000000000020', '10000000-0000-4000-8000-000000000031', '00000000-0000-0000-0000-000000000021', '{}'::jsonb, false
     , now() AT TIME ZONE 'UTC')
     RETURNING id
 ), message_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT '90000000-0000-4000-8000-000000000039',
            'context_message', 0, '{}'::jsonb, message_group.id, now() AT TIME ZONE 'UTC'
@@ -431,21 +431,21 @@ WHERE id = '10000000-0000-4000-8000-000000000031'`,
     RETURNING id
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
-SELECT message_item.id, '{"user_id":"11","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
+SELECT message_item.id, '{"user_id":"00000000-0000-0000-0000-000000000011","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
        'support_assistant_context'
 FROM message_item`,
 			restore: `WITH removed_context AS (
     DELETE FROM chat_messages_context
     WHERE id = (
         SELECT id FROM chat_message_items
-        WHERE uuid = '90000000-0000-4000-8000-000000000039'
+        WHERE id = '90000000-0000-4000-8000-000000000039'
     )
 ), removed_item AS (
     DELETE FROM chat_message_items
-    WHERE uuid = '90000000-0000-4000-8000-000000000039'
+    WHERE id = '90000000-0000-4000-8000-000000000039'
 )
 DELETE FROM chat_message_group
-WHERE uuid = '80000000-0000-4000-8000-000000000039'`,
+WHERE id = '80000000-0000-4000-8000-000000000039'`,
 		},
 	}
 
@@ -490,7 +490,7 @@ SET agent_type = 'pipeline',
 WHERE id = '00000000-0000-0000-0000-000000000041';
 UPDATE chat_participants
 SET meta = jsonb_set(meta::jsonb, '{agent_type}', '"pipeline"'::jsonb)::json
-WHERE id = 30`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000030'`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -500,7 +500,7 @@ WHERE id = 30`); err != nil {
 	direct, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21, QuestionID: directQuestion,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)), QuestionID: directQuestion,
 			ConversationID: objectids.ConversationID(directConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		},
 	)
@@ -516,7 +516,7 @@ WHERE id = 30`); err != nil {
 	if _, err := queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(directConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: directQuestion, QuestionMeta: []byte(`{}`),
@@ -535,7 +535,7 @@ WHERE id = 30`); err != nil {
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
@@ -550,7 +550,7 @@ WHERE id = 30`); err != nil {
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "60000000-0000-4000-8000-000000000037"),
@@ -583,21 +583,21 @@ INSERT INTO application_versions (
     id, application_id, name, status, author_id, llm_settings, instructions,
     conversation_starters, welcome_message, agent_type, meta, pipeline_settings
 , created_at) VALUES
-    ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'nested-orchestrator', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000032', 'nested-orchestrator', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Delegate once', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-000000000033', 'nested-leaf', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000043', '00000000-0000-0000-0000-000000000033', 'nested-leaf', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Return the result', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000034', 'attached-orchestrator', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000034', 'attached-orchestrator', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Delegate once', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ('00000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-000000000035', 'attached-leaf', 'draft', 11,
+    ('00000000-0000-0000-0000-000000000045', '00000000-0000-0000-0000-000000000035', 'attached-leaf', 'draft', '00000000-0000-0000-0000-000000000011',
      '{"model_name":"test"}'::jsonb, 'Return the result', '[]'::json, '', 'agent', '{}'::jsonb, '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES
     ('00000000-0000-0000-0000-000000000052', 'application', 'nested-orchestrator', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+     '{"application_id":"00000000-0000-0000-0000-000000000032","application_version_id":"00000000-0000-0000-0000-000000000042"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000053', 'application', 'nested-leaf', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000033","application_version_id":"00000000-0000-0000-0000-000000000043"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+     '{"application_id":"00000000-0000-0000-0000-000000000033","application_version_id":"00000000-0000-0000-0000-000000000043"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
     ('00000000-0000-0000-0000-000000000054', 'application', 'attached-leaf', NULL,
-     '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, '00000000-0000-0000-0000-000000000001', 11, '{}'::jsonb, now() AT TIME ZONE 'UTC');
+     '{"application_id":"00000000-0000-0000-0000-000000000035","application_version_id":"00000000-0000-0000-0000-000000000045"}'::jsonb, '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000011', '{}'::jsonb, now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
 ) VALUES
@@ -607,10 +607,10 @@ INSERT INTO entity_tool_mapping (
 UPDATE chat_participants
 SET entity_meta = '{"id":"00000000-0000-0000-0000-000000000034","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb,
     meta = '{"name":"attached-orchestrator","description":"Nested child","agent_type":"agent"}'::json
-WHERE id = 30;
+WHERE id = '00000000-0000-0000-0000-000000000030';
 UPDATE chat_participant_mapping
 SET entity_settings = '{"version_id":"00000000-0000-0000-0000-000000000044","variables":[],"agent_type":"agent"}'::jsonb
-WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_id = 30;`); err != nil {
+WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_id = '00000000-0000-0000-0000-000000000030';`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -621,7 +621,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	direct, err := queries.ResolveCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
 			ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000031").Bytes),
 			ProjectID:      objectids.PG(objectids.ProjectIDFromTestNumber(1)),
@@ -649,7 +649,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	adhoc, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, ConversationID: objectids.ConversationID(adhocConversation.Bytes),
 		},
 	)
@@ -673,7 +673,7 @@ WHERE conversation_id = '10000000-0000-4000-8000-000000000032' AND participant_i
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			ConversationID: objectids.ConversationID(adhocConversation.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: adhocQuestion, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "60000000-0000-4000-8000-000000000038"),
@@ -702,7 +702,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	queries := sqlcgen.New(tx)
 	conversationID := mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032")
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000032"),
 		ConversationID: objectids.ConversationID(conversationID.Bytes),
 	}
@@ -710,7 +710,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first.TargetParticipantID != 23 || first.Instructions != "Conversation instructions\n\nUser defaults" ||
+	if first.TargetParticipantID != objectids.ParticipantIDFromTestNumber(23) || first.Instructions != "Conversation instructions\n\nUser defaults" ||
 		first.LlmSettingsJson != `{"max_tokens": 1024, "model_name": "saved", "model_project_id": "00000000-0000-0000-0000-000000000001"}` ||
 		first.ChatHistoryJson != "[]" {
 		t.Fatalf("first target=%+v", first)
@@ -720,7 +720,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		tools[0]["id"] != objectids.ToolkitIDFromTestNumber(51).String() || tools[0]["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		tools[0]["type"] != "aha" || tools[1]["type"] != "application" ||
 		tools[1]["id"] != nil || tools[1]["name"] != "leaf-agent" ||
-		tools[1]["toolkit_name"] != "leaf-agent" || tools[1]["participant_id"] != float64(30) ||
+		tools[1]["toolkit_name"] != "leaf-agent" || tools[1]["participant_id"] != objectids.ParticipantIDFromTestNumber(30).String() ||
 		tools[1]["project_id"] != objectids.ProjectIDFromTestNumber(1).String() ||
 		tools[1]["settings"].(map[string]any)["application_id"] != objectids.ApplicationIDFromTestNumber(31).String() ||
 		tools[1]["settings"].(map[string]any)["application_version_id"] != objectids.ApplicationVersionIDFromTestNumber(41).String() {
@@ -739,7 +739,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 		t,
 		tx,
 		"20000000-0000-4000-8000-000000000032",
-		11,
+		objectids.UserIDFromTestNumber(11),
 		objectids.ProjectIDFromTestNumber(1).String(),
 	)
 	resolve.QuestionID = mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000032")
@@ -768,7 +768,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	_, err = queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:          mustCurrentPGUUID(t, "80000000-0000-4000-8000-000000000032"),
 			QuestionMeta:        []byte(`{}`),
@@ -796,7 +796,7 @@ func TestPostgresCurrentAdhocTurnPreservesToolsHistoryAndOverlapGate(t *testing.
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "90000000-0000-4000-8000-000000000032"),
@@ -826,15 +826,15 @@ func TestPostgresCurrentAdhocTurnAdmitsSameProjectMCPToolkit(t *testing.T) {
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
     '00000000-0000-0000-0000-000000000052', 'mcp', 'documentation-mcp', 'Saved external MCP server',
     '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
-    11, '{"mcp":true}'::jsonb
+    '00000000-0000-0000-0000-000000000011', '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
-INSERT INTO chat_participants (id, uuid, entity_name, entity_meta, meta)
+INSERT INTO chat_participants (id, entity_name, entity_meta, meta)
 VALUES (
-    25, 'd0000000-0000-4000-8000-000000000032', 'toolkit',
+    '00000000-0000-0000-0000-000000000025', 'toolkit',
     '{"id":"00000000-0000-0000-0000-000000000052","project_id":"00000000-0000-0000-0000-000000000001"}'::jsonb, '{"name":"documentation-mcp","mcp":true}'::json
 );
 INSERT INTO chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at)
-VALUES ('10000000-0000-4000-8000-000000000032', 25, '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
+VALUES ('10000000-0000-4000-8000-000000000032', '00000000-0000-0000-0000-000000000025', '{}'::jsonb, now() AT TIME ZONE 'UTC');`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -844,7 +844,7 @@ VALUES ('10000000-0000-4000-8000-000000000032', 25, '{}'::jsonb, now() AT TIME Z
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
@@ -877,13 +877,13 @@ VALUES ('10000000-0000-4000-8000-000000000032', 25, '{}'::jsonb, now() AT TIME Z
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000002"'::jsonb)
-WHERE id = 25`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000025'`); err != nil {
 		t.Fatal(err)
 	}
 	_, err = queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID:     mustCurrentPGUUID(t, "50000000-0000-4000-8000-000000000039"),
 			ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
@@ -894,14 +894,14 @@ WHERE id = 25`); err != nil {
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000001"'::jsonb)
-WHERE id = 25`); err != nil {
+WHERE id = '00000000-0000-0000-0000-000000000025'`); err != nil {
 		t.Fatal(err)
 	}
 
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000039"),
@@ -931,7 +931,7 @@ func TestPostgresCurrentAdhocTurnAdmitsApplicationWithMCPChild(t *testing.T) {
 INSERT INTO elitea_tools (id, type, name, description, settings, owner_id, author_id, meta, created_at) VALUES (
     '00000000-0000-0000-0000-000000000052', 'mcp', 'child-mcp', 'MCP child owned by the attached application',
     '{"url":"https://mcp.example.invalid/events","selected_tools":["search_docs"]}'::jsonb, '00000000-0000-0000-0000-000000000001',
-    11, '{"mcp":true}'::jsonb
+    '00000000-0000-0000-0000-000000000011', '{"mcp":true}'::jsonb
 , now() AT TIME ZONE 'UTC');
 INSERT INTO entity_tool_mapping (
     tool_id, entity_id, entity_version_id, entity_type, selected_tools, created_at
@@ -945,7 +945,7 @@ INSERT INTO entity_tool_mapping (
 	resolved, err := queries.ResolveCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.ResolveCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, ConversationID: objectids.ConversationID(conversationID.Bytes),
 		},
 	)
@@ -972,7 +972,7 @@ INSERT INTO entity_tool_mapping (
 	if _, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
 			QuestionItemID:      mustCurrentPGUUID(t, "30000000-0000-4000-8000-000000000040"),
@@ -1000,7 +1000,7 @@ func TestPostgresCurrentAdhocTurnRejectsUnsupportedApplicationParticipantBoundar
 	}
 	queries := sqlcgen.New(tx)
 	resolve := sqlcgen.ResolveCurrentAdhocTurnParams{
-		ActorUserID: 11, TargetParticipantID: 0, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantID{}), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 		QuestionID:     mustCurrentPGUUID(t, "20000000-0000-4000-8000-000000000038"),
 		ConversationID: objectids.ConversationID(mustCurrentPGUUID(t, "10000000-0000-4000-8000-000000000032").Bytes),
 	}
@@ -1013,10 +1013,10 @@ func TestPostgresCurrentAdhocTurnRejectsUnsupportedApplicationParticipantBoundar
 			name: "cross project child",
 			apply: `UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000002"'::jsonb)
-WHERE id = 30`,
+WHERE id = '00000000-0000-0000-0000-000000000030'`,
 			restore: `UPDATE chat_participants
 SET entity_meta = jsonb_set(entity_meta, '{project_id}', '"00000000-0000-0000-0000-000000000001"'::jsonb)
-WHERE id = 30`,
+WHERE id = '00000000-0000-0000-0000-000000000030'`,
 		},
 		{
 			name: "child internal tools",
@@ -1072,7 +1072,7 @@ WHERE id = '00000000-0000-0000-0000-000000000041'`,
 			_, err := queries.InsertCurrentAdhocTurn(
 				t.Context(),
 				sqlcgen.InsertCurrentAdhocTurnParams{
-					ActorUserID: 11, TargetParticipantID: 23,
+					ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 					ConversationID: resolve.ConversationID, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 					QuestionID: resolve.QuestionID, QuestionMeta: []byte(`{}`),
 					QuestionItemID: mustCurrentPGUUID(
@@ -1126,11 +1126,11 @@ func TestPostgresCurrentRegenerationResolvesOwnershipAndAtomicallyReusesResponse
 	// visible text. The current WebSocket regeneration path ignores that item;
 	// typed regeneration must accept the same stored shape while attachments and
 	// canvases remain outside this focused contract.
-	insertPostgresSupportContext(t, tx, questionID, 11, objectids.ProjectIDFromTestNumber(1).String())
+	insertPostgresSupportContext(t, tx, questionID, objectids.UserIDFromTestNumber(11), objectids.ProjectIDFromTestNumber(1).String())
 	pending, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	)
 	if err != nil || !pending.ResponseIsStreaming {
@@ -1145,7 +1145,7 @@ SET meta = jsonb_set(
     '[{"skill_id": "00000000-0000-0000-0000-000000000091", "name": "Discarded skill", "icon_meta": null}]'::jsonb,
     TRUE
 )
-WHERE uuid = $1`, response); err != nil {
+WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
 	// A desktop local turn's answer (ADR-0029 decision 5c) carries markers a
@@ -1155,30 +1155,30 @@ UPDATE chat_message_group
 SET meta = meta || '{"executed_by": "desktop", "local_execution_id": "abc",
     "local_work": {"commands": []}, "hitl_exchanges": [{"interrupt_id": "x"}],
     "memories_used": 3, "is_error": false, "workspace_epoch": 2, "workspace_commit": "abc"}'::jsonb
-WHERE uuid = $1`, response); err != nil {
+WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(t.Context(), `
 INSERT INTO chat_message_trace_step (
-    id, message_group_id, kind, run_id, is_error, has_visible_content
+    message_group_id, kind, run_id, is_error, has_visible_content
 )
-SELECT 1, id, 'tool_call', 'discarded-run', FALSE, TRUE
+SELECT id, 'tool_call', 'discarded-run', FALSE, TRUE
 FROM chat_message_group
-WHERE uuid = $1`, response); err != nil {
+WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
 
 	binding, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if binding.ResponseIsStreaming || binding.RegenerationKind != "application" || binding.TargetParticipantID != 21 ||
-		binding.QuestionID != mustCurrentPGUUID(t, questionID) ||
+	if binding.ResponseIsStreaming || binding.RegenerationKind != "application" || binding.TargetParticipantID != objectids.ParticipantIDFromTestNumber(21) ||
+		binding.QuestionID.String() != questionID ||
 		binding.ConversationID != objectids.ConversationID(conversationID.Bytes) || binding.UserInput != "regenerate this" {
 		t.Fatalf("binding=%+v", binding)
 	}
@@ -1189,14 +1189,14 @@ WHERE uuid = $1`, response); err != nil {
 	}
 	laterAnswer := mustCurrentPGUUID(t, "40000000-0000-4000-8000-000000000032")
 	if _, err := tx.Exec(t.Context(), `
-INSERT INTO chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, meta, created_at, is_streaming)
-SELECT $2, 21, question.conversation_id, question.id, '{}'::jsonb,
+INSERT INTO chat_message_group (id, author_participant_id, conversation_id, reply_to_id, meta, created_at, is_streaming)
+SELECT $2, '00000000-0000-0000-0000-000000000021', question.conversation_id, question.id, '{}'::jsonb,
        now() AT TIME ZONE 'UTC', FALSE
-FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID, laterAnswer); err != nil {
+FROM chat_message_group AS question WHERE question.id = $1::uuid`, questionID, laterAnswer); err != nil {
 		t.Fatal(err)
 	}
 	later, err := queries.ResolveCurrentRegeneration(t.Context(), sqlcgen.ResolveCurrentRegenerationParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: laterAnswer,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: laterAnswer,
 	})
 	if err != nil || later.QuestionIsOwn {
 		t.Fatalf("a later answer reuses the question: %+v %v", later.QuestionIsOwn, err)
@@ -1205,7 +1205,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 	// record beats the heuristic in both directions.
 	var recorded *bool
 	if err := tx.QueryRow(t.Context(),
-		`SELECT (meta ->> 'question_own')::boolean FROM chat_message_group WHERE uuid = $1`,
+		`SELECT (meta ->> 'question_own')::boolean FROM chat_message_group WHERE id = $1`,
 		response).Scan(&recorded); err != nil || recorded == nil || !*recorded {
 		t.Fatalf("the start did not record question_own=true: %v %v", recorded, err)
 	}
@@ -1214,28 +1214,28 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 		own    bool
 	}{{laterAnswer, true}, {response, false}} {
 		if _, err := tx.Exec(t.Context(),
-			`UPDATE chat_message_group SET meta = meta || jsonb_build_object('question_own', $2::boolean) WHERE uuid = $1`,
+			`UPDATE chat_message_group SET meta = meta || jsonb_build_object('question_own', $2::boolean) WHERE id = $1`,
 			tc.answer, tc.own); err != nil {
 			t.Fatal(err)
 		}
 		got, err := queries.ResolveCurrentRegeneration(t.Context(), sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: tc.answer,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: tc.answer,
 		})
 		if err != nil || got.QuestionIsOwn != tc.own {
 			t.Fatalf("the recorded question_own=%v must win over the heuristic: %+v %v", tc.own, got.QuestionIsOwn, err)
 		}
 	}
 	if _, err := tx.Exec(t.Context(),
-		`UPDATE chat_message_group SET meta = meta || '{"question_own": true}'::jsonb WHERE uuid = $1`, response); err != nil {
+		`UPDATE chat_message_group SET meta = meta || '{"question_own": true}'::jsonb WHERE id = $1`, response); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(t.Context(), `DELETE FROM chat_message_group WHERE uuid = $1`, laterAnswer); err != nil {
+	if _, err := tx.Exec(t.Context(), `DELETE FROM chat_message_group WHERE id = $1`, laterAnswer); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := queries.ResolveCurrentRegeneration(
 		t.Context(),
 		sqlcgen.ResolveCurrentRegenerationParams{
-			ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ResponseMessageID: response,
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("cross-user resolution error=%v", err)
@@ -1245,7 +1245,7 @@ FROM chat_message_group AS question WHERE question.uuid = $1::uuid`, questionID,
 	reset, err := queries.ResetCurrentAgentResponse(
 		t.Context(),
 		sqlcgen.ResetCurrentAgentResponseParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 			ResponseMessageID: response, RegenerationKind: "application",
 			ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
@@ -1270,7 +1270,7 @@ SELECT response.is_streaming,
        (SELECT count(*) FROM chat_message_items WHERE message_group_id = response.id),
        (SELECT count(*) FROM chat_message_trace_step WHERE message_group_id = response.id)
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, response).Scan(
+WHERE response.id = $1`, response).Scan(
 		&isStreaming, &taskID, &storedGeneration, &invokedSkills, &items, &traces,
 	); err != nil {
 		t.Fatal(err)
@@ -1284,7 +1284,7 @@ WHERE response.uuid = $1`, response).Scan(
 	if err := tx.QueryRow(t.Context(), `
 SELECT COALESCE(string_agg(key, ','), '')
 FROM chat_message_group AS response, jsonb_object_keys(response.meta) AS key
-WHERE response.uuid = $1
+WHERE response.id = $1
   AND key IN ('executed_by', 'local_execution_id', 'local_work', 'hitl_exchanges', 'memories_used',
               'workspace_epoch', 'workspace_commit')`,
 		response).Scan(&leftover); err != nil {
@@ -1307,11 +1307,11 @@ WITH response_group AS (
     UPDATE chat_message_group
     SET is_streaming = FALSE,
         created_at = statement_timestamp() AT TIME ZONE 'UTC'
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), response_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT gen_random_uuid(), 'text_message', 0, '{}'::jsonb, response_group.id, now() AT TIME ZONE 'UTC'
     FROM response_group
@@ -1334,7 +1334,7 @@ func markPostgresResponseAsSupersededOrphan(
 UPDATE chat_message_group
 SET is_streaming = TRUE,
     created_at = created_at - INTERVAL '1 hour'
-WHERE uuid = $1`, responseID); err != nil {
+WHERE id = $1`, responseID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -1370,10 +1370,10 @@ WITH response AS (
         'output_limit_reached', TRUE,
         'output_limit_sequence', 1
     )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 ), item AS (
-    INSERT INTO chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+    INSERT INTO chat_message_items (id, item_type, order_index, meta, message_group_id, created_at)
     SELECT gen_random_uuid(), 'text_message', 1, '{}'::jsonb, response.id, now() AT TIME ZONE 'UTC'
     FROM response
     RETURNING id
@@ -1384,13 +1384,13 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	}
 
 	resolve := sqlcgen.ResolveCurrentOutputLimitContinuationParams{
-		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 		ResponseMessageID: responseID,
 	}
 	if _, err := queries.ResolveCurrentOutputLimitContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("cross-user resolution error=%v", err)
 	}
-	resolve.ActorUserID = 11
+	resolve.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resolved, err := queries.ResolveCurrentOutputLimitContinuation(t.Context(), resolve)
 	if err != nil {
 		t.Fatal(err)
@@ -1403,7 +1403,7 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentOutputLimitParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1418,7 +1418,7 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ResponseMessageID != responseID || row.ResponseMessageGroupID <= 0 {
+	if row.ResponseMessageID != responseID || !row.ResponseMessageGroupID.Valid {
 		t.Fatalf("resume row=%+v", row)
 	}
 	if _, err := queries.ResumeCurrentAgentOutputLimit(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
@@ -1433,7 +1433,7 @@ SELECT item.id, 'progress before acknowledgement.' FROM item`, responseID, quest
 	if err := tx.QueryRow(t.Context(), `
 SELECT is_streaming, task_id, meta ? 'output_limit_reached'
 FROM chat_message_group
-WHERE uuid = $1`, responseID).Scan(&isStreaming, &taskID, &hasOutputLimit); err != nil {
+WHERE id = $1`, responseID).Scan(&isStreaming, &taskID, &hasOutputLimit); err != nil {
 		t.Fatal(err)
 	}
 	if !isStreaming || taskID != "execution-output-continued" || hasOutputLimit {
@@ -1485,13 +1485,13 @@ WITH paused AS (
                 )
             )
         )
-    WHERE uuid = $1
+    WHERE id = $1
     RETURNING id
 )
 INSERT INTO chat_message_trace_step (
     id, message_group_id, kind, run_id, tool_name, step_type, text, attrs
 )
-SELECT 51, paused.id, 'hitl', 'run-hitl-1', 'configurations:delete_branch',
+SELECT '00000000-0000-0000-0000-000000000051', paused.id, 'hitl', 'run-hitl-1', 'configurations:delete_branch',
        'agent_hitl_interrupt', 'Approval required',
        '{"interrupt_id":"interrupt-root-1"}'::jsonb
 FROM paused`, responseID, questionID); err != nil {
@@ -1501,7 +1501,7 @@ FROM paused`, responseID, questionID); err != nil {
 	resolved, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	)
@@ -1515,7 +1515,7 @@ FROM paused`, responseID, questionID); err != nil {
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentHITLParams{
-		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1526,7 +1526,7 @@ FROM paused`, responseID, questionID); err != nil {
 	if _, err := queries.ResumeCurrentAgentHITL(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong actor resume error=%v", err)
 	}
-	resume.ActorUserID = 11
+	resume.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resume.HitlDecisions = []byte(`[{"interrupt_id":"interrupt-root-1","action":"answer"}]`)
 	if _, err := queries.ResumeCurrentAgentHITL(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("unavailable action resume error=%v", err)
@@ -1536,7 +1536,7 @@ FROM paused`, responseID, questionID); err != nil {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ResponseMessageID != responseID || row.ResponseMessageGroupID <= 0 {
+	if row.ResponseMessageID != responseID || !row.ResponseMessageGroupID.Valid {
 		t.Fatalf("resume row=%+v", row)
 	}
 	if _, err := queries.ResumeCurrentAgentHITL(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
@@ -1545,7 +1545,7 @@ FROM paused`, responseID, questionID); err != nil {
 	if _, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
@@ -1567,7 +1567,7 @@ SELECT response.is_streaming,
        ),
        (SELECT count(*) FROM chat_message_trace_step WHERE message_group_id = response.id)
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, responseID).Scan(
+WHERE response.id = $1`, responseID).Scan(
 		&isStreaming, &taskID, &hasPending, &resolvedIDs, &traceCount,
 	); err != nil {
 		t.Fatal(err)
@@ -1623,14 +1623,14 @@ SET is_streaming = FALSE,
         'hitl_interrupt', ($3::jsonb -> 0),
         'hitl_interrupts', $3::jsonb
     )
-WHERE uuid = $1`, responseID, questionID, pending); err != nil {
+WHERE id = $1`, responseID, questionID, pending); err != nil {
 		t.Fatal(err)
 	}
 
 	resolved, err := queries.ResolveCurrentContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID,
 		},
 	)
@@ -1646,7 +1646,7 @@ WHERE uuid = $1`, responseID, questionID, pending); err != nil {
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentHITLParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1677,7 +1677,7 @@ WHERE uuid = $1`, responseID, questionID, pending); err != nil {
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_message_group
 SET meta = jsonb_set(meta, '{hitl_interrupts}', jsonb_build_array($2::jsonb, $2::jsonb))
-WHERE uuid = $1`, responseID, `{
+WHERE id = $1`, responseID, `{
 		"interrupt_id":"interrupt-parallel-1",
 		"available_actions":["approve","reject","edit","block_with_comment"]
 	}`); err != nil {
@@ -1693,7 +1693,7 @@ WHERE uuid = $1`, responseID, `{
 	if _, err := tx.Exec(t.Context(), `
 UPDATE chat_message_group
 SET meta = jsonb_set(meta, '{hitl_interrupts}', $2::jsonb)
-WHERE uuid = $1`, responseID, pending); err != nil {
+WHERE id = $1`, responseID, pending); err != nil {
 		t.Fatal(err)
 	}
 
@@ -1701,7 +1701,7 @@ WHERE uuid = $1`, responseID, pending); err != nil {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ResponseMessageID != responseID || row.ResponseMessageGroupID <= 0 {
+	if row.ResponseMessageID != responseID || !row.ResponseMessageGroupID.Valid {
 		t.Fatalf("resume row=%+v", row)
 	}
 	if _, err := queries.ResumeCurrentAgentHITL(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
@@ -1722,7 +1722,7 @@ SELECT response.is_streaming,
            )
        )
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, responseID).Scan(
+WHERE response.id = $1`, responseID).Scan(
 		&isStreaming, &taskID, &hasSingularPending, &hasPluralPending, &resolvedIDs,
 	); err != nil {
 		t.Fatal(err)
@@ -1779,12 +1779,12 @@ SET is_streaming = FALSE,
             )
         )
     )
-WHERE uuid = $1`, responseID, questionID); err != nil {
+WHERE id = $1`, responseID, questionID); err != nil {
 		t.Fatal(err)
 	}
 
 	resolve := sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-		ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 		ResponseMessageID: responseID, AuthorizationRequestID: "mcp_auth_sharepoint-1",
 	}
 	if _, err := queries.ResolveCurrentAuthorizationContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
@@ -1802,18 +1802,18 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 		!json.Valid([]byte(resolved.AuthorizationRequestsJson)) {
 		t.Fatalf("resolved=%+v", resolved)
 	}
-	resolve.ActorUserID = 12
+	resolve.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(12))
 	if _, err := queries.ResolveCurrentAuthorizationContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong actor resolve error=%v", err)
 	}
-	resolve.ActorUserID = 11
+	resolve.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resolve.AuthorizationRequestID = "tool-run-missing"
 	if _, err := queries.ResolveCurrentAuthorizationContinuation(t.Context(), resolve); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong request resolve error=%v", err)
 	}
 
 	resume := sqlcgen.ResumeCurrentAgentAuthorizationParams{
-		ActorUserID: 12, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+		ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 		ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ContinuationKind: "application",
 		ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
 		ResponseMessageID: responseID, ExecutionGeneration: questionID,
@@ -1827,7 +1827,7 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	if _, err := queries.ResumeCurrentAgentAuthorization(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("wrong actor resume error=%v", err)
 	}
-	resume.ActorUserID = 11
+	resume.ActorUserID = objectids.PG(objectids.UserIDFromTestNumber(11))
 	resume.HitlDecisions = bytes.Replace(resume.HitlDecisions, []byte(`"authorize"`), []byte(`"approve"`), 1)
 	if _, err := queries.ResumeCurrentAgentAuthorization(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("unsupported action resume error=%v", err)
@@ -1837,7 +1837,7 @@ WHERE uuid = $1`, responseID, questionID); err != nil {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if row.ResponseMessageID != responseID || row.ResponseMessageGroupID <= 0 {
+	if row.ResponseMessageID != responseID || !row.ResponseMessageGroupID.Valid {
 		t.Fatalf("resume row=%+v", row)
 	}
 	if _, err := queries.ResumeCurrentAgentAuthorization(t.Context(), resume); !errors.Is(err, pgx.ErrNoRows) {
@@ -1857,7 +1857,7 @@ SELECT response.is_streaming,
            )
        )
 FROM chat_message_group AS response
-WHERE response.uuid = $1`, responseID).Scan(
+WHERE response.id = $1`, responseID).Scan(
 		&isStreaming, &taskID, &hasPending, &resolvedIDs,
 	); err != nil {
 		t.Fatal(err)
@@ -1928,12 +1928,12 @@ SET is_streaming = FALSE,
         'execution_generation', $2::text,
         'authorization_requests', $3::jsonb
     )
-WHERE uuid = $1`, responseID, questionID, shape.value); err != nil {
+WHERE id = $1`, responseID, questionID, shape.value); err != nil {
 				t.Fatal(err)
 			}
 
 			resolve := sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-				ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+				ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 				ResponseMessageID: responseID, AuthorizationRequestID: "",
 			}
 			if _, err := queries.ResolveCurrentAuthorizationContinuation(
@@ -1951,7 +1951,7 @@ WHERE uuid = $1`, responseID, questionID, shape.value); err != nil {
 			}
 
 			resume := sqlcgen.ResumeCurrentAgentAuthorizationParams{
-				ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: 21,
+				ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 				ApplicationID: objectids.ApplicationIDFromTestNumber(31), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41),
 				ContinuationKind:    "application",
 				ConversationID:      objectids.ConversationID(conversationID.Bytes),
@@ -1989,13 +1989,13 @@ SET is_streaming = FALSE,
             )
         )
     )
-WHERE uuid = $1`, responseID, questionID); err != nil {
+WHERE id = $1`, responseID, questionID); err != nil {
 		t.Fatal(err)
 	}
 	resolved, err := queries.ResolveCurrentAuthorizationContinuation(
 		t.Context(),
 		sqlcgen.ResolveCurrentAuthorizationContinuationParams{
-			ActorUserID: 11, ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)), ConversationID: objectids.ConversationID(conversationID.Bytes),
 			ResponseMessageID: responseID, AuthorizationRequestID: "",
 		},
 	)
@@ -2011,23 +2011,23 @@ func insertPostgresSupportContext(
 	t *testing.T,
 	tx pgx.Tx,
 	questionID string,
-	userID int64,
+	userID objectids.UserID,
 	projectID string,
 ) {
 	t.Helper()
 	if _, err := tx.Exec(t.Context(), `
 WITH context_item AS (
     INSERT INTO chat_message_items (
-        uuid, item_type, order_index, meta, message_group_id
+        id, item_type, order_index, meta, message_group_id
     , created_at)
     SELECT gen_random_uuid(), 'context_message', -1, '{}'::jsonb, message_group.id, now() AT TIME ZONE 'UTC'
     FROM chat_message_group AS message_group
-    WHERE message_group.uuid = $1::uuid
+    WHERE message_group.id = $1::uuid
     RETURNING id
 )
 INSERT INTO chat_messages_context (id, context_data, context_type)
 SELECT context_item.id,
-       jsonb_build_object('user_id', $2::bigint, 'project_id', $3::text),
+       jsonb_build_object('user_id', $2::uuid, 'project_id', $3::text),
        'support_assistant_context'
 FROM context_item`, questionID, userID, projectID); err != nil {
 		t.Fatal(err)
@@ -2078,7 +2078,7 @@ func insertPostgresCurrentApplicationTurnIn(
 	row, err := queries.InsertCurrentApplicationTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentApplicationTurnParams{
-			ActorUserID: 11, TargetParticipantID: 21,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(21)),
 			ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(41), ApplicationID: objectids.ApplicationIDFromTestNumber(31),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(project),
 			QuestionID: questionID, QuestionMeta: []byte(`{}`),
@@ -2107,7 +2107,7 @@ func insertPostgresCurrentAdhocTurn(
 	row, err := queries.InsertCurrentAdhocTurn(
 		t.Context(),
 		sqlcgen.InsertCurrentAdhocTurnParams{
-			ActorUserID: 11, TargetParticipantID: 23,
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), TargetParticipantID: objectids.PG(objectids.ParticipantIDFromTestNumber(23)),
 			ConversationID: objectids.ConversationID(conversationID.Bytes), ProjectID: objectids.PG(objectids.ProjectIDFromTestNumber(1)),
 			QuestionID: mustCurrentPGUUID(t, questionIDRaw), QuestionMeta: []byte(`{}`),
 			QuestionItemID: mustCurrentPGUUID(t, questionItemIDRaw), UserInput: input,
@@ -2145,7 +2145,7 @@ var (
 	continuationSkillVersionID   = objectids.SkillVersionIDFromTestNumber(71)
 	continuationConversationID   = objectids.ConversationID(uuid.MustParse("10000000-0000-4000-8000-000000000031"))
 	continuationAdhocChatID      = objectids.ConversationID(uuid.MustParse("10000000-0000-4000-8000-000000000032"))
-	continuationAuthorUserNumber = int64(11)
+	continuationAuthorUserNumber = objectids.UserIDFromTestNumber(11)
 )
 
 // seedCurrentAgentContinuationSchema puts the agent fixtures of the
@@ -2193,28 +2193,28 @@ func seedCurrentAgentContinuationSchemaIn(t *testing.T, pool *pgxpool.Pool, proj
 		sql  string
 		args []any
 	}{
-		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta) VALUES
-    (20, '90000000-0000-4000-8000-000000000031', 'user', '{"id":11}'::jsonb),
-    (21, 'a0000000-0000-4000-8000-000000000031', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
+		{`INSERT INTO %[1]s.chat_participants (id, entity_name, entity_meta) VALUES
+    ('00000000-0000-0000-0000-000000000020', 'user', '{"id":"00000000-0000-0000-0000-000000000011"}'::jsonb),
+    ('00000000-0000-0000-0000-000000000021', 'application', jsonb_build_object('id', $1::text, 'project_id', $2::text))`,
 			[]any{agent, projectText}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ($1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ($1, 21, jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
+    ($1, '00000000-0000-0000-0000-000000000020', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000021', jsonb_build_object('version_id', $2::text, 'variables', '[]'::jsonb), now() AT TIME ZONE 'UTC')`,
 			[]any{continuationConversationID, version}},
 		{`INSERT INTO %[1]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
     VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`,
 			[]any{continuationVersionID, continuationSkillID, continuationSkillVersionID}},
-		{`INSERT INTO %[1]s.chat_participants (id, uuid, entity_name, entity_meta, meta) VALUES
-    (23, 'a0000000-0000-4000-8000-000000000032', 'dummy', '{}'::jsonb, '{"name":"EliteA"}'),
-    (24, 'b0000000-0000-4000-8000-000000000032', 'toolkit', jsonb_build_object('id', $1::text, 'project_id', $2::text), '{"name":"product"}'),
-    (30, 'c0000000-0000-4000-8000-000000000032', 'application', jsonb_build_object('id', $3::text, 'project_id', $2::text),
+		{`INSERT INTO %[1]s.chat_participants (id, entity_name, entity_meta, meta) VALUES
+    ('00000000-0000-0000-0000-000000000023', 'dummy', '{}'::jsonb, '{"name":"EliteA"}'),
+    ('00000000-0000-0000-0000-000000000024', 'toolkit', jsonb_build_object('id', $1::text, 'project_id', $2::text), '{"name":"product"}'),
+    ('00000000-0000-0000-0000-000000000030', 'application', jsonb_build_object('id', $3::text, 'project_id', $2::text),
      '{"name":"leaf-agent","description":"Read-only child agent","agent_type":"agent"}')`,
 			[]any{continuationToolkitID.String(), projectText, agent}},
 		{`INSERT INTO %[1]s.chat_participant_mapping (conversation_id, participant_id, entity_settings, created_at) VALUES
-    ($1, 20, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ($1, 23, jsonb_build_object('llm_settings', jsonb_build_object('model_name', 'saved', 'model_project_id', $2::text, 'max_tokens', 1024)), now() AT TIME ZONE 'UTC'),
-    ($1, 24, '{}'::jsonb, now() AT TIME ZONE 'UTC'),
-    ($1, 30, jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb, 'agent_type', 'agent'), now() AT TIME ZONE 'UTC')`,
+    ($1, '00000000-0000-0000-0000-000000000020', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000023', jsonb_build_object('llm_settings', jsonb_build_object('model_name', 'saved', 'model_project_id', $2::text, 'max_tokens', 1024)), now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000024', '{}'::jsonb, now() AT TIME ZONE 'UTC'),
+    ($1, '00000000-0000-0000-0000-000000000030', jsonb_build_object('version_id', $3::text, 'variables', '[]'::jsonb, 'agent_type', 'agent'), now() AT TIME ZONE 'UTC')`,
 			[]any{continuationAdhocChatID, projectText, version}},
 	} {
 		if _, err := pool.Exec(t.Context(), fmt.Sprintf(statement.sql, schema), statement.args...); err != nil {
@@ -2264,7 +2264,7 @@ SELECT text_item.content, question.updated_at IS NOT NULL
 FROM chat_message_group AS question
 JOIN chat_message_items AS item ON item.message_group_id = question.id AND item.item_type = 'text_message'
 JOIN chat_messages_text AS text_item ON text_item.id = item.id
-WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&content, &stamped); err != nil {
+WHERE question.id = $1`, mustCurrentPGUUID(t, questionID)).Scan(&content, &stamped); err != nil {
 			t.Fatal(err)
 		}
 		return content, stamped
@@ -2277,10 +2277,10 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&content, &sta
 	// The item the question really carries — the ordinary edit.
 	var itemUUID pgtype.UUID
 	if err := tx.QueryRow(t.Context(), `
-SELECT item.uuid
+SELECT item.id
 FROM chat_message_group AS question
 JOIN chat_message_items AS item ON item.message_group_id = question.id AND item.item_type = 'text_message'
-WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); err != nil {
+WHERE question.id = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2288,7 +2288,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 11, ItemUuid: itemUUID, Content: "the rewritten question",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ItemUuid: itemUUID, Content: "the rewritten question",
 		},
 	); err != nil {
 		t.Fatalf("rewrite by item id: %v", err)
@@ -2304,7 +2304,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 11, ItemUuid: zeroUUID, Content: "rewritten without an item id",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ItemUuid: zeroUUID, Content: "rewritten without an item id",
 		},
 	); err != nil {
 		t.Fatalf("rewrite without an item id: %v", err)
@@ -2321,7 +2321,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 11, ItemUuid: foreignItem, Content: "must not be written",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(11)), ItemUuid: foreignItem, Content: "must not be written",
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("a foreign item must match nothing, got %v", err)
@@ -2336,7 +2336,7 @@ WHERE question.uuid = $1`, mustCurrentPGUUID(t, questionID)).Scan(&itemUUID); er
 		t.Context(),
 		sqlcgen.RewriteCurrentAgentQuestionTextParams{
 			ConversationID: objectids.ConversationID(conversationID.Bytes), QuestionID: mustCurrentPGUUID(t, questionID),
-			ActorUserID: 12, ItemUuid: zeroUUID, Content: "must not be written",
+			ActorUserID: objectids.PG(objectids.UserIDFromTestNumber(12)), ItemUuid: zeroUUID, Content: "must not be written",
 		},
 	); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("cross-user rewrite error=%v", err)

@@ -186,7 +186,7 @@ func (h *Handler) checkSuppliedSecret(
 // secret is cut at once: the owner lost access, and everyone who held the
 // secret then could start runs with the owner's authority.
 func (h *Handler) resumeSuspended(
-	w http.ResponseWriter, r *http.Request, route webhookRoute, hook webhookRow, _ int64,
+	w http.ResponseWriter, r *http.Request, route webhookRoute, hook webhookRow, _ objectids.UserID,
 ) {
 	if h.vault == nil {
 		writeError(w, http.StatusServiceUnavailable, "the credential store is not available on this deployment")

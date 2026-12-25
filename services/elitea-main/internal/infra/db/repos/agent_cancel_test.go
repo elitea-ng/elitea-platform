@@ -62,9 +62,9 @@ func (stub *currentAgentCancelProjectStoreStub) WithinProjectTx(ctx context.Cont
 }
 
 func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses(t *testing.T) {
-	questionID := int32(41)
+	questionID := objectids.PG(objectids.MessageIDFromTestNumber(41))
 	request := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(7),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000031",
 	}
 	for name, projection := range map[string]sqlcgen.ProjectCurrentAgentStopRow{
@@ -79,8 +79,8 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 				// row: the stop still asks.
 				scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{{values: []any{objectids.ConversationIDFromTestNumber(9)}}, {values: []any{false}}, {err: pgx.ErrNoRows}}},
 				cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
-					ResponseMessageGroupID: 51,
-					QuestionMessageGroupID: &questionID,
+					ResponseMessageGroupID: objectids.PG(objectids.MessageIDFromTestNumber(51)),
+					QuestionMessageGroupID: questionID,
 					ExecutionID:            "execution-1", Generation: 1,
 					ClientExecutionGeneration: "20000000-0000-4000-8000-000000000031",
 				},
@@ -104,12 +104,12 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 				t.Fatalf("stop did not close interrupt cards in its transaction: %+v", calls)
 			}
 			if projects.projectID != objectids.ProjectIDFromTestNumber(2) || projects.options.AccessMode != pgx.ReadWrite ||
-				executor.cancelParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.cancelParams.ActorUserID != 7 ||
-				executor.projectParams.ResponseMessageGroupID != 51 ||
-				executor.projectParams.QuestionMessageGroupID != 41 ||
+				executor.cancelParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.cancelParams.ActorUserID != objectids.PG(objectids.UserIDFromTestNumber(7)) ||
+				executor.projectParams.ResponseMessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(51)) ||
+				executor.projectParams.QuestionMessageGroupID != objectids.PG(objectids.MessageIDFromTestNumber(41)) ||
 				executor.projectParams.ExecutionID != "execution-1" ||
 				executor.projectParams.ExecutionGeneration != "20000000-0000-4000-8000-000000000031" {
-				t.Fatalf("project=%d options=%+v cancel=%+v projection=%+v", projects.projectID, projects.options, executor.cancelParams, executor.projectParams)
+				t.Fatalf("project=%s options=%+v cancel=%+v projection=%+v", projects.projectID, projects.options, executor.cancelParams, executor.projectParams)
 			}
 			// A deleted turn discards its steering in the turn's conversation.
 			var discards []queryCall
@@ -131,7 +131,7 @@ func TestCurrentAgentCancelRepositoryProjectsRetainedSalvagedAndDeletedResponses
 
 func TestCurrentAgentCancelRepositoryReplaysOnlyCancelledExecution(t *testing.T) {
 	request := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(7),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000032",
 	}
 	for _, test := range []struct {
@@ -162,7 +162,7 @@ func TestCurrentAgentCancelRepositoryReplaysOnlyCancelledExecution(t *testing.T)
 				t.Fatalf("outcome=%+v", outcome)
 			}
 			if executor.replayParams.ResponseMessageID != request.ResponseMessageID ||
-				executor.replayParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.replayParams.ActorUserID != 7 {
+				executor.replayParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.replayParams.ActorUserID != objectids.PG(objectids.UserIDFromTestNumber(7)) {
 				t.Fatalf("replay params=%+v", executor.replayParams)
 			}
 		})
@@ -170,11 +170,11 @@ func TestCurrentAgentCancelRepositoryReplaysOnlyCancelledExecution(t *testing.T)
 }
 
 func TestCurrentAgentCancelRepositoryRollsBackIncompleteProjection(t *testing.T) {
-	questionID := int32(41)
+	questionID := objectids.PG(objectids.MessageIDFromTestNumber(41))
 	executor := &currentAgentCancelExecutorStub{
 		scriptedExecutor: &scriptedExecutor{},
 		cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
-			ResponseMessageGroupID: 51, QuestionMessageGroupID: &questionID,
+			ResponseMessageGroupID: objectids.PG(objectids.MessageIDFromTestNumber(51)), QuestionMessageGroupID: questionID,
 			ExecutionID: "execution-1", Generation: 1,
 			ClientExecutionGeneration: "20000000-0000-4000-8000-000000000033",
 		},
@@ -186,7 +186,7 @@ func TestCurrentAgentCancelRepositoryRollsBackIncompleteProjection(t *testing.T)
 		t.Fatal(err)
 	}
 	_, err = repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(7),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000033",
 	})
 	if err == nil {
@@ -202,9 +202,9 @@ func TestCurrentAgentCancelRepositoryRollsBackIncompleteProjection(t *testing.T)
 // a projection that "did not settle" (502). A projection that finds nothing
 // for a caller the replay check does not admit is still an error.
 func TestCurrentAgentCancelRepositoryTreatsAVanishedProjectionAsReplay(t *testing.T) {
-	questionID := int32(41)
+	questionID := objectids.PG(objectids.MessageIDFromTestNumber(41))
 	request := agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(7),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000034",
 	}
 	for _, test := range []struct {
@@ -219,7 +219,7 @@ func TestCurrentAgentCancelRepositoryTreatsAVanishedProjectionAsReplay(t *testin
 			executor := &currentAgentCancelExecutorStub{
 				scriptedExecutor: &scriptedExecutor{rowResults: []scriptedRow{{err: pgx.ErrNoRows}}},
 				cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
-					ResponseMessageGroupID: 51, QuestionMessageGroupID: &questionID,
+					ResponseMessageGroupID: objectids.PG(objectids.MessageIDFromTestNumber(51)), QuestionMessageGroupID: questionID,
 					ExecutionID: "execution-1", Generation: 1,
 					ClientExecutionGeneration: "20000000-0000-4000-8000-000000000034",
 				},
@@ -242,7 +242,7 @@ func TestCurrentAgentCancelRepositoryTreatsAVanishedProjectionAsReplay(t *testin
 				t.Fatalf("outcome=%+v err=%v, want a replay", outcome, err)
 			}
 			if executor.replayParams.ResponseMessageID != request.ResponseMessageID ||
-				executor.replayParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.replayParams.ActorUserID != 7 {
+				executor.replayParams.ProjectID != objectids.ProjectIDFromTestNumber(2) || executor.replayParams.ActorUserID != objectids.PG(objectids.UserIDFromTestNumber(7)) {
 				t.Fatalf("replay params=%+v", executor.replayParams)
 			}
 		})
@@ -253,7 +253,7 @@ func TestCurrentAgentCancelRepositoryTreatsAVanishedProjectionAsReplay(t *testin
 // lookup runs under a savepoint that is rolled back, and the turn is kept
 // (KeepHeld), the safe direction.
 func TestCurrentAgentCancelKeepsTheTurnWhenTheHoldLookupFails(t *testing.T) {
-	questionID := int32(41)
+	questionID := objectids.PG(objectids.MessageIDFromTestNumber(41))
 	executor := &currentAgentCancelExecutorStub{
 		// The turn's conversation, then a failed legal hold probe, then no
 		// interrupt ledger row.
@@ -261,7 +261,7 @@ func TestCurrentAgentCancelKeepsTheTurnWhenTheHoldLookupFails(t *testing.T) {
 			{values: []any{objectids.ConversationIDFromTestNumber(9)}}, {err: errors.New("simulated hold lookup failure")}, {err: pgx.ErrNoRows},
 		}},
 		cancelRow: sqlcgen.CancelCurrentAgentExecutionRow{
-			ResponseMessageGroupID: 51, QuestionMessageGroupID: &questionID,
+			ResponseMessageGroupID: objectids.PG(objectids.MessageIDFromTestNumber(51)), QuestionMessageGroupID: questionID,
 			ExecutionID: "execution-1", Generation: 1,
 			ClientExecutionGeneration: "20000000-0000-4000-8000-000000000035",
 		},
@@ -272,7 +272,7 @@ func TestCurrentAgentCancelKeepsTheTurnWhenTheHoldLookupFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	outcome, err := repository.CancelCurrentAgent(t.Context(), agentexecutionapp.CurrentAgentCancelRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: 7,
+		ProjectID: objectids.ProjectIDFromTestNumber(2), ActorUserID: objectids.UserIDFromTestNumber(7),
 		ResponseMessageID: "10000000-0000-4000-8000-000000000035",
 	})
 	if err != nil || outcome.Deleted {

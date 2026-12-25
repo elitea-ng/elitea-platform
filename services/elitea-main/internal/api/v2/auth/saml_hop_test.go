@@ -17,6 +17,7 @@ import (
 
 	saml2 "github.com/russellhaering/gosaml2"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 )
 
@@ -38,7 +39,7 @@ func newHopRig(t *testing.T) *hopRig {
 	t.Helper()
 	manager, store := newSteppingSessions(t)
 	value, err := manager.Create(t.Context(), browsersession.NewSession{
-		UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderSAML,
+		UserID: objectids.UserIDFromTestNumber(7), Email: "person@example.test", Provider: browsersession.ProviderSAML,
 		AuthenticatedAt: time.Now().Add(-time.Hour), AuthenticationProven: true,
 	})
 	if err != nil {
@@ -49,7 +50,7 @@ func newHopRig(t *testing.T) *hopRig {
 		t.Fatal(err)
 	}
 	rig := &hopRig{
-		manager: manager, store: store, bound: bound, person: "7",
+		manager: manager, store: store, bound: bound, person: "00000000-0000-0000-0000-000000000007",
 		session: &http.Cookie{Name: browsersession.CookieName, Value: value},
 		instant: time.Now().Add(-time.Minute).UTC().Truncate(time.Second),
 	}
@@ -245,7 +246,7 @@ func TestAHoppedSAMLSignInRenewsOnlyTheBoundSession(t *testing.T) {
 		"another session presented": {
 			setup: func(t *testing.T, rig *hopRig) *http.Cookie {
 				value, err := rig.manager.Create(t.Context(), browsersession.NewSession{
-					UserID: 7, Email: "person@example.test", Provider: browsersession.ProviderSAML,
+					UserID: objectids.UserIDFromTestNumber(7), Email: "person@example.test", Provider: browsersession.ProviderSAML,
 					AuthenticatedAt: time.Now().Add(-time.Hour), AuthenticationProven: true,
 				})
 				if err != nil {
@@ -255,7 +256,10 @@ func TestAHoppedSAMLSignInRenewsOnlyTheBoundSession(t *testing.T) {
 			},
 		},
 		"another person signed in": {
-			setup: func(_ *testing.T, rig *hopRig) *http.Cookie { rig.person = "8"; return rig.session },
+			setup: func(_ *testing.T, rig *hopRig) *http.Cookie {
+				rig.person = "00000000-0000-0000-0000-000000000008"
+				return rig.session
+			},
 		},
 		"no newer AuthnInstant": {
 			setup:   func(_ *testing.T, rig *hopRig) *http.Cookie { return rig.session },

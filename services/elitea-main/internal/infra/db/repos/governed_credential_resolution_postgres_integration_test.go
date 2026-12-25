@@ -84,12 +84,12 @@ func TestPostgresGovernedCredentialResolutionFreezesTheList(t *testing.T) {
 	exec(`
 INSERT INTO elitea_identity.external_agent_identities
     (id, tenant_project_id, application_id, mode, provider, provider_tenant, kind, external_id, state, created_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-r', 'active', '100', '200')`, resolutionExternal)
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', 'dedicated_agent', 'fake', 't1', 'fake.agent', 'obj-r', 'active', '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200')`, resolutionExternal)
 	exec(`
 INSERT INTO elitea_identity.agent_identity_bindings
     (id, tenant_project_id, application_id, application_version_id, definition_digest, mode,
      external_agent_identity_id, policy_revision_id, proposed_by, approved_by, last_transition_by, state)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '100', '200', '200', 'active')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000004', $2, 'dedicated_agent', $3::uuid, $4, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200', 'active')`,
 		resolutionBinding, bytes.Repeat([]byte{9}, 32), resolutionExternal, revision.ID)
 	exec(`INSERT INTO elitea_identity.target_bindings (id, tenant_project_id, provider_type, target_identity)
 VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', 'jira', 'https://jira.example.test'), ($2::uuid, '00000000-0000-0000-0000-000000000008', 'jira', 'https://jira.example.test')`,
@@ -106,7 +106,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000021', '00000000-0000-0000-00
 INSERT INTO elitea_identity.credential_use_grants
     (id, tenant_project_id, agent_binding_id, toolkit_id, credential_reference_id, target_binding_id,
      capabilities, operation_scopes, state, epoch, proposed_by, approved_by, last_transition_by)
-VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-0000-0000-0000-000000000021', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.issue.read'], 'active', 1, '100', '200', '200')`,
+VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-0000-0000-0000-000000000021', $3::uuid, $4::uuid, ARRAY['use'], ARRAY['jira.issue.read'], 'active', 1, '00000000-0000-0000-0000-000000000100', '00000000-0000-0000-0000-000000000200', '00000000-0000-0000-0000-000000000200')`,
 		resolutionGrant, resolutionBinding, resolutionReference, resolutionTarget)
 
 	grants := NewCredentialGrants(pool, nil)
@@ -124,7 +124,7 @@ VALUES ($1::uuid, '00000000-0000-0000-0000-000000000007', $2::uuid, '00000000-00
 			map[string]any{"id": objectids.ToolkitIDFromTestNumber(toolkitNumber).String(), "type": "jira", "settings": map[string]any{"jira_configuration": map[string]any{"base_url": "https://jira.example.test"}}},
 		}}})
 		return agentexecutionapp.SubmitRequest{
-			Identity:     executionapp.AdmissionIdentity{TenantID: "t", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "5"},
+			Identity:     executionapp.AdmissionIdentity{TenantID: "t", ResourceProjectID: objectids.ProjectIDFromTestNumber(7).String(), ProjectionProjectID: objectids.ProjectIDFromTestNumber(7).String(), ActorID: "00000000-0000-0000-0000-000000000005"},
 			CapabilityID: executiondomain.AgentApplicationCapability,
 			Input:        &runtimev1.AgentExecutionInputV1{Application: application},
 			CurrentTurn:  &agentexecutionapp.CurrentApplicationTurn{ApplicationID: objectids.ApplicationIDFromTestNumber(3), ApplicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4)},
@@ -164,7 +164,7 @@ VALUES ('resolution-1', 'elitea.credential-profile.governed.v1', $1, $2), ('reso
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			var err error
 			ref, err = recordSecurityContext(ctx, tx, pgxRows(tx), executionID, securityContextFacts{
-				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "5", applicationID: objectids.ApplicationIDFromTestNumber(3), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: time.Now().UTC(), governed: freeze,
+				tenantProjectID: objectids.ProjectIDFromTestNumber(7), actorID: "00000000-0000-0000-0000-000000000005", applicationID: objectids.ApplicationIDFromTestNumber(3), applicationVersionID: objectids.ApplicationVersionIDFromTestNumber(4), admittedAt: time.Now().UTC(), governed: freeze,
 			})
 			return err
 		})

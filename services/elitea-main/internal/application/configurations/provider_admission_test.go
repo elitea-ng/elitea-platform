@@ -28,8 +28,7 @@ func admissionSnapshot(configType, section string, data map[string]any) CurrentC
 		data = map[string]any{}
 	}
 	return CurrentConfigurationLifecycleSnapshot{
-		ID:          11,
-		UUID:        "3f3f1f2e-0000-4000-8000-000000000001",
+		ID:          objectids.ConfigurationIDFromTestNumber(11),
 		ProjectID:   objectids.ProjectIDFromTestNumber(7),
 		EliteaTitle: "Credential",
 		Type:        configType,
@@ -72,7 +71,7 @@ func TestCurrentProviderAdmissionAdmitsResolvedCredential(t *testing.T) {
 		t.Fatalf("resolver calls = %d, want 1", len(resolver.calls))
 	}
 	call := resolver.calls[0]
-	if call.ProjectID != objectids.ProjectIDFromTestNumber(7) || call.Section != "ai_credentials" || call.ConfigurationUUID != snapshot.UUID {
+	if call.ProjectID != objectids.ProjectIDFromTestNumber(7) || call.Section != "ai_credentials" || call.ConfigurationUUID != snapshot.ID.String() {
 		t.Fatalf("resolution = %#v", call)
 	}
 }

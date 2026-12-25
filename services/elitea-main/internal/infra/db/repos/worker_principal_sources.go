@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -59,7 +58,7 @@ func (s *WorkerEgressSources) RunPrincipal(ctx context.Context, command *runtime
 			principal.FrozenCredentialReferences = append(principal.FrozenCredentialReferences, reference)
 		}
 	}
-	if principal.MandateID == "" && principal.UserID == 0 {
+	if principal.MandateID == "" && principal.UserID.IsZero() {
 		principal.UserID = positiveUserID(command.GetPrincipalRef())
 	}
 	return principal, nil
@@ -95,10 +94,10 @@ WHERE execution_id = $1`, executionID).Scan(&contextBytes, &digest)
 	return stored, nil
 }
 
-func positiveUserID(ref string) int64 {
-	id, err := strconv.ParseInt(ref, 10, 64)
-	if err != nil || id <= 0 {
-		return 0
+func positiveUserID(ref string) objectids.UserID {
+	id, err := objectids.ParseUserID(ref)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}
 	}
 	return id
 }
@@ -211,8 +210,8 @@ WHERE mapping.entity_type = 'agent'
 // without the optional social folder access hides none; one with the
 // overrides but not their dependencies is refused, as the toolkit reader
 // refuses it. userID 0 hides none.
-func (s *WorkerEgressSources) HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
-	if userID <= 0 || len(toolkitIDs) == 0 {
+func (s *WorkerEgressSources) HiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
+	if !userID.Valid() || len(toolkitIDs) == 0 {
 		return nil, nil
 	}
 	return s.hiddenToolkits(ctx, projectID, userID, toolkitIDs)
@@ -221,8 +220,8 @@ func (s *WorkerEgressSources) HiddenToolkits(ctx context.Context, projectID obje
 // HiddenToolkitsForUser answers every toolkit of the project the folder
 // access rules hide from the user (HiddenToolkits, with no id filter): the
 // approver's side of a delegation grant (ADR-0044 amendment 1, A1.2 rule 2).
-func (s *WorkerEgressSources) HiddenToolkitsForUser(ctx context.Context, projectID objectids.ProjectID, userID int64) ([]objectids.ToolkitID, error) {
-	if userID <= 0 {
+func (s *WorkerEgressSources) HiddenToolkitsForUser(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID) ([]objectids.ToolkitID, error) {
+	if !userID.Valid() {
 		return nil, nil
 	}
 	return s.hiddenToolkits(ctx, projectID, userID, []objectids.ToolkitID(nil))
@@ -232,19 +231,19 @@ func (s *WorkerEgressSources) HiddenToolkitsForUser(ctx context.Context, project
 // hides from userID (no_access override on 'agent', 'pipeline', or
 // 'application' entities, FU-353). Shares the exact 3-state folder access
 // probe as HiddenToolkits.
-func (s *WorkerEgressSources) HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID int64, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error) {
-	if userID <= 0 || len(applicationIDs) == 0 {
+func (s *WorkerEgressSources) HiddenApplications(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, applicationIDs []objectids.ApplicationID) ([]objectids.ApplicationID, error) {
+	if !userID.Valid() || len(applicationIDs) == 0 {
 		return nil, nil
 	}
 	return hiddenEntities(s, ctx, projectID, userID, applicationIDs, []string{"agent", "pipeline", "application"})
 }
 
 // hiddenToolkits reads the hidden toolkits; nil toolkitIDs means every toolkit.
-func (s *WorkerEgressSources) hiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID int64, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
+func (s *WorkerEgressSources) hiddenToolkits(ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, toolkitIDs []objectids.ToolkitID) ([]objectids.ToolkitID, error) {
 	return hiddenEntities(s, ctx, projectID, userID, toolkitIDs, []string{"toolkit", "mcp"})
 }
 
-func hiddenEntities[T ~[16]byte](s *WorkerEgressSources, ctx context.Context, projectID objectids.ProjectID, userID int64, entityIDs []T, entities []string) ([]T, error) {
+func hiddenEntities[T ~[16]byte](s *WorkerEgressSources, ctx context.Context, projectID objectids.ProjectID, userID objectids.UserID, entityIDs []T, entities []string) ([]T, error) {
 	schema, err := tenantSchema(projectID.String())
 	if err != nil {
 		return nil, err

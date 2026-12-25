@@ -36,10 +36,10 @@ func (v fakeValidator) ValidateToken(_ context.Context, token string) (auth.User
 	return user, nil
 }
 
-type fakeFacts map[int64]repos.CallbackTokenFacts
+type fakeFacts map[objectids.TokenID]repos.CallbackTokenFacts
 
-func (f fakeFacts) Facts(_ context.Context, tokenID int64) (repos.CallbackTokenFacts, error) {
-	if tokenID == 99 {
+func (f fakeFacts) Facts(_ context.Context, tokenID objectids.TokenID) (repos.CallbackTokenFacts, error) {
+	if tokenID == objectids.TokenIDFromTestNumber(99) {
 		return repos.CallbackTokenFacts{}, errors.New("db down")
 	}
 	facts, ok := f[tokenID]
@@ -86,9 +86,9 @@ func mustHash(t *testing.T, token string) [32]byte {
 
 func ptr[T any](value T) *T { return &value }
 
-func user(tokenID string, project uint64, active bool) auth.User {
+func user(token uint64, project uint64, active bool) auth.User {
 	return auth.User{
-		UserID: "5", TokenID: tokenID,
+		UserID: "00000000-0000-0000-0000-000000000005", TokenID: objectids.TokenIDFromTestNumber(token).String(),
 		TokenProjectID: ptr(objectids.ProjectIDFromTestNumber(project)), TokenProjectActive: ptr(active),
 	}
 }
@@ -105,38 +105,38 @@ func newTestServer(t *testing.T) *Server {
 	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	server, err := NewServer(
 		fakeValidator{
-			"callback":       user("1", 7, true),
-			"pat":            user("2", 7, true),
-			"suspended":      user("3", 7, false),
-			"unbound":        {UserID: "5", TokenID: "4"},
-			"other-project":  user("5", 7, true),
-			"other-owner":    user("6", 7, true),
-			"facts-down":     user("99", 7, true),
-			"elnat_whatever": user("1", 7, true),
-			"inventory":      user("7", 7, true),
-			"unknown-source": user("8", 7, true),
+			"callback":       user(1, 7, true),
+			"pat":            user(2, 7, true),
+			"suspended":      user(3, 7, false),
+			"unbound":        {UserID: "00000000-0000-0000-0000-000000000005", TokenID: "00000000-0000-0000-0000-000000000004"},
+			"other-project":  user(5, 7, true),
+			"other-owner":    user(6, 7, true),
+			"facts-down":     user(99, 7, true),
+			"elnat_whatever": user(1, 7, true),
+			"inventory":      user(7, 7, true),
+			"unknown-source": user(8, 7, true),
 			// A string with the claim prefix never reaches the PAT validator,
 			// even when the validator would admit it.
-			claimToken(0x0f): user("1", 7, true),
+			claimToken(0x0f): user(1, 7, true),
 		},
 		fakeFacts{
-			1: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
-			3: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
-			5: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(8), ExpiresAt: expires, Provider: "deepwiki"},
-			6: {UserID: 6, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
-			7: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "inventory"},
-			8: {UserID: 5, ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "elsewhere"},
+			objectids.TokenIDFromTestNumber(1): {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			objectids.TokenIDFromTestNumber(3): {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			objectids.TokenIDFromTestNumber(5): {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(8), ExpiresAt: expires, Provider: "deepwiki"},
+			objectids.TokenIDFromTestNumber(6): {UserID: objectids.UserIDFromTestNumber(6), ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "deepwiki"},
+			objectids.TokenIDFromTestNumber(7): {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "inventory"},
+			objectids.TokenIDFromTestNumber(8): {UserID: objectids.UserIDFromTestNumber(5), ProjectID: objectids.ProjectIDFromTestNumber(7), ExpiresAt: expires, Provider: "elsewhere"},
 		},
 		fakeClaimTokens{
-			mustHash(t, claimToken(0x01)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index"}, ExpiresAt: expires},
-			mustHash(t, claimToken(0x02)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"not-a-source"}, ExpiresAt: expires},
-			mustHash(t, claimToken(0x03)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, ExpiresAt: expires},
+			mustHash(t, claimToken(0x01)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(42), Sources: []string{"toolkit_index"}, ExpiresAt: expires},
+			mustHash(t, claimToken(0x02)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(42), Sources: []string{"not-a-source"}, ExpiresAt: expires},
+			mustHash(t, claimToken(0x03)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(42), ExpiresAt: expires},
 			// The memory source, for a run in a one-person conversation and for
 			// one in a conversation with several people.
-			mustHash(t, claimToken(0x14)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
-			mustHash(t, claimToken(0x15)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires},
+			mustHash(t, claimToken(0x14)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(42), Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
+			mustHash(t, claimToken(0x15)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(42), Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires},
 			// A run that has read personal memory.
-			mustHash(t, claimToken(0x16)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: 42, Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
+			mustHash(t, claimToken(0x16)): {ProjectID: objectids.ProjectIDFromTestNumber(7), ActorID: objectids.UserIDFromTestNumber(42), Sources: []string{"toolkit_index", "memory"}, ExpiresAt: expires, PersonalMemoryAllowed: true},
 		},
 		[]string{"dns:elitea-vector"},
 		nil,
@@ -153,7 +153,7 @@ func TestIntrospectAdmitsALiveCallbackToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:5" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000005" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_ENGINE_CALLBACK || response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 || response.GetAllowedSources()[0] != vectorv1.Source_SOURCE_DEEPWIKI {
 		t.Fatalf("unexpected response %v", response)
@@ -243,7 +243,7 @@ func TestIntrospectAdmitsALiveWorkerClaimToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:42" ||
+	if !response.GetActive() || response.GetProjectId() != "00000000-0000-0000-0000-000000000007" || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000042" ||
 		response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM ||
 		response.GetExpiresAtUnix() <= time.Now().Unix() ||
 		len(response.GetAllowedSources()) != 1 ||
@@ -285,7 +285,7 @@ func TestIntrospectNamesTheMemorySourceAndWhetherPersonalMemoryIsAllowed(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !response.GetActive() || response.GetPrincipal() != "user:42" ||
+		if !response.GetActive() || response.GetPrincipal() != "user:00000000-0000-0000-0000-000000000042" ||
 			response.GetKind() != vectorv1.TokenKind_TOKEN_KIND_WORKER_CLAIM ||
 			!slices.Equal(response.GetAllowedSources(), []vectorv1.Source{vectorv1.Source_SOURCE_TOOLKIT_INDEX, vectorv1.Source_SOURCE_MEMORY}) ||
 			response.GetPersonalMemoryAllowed() != allowed {

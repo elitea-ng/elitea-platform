@@ -12,9 +12,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
@@ -22,8 +22,8 @@ import (
 // CookieName is the Form session cookie every shipped auth document names.
 const CookieName = "elitea_browser_auth"
 
-// FormSessions resolves the CookieName cookie to the user whose positive
-// numeric id is its value, as the production reader resolves a live session.
+// FormSessions resolves the CookieName cookie to the user whose GUID is its
+// value, as the production reader resolves a live session.
 // Err, when set, is returned for every request that carries the cookie, which
 // is how a test drives a rejected or unreadable session.
 type FormSessions struct {
@@ -38,8 +38,7 @@ func (f FormSessions) AuthenticateFormSession(request *http.Request) (auth.User,
 	if f.Err != nil {
 		return auth.User{}, f.Err
 	}
-	id, err := strconv.ParseInt(cookie.Value, 10, 64)
-	if err != nil || id <= 0 {
+	if _, ok := objectids.Param[objectids.UserID](cookie.Value); !ok {
 		return auth.User{}, apimw.ErrFormSessionRejected
 	}
 	return auth.User{ID: cookie.Value, UserID: cookie.Value, AuthType: "session"}, nil
@@ -91,6 +90,6 @@ func ForgeXAuth(request *http.Request, userID string) {
 	request.Header.Set("X-Auth-ID", userID)
 	request.Header.Set("X-Auth-User-ID", userID)
 	request.Header.Set("X-Elitea-User-Id", userID)
-	request.Header.Set("X-Elitea-Project-Id", "7")
+	request.Header.Set("X-Elitea-Project-Id", "00000000-0000-0000-0000-000000000007")
 	request.Header.Set("X-Elitea-Identity-Signature", "forged")
 }

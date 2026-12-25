@@ -162,7 +162,7 @@ func TestUpgradeToAnyVersionAtLowTierIsOneClick(t *testing.T) {
 	}
 	var kind, state string
 	if err := h.pool.QueryRow(ctx, `
-SELECT kind, state FROM elitea_lifecycle.change_requests WHERE application_id = $1 ORDER BY id DESC LIMIT 1`, appID).
+SELECT kind, state FROM elitea_lifecycle.change_requests WHERE application_id = $1 ORDER BY seq DESC LIMIT 1`, appID).
 		Scan(&kind, &state); err != nil || kind != "upgrade" || state != "approved" {
 		t.Errorf("change request = %q %q (%v), want an approved upgrade", kind, state, err)
 	}
@@ -245,7 +245,7 @@ SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_upgrad
 	}
 
 	// A person can still upgrade; it waits for an approver and applies on approval.
-	hirer := h.newRouter(11)
+	hirer := h.newRouter(objectids.UserIDFromTestNumber(11))
 	status, body := h.do(hirer, http.MethodPost, upgradeURL(appID), map[string]any{"version_id": v3})
 	if status != http.StatusOK || body["applied"] != false || body["awaiting_approval"] != true || body["change_request_id"] == nil {
 		t.Fatalf("upgrade to v3 = %d %v, want a change request awaiting approval", status, body)
@@ -253,11 +253,11 @@ SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_upgrad
 	if h.pinnedVersion(appID) != v2 {
 		t.Fatalf("the agent moved before the approval")
 	}
-	changeID := mustInt(t, body["change_request_id"].(string))
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 11}); err == nil {
+	changeID := mustObject[objectids.ObjectID](t, body["change_request_id"].(string))
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: objectids.UserIDFromTestNumber(11)}); err == nil {
 		t.Fatal("the proposer approved their own upgrade")
 	}
-	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: 12, Governance: true})
+	outcome, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: appID, ChangeID: changeID, ApproverID: objectids.UserIDFromTestNumber(12), Governance: true})
 	if err != nil {
 		t.Fatalf("approve the upgrade: %v", err)
 	}
@@ -315,7 +315,7 @@ type fakeSuspender struct {
 	calls []string
 }
 
-func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project objectids.ProjectID, app objectids.ApplicationID, reason string) error {
+func (f *fakeSuspender) SuspendAgent(_ context.Context, actor objectids.UserID, project objectids.ProjectID, app objectids.ApplicationID, reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, project.String()+"/"+app.String()+"/"+reason)
@@ -326,7 +326,7 @@ func (f *fakeSuspender) SuspendAgent(_ context.Context, actor int64, project obj
 type adminResolver struct{}
 
 func (adminResolver) ResolvePermissions(context.Context, auth.User, string, string) (auth.PermissionResolution, error) {
-	return auth.PermissionResolution{UserID: 1, Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
+	return auth.PermissionResolution{UserID: objectids.UserIDFromTestNumber(1), Permissions: []string{eliteacore.PublishedAgentsListPermission}}, nil
 }
 
 // TestYankTellsHoldersAndAnAdministratorMayAlsoSuspend proves the yank notice:
@@ -338,7 +338,7 @@ func TestYankTellsHoldersAndAnAdministratorMayAlsoSuspend(t *testing.T) {
 	h.publish(h.seedAgent(2, "Plain Helper", nil), "v1", "")
 	id := h.listingID("Plain Helper")
 	v1 := h.currentVersionID(id)
-	status, body := h.do(h.newRouter(11), http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "install"))
+	status, body := h.do(h.newRouter(objectids.UserIDFromTestNumber(11)), http.MethodPost, "/elitea_core/marketplace_hire/prompt_lib/00000000-0000-0000-0000-000000000002", hireBody(id, v1, "install"))
 	if status != http.StatusCreated {
 		t.Fatalf("hire = %d %v", status, body)
 	}
@@ -357,7 +357,7 @@ func TestYankTellsHoldersAndAnAdministratorMayAlsoSuspend(t *testing.T) {
 	}
 	var message string
 	if err := h.pool.QueryRow(ctx, `
-SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = 11`).Scan(&message); err != nil ||
+SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = '00000000-0000-0000-0000-000000000011'`).Scan(&message); err != nil ||
 		!strings.Contains(message, "was yanked") || !strings.Contains(message, "leaks data") {
 		t.Fatalf("yank notification = %q (%v)", message, err)
 	}
@@ -370,7 +370,7 @@ SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplac
 		t.Fatalf("second yank = %d", status)
 	}
 	var n int
-	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = 11`).Scan(&n); err != nil || n != 1 {
+	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM centry.notifications WHERE event_type = 'marketplace_version_yanked' AND user_id = '00000000-0000-0000-0000-000000000011'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("yank notifications for the hirer = %d (%v), want 1", n, err)
 	}
 
@@ -384,7 +384,7 @@ SELECT meta->>'message' FROM centry.notifications WHERE event_type = 'marketplac
 	router := chi.NewRouter()
 	router.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: "1"})))
+			next.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), auth.User{ID: objectids.UserIDFromTestNumber(1).String()})))
 		})
 	})
 	router.Post("/elitea_core/marketplace_listing_version/prompt_lib/{projectID}/{listingID}/{versionID}", handler.MarketplaceVersionState)
@@ -473,7 +473,7 @@ UPDATE p_00000000000000000000000000000002.application_versions SET instructions 
 	if _, err := h.pool.Exec(ctx, `UPDATE elitea_lifecycle.agent_registry SET risk_tier = 'medium' WHERE tenant_project_id = '00000000-0000-0000-0000-000000000002' AND application_id = $1`, forkID); err != nil {
 		t.Fatal(err)
 	}
-	author := h.newRouter(11)
+	author := h.newRouter(objectids.UserIDFromTestNumber(11))
 	status, body = h.do(author, http.MethodPost, url, map[string]any{"version_id": v2, "resolutions": map[string]any{
 		"instructions": map[string]any{"choice": "edit", "value": "merged instructions"},
 	}})
@@ -493,12 +493,12 @@ UPDATE p_00000000000000000000000000000002.application_versions SET instructions 
 	if origin["version_id"] != v1 {
 		t.Fatalf("the fork's origin moved before the approval: %v", origin["version_id"])
 	}
-	changeID := mustInt(t, body["change_request_id"].(string))
+	changeID := mustObject[objectids.ObjectID](t, body["change_request_id"].(string))
 	var kind string
 	if err := h.pool.QueryRow(ctx, `SELECT kind FROM elitea_lifecycle.change_requests WHERE id = $1`, changeID).Scan(&kind); err != nil || kind != "upstream_merge" {
 		t.Fatalf("change request kind = %q (%v), want upstream_merge", kind, err)
 	}
-	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: forkID, ChangeID: changeID, ApproverID: 12, Governance: true}); err != nil {
+	if _, err := h.lifecycle.ApproveChangeRequest(ctx, repos.Approval{ProjectID: objectids.ProjectIDFromTestNumber(2), ApplicationID: forkID, ChangeID: changeID, ApproverID: objectids.UserIDFromTestNumber(12), Governance: true}); err != nil {
 		t.Fatalf("approve the merge: %v", err)
 	}
 	_, origin = h.do(h.router, http.MethodGet, "/elitea_core/marketplace_origin/prompt_lib/00000000-0000-0000-0000-000000000002/"+app, nil)
@@ -526,7 +526,7 @@ func TestForkWithNoOriginVersionGetsATwoWayDiff(t *testing.T) {
 	}
 	if _, err := h.pool.Exec(ctx, `
 INSERT INTO p_00000000000000000000000000000002.application_versions (application_id, name, status, author_id, instructions, agent_type, welcome_message, meta, created_at)
-VALUES ($1, 'base', 'draft', 7, 'our own instructions', 'agent', 'hello',
+VALUES ($1, 'base', 'draft', '00000000-0000-0000-0000-000000000007', 'our own instructions', 'agent', 'hello',
         jsonb_build_object('parent_entity_id', $2::text, 'parent_project_id', $3::text), now() AT TIME ZONE 'UTC')`,
 		forkApp, catalogueAgent.String(), projectOf(1).String()); err != nil {
 		t.Fatal(err)
@@ -616,7 +616,7 @@ func TestReviewsShowOnlyVersionsTheProjectCanUse(t *testing.T) {
 		t.Errorf("the default review of a fork whose base was yanked = %d %v", status, body)
 	}
 	// The listing delisted: every version but the base answers the same way.
-	if _, err := h.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET withdrawn_at = now() WHERE listing_id = $1 AND version_id = $2`, mustInt(t, id), mustAppVersion(t, v3)); err != nil {
+	if _, err := h.pool.Exec(context.Background(), `UPDATE elitea_marketplace.listing_versions SET withdrawn_at = now() WHERE listing_id = $1 AND version_id = $2`, mustObject[objectids.ListingID](t, id), mustAppVersion(t, v3)); err != nil {
 		t.Fatalf("withdraw v3: %v", err)
 	}
 	if status, body = h.do(h.router, http.MethodGet, withVersion(upstream, v3), nil); status != http.StatusConflict || body["error"] != "version_not_hireable" {

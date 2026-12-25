@@ -33,7 +33,7 @@ func freezeWithSettingsError(t *testing.T, ctx context.Context, settingsErr erro
 	result, err := service.FreezeCurrentApplicationVersion(
 		ctx,
 		CurrentApplicationVersionFreezeRequest{
-			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+			ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 			VersionDetails: json.RawMessage(`{
   "llm_settings":{"model_name":"model"},
   "tools":[{
@@ -144,7 +144,7 @@ func TestCurrentApplicationToolSnapshotNamesAnUnnamedLeftOutToolkitByTypeAndID(t
 		t.Fatal(err)
 	}
 	result, err := service.FreezeCurrentApplicationVersion(context.Background(), CurrentApplicationVersionFreezeRequest{
-		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: 11,
+		ProjectID: objectids.ProjectIDFromTestNumber(7), ActorUserID: objectids.UserIDFromTestNumber(11),
 		VersionDetails: json.RawMessage(`{"llm_settings":{"model_name":"model"},"tools":[
   {"id":"00000000-0000-0000-0000-000000000019","type":"github","settings":{"github_configuration":{"elitea_title":"a","private":true}}},
   {"id":"00000000-0000-0000-0000-000000000020","type":"github","settings":{"github_configuration":{"elitea_title":"b","private":true}}}]}`),

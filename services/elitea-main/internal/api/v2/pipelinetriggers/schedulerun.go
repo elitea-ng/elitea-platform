@@ -40,7 +40,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -365,7 +364,7 @@ func (h *Handler) fireSchedule(
 // including a failure, in one transaction. A run that failed leaves no terminal
 // event on the replay stream, so a check built on that stream would treat a
 // failed run as forever active and would suppress the schedule for good.
-func (h *Handler) previousRunActive(ctx context.Context, schema string, scheduleID int64) (bool, error) {
+func (h *Handler) previousRunActive(ctx context.Context, schema string, scheduleID objectids.ObjectID) (bool, error) {
 	var active bool
 	err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 SELECT EXISTS (
@@ -376,7 +375,7 @@ SELECT EXISTS (
      WHERE conversation.source = $1
        AND conversation.meta ->> 'schedule_id' = $2
        AND response.is_streaming
-)`, schema), TriggerConversationSource, strconv.FormatInt(scheduleID, 10)).Scan(&active)
+)`, schema), TriggerConversationSource, scheduleID.String()).Scan(&active)
 	if err != nil {
 		return false, err
 	}
@@ -445,7 +444,7 @@ func (h *Handler) recordScheduleAudit(
 		EventType:  audit.EventTypeSchedule,
 		Action:     action,
 		ProjectID:  &projectID,
-		UserID:     audit.ID(schedule.AuthorID),
+		UserGUID:   audit.UserGUID(schedule.AuthorID),
 		StatusCode: &status,
 		DurationMS: &duration,
 		IsError:    outcome == resultFailed,

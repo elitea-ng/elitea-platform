@@ -96,10 +96,10 @@ type RunContext struct {
 	Generation       int64
 	ProjectID        objectids.ProjectID
 	ApplicationID    *objectids.ApplicationID
-	ReleaseID        *int64
+	ReleaseID        *objectids.ReleaseID
 	DefinitionDigest []byte
 	Actor            string
-	ActorUserID      *int64
+	ActorUserID      *objectids.UserID
 	ConversationUUID string
 	// MessageID is the chat response message the run produces, when it is a
 	// chat turn.

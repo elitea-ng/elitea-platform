@@ -32,7 +32,7 @@ func egressProjectOf(t *testing.T, gate func(http.Handler) http.Handler, pattern
 		w.WriteHeader(http.StatusOK)
 	})
 	req := httptest.NewRequest(http.MethodGet, path, nil)
-	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: "42", UserID: "42"}))
+	req = req.WithContext(auth.ContextWithUser(req.Context(), auth.User{ID: objectids.UserIDFromTestNumber(42).String(), UserID: objectids.UserIDFromTestNumber(42).String()}))
 	router.ServeHTTP(httptest.NewRecorder(), req)
 	return got, reached
 }

@@ -87,7 +87,7 @@ async function createVoiceModel(
     },
   });
   expect(credential.status(), `the ${kind} credential must be created: ${(await credential.text()).slice(0, 300)}`).toBeLessThan(300);
-  const credentialId = String(((await credential.json()) as { id?: string | number }).id ?? '');
+  const credentialId = String(((await credential.json()) as { id?: string }).id ?? '');
 
   const title = `${AUTOTEST_PREFIX}voice-${suffix}`;
   const model = await request.post(`${API_BASE}/configurations/configurations/${projectId}`, {
@@ -101,7 +101,7 @@ async function createVoiceModel(
     },
   });
   expect(model.status(), `the ${kind} model row must be created: ${(await model.text()).slice(0, 300)}`).toBeLessThan(300);
-  const modelBody = (await model.json()) as { id?: string | number; status_ok?: boolean };
+  const modelBody = (await model.json()) as { id?: string; status_ok?: boolean };
   expect(modelBody.status_ok, `the ${kind} model row must be admitted (status_ok) — the gateway selects on it`).toBe(true);
   const created: VoiceModel = { credentialId, modelId: String(modelBody.id ?? ''), mockKey };
   await waitForGatewayModel(request, projectId, title);

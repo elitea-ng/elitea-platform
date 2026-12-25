@@ -23,8 +23,8 @@ function getContent(container: HTMLElement): HTMLElement {
 }
 
 const TOOLS: readonly MentionableTool[] = [
-  { id: 1, name: 'Github', type: 'github', settings: { selected_tools: ['create_issue'] } },
-  { id: 2, name: 'SubAgent', type: 'application', agent_type: 'chat' },
+  { id: '00000001-0000-4000-8001-000000000000', name: 'Github', type: 'github', settings: { selected_tools: ['create_issue'] } },
+  { id: '00000002-0000-4000-8001-000000000000', name: 'SubAgent', type: 'application', agent_type: 'chat' },
 ];
 
 beforeEach(() => {

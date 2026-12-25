@@ -158,7 +158,7 @@ func TestCurrentAttachmentObjectRepositoryEnforcesItsPostgresGates(t *testing.T)
 		t.Fatalf("create other tenant bucket: %v", err)
 	}
 
-	for _, bucketID := range []int64{systemBucket.ID, userBucket.ID} {
+	for _, bucketID := range []objectids.BucketID{systemBucket.ID, userBucket.ID} {
 		if _, err := objects.UpsertObject(ctx, NewObjectInput{
 			BucketID: bucketID, Key: key,
 			ByteLength: int64(len(body)), MediaType: "text/plain",

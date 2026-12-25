@@ -134,15 +134,15 @@ func reasonCode(reasons []string, prefix string) string {
 	return ""
 }
 
-// auditUser answers the user id of a "user:<id>" principal, or 0.
-func auditUser(principal string) int64 {
+// auditUser answers the user id of a "user:<id>" principal, or the zero id.
+func auditUser(principal string) objectids.UserID {
 	raw, ok := strings.CutPrefix(principal, auditUserPrefix)
 	if !ok {
-		return 0
+		return objectids.UserID{}
 	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
-		return 0
+	id, err := objectids.ParseUserID(raw)
+	if err != nil || !id.Valid() {
+		return objectids.UserID{}
 	}
 	return id
 }
@@ -169,7 +169,7 @@ func argumentDigest(d string) string {
 // event with no project or no person.
 func DeriveApprovalRejectedSignal(e securityaudit.SecurityEvent) (Input, bool) {
 	user := auditUser(e.PrincipalRef)
-	if e.ID == "" || !e.Project().Valid() || user == 0 {
+	if e.ID == "" || !e.Project().Valid() || user.IsZero() {
 		return Input{}, false
 	}
 	path := reasonCode(e.Reasons, "path:")
@@ -338,7 +338,7 @@ func suspensionSourceValue(s safety.Suspension) string {
 // started or resumed it (none for a system source).
 func DeriveSuspensionSignal(c safety.SuspensionChange) (Input, bool) {
 	s := c.Suspension
-	if s.ID <= 0 || !s.Target.Scope.Valid() {
+	if !s.ID.Valid() || !s.Target.Scope.Valid() {
 		return Input{}, false
 	}
 	disposition := DispositionSuspended
@@ -350,7 +350,7 @@ func DeriveSuspensionSignal(c safety.SuspensionChange) (Input, bool) {
 		return Input{}, false
 	}
 	in := Input{
-		EventID:        runtimeSafetyEventID(TypeSuspended, formatID(s.ID), string(c.Phase)),
+		EventID:        runtimeSafetyEventID(TypeSuspended, s.ID.String(), string(c.Phase)),
 		Time:           eventTime(c.At),
 		Actor:          InputActor{Type: "system", ID: SignalProducerID, Role: "subject"},
 		Type:           TypeSuspended,
@@ -361,7 +361,7 @@ func DeriveSuspensionSignal(c safety.SuspensionChange) (Input, bool) {
 			LabelSource + string(s.Source), LabelResumeRequires + string(s.ResumeRequires),
 		}),
 	}
-	if c.ActorID > 0 {
+	if c.ActorID.Valid() {
 		in.Actor = InputActor{Type: "user", UserID: c.ActorID, Role: "subject"}
 	}
 	if s.Target.Scope.ProjectScoped() && s.Target.ProjectID.Valid() {
@@ -398,7 +398,7 @@ func (h safetySignals) SuspensionChanged(ctx context.Context, tx pgx.Tx, c safet
 	if !ok {
 		return nil
 	}
-	return h.ingest(ctx, tx, in, "suspension:"+formatID(c.Suspension.ID))
+	return h.ingest(ctx, tx, in, "suspension:"+c.Suspension.ID.String())
 }
 
 func (h safetySignals) ingest(ctx context.Context, tx pgx.Tx, in Input, source string) error {
@@ -413,9 +413,9 @@ func (h safetySignals) ingest(ctx context.Context, tx pgx.Tx, in Input, source s
 // SelfTestFailure is one failed kill switch self-test pass (cmd/elitea-main
 // adapts safety.SelfTestResult).
 type SelfTestFailure struct {
-	// SuspensionID is the synthetic suspension of the pass; 0 when none was
+	// SuspensionID is the synthetic suspension of the pass; the zero id when none was
 	// written.
-	SuspensionID int64
+	SuspensionID objectids.ObjectID
 	// Reason is one of safety.SelfTestFailure* (a closed set).
 	Reason string
 	At     time.Time
@@ -430,11 +430,11 @@ func DeriveSelfTestFailedSignal(f SelfTestFailure) (Input, bool) {
 	}
 	at := eventTime(f.At)
 	labels := []string{LabelReason + f.Reason}
-	if f.SuspensionID > 0 {
-		labels = append(labels, "suspension:"+formatID(f.SuspensionID))
+	if f.SuspensionID.Valid() {
+		labels = append(labels, "suspension:"+f.SuspensionID.String())
 	}
 	return Input{
-		EventID:     runtimeSafetyEventID(TypeSelfTestFailed, f.Reason, formatID(f.SuspensionID), at.Format(time.RFC3339Nano)),
+		EventID:     runtimeSafetyEventID(TypeSelfTestFailed, f.Reason, f.SuspensionID.String(), at.Format(time.RFC3339Nano)),
 		Time:        at,
 		Actor:       InputActor{Type: "system", ID: SignalProducerID, Role: "subject"},
 		Type:        TypeSelfTestFailed,

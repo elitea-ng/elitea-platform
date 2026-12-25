@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +29,7 @@ import (
 	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/conditionwait"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/unattended"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/userref"
 	executiondomain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	domain "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/executioninterrupt"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/externalwait"
@@ -79,7 +79,7 @@ type externalWaitAudit struct {
 	Event          string
 	WaitID         string
 	ExecutionID    string
-	OwnerUserID    int64
+	OwnerUserID    objectids.UserID
 	ConversationID string
 	ToolkitID      objectids.ToolkitID
 	ConditionType  string
@@ -88,7 +88,7 @@ type externalWaitAudit struct {
 	Status         string
 	Reason         string
 	ResumedBy      string
-	PersonID       int64
+	PersonID       objectids.UserID
 }
 
 // recordExternalWaitEvent mirrors one wait step into the security audit
@@ -126,12 +126,12 @@ func recordExternalWaitEvent(ctx context.Context, executor sqlExecutor, event ex
 	if event.ToolkitID.Valid() {
 		add("toolkit:", event.ToolkitID.String())
 	}
-	if event.PersonID > 0 {
-		add("person:", strconv.FormatInt(event.PersonID, 10))
+	if event.PersonID.Valid() {
+		add("person:", event.PersonID.String())
 	}
 	principal := ""
-	if event.OwnerUserID > 0 {
-		principal = "user:" + strconv.FormatInt(event.OwnerUserID, 10)
+	if event.OwnerUserID.Valid() {
+		principal = userref.Ref(event.OwnerUserID)
 	}
 	resourceID := event.WaitID
 	if resourceID == "" {
@@ -610,7 +610,7 @@ type waitRow struct {
 	ParkedExecution  string
 	ParkedGeneration int64
 	ChainRoot        string
-	ActorUserID      int64
+	ActorUserID      objectids.UserID
 	ToolkitID        objectids.ToolkitID
 	ConditionType    string
 	Repository       string
@@ -639,8 +639,8 @@ func scanWaitRow(row pgx.Row) (waitRow, error) {
 // lockWaitResponse takes the ledger's locks for a wait's response, in
 // order, and re-reads the wait under them.
 func lockWaitResponse(ctx context.Context, tx sqlExecutor, wait waitRow) (waitRow, bool, error) {
-	if err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE uuid = $1::uuid FOR UPDATE`,
-		wait.ResponseID).Scan(new(int64)); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT id FROM chat_message_group WHERE id = $1::uuid FOR UPDATE`,
+		wait.ResponseID).Scan(new(objectids.MessageID)); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return waitRow{}, false, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT 1 FROM elitea_runtime.execution_interrupt_responses
@@ -668,7 +668,7 @@ func (r *ExternalWaitRepository) readWait(ctx context.Context, waitID string) (w
 // Continue now), the wait DECIDED, one condition_resume wake row.
 func (r *ExternalWaitRepository) Decide(ctx context.Context, decision conditionwait.Decision) (bool, error) {
 	if len(decision.Result) == 0 || len(decision.Result) > externalwait.MaxResultBytes ||
-		(decision.ResumedBy == externalwait.ResumedByPerson) != (decision.PersonID > 0) {
+		(decision.ResumedBy == externalwait.ResumedByPerson) != (decision.PersonID.Valid()) {
 		return false, errors.New("external wait decision is invalid")
 	}
 	wait, found, err := r.readWait(ctx, decision.WaitID)
@@ -694,7 +694,7 @@ func (r *ExternalWaitRepository) Decide(ctx context.Context, decision conditionw
 			return err
 		}
 		var person, system any = nil, true
-		if decision.PersonID > 0 {
+		if decision.PersonID.Valid() {
 			person, system = decision.PersonID, false
 		}
 		var revision, responseRevision int64
@@ -724,7 +724,7 @@ SELECT decided.revision, bumped.decision_revision FROM decided, bumped`,
 			return fmt.Errorf("decide the condition card: %w", err)
 		}
 		var personID any
-		if decision.PersonID > 0 {
+		if decision.PersonID.Valid() {
 			personID = decision.PersonID
 		}
 		if _, err := tx.Exec(ctx, `

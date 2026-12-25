@@ -38,9 +38,9 @@ const DETAIL = {
     instructions: '',
     conversation_starters: [],
     tools: [
-      { id: 11, tool_id: '00000005-0000-4000-8001-000000000000', type: 'application', name: 'Planner agent', config: { application_id: '00000003-0000-4000-8001-000000000000', application_version_id: '00000004-0000-4000-8001-000000000000' } },
-      { id: 12, tool_id: '00000006-0000-4000-8001-000000000000', type: 'application', name: 'Summarizer pipeline', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000008-0000-4000-8001-000000000000' } },
-      { id: 13, tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', name: 'Github', selected_tools: ['create_issue'] },
+      { id: '00000005-0000-4000-8001-000000000000', tool_id: '00000005-0000-4000-8001-000000000000', type: 'application', name: 'Planner agent', config: { application_id: '00000003-0000-4000-8001-000000000000', application_version_id: '00000004-0000-4000-8001-000000000000' } },
+      { id: '00000006-0000-4000-8001-000000000000', tool_id: '00000006-0000-4000-8001-000000000000', type: 'application', name: 'Summarizer pipeline', config: { application_id: '00000007-0000-4000-8001-000000000000', application_version_id: '00000008-0000-4000-8001-000000000000' } },
+      { id: '00000009-0000-4000-8001-000000000000', tool_id: '00000009-0000-4000-8001-000000000000', type: 'github', name: 'Github', selected_tools: ['create_issue'] },
     ],
   },
 };

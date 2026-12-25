@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/objectids"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
 )
@@ -53,7 +54,7 @@ func testEvents(n int, from int) []Event {
 	at := time.Date(2026, 10, 28, 9, 0, 0, 0, time.UTC)
 	events := make([]Event, n)
 	for i := range events {
-		events[i] = FromAuditRow(AuditRow{ID: int64(from + i), Timestamp: at, UserID: ptr(int64(1)), EventType: "api", Action: "GET /x"})
+		events[i] = FromAuditRow(AuditRow{ID: int64(from + i), Timestamp: at, UserGUID: ptr(objectids.UserIDFromTestNumber(1)), EventType: "api", Action: "GET /x"})
 	}
 	return events
 }

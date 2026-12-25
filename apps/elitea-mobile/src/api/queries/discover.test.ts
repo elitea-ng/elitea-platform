@@ -24,7 +24,7 @@ import {
 } from '@/api/queries/discover';
 import { __resetSessionForTests, setCredential, setSession } from '@/state/session';
 import { FAKE_ORIGIN, fakeServer } from '@/test/fakeServer';
-import { AGENT, OTHER_AGENT, OTHER_PROJECT, OTHER_VERSION, VERSION } from '@/test/ids';
+import { gid, AGENT, OTHER_AGENT, OTHER_PROJECT, OTHER_VERSION, VERSION } from '@/test/ids';
 
 jest.mock('expo-secure-store', () => require('@/test/fakeSecureStore').fakeSecureStoreModule());
 
@@ -47,8 +47,8 @@ const travel: PublicAgent = {
   agentType: 'openai',
   category: 'Project Management',
   tags: [
-    { id: '2', name: 'planning' },
-    { id: '1', name: 'travel' },
+    { id: gid(2), name: 'planning' },
+    { id: gid(1), name: 'travel' },
   ],
   iconPath: '/icons/1/076958cfcd17545b.png',
   likes: 0,

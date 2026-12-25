@@ -4,6 +4,7 @@
  * client through MSW, the same harness `Webhooks.test.tsx` uses for the
  * sibling project-scoped feature.
  */
+import { shortId } from '@/shared/ui/IdText';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -52,8 +53,8 @@ describe('RequestProjectDialog — history', () => {
           total: 2,
           rows: [
             {
-              id: 1,
-              user_id: 10,
+              id: '00000001-0000-4000-8001-000000000000',
+              user_id: '00000010-0000-4000-8001-000000000000',
               user_email: 'ada@example.com',
               project_id: '00000002-0000-4000-8001-000000000000',
               issue_type: 'Project Request',
@@ -63,11 +64,11 @@ describe('RequestProjectDialog — history', () => {
               rejection_comment: null,
               created_at: '2026-01-01T00:00:00Z',
               updated_at: '2026-01-01T00:00:00Z',
-              created_project_id: 42,
+              created_project_id: '00000042-0000-4000-8001-000000000000',
             },
             {
-              id: 2,
-              user_id: 10,
+              id: '00000002-0000-4000-8001-000000000000',
+              user_id: '00000010-0000-4000-8001-000000000000',
               user_email: 'ada@example.com',
               project_id: '00000002-0000-4000-8001-000000000000',
               issue_type: 'Project Request',
@@ -88,7 +89,7 @@ describe('RequestProjectDialog — history', () => {
     await waitFor(() => {
       expect(screen.getByText('Marketing Automation')).toBeInTheDocument();
     });
-    expect(screen.getByText('Project #42 is ready')).toBeInTheDocument();
+    expect(screen.getByText(`Project #${shortId('00000042-0000-4000-8001-000000000000')} is ready`)).toBeInTheDocument();
     expect(screen.getByText('Rejected Idea')).toBeInTheDocument();
     expect(screen.getByText('Reason: Not now')).toBeInTheDocument();
   });
@@ -103,8 +104,8 @@ describe('RequestProjectDialog — submit', () => {
         createdBody = (await request.json()) as typeof createdBody;
         return HttpResponse.json(
           {
-            id: 3,
-            user_id: 10,
+            id: '00000003-0000-4000-8001-000000000000',
+            user_id: '00000010-0000-4000-8001-000000000000',
             user_email: 'ada@example.com',
             project_id: '00000002-0000-4000-8001-000000000000',
             issue_type: 'Project Request',

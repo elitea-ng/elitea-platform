@@ -135,7 +135,7 @@ SELECT trace.attrs
 FROM p_00000000000000000000000000000001.chat_message_trace_step AS trace
 JOIN p_00000000000000000000000000000001.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid = $1
+WHERE message_group.id = $1
   AND trace.kind = 'tool_call'`, request.ClientMessageID).Scan(&attrs); err != nil {
 				t.Fatalf("tool-start group=%d trace=%d: %v", groupCount, traceCount, err)
 			}
@@ -265,8 +265,8 @@ SELECT jsonb_build_object(
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS message_group
   ON message_group.id = trace.message_group_id
-WHERE message_group.uuid = $1
-ORDER BY trace.started_at NULLS LAST, trace.id`, qualified, qualified), messageUUID)
+WHERE message_group.id = $1
+ORDER BY trace.started_at NULLS LAST, trace.seq`, qualified, qualified), messageUUID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ WITH conversation AS (
     RETURNING id
 ),
 participant AS (
-    INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta)
+    INSERT INTO %s.chat_participants (id, entity_name, entity_meta)
     VALUES ('30000000-0000-4000-8000-000000000001', 'toolkit',
             jsonb_build_object('id', $3::text, 'project_id', $4::text))
     RETURNING id
@@ -539,7 +539,7 @@ participant AS (
 INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, created_at)
 SELECT conversation.id, participant.id, now() AT TIME ZONE 'UTC'
 FROM conversation, participant`, schema, schema, schema),
-		conversationUUID, actorID, toolkitID.String(), g7Project(uint64(projectID)).String(),
+		conversationUUID, objectids.UserIDFromTestNumber(uint64(actorID)), toolkitID.String(), g7Project(uint64(projectID)).String(),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -582,7 +582,7 @@ LEFT JOIN %s.chat_message_items AS item
  AND item.item_type = 'text_message'
 LEFT JOIN %s.chat_messages_text AS message_text
   ON message_text.id = item.id
-WHERE message_group.uuid = $1`,
+WHERE message_group.id = $1`,
 		qualified, qualified, qualified, qualified),
 		messageUUID,
 	).Scan(

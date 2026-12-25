@@ -42,7 +42,7 @@
 //   - the detail requires message_group_id and matches on BOTH it and the step
 //     id, so a bare step id from a conversation the caller is not reading is a
 //     404 rather than a body. That pairing is the reference's, and it is the
-//     only thing standing between a numeric step id and every trace in the
+//     only thing standing between a step id and every trace in the
 //     project — which is why message_group_id is required rather than an
 //     optional narrowing filter.
 package messagetraces
@@ -112,19 +112,19 @@ func NewHandler(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
 // toolkit type) the reference carries so a reloaded chip renders without a
 // detail fetch; it never holds the heavy fields.
 type listItem struct {
-	ID                int64      `json:"id"`
-	MessageGroupID    int64      `json:"message_group_id"`
-	Kind              string     `json:"kind"`
-	ToolName          *string    `json:"tool_name"`
-	ParentAgentName   *string    `json:"parent_agent_name"`
-	ParentAgentCallID *string    `json:"parent_agent_call_id"`
-	StartedAt         *time.Time `json:"started_at"`
-	FinishedAt        *time.Time `json:"finished_at"`
-	IsError           bool       `json:"is_error"`
-	StepType          *string    `json:"step_type"`
-	ModelName         *string    `json:"model_name"`
-	FinishReason      *string    `json:"finish_reason"`
-	Attrs             any        `json:"attrs"`
+	ID                objectids.ObjectID  `json:"id"`
+	MessageGroupID    objectids.MessageID `json:"message_group_id"`
+	Kind              string              `json:"kind"`
+	ToolName          *string             `json:"tool_name"`
+	ParentAgentName   *string             `json:"parent_agent_name"`
+	ParentAgentCallID *string             `json:"parent_agent_call_id"`
+	StartedAt         *time.Time          `json:"started_at"`
+	FinishedAt        *time.Time          `json:"finished_at"`
+	IsError           bool                `json:"is_error"`
+	StepType          *string             `json:"step_type"`
+	ModelName         *string             `json:"model_name"`
+	FinishReason      *string             `json:"finish_reason"`
+	Attrs             any                 `json:"attrs"`
 }
 
 // detailItem adds the heavy columns to the light projection.
@@ -138,8 +138,8 @@ type detailItem struct {
 
 // listQuery is the parsed and validated query string.
 type listQuery struct {
-	messageGroupID  *int64
-	messageGroupIDs []int64
+	messageGroupID  *objectids.MessageID
+	messageGroupIDs []objectids.MessageID
 	kind            string
 	limit           int
 	offset          int
@@ -251,9 +251,9 @@ func (h *Handler) listSteps(
 ) ([]listItem, error) {
 	args := &argList{}
 	where := listConditions(schema, conversationID, query, args)
-	// Ordered by (started_at, id): render order is derived from timestamps,
+	// Ordered by (started_at, seq): render order is derived from timestamps,
 	// and NULLS LAST keeps a step that never started from jumping to the top of
-	// the pin strip. `id` breaks ties so paging is stable.
+	// the pin strip. `seq` breaks ties so paging is stable.
 	statement := fmt.Sprintf(`
 SELECT trace.id, trace.message_group_id, trace.kind, trace.tool_name,
        trace.parent_agent_name, trace.parent_agent_call_id,
@@ -327,7 +327,7 @@ SELECT trace.id, trace.message_group_id, trace.kind, trace.tool_name,
 FROM %s.chat_message_trace_step AS trace
 JOIN %s.chat_message_group AS message_group ON message_group.id = trace.message_group_id
 WHERE %s
-ORDER BY trace.started_at ASC NULLS LAST, trace.id ASC
+ORDER BY trace.started_at ASC NULLS LAST, trace.seq ASC
 LIMIT %s OFFSET %s`,
 		schema, schema, where, args.add(query.limit), args.add(query.offset))
 
@@ -369,15 +369,15 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "project not found")
 		return
 	}
-	stepID, ok := pathID(r, "stepID")
+	stepID, ok := pathStep(r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "step id must be a positive integer")
+		writeError(w, http.StatusBadRequest, "step id must be a GUID")
 		return
 	}
 	// Required, and the reference's own 400: without it the step id alone would
 	// address every trace row in the project.
-	messageGroupID, err := positiveInt(r.URL.Query().Get("message_group_id"))
-	if err != nil {
+	messageGroupID, ok := objectids.Param[objectids.MessageID](strings.TrimSpace(r.URL.Query().Get("message_group_id")))
+	if !ok {
 		writeError(w, http.StatusBadRequest, "message_group_id is required")
 		return
 	}
@@ -416,7 +416,7 @@ WHERE trace.id = $1 AND trace.message_group_id = $2 AND %s`, schema, schema, whe
 	)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		writeError(w, http.StatusNotFound, fmt.Sprintf("no such trace step with id %d", stepID))
+		writeError(w, http.StatusNotFound, fmt.Sprintf("no such trace step with id %s", stepID))
 		return
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "failed to read trace step")
@@ -464,9 +464,9 @@ func parseListQuery(r *http.Request) (listQuery, error) {
 	// Absent is still absent: no parameter means no filter, which is the
 	// documented way to ask for the whole conversation.
 	if raw := query.Get("message_group_id"); raw != "" {
-		single, err := positiveInt(raw)
-		if err != nil {
-			return listQuery{}, errors.New("message_group_id must be a positive integer")
+		single, ok := objectids.Param[objectids.MessageID](strings.TrimSpace(raw))
+		if !ok {
+			return listQuery{}, errors.New("message_group_id must be a GUID")
 		}
 		parsed.messageGroupID = &single
 	}
@@ -492,23 +492,23 @@ func parseListQuery(r *http.Request) (listQuery, error) {
 }
 
 // parseMessageGroupIDs reads the comma-separated loaded-group list, rejecting a
-// non-integer member and a list longer than the cap. Duplicates are collapsed:
+// member that is no GUID and a list longer than the cap. Duplicates are collapsed:
 // the client sends the ids of the pages it has loaded and may repeat one across
 // two "load more" rounds.
-func parseMessageGroupIDs(raw string) ([]int64, error) {
+func parseMessageGroupIDs(raw string) ([]objectids.MessageID, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
-	seen := map[int64]struct{}{}
-	ids := []int64{}
+	seen := map[objectids.MessageID]struct{}{}
+	ids := []objectids.MessageID{}
 	for _, part := range strings.Split(raw, ",") {
 		trimmed := strings.TrimSpace(part)
 		if trimmed == "" {
 			continue
 		}
-		value, err := positiveInt(trimmed)
-		if err != nil {
-			return nil, errors.New("message_group_ids must contain 1-200 positive integers")
+		value, ok := objectids.Param[objectids.MessageID](trimmed)
+		if !ok {
+			return nil, errors.New("message_group_ids must contain 1-200 message GUIDs")
 		}
 		if _, duplicate := seen[value]; duplicate {
 			continue
@@ -517,24 +517,13 @@ func parseMessageGroupIDs(raw string) ([]int64, error) {
 		ids = append(ids, value)
 	}
 	if len(ids) > maxMessageGroupID {
-		return nil, errors.New("message_group_ids must contain 1-200 positive integers")
+		return nil, errors.New("message_group_ids must contain 1-200 message GUIDs")
 	}
 	return ids, nil
 }
 
-func positiveInt(raw string) (int64, error) {
-	value, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil {
-		return 0, err
-	}
-	if value < 1 {
-		return 0, errors.New("must be positive")
-	}
-	return value, nil
-}
-
 // pathProject reads the project id of the route. Like every id here it is a
-// positive number, with the surrounding spaces ignored.
+// GUID, with the surrounding spaces ignored.
 func pathProject(r *http.Request) (objectids.ProjectID, bool) {
 	id, err := objectids.ParseProjectID(strings.TrimSpace(chi.URLParam(r, "projectID")))
 	return id, err == nil && id.Valid()
@@ -546,12 +535,9 @@ func pathConversation(r *http.Request) (objectids.ConversationID, bool) {
 	return id, err == nil && id.Valid()
 }
 
-func pathID(r *http.Request, param string) (int64, bool) {
-	value, err := positiveInt(chi.URLParam(r, param))
-	if err != nil {
-		return 0, false
-	}
-	return value, true
+// pathStep reads the trace step id of the route, by the same rule.
+func pathStep(r *http.Request) (objectids.ObjectID, bool) {
+	return objectids.Param[objectids.ObjectID](strings.TrimSpace(chi.URLParam(r, "stepID")))
 }
 
 // tenantSchema builds the quoted tenant schema identifier the reads run in.

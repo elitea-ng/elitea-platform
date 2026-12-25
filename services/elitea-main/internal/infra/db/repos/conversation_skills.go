@@ -33,10 +33,10 @@ var (
 	_ agentexecutionapp.CurrentConversationSkillResolver = (*ConversationSkillsRepo)(nil)
 )
 
-func (r *ConversationSkillsRepo) actor(ctx context.Context) (int64, error) {
+func (r *ConversationSkillsRepo) actor(ctx context.Context) (objectids.UserID, error) {
 	id, ok := actorOf(ctx)
 	if !ok {
-		return 0, apierr.Forbidden("a conversation skill is pinned by a person")
+		return objectids.UserID{}, apierr.Forbidden("a conversation skill is pinned by a person")
 	}
 	return id, nil
 }
@@ -65,7 +65,7 @@ func (r *ConversationSkillsRepo) scanPins(ctx context.Context, projectID objecti
 		var (
 			pin                  conversationskills.Pin
 			skillID              *objectids.SkillID
-			listingID            *int64
+			listingID            *objectids.ListingID
 			listingVer           *objectids.SkillVersionID
 			pinnedAt             time.Time
 			instructions, parent string
@@ -146,7 +146,7 @@ func (r *ConversationSkillsRepo) List(ctx context.Context, projectID, conversati
 	if err != nil {
 		return nil, err
 	}
-	rows, err := r.pool.Query(ctx, pinColumns(schema)+` WHERE cs.conversation_id = $1 ORDER BY cs.id`, conversation)
+	rows, err := r.pool.Query(ctx, pinColumns(schema)+` WHERE cs.conversation_id = $1 ORDER BY cs.pinned_at, cs.id`, conversation)
 	if err != nil {
 		return nil, fmt.Errorf("conversation skills: list: %w", err)
 	}
@@ -204,7 +204,7 @@ func (r *ConversationSkillsRepo) PinSkill(ctx context.Context, projectID, conver
 	if err != nil {
 		return conversationskills.Pin{}, false, err
 	}
-	var pinID int64
+	var pinID objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT id FROM %s.conversation_skills WHERE conversation_id = $1 AND skill_id = $2`, schema), conversation, skillID).Scan(&pinID)
 	created := false
 	switch {
@@ -229,7 +229,7 @@ INSERT INTO %s.conversation_skills (conversation_id, skill_id, pinned_by) VALUES
 	return pin, created, err
 }
 
-func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project objectids.ProjectID, pinID int64) (conversationskills.Pin, error) {
+func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project objectids.ProjectID, pinID objectids.ObjectID) (conversationskills.Pin, error) {
 	rows, err := r.pool.Query(ctx, pinColumns(schema)+` WHERE cs.id = $1`, pinID)
 	if err != nil {
 		return conversationskills.Pin{}, fmt.Errorf("conversation skills: read pin: %w", err)
@@ -244,7 +244,7 @@ func (r *ConversationSkillsRepo) one(ctx context.Context, schema string, project
 	return pins[0], nil
 }
 
-func (r *ConversationSkillsRepo) PinListing(ctx context.Context, projectID, conversationID string, listingID int64, versionID objectids.SkillVersionID) (conversationskills.Pin, bool, error) {
+func (r *ConversationSkillsRepo) PinListing(ctx context.Context, projectID, conversationID string, listingID objectids.ListingID, versionID objectids.SkillVersionID) (conversationskills.Pin, bool, error) {
 	actor, err := r.actor(ctx)
 	if err != nil {
 		return conversationskills.Pin{}, false, err
@@ -285,7 +285,7 @@ SELECT EXISTS (
 	if err != nil {
 		return conversationskills.Pin{}, false, err
 	}
-	var pinID int64
+	var pinID objectids.ObjectID
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.conversation_skills WHERE conversation_id = $1 AND listing_id = $2 AND listing_version_id = $3`, schema),
 		conversation, listingID, versionID).Scan(&pinID)
@@ -312,7 +312,7 @@ INSERT INTO %s.conversation_skills (conversation_id, listing_id, listing_version
 	return pin, created, err
 }
 
-func (r *ConversationSkillsRepo) Unpin(ctx context.Context, projectID, conversationID string, pinID int64) error {
+func (r *ConversationSkillsRepo) Unpin(ctx context.Context, projectID, conversationID string, pinID objectids.ObjectID) error {
 	schema, err := tenantSchema(projectID)
 	if err != nil {
 		return err
@@ -404,18 +404,18 @@ func (r *ConversationSkillsRepo) ResolveConversationSkills(ctx context.Context, 
 SELECT cs.skill_id, cs.listing_id, cs.listing_version_id
 FROM %[1]s.conversation_skills cs
 JOIN %[1]s.chat_conversations c ON c.id = cs.conversation_id
-WHERE c.id = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
+WHERE c.id = $1::uuid ORDER BY cs.pinned_at, cs.id`, schema), conversationUUID)
 	if err != nil {
 		return result, fmt.Errorf("conversation skills: read pins: %w", err)
 	}
 	type listingRef struct {
-		listing int64
+		listing objectids.ListingID
 		version objectids.SkillVersionID
 	}
 	var listings []listingRef
 	for rows.Next() {
 		var skillID *objectids.SkillID
-		var listingID *int64
+		var listingID *objectids.ListingID
 		var versionID *objectids.SkillVersionID
 		if err := rows.Scan(&skillID, &listingID, &versionID); err != nil {
 			rows.Close()

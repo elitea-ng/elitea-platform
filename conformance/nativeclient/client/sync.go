@@ -11,9 +11,8 @@ import (
 
 // Tombstone is one removal in a `changes_since` delta (ADR-0025 WP6).
 type Tombstone struct {
-	// ID is the GUID of a conversation, or the number of a message group or
-	// a notification.
-	ID        any     `json:"id"`
+	// ID is the GUID of the conversation, message or notification.
+	ID        string  `json:"id"`
 	UUID      *string `json:"uuid"`
 	Reason    string  `json:"reason"`
 	DeletedAt string  `json:"deleted_at"`
@@ -118,18 +117,11 @@ func (c *Client) deltaPage(ctx context.Context, path, cursor string, limit int) 
 	return page, nil
 }
 
-// RowID reads a row's integer id whatever JSON type the list uses for it.
+// RowID reads a row's id: a GUID, which is a JSON string. Anything else is no
+// id.
 func RowID(row map[string]any) string {
-	switch value := row["id"].(type) {
-	case float64:
-		return fmt.Sprintf("%.0f", value)
-	case string:
-		return value
-	case json.Number:
-		return value.String()
-	default:
-		return ""
-	}
+	id, _ := row["id"].(string)
+	return id
 }
 
 // RowsByID indexes rows by id; a later row replaces an earlier one, which is
@@ -147,7 +139,7 @@ func RowsByID(rows []map[string]any) map[string]map[string]any {
 // TombstoneFor finds the tombstone of id, if any.
 func TombstoneFor(tombstones []Tombstone, id string) (Tombstone, bool) {
 	for _, tombstone := range tombstones {
-		if fmt.Sprint(tombstone.ID) == strings.TrimSpace(id) {
+		if tombstone.ID == strings.TrimSpace(id) {
 			return tombstone, true
 		}
 	}
