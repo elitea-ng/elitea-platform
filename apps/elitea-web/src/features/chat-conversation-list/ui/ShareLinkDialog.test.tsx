@@ -247,7 +247,7 @@ describe('ShareLinkDialog', () => {
     await waitFor(() => {
       expect(body.scope).toBe('partial');
     });
-    expect(body.message_group_ids).toEqual([12]);
+    expect(body.message_group_ids).toEqual(['00000012-0000-4000-8001-000000000000']);
   });
 
   const SETTINGS = '*/elitea_core/platform_settings/prompt_lib';

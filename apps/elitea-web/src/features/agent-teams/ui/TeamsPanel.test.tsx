@@ -162,7 +162,7 @@ describe('TeamsPanel', () => {
       http.get(TEAMS, () => HttpResponse.json({ rows: [TEAM_ROW], total: 1 })),
       http.post(START, ({ params }) => {
         started = String(params['teamId']);
-        return HttpResponse.json({ id: '77', project_id: '00000001-0000-4000-8001-000000000000', name: 'Release crew', created_at: '', updated_at: '', created_by: '7', message_count: 0 }, { status: 201 });
+        return HttpResponse.json({ id: '00000077-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', name: 'Release crew', created_at: '', updated_at: '', created_by: '00000007-0000-4000-8001-000000000000', message_count: 0 }, { status: 201 });
       }),
     );
     const onStarted = vi.fn();

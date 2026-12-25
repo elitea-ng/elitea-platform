@@ -121,7 +121,7 @@ describe('human scores on the scorecard', () => {
     // Not a zero: a pending result has no score yet.
     expect(row).not.toHaveTextContent('0 / 100');
 
-    await userEvent.type(screen.getByTestId('human-score-input-11-7'), '4');
+    await userEvent.type(screen.getByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'), '4');
     await userEvent.type(screen.getByTestId('human-score-note-11-7'), 'warm');
     await userEvent.click(screen.getByTestId('human-score-save-11-7'));
 
@@ -141,7 +141,7 @@ describe('human scores on the scorecard', () => {
     renderView();
 
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
-    await userEvent.type(await screen.findByTestId('human-score-input-11-7'), '9');
+    await userEvent.type(await screen.findByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'), '9');
 
     expect(screen.getByTestId('human-score-11-7')).toHaveTextContent('Score between 1 and 5.');
     expect(screen.getByTestId('human-score-save-11-7')).toBeDisabled();
@@ -189,7 +189,7 @@ describe('human scores on the scorecard', () => {
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
 
     expect(await screen.findByTestId('human-score-latest')).toBeInTheDocument();
-    expect(screen.queryByTestId('human-score-input-11-7')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000')).not.toBeInTheDocument();
   });
 
   it('says the server refusal in the cell', async () => {
@@ -203,7 +203,7 @@ describe('human scores on the scorecard', () => {
     renderView();
 
     await userEvent.click(await screen.findByTestId('evaluation-run-open-9'));
-    await userEvent.type(await screen.findByTestId('human-score-input-11-7'), '3');
+    await userEvent.type(await screen.findByTestId('human-score-input-00000011-0000-4000-8001-000000000000-00000007-0000-4000-8001-000000000000'), '3');
     await userEvent.click(screen.getByTestId('human-score-save-11-7'));
 
     expect(await screen.findByText('that result was scored by the judge, not by a human')).toBeInTheDocument();

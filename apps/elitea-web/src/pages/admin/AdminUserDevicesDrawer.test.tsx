@@ -120,7 +120,7 @@ describe('Admin › Users → Devices', () => {
     expect(await within(drawer).findByText('Cy’s phone')).toBeVisible();
     await waitFor(() => expect(listUrls.length).toBeGreaterThanOrEqual(2));
     const queries = listUrls.map((url) => new URL(url).searchParams);
-    expect(queries.every((query) => query.get('user_id') === '12')).toBe(true);
+    expect(queries.every((query) => query.get('user_id') === '00000012-0000-4000-8001-000000000000')).toBe(true);
     // Live devices are paged in full; revoked history is a separate request.
     expect(queries.map((query) => query.get('state'))).toEqual(['active', 'revoked']);
 

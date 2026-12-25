@@ -63,7 +63,7 @@ describe('push worker: push', () => {
     await push({ type: 'run_finished', notification_id: '00000123-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
     expect(fake.registration.showNotification).toHaveBeenCalledWith(title, {
       body,
-      tag: 'elitea-123',
+      tag: 'elitea-00000123-0000-4000-8001-000000000000',
       data: { url: `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1` },
     });
   });
@@ -73,7 +73,7 @@ describe('push worker: push', () => {
     await push({ type: 'run_finished', notification_id: '00000124-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-1', outcome });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Run finished', {
       body: 'A run is done.',
-      tag: 'elitea-124',
+      tag: 'elitea-00000124-0000-4000-8001-000000000000',
       data: { url: `${SCOPE}00000001-0000-4000-8001-000000000000/chat/c-1` },
     });
   });
@@ -81,7 +81,7 @@ describe('push worker: push', () => {
   it('shows "Run needs you" for an approval request', async () => {
     const { fake, push } = worker();
     await push({ type: 'agent_approval_required', notification_id: '00000005-0000-4000-8001-000000000000', project_id: '00000001-0000-4000-8001-000000000000', conversation_uuid: 'c-2' });
-    expect(fake.registration.showNotification).toHaveBeenCalledWith('Run needs you', expect.objectContaining({ body: 'A run waits for your answer.', tag: 'elitea-5' }));
+    expect(fake.registration.showNotification).toHaveBeenCalledWith('Run needs you', expect.objectContaining({ body: 'A run waits for your answer.', tag: 'elitea-00000005-0000-4000-8001-000000000000' }));
   });
 
   it('opens no chat for a push that names its project by an old number', async () => {
@@ -125,18 +125,18 @@ describe('push worker: push', () => {
 
   it('shows the title of a security signal and opens its link', async () => {
     const { fake, push } = worker();
-    await push({ title: 'Critical security signal', severity: 'critical', link: '/settings/notifications?notification=41' });
+    await push({ title: 'Critical security signal', severity: 'critical', link: '/settings/notifications?notification=00000041-0000-4000-8001-000000000000' });
     expect(fake.registration.showNotification).toHaveBeenCalledWith('Critical security signal', {
       body: 'Open your notifications to see it.',
       tag: 'elitea-security-signal-41',
-      data: { url: `${SCOPE}settings/notifications?notification=41` },
+      data: { url: `${SCOPE}settings/notifications?notification=00000041-0000-4000-8001-000000000000` },
     });
   });
 
   it('never shows a security signal title or follows a link outside the fixed set', async () => {
     const { fake, push } = worker();
     await push({ title: 'Your password expired, sign in at evil.example', severity: 'high', link: 'https://evil.example/' });
-    await push({ title: 'High security signal', severity: 'high', link: '/settings/notifications?notification=1&next=//evil.example' });
+    await push({ title: 'High security signal', severity: 'high', link: '/settings/notifications?notification=00000001-0000-4000-8001-000000000000&next=//evil.example' });
     const calls = vi.mocked(fake.registration.showNotification).mock.calls;
     expect(calls[0]).toEqual([
       'Security signal',

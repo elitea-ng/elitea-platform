@@ -131,7 +131,7 @@ describe('MarketplaceProposals', () => {
     await userEvent.type(text, 'Failed on every run.');
     await userEvent.click(screen.getByTestId('agent-workforce-report-publish-00000010-0000-4000-8001-000000000000'));
     await waitFor(() => expect(calls.reports).toHaveLength(1));
-    expect(calls.reports[0]).toEqual({ listing: '5', body: { proposal_id: '00000010-0000-4000-8001-000000000000', text: 'Failed on every run.' } });
+    expect(calls.reports[0]).toEqual({ listing: '00000005-0000-4000-8001-000000000000', body: { proposal_id: '00000010-0000-4000-8001-000000000000', text: 'Failed on every run.' } });
   });
 
   it('publishes an unedited draft without text, blocks an over-long one and shows a refusal', async () => {
